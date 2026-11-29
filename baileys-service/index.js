@@ -252,12 +252,45 @@ app.listen(PORT, () => {
 // aktif) sampai seseorang kebetulan buka halaman Live Chat & klik
 // "Hubungkan" lagi. Dipanggil SEKALI saat proses baru boot -- pakai
 // auth_state yang sudah ada, JADI TIDAK PERLU scan QR ulang.
+//
+// BUGFIX KEDUA (laporan Owner: cron keep-alive jam 7 pagi -- bangun
+// PERTAMA setelah jeda semalaman, jam 23-07 SENGAJA tidak diketuk sama
+// sekali untuk hemat kuota gratis Render -- kadang gagal, Live Chat tetap
+// macet sampai dibuka manual): SEBELUMNYA baris ambilTenantTersambung()
+// di bawah HANYA dicoba SEKALI, tanpa retry sama sekali -- kalau backend
+// Python KEBETULAN juga masih dalam proses bangun di detik yang sama
+// (sangat mungkin terjadi persis jam 7 pagi, dua service terpisah ini
+// sama-sama baru saja tidur semalaman & dibangunkan ping yang sama/
+// berdekatan), panggilan itu gagal (502/timeout) dan di-catch lalu
+// LANGSUNG MENYERAH (return) -- auto-reconnect di atas tidak pernah
+// terjadi, padahal sebenarnya cuma soal timing semata, backend yang
+// dituju akan siap dalam beberapa detik/menit berikutnya. Retry dengan
+// jeda di bawah ini (total percobaan ~2 menit) memberi waktu backend
+// Python menyelesaikan proses bangunnya sendiri sebelum menyerah
+// sungguhan -- pola SAMA PERSIS _request_baileys_retry() di backend
+// Python (routers/live_chat_baileys.py), arah sebaliknya.
+async function _ambilTenantTersambungRetry() {
+  const PERCOBAAN_MAKS = 8;
+  const JEDA_MS = 15000;
+  let errorTerakhir;
+  for (let percobaan = 1; percobaan <= PERCOBAAN_MAKS; percobaan++) {
+    try {
+      return await backend.ambilTenantTersambung();
+    } catch (e) {
+      errorTerakhir = e;
+      console.error(`Gagal ambil daftar tenant tersambung saat boot (percobaan ${percobaan}/${PERCOBAAN_MAKS}):`, e.message);
+      if (percobaan < PERCOBAAN_MAKS) await new Promise((r) => setTimeout(r, JEDA_MS));
+    }
+  }
+  throw errorTerakhir;
+}
+
 (async () => {
   let tenantIds;
   try {
-    tenantIds = await backend.ambilTenantTersambung();
+    tenantIds = await _ambilTenantTersambungRetry();
   } catch (e) {
-    console.error("Gagal ambil daftar tenant tersambung saat boot:", e.message);
+    console.error("Gagal ambil daftar tenant tersambung saat boot, menyerah:", e.message);
     return;
   }
   for (const tenantId of tenantIds) {
