@@ -48,6 +48,21 @@ def _sekarang_wib() -> datetime:
     return datetime.now(WIB)
 
 
+# BUGFIX (laporan Owner: waktu pesan Live Chat yang tampil memakai waktu
+# KAPAN Rivoir memprosesnya, bukan kapan WhatsApp sungguhan menerima/
+# mengirim pesan itu -- paling terasa untuk pesan susulan yang datang
+# beruntun begitu baileys-service bangun lagi dari tidur, lihat docstring
+# index.js::_teruskanPesan()): `waktu_wa_epoch` (detik epoch UTC dari
+# WhatsApp sendiri, opsional -- None kalau tidak dikirim si pemanggil, mis.
+# service lama belum redeploy) dikonversi ke zona WIB yang sama persis
+# dipakai _sekarang_wib(), supaya konsisten dengan kolom `waktu` yang sudah
+# ada (selalu aware +07:00, bukan naive).
+def _waktu_pesan(waktu_wa_epoch: int | None) -> datetime:
+    if waktu_wa_epoch:
+        return datetime.fromtimestamp(waktu_wa_epoch, tz=WIB)
+    return _sekarang_wib()
+
+
 GAMBAR_EXT_KE_CONTENT_TYPE = {
     "jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "webp": "image/webp",
 }
@@ -87,12 +102,13 @@ def init_live_chat_db():
 # Pesan
 # ---------------------------------------------------------------------------
 
-def simpan_pesan_teks_masuk(tenant_id: int, nomor_wa: str, nama_kontak: str, isi_teks: str) -> int:
+def simpan_pesan_teks_masuk(tenant_id: int, nomor_wa: str, nama_kontak: str, isi_teks: str,
+                             waktu_wa_epoch: int | None = None) -> int:
     with get_conn() as conn:
         cur = conn.execute(
             "INSERT INTO live_chat_pesan (tenant_id, arah, nomor_wa, nama_kontak, jenis, isi_teks, waktu) "
             "VALUES (?, 'masuk', ?, ?, 'teks', ?, ?)",
-            (tenant_id, nomor_wa, nama_kontak, isi_teks, _sekarang_wib().isoformat(timespec="seconds")),
+            (tenant_id, nomor_wa, nama_kontak, isi_teks, _waktu_pesan(waktu_wa_epoch).isoformat(timespec="seconds")),
         )
         return cur.lastrowid
 
@@ -119,17 +135,19 @@ def simpan_pesan_gambar_masuk(tenant_id: int, nomor_wa: str, nama_kontak: str,
         return cur.lastrowid
 
 
-def simpan_pesan_teks_keluar(tenant_id: int, nomor_wa: str, isi_teks: str, baileys_msg_id: str = None) -> int:
+def simpan_pesan_teks_keluar(tenant_id: int, nomor_wa: str, isi_teks: str, baileys_msg_id: str = None,
+                              waktu_wa_epoch: int | None = None) -> int:
     """`baileys_msg_id` HANYA diisi kalau pesan ini dikirim lewat jalur
     Baileys (lihat live_chat_baileys_db.py) -- dipakai routers/live_chat_
     baileys.py mencocokkan event "pesan keluar" yang dilaporkan BALIK oleh
     Baileys (Baileys melihat SEMUA pesan keluar, termasuk yang baru saja
-    dikirim lewat sini sendiri) supaya tidak tersimpan dobel."""
+    dikirim lewat sini sendiri) supaya tidak tersimpan dobel. `waktu_wa_epoch`
+    -- lihat docstring _waktu_pesan()."""
     with get_conn() as conn:
         cur = conn.execute(
             "INSERT INTO live_chat_pesan (tenant_id, arah, nomor_wa, jenis, isi_teks, waktu, baileys_msg_id) "
             "VALUES (?, 'keluar', ?, 'teks', ?, ?, ?)",
-            (tenant_id, nomor_wa, isi_teks, _sekarang_wib().isoformat(timespec="seconds"), baileys_msg_id),
+            (tenant_id, nomor_wa, isi_teks, _waktu_pesan(waktu_wa_epoch).isoformat(timespec="seconds"), baileys_msg_id),
         )
         return cur.lastrowid
 

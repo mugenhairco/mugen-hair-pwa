@@ -205,6 +205,13 @@ class PesanBody(BaseModel):
     nama_kontak: str | None = None
     isi_teks: str
     baileys_msg_id: str
+    # BUGFIX (laporan Owner): detik epoch UTC dari WhatsApp sendiri
+    # (msg.messageTimestamp di baileys-service/index.js) -- BUKAN kapan
+    # Rivoir memprosesnya. Opsional (None kalau service lama belum
+    # mengirim field ini) supaya tidak crash kalau redeploy baileys-service
+    # tertunda dibanding backend -- fallback ke waktu proses seperti
+    # sebelumnya, lihat lapor_pesan() di bawah.
+    waktu_wa_epoch: int | None = None
 
 
 @internal_router.get("/tersambung")
@@ -265,7 +272,8 @@ def lapor_pesan(tenant_id: int, body: PesanBody, x_baileys_secret: str | None = 
             # (routers/live_chat.py::kirim_balasan() sudah menyimpannya saat
             # kirim) -- abaikan, JANGAN disimpan dobel.
             return {"ok": True, "disimpan": False}
-        live_chat_db.simpan_pesan_teks_keluar(tenant_id, body.nomor_wa, body.isi_teks, body.baileys_msg_id)
+        live_chat_db.simpan_pesan_teks_keluar(
+            tenant_id, body.nomor_wa, body.isi_teks, body.baileys_msg_id, body.waktu_wa_epoch)
         # BUGFIX (laporan Owner: balasan manual dari HP toko sudah tersimpan
         # & muncul di Live Chat, TAPI baru muncul setelah pindah menu lalu
         # balik lagi -- tidak "disuntik" langsung ke tab yang sedang
@@ -284,7 +292,7 @@ def lapor_pesan(tenant_id: int, body: PesanBody, x_baileys_secret: str | None = 
         return {"ok": True, "disimpan": True}
 
     # arah == 'masuk' -- selalu simpan & picu notifikasi push "Live Chat -- {nama}".
-    live_chat_db.simpan_pesan_teks_masuk(tenant_id, body.nomor_wa, body.nama_kontak, body.isi_teks)
+    live_chat_db.simpan_pesan_teks_masuk(tenant_id, body.nomor_wa, body.nama_kontak, body.isi_teks, body.waktu_wa_epoch)
     preview = body.isi_teks if len(body.isi_teks) <= 80 else body.isi_teks[:77] + "..."
     push_service.kirim_ke_role(
         tenant_id, ["admin", "staff"], f"Live Chat -- {body.nama_kontak or body.nomor_wa}",
