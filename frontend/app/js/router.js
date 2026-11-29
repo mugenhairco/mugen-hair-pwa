@@ -798,6 +798,11 @@ const MugenRouter = (() => {
     // dipanggil untuk role apa pun -- modul ini sendiri yang memeriksa
     // (lewat _bolehPoll()) apakah user admin/staff.
     if (typeof MugenBookingNotif !== "undefined") MugenBookingNotif.refreshNow();
+    // FITUR BARU Persistent Floating Live Chat: pola SAMA PERSIS dua badge
+    // di atas -- kelayakan tampil (login+role+izin) dicek ULANG di dalam
+    // refreshBadge() sendiri (lihat live_chat_widget.js), jadi aman
+    // dipanggil di SETIAP navigasi tanpa syarat tambahan di sini.
+    if (typeof MugenLiveChatWidget !== "undefined") MugenLiveChatWidget.refreshBadge();
   }
 
   function init() {

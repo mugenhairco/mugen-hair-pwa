@@ -259,6 +259,86 @@ const PageWhatsapp = (() => {
     });
   }
 
+  // FITUR BARU Persistent Floating Live Chat (PERMINTAAN Owner): tab
+  // "Hubungkan Live Chat" DIPINDAH ke sini dari pages/live_chat.js (kartu
+  // "Hubungkan WhatsApp"/status+QR Baileys) -- kredensial sensitif (nomor
+  // WA toko yang dipakai kirim/terima SEMUA pesan Live Chat) ditempatkan
+  // bersama pengaturan WhatsApp lain, TERPISAH dari percakapan sehari-hari
+  // (yang sekarang ada di widget mengambang, lihat live_chat_widget.js).
+  // Isi & endpoint backend SAMA PERSIS (tidak ada perubahan API apa pun),
+  // murni dipindah lokasinya + nama fungsi disesuaikan konteks file ini.
+  // Polling status tiap 3 detik, berhenti sendiri begitu kartu ini sudah
+  // tidak ada di DOM lagi (pola SAMA PERSIS sebelumnya).
+  async function renderHubungkanLiveChat(body) {
+    const card = MugenUI.el("div", { class: "card" }, [
+      MugenUI.el("h2", {}, "Hubungkan WhatsApp"),
+    ]);
+    body.appendChild(card);
+    const statusBody = MugenUI.el("div");
+    card.appendChild(statusBody);
+
+    async function muatUlang() {
+      let status;
+      try {
+        status = await MugenApi.get("/api/live-chat/baileys/status");
+      } catch (e) {
+        return; // gagal diam-diam, polling berikutnya coba lagi
+      }
+      statusBody.innerHTML = "";
+
+      if (status.status === "tersambung") {
+        statusBody.appendChild(MugenUI.el("div", { style: "font-weight:700;color:var(--accent);margin-bottom:8px;" },
+          `Tersambung sebagai ${status.nomor_tersambung || "-"}`));
+        const btnPutus = MugenUI.el("button", { class: "btn-danger" }, "Putuskan");
+        btnPutus.addEventListener("click", async () => {
+          if (!(await MugenUI.confirmModal({
+            message: "WhatsApp toko akan diputus dari Rivoir -- Live Chat tidak bisa kirim/terima pesan sampai dihubungkan lagi. Lanjutkan?",
+            danger: true,
+          }))) return;
+          await MugenUI.withButtonLoading(btnPutus, () => MugenApi.post("/api/live-chat/baileys/putuskan", {}));
+          await muatUlang();
+        });
+        statusBody.appendChild(btnPutus);
+        return;
+      }
+
+      if (status.status === "menunggu_scan") {
+        statusBody.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-bottom:8px;" },
+          "Buka WhatsApp di HP toko -> Pengaturan -> Perangkat Tertaut -> Tautkan Perangkat, lalu arahkan kamera ke kode ini."));
+        try {
+          const blob = await MugenApi.fetchBlob("/api/live-chat/baileys/qr.png");
+          const url = URL.createObjectURL(blob);
+          statusBody.appendChild(MugenUI.el("img", { src: url, alt: "Kode QR WhatsApp", style: "width:220px;height:220px;" }));
+        } catch (e) {
+          statusBody.appendChild(MugenUI.el("div", { class: "subtitle" }, "Kode QR belum siap, menunggu..."));
+        }
+        return;
+      }
+
+      // belum_terhubung / terputus
+      statusBody.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-bottom:8px;" },
+        "Hubungkan WhatsApp toko dulu sebelum bisa kirim/terima pesan di Live Chat -- termasuk pesan " +
+        "yang diketik manual dari HP toko (bukan lewat kotak balas Live Chat)."));
+      const btnHubung = MugenUI.el("button", { class: "btn-primary" }, "Hubungkan WhatsApp Toko");
+      btnHubung.addEventListener("click", async () => {
+        try {
+          await MugenUI.withButtonLoading(btnHubung, () => MugenApi.post("/api/live-chat/baileys/connect", {}));
+        } catch (e) {
+          MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
+          return;
+        }
+        await muatUlang();
+      });
+      statusBody.appendChild(btnHubung);
+    }
+
+    await muatUlang();
+    const timer = setInterval(() => {
+      if (!document.body.contains(card)) { clearInterval(timer); return; }
+      muatUlang();
+    }, 3000);
+  }
+
   async function render(root) {
     root.innerHTML = "";
     root.appendChild(MugenUI.pageTitle("WhatsApp", MugenIcons.whatsapp));
@@ -266,8 +346,15 @@ const PageWhatsapp = (() => {
     // REVISI Hak Akses (sub-item per tab terpisah, lihat permissions.py::
     // PERMISSION_TREE): dulu DUA tab ini Owner-only murni -- SEKARANG
     // masing-masing punya saklar sendiri (izin_whatsapp_notifikasi_booking/
-    // izin_whatsapp_reminder_absensi), Owner tetap lihat semua.
-    const ALL_TABS = { "Notifikasi Booking": "izin_whatsapp_notifikasi_booking", "Reminder Absensi": "izin_whatsapp_reminder_absensi" };
+    // izin_whatsapp_reminder_absensi), Owner tetap lihat semua. Tab ketiga
+    // "Hubungkan Live Chat" (BARU) pakai izin_live_chat_lihat -- key yang
+    // SAMA dipakai menu Live Chat sendiri (nav.js/router.js), supaya siapa
+    // pun yang boleh membalas percakapan juga boleh mengelola koneksinya.
+    const ALL_TABS = {
+      "Notifikasi Booking": "izin_whatsapp_notifikasi_booking",
+      "Reminder Absensi": "izin_whatsapp_reminder_absensi",
+      "Hubungkan Live Chat": "izin_live_chat_lihat",
+    };
     const user = MugenState.getUser();
     let tabsLolos = Object.keys(ALL_TABS);
     if (user.role !== "admin") {
@@ -285,6 +372,7 @@ const PageWhatsapp = (() => {
       body.innerHTML = "";
       if (activeTab === "Notifikasi Booking") await renderNotifikasiBooking(body, opts);
       else if (activeTab === "Reminder Absensi") await renderReminderAbsensi(body, opts);
+      else if (activeTab === "Hubungkan Live Chat") await renderHubungkanLiveChat(body);
     }
 
     const tabsCtl = MugenUI.tabs(tabItems, { onChange: (tab) => renderBody(tab) });

@@ -1820,7 +1820,7 @@
 // push_service.kirim_ke_role, pastikan tepat 1x panggilan per checkout,
 // payload benar) + injeksi DOM frontend lewat Playwright (baris baru
 // tampil seketika tanpa reload/klik apa pun).
-const ASSET_VERSION = "411";
+const ASSET_VERSION = "412";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
@@ -1866,6 +1866,11 @@ const _APP_SHELL_BER_VERSI = [
   "/app/js/nav.js",
   "/app/js/booking_notif.js",
   "/app/js/izin_notif.js",
+  // FITUR BARU Persistent Floating Live Chat: file baru non-lazy, harus
+  // terdaftar di sini juga (lihat catatan v70->v71 di dekat
+  // booking_notif.js -- semua modul app-wide sejak boot wajib masuk
+  // APP_SHELL, lazy ATAU tidak).
+  "/app/js/live_chat_widget.js",
   "/app/js/push_notif.js",
   "/app/js/native_app.js",
   "/app/js/page_loader.js",

@@ -3,13 +3,22 @@
 // arsitektur lengkap -- PERMINTAAN Owner: HANYA lewat koneksi WhatsApp Web
 // sendiri/Baileys, jalur webhook Fonnte sudah dihapus total).
 //
-// Layout: kartu "Hubungkan WhatsApp" (status/QR Baileys) di atas, lalu 2
-// kolom -- daftar kontak (kiri) + thread chat kontak yang sedang dibuka
-// (kanan). Membuka sebuah thread otomatis menandai SEMUA pesan di thread
-// itu "dibuka di Rivoir" (lihat GET /api/live-chat/pesan/{nomor_wa} di
-// backend) -- inilah yang memicu hitung mundur retensi otomatis (gambar 24
-// jam, teks 7 hari, PERMINTAAN Owner: pesan yang belum pernah dibuka TIDAK
-// PERNAH dihapus).
+// Layout: 2 kolom -- daftar kontak (kiri) + thread chat kontak yang sedang
+// dibuka (kanan). Kartu "Hubungkan WhatsApp" (status/QR Baileys) yang
+// SEBELUMNYA ada di atas halaman ini sudah DIPINDAH ke menu WhatsApp (lihat
+// catatan di dekat render() di bawah). Membuka sebuah thread otomatis
+// menandai SEMUA pesan di thread itu "dibuka di Rivoir" (lihat GET
+// /api/live-chat/pesan/{nomor_wa} di backend) -- inilah yang memicu hitung
+// mundur retensi otomatis (gambar 24 jam, teks 7 hari, PERMINTAAN Owner:
+// pesan yang belum pernah dibuka TIDAK PERNAH dihapus).
+//
+// REVISI (Persistent Floating Live Chat, PERMINTAAN Owner): halaman penuh
+// ini TETAP ada (berguna untuk triase banyak percakapan sekaligus di layar
+// lebar) -- percakapan yang SAMA juga tersedia lewat widget mengambang di
+// SEMUA halaman (lihat live_chat_widget.js), dua-duanya memakai endpoint
+// backend yang SAMA, state/cache TIDAK dibagi di antara keduanya (tiap
+// buka salah satunya fetch sendiri -- konsekuensinya ringan, data percakapan
+// bukan sesuatu yang mahal untuk di-fetch ulang).
 
 const PageLiveChat = (() => {
   let _kontakList = [];
@@ -137,87 +146,17 @@ const PageLiveChat = (() => {
     }
   }
 
-  // FITUR Live Chat via Baileys (PERMINTAAN Owner: HANYA lewat koneksi
-  // WhatsApp Web sendiri -- jalur Fonnte sudah dihapus total, lihat
-  // docstring backend live_chat_baileys_db.py). Polling status tiap 3
-  // detik, berhenti sendiri begitu kartu ini sudah tidak ada di DOM lagi
-  // (pola SAMA PERSIS pollTimer di pages/booking.js -- cek
-  // document.body.contains(), bukan listener hashchange terpisah).
-  async function _renderKartuBaileys(card) {
-    const body = MugenUI.el("div");
-    card.appendChild(body);
-
-    async function muatUlang() {
-      let status;
-      try {
-        status = await MugenApi.get("/api/live-chat/baileys/status");
-      } catch (e) {
-        return; // gagal diam-diam, polling berikutnya coba lagi
-      }
-      body.innerHTML = "";
-
-      if (status.status === "tersambung") {
-        body.appendChild(MugenUI.el("div", { style: "font-weight:700;color:var(--accent);margin-bottom:8px;" },
-          `Tersambung sebagai ${status.nomor_tersambung || "-"}`));
-        const btnPutus = MugenUI.el("button", { class: "btn-danger" }, "Putuskan");
-        btnPutus.addEventListener("click", async () => {
-          if (!(await MugenUI.confirmModal({
-            message: "WhatsApp toko akan diputus dari Rivoir -- Live Chat tidak bisa kirim/terima pesan sampai dihubungkan lagi. Lanjutkan?",
-            danger: true,
-          }))) return;
-          await MugenUI.withButtonLoading(btnPutus, () => MugenApi.post("/api/live-chat/baileys/putuskan", {}));
-          await muatUlang();
-        });
-        body.appendChild(btnPutus);
-        return;
-      }
-
-      if (status.status === "menunggu_scan") {
-        body.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-bottom:8px;" },
-          "Buka WhatsApp di HP toko -> Pengaturan -> Perangkat Tertaut -> Tautkan Perangkat, lalu arahkan kamera ke kode ini."));
-        try {
-          const blob = await MugenApi.fetchBlob("/api/live-chat/baileys/qr.png");
-          const url = URL.createObjectURL(blob);
-          body.appendChild(MugenUI.el("img", { src: url, alt: "Kode QR WhatsApp", style: "width:220px;height:220px;" }));
-        } catch (e) {
-          body.appendChild(MugenUI.el("div", { class: "subtitle" }, "Kode QR belum siap, menunggu..."));
-        }
-        return;
-      }
-
-      // belum_terhubung / terputus
-      body.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-bottom:8px;" },
-        "Hubungkan WhatsApp toko dulu sebelum bisa kirim/terima pesan di Live Chat -- termasuk pesan " +
-        "yang diketik manual dari HP toko (bukan lewat kotak balas di bawah)."));
-      const btnHubung = MugenUI.el("button", { class: "btn-primary" }, "Hubungkan WhatsApp Toko");
-      btnHubung.addEventListener("click", async () => {
-        try {
-          await MugenUI.withButtonLoading(btnHubung, () => MugenApi.post("/api/live-chat/baileys/connect", {}));
-        } catch (e) {
-          MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
-          return;
-        }
-        await muatUlang();
-      });
-      body.appendChild(btnHubung);
-    }
-
-    await muatUlang();
-    const timer = setInterval(() => {
-      if (!document.body.contains(card)) { clearInterval(timer); return; }
-      muatUlang();
-    }, 3000);
-  }
-
+  // REVISI (PERMINTAAN Owner, Persistent Floating Live Chat): kartu
+  // "Hubungkan WhatsApp" (status/QR Baileys) DIPINDAH ke menu WhatsApp
+  // (pages/whatsapp.js::renderHubungkanLiveChat(), tab "Hubungkan Live
+  // Chat") -- kredensial sensitif ditempatkan terpisah dari percakapan
+  // sehari-hari. Halaman ini sekarang murni Inbox (daftar kontak + thread);
+  // percakapan yang sama juga tersedia lewat widget mengambang di semua
+  // halaman (lihat live_chat_widget.js) -- keduanya memakai endpoint
+  // backend yang SAMA, tidak ada API baru.
   async function render(root) {
     root.innerHTML = "";
     root.appendChild(MugenUI.pageTitle("Live Chat", MugenIcons.liveChat));
-
-    const baileysCard = MugenUI.el("div", { class: "card" }, [
-      MugenUI.el("h2", {}, "Hubungkan WhatsApp"),
-    ]);
-    root.appendChild(baileysCard);
-    _renderKartuBaileys(baileysCard);
 
     const layout = MugenUI.el("div", { class: "card live-chat-layout" });
     _elemKontakList = MugenUI.el("div", { class: "live-chat-kontak-list" });
