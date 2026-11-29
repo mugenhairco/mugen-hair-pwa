@@ -61,6 +61,7 @@ from booking_sumber_migrasi import migrasi_booking_sumber  # FITUR Booking Mandi
 from booking_status_token_migrasi import migrasi_booking_status_token  # FITUR Link Cek Status Booking Langsung: kolom status_token di bookings (idempotent)
 from booking_dilihat_migrasi import migrasi_booking_dilihat  # FITUR Unread Row Highlight: kolom dilihat di bookings (idempotent)
 from booking_notif_dimatikan_migrasi import migrasi_booking_notif_dimatikan  # FITUR Matikan Notifikasi Suara per-Booking: kolom notif_suara_dimatikan di bookings (idempotent)
+from booking_upload_rekap_migrasi import migrasi_booking_upload_rekap  # FITUR Upload Manual Transaksi Hari Ini -> Rekap: kolom diupload_ke_rekap/diupload_at di bookings (idempotent)
 from produk_migrasi import migrasi_produk
 from bonus_service_migrasi import migrasi_bonus_service
 from tampilan_migrasi import migrasi_tampilan
@@ -114,7 +115,7 @@ from booking_slug_migrasi import migrasi_booking_slug  # FITUR URL Booking Publi
 from booking_gateway_migrasi import migrasi_booking_gateway  # Implementasi Payment Gateway & Riwayat Transaksi Multi-Tenant: tabel booking_payment_transactions/booking_payment_status_log (idempotent)
 from faspay_settlement_migrasi import migrasi_faspay_settlement  # Settlement Faspay per Terminal (Tenant): tabel faspay_settlements/faspay_settlement_items (idempotent)
 from snap_payment_migrasi import migrasi_snap_payment  # Migrasi Faspay SNAP Advance: tabel snap_payment_transactions/snap_payment_status_log TERPADU Booking+SaaS Billing (idempotent)
-from routers import auth_router, dashboard, input_data, rekap, pengeluaran, pengaturan, produk, booking, website, slip_gaji, kasbon, komisi, reimburse, izin_cuti, pemasukan, uang_kas, data_non_barber, manual_customer, pos, superadmin, branding, subscription, billing, billing_webhook, landing, tenant_registration, payment_gateway, booking_gateway_webhook, transaction_report, gateway_notification, attendance, uang_harian_dinamis, push, snap_advance, faspay_settlement, faspay_settlement_superadmin, cron_reminder, cron_purge_data, sales, absen_mandiri, live_chat, live_chat_baileys, cron_live_chat_purge
+from routers import auth_router, dashboard, input_data, rekap, pengeluaran, pengaturan, produk, booking, website, slip_gaji, kasbon, komisi, reimburse, izin_cuti, pemasukan, uang_kas, data_non_barber, manual_customer, pos, superadmin, branding, subscription, billing, billing_webhook, landing, tenant_registration, payment_gateway, booking_gateway_webhook, transaction_report, gateway_notification, attendance, uang_harian_dinamis, push, snap_advance, faspay_settlement, faspay_settlement_superadmin, cron_reminder, cron_purge_data, sales, absen_mandiri, live_chat, live_chat_baileys, cron_live_chat_purge, cron_pos_upload
 
 # FITUR BARU Monitoring Error (Sentry, PERMINTAAN Owner): opt-in murni lewat
 # env var SENTRY_DSN -- kosong (default, belum diisi) -> sentry_sdk TIDAK
@@ -421,6 +422,7 @@ app.include_router(live_chat.authed_router)
 app.include_router(live_chat_baileys.authed_router)
 app.include_router(live_chat_baileys.internal_router)
 app.include_router(cron_live_chat_purge.router)
+app.include_router(cron_pos_upload.router)
 
 
 @app.on_event("startup")
@@ -518,6 +520,7 @@ async def on_startup():
         migrasi_booking_status_token()  # FITUR Link Cek Status Booking Langsung: kolom status_token di bookings (idempotent)
         migrasi_booking_dilihat()  # FITUR Unread Row Highlight: kolom dilihat di bookings (idempotent)
         migrasi_booking_notif_dimatikan()  # FITUR Matikan Notifikasi Suara per-Booking: kolom notif_suara_dimatikan di bookings (idempotent)
+        migrasi_booking_upload_rekap()  # FITUR Upload Manual Transaksi Hari Ini -> Rekap: kolom diupload_ke_rekap/diupload_at di bookings (idempotent)
         migrasi_produk()        # REVISI: harga_modal/harga_jual produk + snapshot harga di produk_mutasi (idempotent)
         migrasi_bonus_service() # REVISI: seed Setting Bonus Service & Setting Uang Harian dari hardcode lama (idempotent)
         migrasi_tampilan()      # REVISI UI/UX: kolom users.tema untuk Dark/Light Mode per akun (idempotent)

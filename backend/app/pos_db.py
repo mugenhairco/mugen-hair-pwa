@@ -110,6 +110,24 @@ def init_pos_db():
             conn.execute("ALTER TABLE pos_transaksi ADD COLUMN uang_diterima INTEGER")
         if "kembalian" not in kolom_pt:
             conn.execute("ALTER TABLE pos_transaksi ADD COLUMN kembalian INTEGER")
+        # FITUR BARU Upload Manual Transaksi Hari Ini -> Rekap (PERMINTAAN
+        # Owner): transaksi POS yang baru lunas TIDAK LAGI otomatis masuk
+        # Rekap/terlihat barber lain -- Kasir harus menekan tombol upload
+        # (atau menunggu auto-upload jam 23:59 WIB), lihat rekap_gabungan_
+        # db.py::upload_transaksi_hari_ini()/_ambil_kontribusi_pos().
+        # Backfill SEKALI SAJA (blok `if` ini cuma jalan pas kolom baru
+        # pertama kali ditambahkan, tidak pernah lagi setelahnya): transaksi
+        # LAMA yang sudah 'lunas' SEBELUM fitur ini ada sudah terlanjur masuk
+        # Rekap lewat jalur otomatis LAMA -- WAJIB ditandai 1 di sini, BUKAN
+        # dibiarkan default 0, supaya kalau nanti ada aksi "undo" (hapus
+        # transaksi/reset) menyentuh tanggal lama, rebuild TIDAK keliru
+        # menganggapnya "belum diupload" lalu malah menghapus kontribusi
+        # yang sudah benar dari Rekap.
+        if "diupload_ke_rekap" not in kolom_pt:
+            conn.execute("ALTER TABLE pos_transaksi ADD COLUMN diupload_ke_rekap INTEGER NOT NULL DEFAULT 0")
+            conn.execute("UPDATE pos_transaksi SET diupload_ke_rekap = 1 WHERE status = 'lunas'")
+        if "diupload_at" not in kolom_pt:
+            conn.execute("ALTER TABLE pos_transaksi ADD COLUMN diupload_at TEXT")
         # `service_id`/`produk_id` SENGAJA TANPA "FOREIGN KEY ... REFERENCES"
         # (pola sama seperti manual_customer_transaksi_service, lihat catatan
         # lengkap "HOTFIX DEPLOY" di manual_customer_db.py -- tabel
@@ -593,15 +611,19 @@ def _kirim_notifikasi_push_pos_lunas(pos: dict) -> None:
 
 
 def _proses_setelah_lunas(pos: dict) -> None:
-    """Pecah SATU pembayaran yang baru lunas jadi dua cascade terpisah
-    (PERMINTAAN Owner -- "satu kali scan untuk Service + Produk, tapi
-    rekapannya nanti terpisah"): Service -> rebuild baris Rekap gabungan
-    POS+Booking 1x/barber/hari (lihat rekap_gabungan_db.py), Produk ->
-    reuse TOTAL database.jual_produk() per item (TIDAK diagregasi, lihat
-    docstring modul)."""
-    for b in pos["daftar_barber"]:
-        if b["barber_id"] is not None:
-            rekap_gabungan_db.rebuild_transaksi_pos_booking_barber_hari(pos["tenant_id"], b["barber_id"], pos["tanggal"])
+    """Cascade Produk begitu SATU pembayaran baru lunas: reuse TOTAL
+    database.jual_produk() per item (TIDAK diagregasi, lihat docstring
+    modul).
+
+    REVISI Upload Manual Transaksi Hari Ini -> Rekap (PERMINTAAN Owner):
+    cascade Service (rebuild baris Rekap gabungan POS+Booking) yang
+    SEBELUMNYA ada di sini SUDAH DIHAPUS -- transaksi yang baru lunas
+    TIDAK LAGI otomatis masuk Rekap/terlihat barber lain, Kasir harus
+    menekan tombol upload (atau menunggu auto-upload jam 23:59 WIB), lihat
+    rekap_gabungan_db.py::upload_transaksi_hari_ini(). Transaksi ini TETAP
+    langsung tampil di tab "Transaksi Hari Ini" (get_transaksi_hari_ini()
+    di bawah TIDAK bergantung pada rebuild ini sama sekali -- baca
+    langsung dari pos_transaksi/bookings)."""
     for item in pos["daftar_produk"]:
         try:
             mutasi_id = jual_produk(
@@ -653,15 +675,50 @@ def get_rekap_transaksi_ids(pos_id: int) -> list:
     if pos is None:
         return []
     barber_ids = {b["barber_id"] for b in pos["daftar_barber"] if b.get("barber_id") is not None}
+    return get_rekap_transaksi_ids_untuk_barber(pos["tanggal"], barber_ids)
+
+
+def get_rekap_transaksi_ids_untuk_barber(tanggal: str, barber_ids) -> list:
+    """SAMA PERSIS get_rekap_transaksi_ids() di atas (dipakai sebagai
+    primitive bersama), tapi menerima SET barber_id langsung -- dipakai
+    routers/pos.py setelah rekap_gabungan_db.upload_transaksi_hari_ini()
+    (tombol upload manual Kasir, PERMINTAAN Owner): upload bisa melibatkan
+    BANYAK barber sekaligus dalam satu klik, bukan cuma barber dari SATU
+    pos_transaksi seperti pemanggil lama (lunas/verifikasi satu transaksi)."""
+    barber_ids = set(barber_ids)
     if not barber_ids:
         return []
     with get_conn() as conn:
         placeholder = ", ".join("?" for _ in barber_ids)
         rows = conn.execute(
             f"SELECT id FROM transaksi WHERE tanggal = ? AND sumber = ? AND barber_id IN ({placeholder})",
-            [pos["tanggal"], rekap_gabungan_db.SUMBER_POS_BOOKING, *barber_ids],
+            [tanggal, rekap_gabungan_db.SUMBER_POS_BOOKING, *barber_ids],
         ).fetchall()
     return [r["id"] for r in rows]
+
+
+def ada_transaksi_belum_diupload(tenant_id: int, tanggal: str) -> bool:
+    """FITUR BARU Upload Manual Transaksi Hari Ini -> Rekap (PERMINTAAN
+    Owner): True kalau MASIH ADA pos_transaksi (status='lunas') ATAU
+    bookings (terverifikasi+aktif) untuk tenant+tanggal ini yang
+    `diupload_ke_rekap=0` -- dipakai get_transaksi_hari_ini() (field
+    "ada_belum_diupload") dan routers/pos.py setelah upload (untuk
+    konfirmasi balik ke frontend)."""
+    with get_conn() as conn:
+        ada_pos = conn.execute(
+            "SELECT 1 FROM pos_transaksi WHERE tenant_id = ? AND tanggal = ? "
+            "AND status = 'lunas' AND diupload_ke_rekap = 0 LIMIT 1",
+            (tenant_id, tanggal),
+        ).fetchone()
+        if ada_pos:
+            return True
+        ada_booking = conn.execute(
+            "SELECT 1 FROM bookings WHERE tenant_id = ? AND tanggal = ? "
+            "AND status_pembayaran = 'terverifikasi' AND status_booking = 'aktif' "
+            "AND diupload_ke_rekap = 0 LIMIT 1",
+            (tenant_id, tanggal),
+        ).fetchone()
+        return ada_booking is not None
 
 
 def reset_hari_pos(tenant_id: int, tanggal: str) -> None:
@@ -915,4 +972,10 @@ def get_transaksi_hari_ini(tenant_id: int, tanggal: str) -> dict:
         "rincian_service": rincian_service,
         "total_tips": total_tips,
         "total_produk": total_produk,
+        # FITUR BARU Upload Manual Transaksi Hari Ini -> Rekap (PERMINTAAN
+        # Owner): dipakai kartu Detail (pages/pos.js) menentukan tampilan
+        # tombol upload (ikon upload) vs indikator "sudah diupload" (ikon
+        # centang) -- True kalau MASIH ADA transaksi lunas/terverifikasi
+        # hari ini yang belum pernah ditandai diupload.
+        "ada_belum_diupload": ada_transaksi_belum_diupload(tenant_id, tanggal),
     }

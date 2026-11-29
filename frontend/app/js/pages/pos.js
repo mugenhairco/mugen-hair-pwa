@@ -1885,6 +1885,48 @@ const PagePos = (() => {
       // service per-nama (dijumlahkan satu hari, lintas Kasir+Booking
       // Online -- lihat pos_db.get_transaksi_hari_ini()) + Total Tips +
       // Total Produk. Dipicu tombol link "Detail" di bawah tabel Service.
+      // FITUR BARU Upload Manual Transaksi Hari Ini -> Rekap (PERMINTAAN
+      // Owner): tombol icon-only pojok kanan BAWAH kartu Detail (mirror
+      // .modal-close-x yang sudah ada di pojok kanan ATAS, lihat style.css)
+      // -- ikon upload selama MASIH ADA transaksi belum diupload (`hasil.
+      // ada_belum_diupload`), berubah jadi centang non-aktif begitu semua
+      // sudah diupload. `hasil` di sini SAMA referensinya dengan objek yang
+      // tersimpan di _cacheTransaksiHariIni.data (lihat tampilkanData()) --
+      // memutakhirkan hasil.ada_belum_diupload langsung di sini otomatis
+      // ikut tersimpan di cache, modal berikutnya konsisten tanpa fetch ulang.
+      function _tombolUploadRekap() {
+        const belumDiupload = !!hasil.ada_belum_diupload;
+        const attrsBtn = {
+          type: "button", class: "aksi-btn modal-upload-btn",
+          "aria-label": belumDiupload ? "Upload ke Rekap" : "Sudah diupload",
+          title: belumDiupload ? "Upload transaksi hari ini ke Rekap" : "Semua transaksi hari ini sudah diupload",
+          html: belumDiupload ? MugenIcons.upload : MugenIcons.checkCircle,
+        };
+        if (!belumDiupload) attrsBtn.disabled = true; // JANGAN pernah kirim disabled:false (lihat catatan atribut boolean el())
+        const btn = MugenUI.el("button", attrsBtn);
+        if (belumDiupload) {
+          btn.addEventListener("click", async () => {
+            if (!(await MugenUI.confirmModal({
+              message: "Upload transaksi ini ke rekap dan bagikan ke seluruh akun barber?",
+              confirmText: "Upload",
+            }))) return;
+            try {
+              const hasilUpload = await MugenUI.withButtonLoading(btn, () => MugenApi.post("/api/pos/transaksi-hari-ini/upload", {}));
+              MugenUI.toast("Transaksi berhasil diupload ke Rekap.", "success", { force: true });
+              hasil.ada_belum_diupload = false;
+              btn.innerHTML = MugenIcons.checkCircle;
+              btn.title = "Semua transaksi hari ini sudah diupload";
+              btn.setAttribute("aria-label", "Sudah diupload");
+              btn.disabled = true;
+              suntikKeRekap(hasilUpload.rekap_transaksi_ids);
+            } catch (e) {
+              MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
+            }
+          });
+        }
+        return btn;
+      }
+
       function bukaDetailTransaksi() {
         const rincianService = hasil.rincian_service || [];
         MugenUI.infoModal({
@@ -1910,6 +1952,10 @@ const PagePos = (() => {
             MugenUI.el("hr"),
             barisRincian("Total Transaksi", hasil.total_keseluruhan, true),
             ...barisPenyesuaian,
+            // Spacer -- jaga jarak supaya baris terakhir di atas tidak
+            // ketutupan tombol upload mengambang di pojok kanan bawah.
+            MugenUI.el("div", { style: "height:36px;" }),
+            _tombolUploadRekap(),
           ],
         });
       }
