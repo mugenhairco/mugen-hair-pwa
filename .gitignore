@@ -51,6 +51,12 @@ node_modules/
 frontend/playwright-report/
 frontend/test-results/
 
+# graphify (alat eksternal, dipasang atas permintaan Owner) -- graphify-out/
+# berisi output knowledge-graph yang dihasilkan ulang tiap `graphify` dijalankan
+# (graph.json/html bisa puluhan MB, plus file cache sementara), bukan kode
+# proyek -- tidak perlu ikut masuk git.
+graphify-out/
+
 # Editor
 .vscode/
 .idea/
