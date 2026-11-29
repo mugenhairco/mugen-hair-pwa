@@ -1,14 +1,20 @@
 """routers/cron_live_chat_purge.py — Endpoint pemicu EKSTERNAL untuk
-Retensi Otomatis Live Chat
+Pembersihan Bulanan Live Chat
 =============================================================================
 SATU-SATUNYA endpoint di sini SENGAJA TIDAK memakai sesi login/tenant sama
 sekali -- pola SAMA PERSIS routers/cron_reminder.py & routers/
 cron_purge_data.py, dipanggil layanan penjadwal GRATIS dari LUAR aplikasi
-(mis. cron-job.org), BUKAN dari frontend. HARUS dipanggil SERING (disarankan
-tiap 1 jam) -- BEDA dari cron_purge_data.py yang bulanan, karena retensi
-gambar di sini cuma 24 jam (lihat live_chat_db.py -- jam dihitung SEJAK
-dibuka_di_rivoir_at, bukan sejak dibuat, jadi keterlambatan menjalankan
-cron ini TIDAK menghapus apa pun sebelum waktunya, cuma menunda hapusnya).
+(mis. cron-job.org), BUKAN dari frontend.
+
+REVISI (PERMINTAAN Owner, diseragamkan dengan jadwal Pembersihan Data
+Bulanan Otomatis -- lihat data_purge_db.py/routers/cron_purge_data.py):
+jadwal LAMA ("HARUS dipanggil sering, disarankan tiap 1 jam") sudah TIDAK
+berlaku -- endpoint ini SEKARANG dipanggil SATU KALI SEBULAN (layanan
+penjadwal dikonfigurasi dengan jadwal bulanan, tanggal 10, SAMA PERSIS
+hari yang dipakai cron_purge_data.py), menghapus seluruh pesan sebelum
+tanggal 1 bulan berjalan (lihat live_chat_db.hapus_kedaluwarsa()). TIDAK
+ada arsip PDF (beda dari sebagian kategori cron_purge_data.py, PERMINTAAN
+Owner eksplisit untuk Live Chat).
 
 Dilindungi kunci rahasia TERPISAH (env var CRON_LIVE_CHAT_PURGE_SECRET,
 diisi manual lewat dashboard Render, TIDAK PERNAH ikut git) dikirim layanan

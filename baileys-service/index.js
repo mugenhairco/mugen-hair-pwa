@@ -38,7 +38,7 @@
 const express = require("express");
 const pino = require("pino");
 const makeWASocket = require("@whiskeysockets/baileys").default;
-const { DisconnectReason, Browsers, fetchLatestBaileysVersion } = require("@whiskeysockets/baileys");
+const { DisconnectReason, Browsers, fetchLatestBaileysVersion, toNumber, jidDecode } = require("@whiskeysockets/baileys");
 
 const backend = require("./backend-client");
 
@@ -60,8 +60,25 @@ const PORT = process.env.PORT || 3000;
 // auth_state tersimpan, jadi tidak perlu scan QR ulang.
 const sockets = new Map();
 
+// BUGFIX (laporan Owner: nomor WhatsApp yang tampil di Live Chat kadang
+// tidak sesuai/salah, satu customer bisa "terpecah" jadi 2 nomor_wa
+// berbeda): SEBELUMNYA fungsi ini cuma `jid.split("@")[0]" -- JID WhatsApp
+// multi-device BISA menyertakan sufiks ":<device>" (mis.
+// "6281234567890:42@s.whatsapp.net" untuk perangkat tertaut ke-42, atau
+// "_<agent>" untuk kasus lain) SEBELUM "@", split naif di atas ikut
+// membawa sufiks itu sebagai "bagian dari nomor" -- pesan dari nomor WA
+// yang SAMA PERSIS bisa tersimpan dengan nomor_wa yang BEDA (satu dengan
+// sufiks, satu tanpa) tergantung device mana yang terakhir mengirim,
+// memecah SATU percakapan jadi dua baris kontak berbeda di Live Chat.
+// `jidDecode()` (helper RESMI Baileys, dipakai library ini sendiri secara
+// internal -- lihat node_modules/@whiskeysockets/baileys/lib/WABinary/
+// jid-utils.js) mem-parse JID dengan BENAR dan membuang sufiks itu,
+// menyisakan `user` (nomor HP murni, SELALU format kode negara+nomor
+// tanpa "+", mis. "6281234567890") terlepas device mana yang mengirim.
 function _nomorDariJid(jid) {
-  return (jid || "").split("@")[0];
+  const decoded = jidDecode(jid || "");
+  if (decoded && decoded.user) return decoded.user;
+  return (jid || "").split("@")[0].split(":")[0]; // fallback kalau jidDecode gagal (jid kosong/tidak valid)
 }
 
 async function mulaiSocket(tenantId) {
@@ -162,6 +179,21 @@ async function _teruskanPesan(tenantId, msg) {
   // ada laporan pesan tidak muncul/salah nomor, tanpa perlu menebak lagi.
   console.log(`[tenant ${tenantId}] pesan ${arah} dari/ke ${nomorWa}: "${teks.slice(0, 50)}"`);
 
+  // BUGFIX (laporan Owner: waktu pesan yang tampil di Live Chat memakai
+  // waktu KAPAN Rivoir memprosesnya, bukan kapan WhatsApp sungguhan
+  // menerima/mengirim pesan itu -- paling terasa untuk pesan susulan
+  // (tipe event "append", lihat catatan messages.upsert di atas) yang
+  // datang MEMBERONDONG begitu service ini bangun lagi dari tidur: semua
+  // pesan lama itu ikut tercap waktu "sekarang", bukan waktu aslinya).
+  // Baileys SELALU menyertakan messageTimestamp (detik epoch UTC, dari
+  // server WhatsApp sendiri -- lihat decode-wa-message.js) di SETIAP
+  // pesan, termasuk yang "append" -- sebelumnya field ini TIDAK PERNAH
+  // diteruskan ke backend sama sekali. `toNumber()` (helper resmi
+  // Baileys, dipakai library ini sendiri secara internal) berjaga-jaga
+  // kalau suatu saat nilainya berupa objek Long (protobuf), bukan cuma
+  // angka polos.
+  const waktuWaEpoch = toNumber(msg.messageTimestamp) || null;
+
   try {
     await backend.laporPesan(tenantId, {
       arah,
@@ -173,6 +205,7 @@ async function _teruskanPesan(tenantId, msg) {
       nama_kontak: null,
       isi_teks: teks,
       baileys_msg_id: msg.key.id,
+      waktu_wa_epoch: waktuWaEpoch,
     });
   } catch (e) {
     console.error(`[tenant ${tenantId}] gagal lapor pesan:`, e.message);
@@ -236,12 +269,45 @@ app.listen(PORT, () => {
 // aktif) sampai seseorang kebetulan buka halaman Live Chat & klik
 // "Hubungkan" lagi. Dipanggil SEKALI saat proses baru boot -- pakai
 // auth_state yang sudah ada, JADI TIDAK PERLU scan QR ulang.
+//
+// BUGFIX KEDUA (laporan Owner: cron keep-alive jam 7 pagi -- bangun
+// PERTAMA setelah jeda semalaman, jam 23-07 SENGAJA tidak diketuk sama
+// sekali untuk hemat kuota gratis Render -- kadang gagal, Live Chat tetap
+// macet sampai dibuka manual): SEBELUMNYA baris ambilTenantTersambung()
+// di bawah HANYA dicoba SEKALI, tanpa retry sama sekali -- kalau backend
+// Python KEBETULAN juga masih dalam proses bangun di detik yang sama
+// (sangat mungkin terjadi persis jam 7 pagi, dua service terpisah ini
+// sama-sama baru saja tidur semalaman & dibangunkan ping yang sama/
+// berdekatan), panggilan itu gagal (502/timeout) dan di-catch lalu
+// LANGSUNG MENYERAH (return) -- auto-reconnect di atas tidak pernah
+// terjadi, padahal sebenarnya cuma soal timing semata, backend yang
+// dituju akan siap dalam beberapa detik/menit berikutnya. Retry dengan
+// jeda di bawah ini (total percobaan ~2 menit) memberi waktu backend
+// Python menyelesaikan proses bangunnya sendiri sebelum menyerah
+// sungguhan -- pola SAMA PERSIS _request_baileys_retry() di backend
+// Python (routers/live_chat_baileys.py), arah sebaliknya.
+async function _ambilTenantTersambungRetry() {
+  const PERCOBAAN_MAKS = 8;
+  const JEDA_MS = 15000;
+  let errorTerakhir;
+  for (let percobaan = 1; percobaan <= PERCOBAAN_MAKS; percobaan++) {
+    try {
+      return await backend.ambilTenantTersambung();
+    } catch (e) {
+      errorTerakhir = e;
+      console.error(`Gagal ambil daftar tenant tersambung saat boot (percobaan ${percobaan}/${PERCOBAAN_MAKS}):`, e.message);
+      if (percobaan < PERCOBAAN_MAKS) await new Promise((r) => setTimeout(r, JEDA_MS));
+    }
+  }
+  throw errorTerakhir;
+}
+
 (async () => {
   let tenantIds;
   try {
-    tenantIds = await backend.ambilTenantTersambung();
+    tenantIds = await _ambilTenantTersambungRetry();
   } catch (e) {
-    console.error("Gagal ambil daftar tenant tersambung saat boot:", e.message);
+    console.error("Gagal ambil daftar tenant tersambung saat boot, menyerah:", e.message);
     return;
   }
   for (const tenantId of tenantIds) {

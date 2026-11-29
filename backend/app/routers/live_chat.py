@@ -34,6 +34,10 @@ class KirimBalasanBody(BaseModel):
     pesan: str
 
 
+class PentingBody(BaseModel):
+    penting: bool
+
+
 @authed_router.get("/kontak")
 def ambil_kontak(user: dict = Depends(require_permission("izin_live_chat_lihat"))):
     return live_chat_db.list_kontak(user["tenant_id"])
@@ -60,7 +64,10 @@ def kirim_balasan(nomor_wa: str, body: KirimBalasanBody,
     # dulu lewat kartu "Hubungkan WhatsApp" di halaman Live Chat) sebelum
     # bisa kirim balasan sama sekali.
     if not live_chat_baileys_db.kirim_terpasang(user["tenant_id"]):
-        raise HTTPException(status_code=409, detail="WhatsApp toko belum terhubung -- hubungkan dulu lewat kartu di atas sebelum mengirim pesan.")
+        # REVISI (kartu "Hubungkan WhatsApp" dipindah dari halaman ini ke
+        # menu WhatsApp, lihat pages/whatsapp.js): pesan error diperbarui
+        # supaya tidak lagi merujuk "kartu di atas" yang sudah tidak ada.
+        raise HTTPException(status_code=409, detail="WhatsApp toko belum terhubung -- hubungkan dulu lewat menu WhatsApp sebelum mengirim pesan.")
     try:
         baileys_msg_id = kirim_pesan_lewat_baileys(user["tenant_id"], nomor_wa, body.pesan)
     except Exception as e:
@@ -76,3 +83,21 @@ def ambil_gambar(pesan_id: int, user: dict = Depends(require_permission("izin_li
     if data is None:
         raise HTTPException(status_code=404, detail="Gambar tidak ditemukan.")
     return Response(content=data, media_type=content_type)
+
+
+# FITUR BARU Menu Aksi per percakapan (PERMINTAAN Owner): "Tandai Penting"
+# (toggle, tersimpan permanen lintas reload) + "Hapus" (permanen, bukan
+# sekadar sembunyikan). Izin SAMA PERSIS endpoint lain di router ini
+# (izin_live_chat_lihat) -- TIDAK dibuat izin granular baru supaya tidak
+# menambah cakupan di luar permintaan.
+@authed_router.put("/kontak/{nomor_wa}/penting")
+def ubah_penting(nomor_wa: str, body: PentingBody,
+                  user: dict = Depends(require_permission("izin_live_chat_lihat"))):
+    live_chat_db.set_penting(user["tenant_id"], nomor_wa, body.penting)
+    return {"ok": True}
+
+
+@authed_router.delete("/kontak/{nomor_wa}")
+def hapus_kontak(nomor_wa: str, user: dict = Depends(require_permission("izin_live_chat_lihat"))):
+    jumlah = live_chat_db.hapus_percakapan(user["tenant_id"], nomor_wa)
+    return {"ok": True, "pesan_dihapus": jumlah}

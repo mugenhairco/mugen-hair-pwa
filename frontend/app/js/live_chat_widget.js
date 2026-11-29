@@ -37,16 +37,21 @@ const MugenLiveChatWidget = (() => {
   let _elemPanel = null;
   let _elemHeaderTitle = null;
   let _elemBtnBack = null;
+  let _elemListWrap = null;
   let _elemList = null;
   let _elemThreadWrap = null;
   let _elemThread = null;
   let _elemInputBalas = null;
   let _elemBtnKirim = null;
+  let _tabsCtl = null;
 
   let _isOpenPanel = false;
   let _screen = "list"; // "list" | "thread"
   let _nomorAktif = null;
   let _kontakList = [];
+  // FITUR BARU (PERMINTAAN Owner, SAMA PERSIS pages/live_chat.js): filter
+  // tab "Semua"/"Belum Dibaca"/"Penting" -- MURNI client-side.
+  let _filterAktif = "semua";
 
   function _bolehTampil() {
     if (typeof MugenState === "undefined" || !MugenState.isLoggedIn()) return false;
@@ -92,24 +97,72 @@ const MugenLiveChatWidget = (() => {
 
   // ---- Layar daftar kontak ----
 
+  // Satu kontak lolos filter tab yang sedang aktif -- SAMA PERSIS
+  // pages/live_chat.js::_lolosFilter().
+  function _lolosFilter(k) {
+    if (_filterAktif === "belum_dibaca") return k.belum_dibuka > 0;
+    if (_filterAktif === "penting") return !!k.penting;
+    return true;
+  }
+
+  // FITUR BARU Menu Aksi per percakapan (PERMINTAAN Owner, SAMA PERSIS
+  // pages/live_chat.js): "Tandai Penting" + "Hapus" (permanen).
+  async function _tandaiPenting(nomor, pentingBaru) {
+    try {
+      await MugenApi.put(`/api/live-chat/kontak/${encodeURIComponent(nomor)}/penting`, { penting: pentingBaru });
+      await _muatKontak();
+    } catch (e) {
+      MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
+    }
+  }
+
+  async function _hapusKontak(nomor, nama) {
+    if (!(await MugenUI.confirmModal({
+      message: `Seluruh riwayat percakapan dengan "${nama || nomor}" akan dihapus PERMANEN -- termasuk semua pesan & gambar, tidak bisa dikembalikan. Lanjutkan?`,
+      danger: true,
+    }))) return;
+    try {
+      await MugenApi.del(`/api/live-chat/kontak/${encodeURIComponent(nomor)}`);
+    } catch (e) {
+      MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
+      return;
+    }
+    if (_nomorAktif === nomor) _kembaliKeList();
+    await _muatKontak();
+  }
+
   function _renderListScreen() {
     if (!_elemList) return;
     _elemList.innerHTML = "";
-    if (!_kontakList.length) {
+    const terfilter = _kontakList.filter(_lolosFilter);
+    if (!terfilter.length) {
       _elemList.appendChild(MugenUI.el("div", { class: "subtitle", style: "padding:20px;text-align:center;" },
-        "Belum ada pesan masuk."));
+        _kontakList.length ? "Tidak ada percakapan di kategori ini." : "Belum ada pesan masuk."));
       return;
     }
-    for (const k of _kontakList) {
+    for (const k of terfilter) {
+      const namaChildren = [k.nama_kontak || k.nomor_wa];
+      if (k.penting) namaChildren.push(MugenUI.el("span", { class: "live-chat-penting-dot", title: "Penting" }));
+      const btnAksi = MugenUI.el("button", {
+        type: "button", class: "aksi-btn live-chat-kontak-aksi", "aria-label": "Aksi", html: MugenIcons.moreVertical,
+      });
+      btnAksi.addEventListener("click", (e) => {
+        e.stopPropagation();
+        MugenUI.bukaMenuAksi(btnAksi, [
+          { label: k.penting ? "Lepas Tandai Penting" : "Tandai Penting", onClick: () => _tandaiPenting(k.nomor_wa, !k.penting) },
+          { label: "Hapus", danger: true, onClick: () => _hapusKontak(k.nomor_wa, k.nama_kontak) },
+        ]);
+      });
       const item = MugenUI.el("div", {
         class: "live-chat-kontak-item",
         onclick: () => _bukaThread(k.nomor_wa),
       }, [
         MugenUI.el("div", { class: "live-chat-kontak-top" }, [
-          MugenUI.el("span", { class: "live-chat-kontak-nama" }, k.nama_kontak || k.nomor_wa),
+          MugenUI.el("span", { class: "live-chat-kontak-nama" }, namaChildren),
           MugenUI.el("span", { class: "live-chat-kontak-waktu" }, _formatWaktu(k.waktu_terakhir)),
         ]),
         MugenUI.el("div", { class: "live-chat-kontak-preview" }, k.preview || ""),
+        btnAksi,
       ]);
       if (k.belum_dibuka > 0) {
         item.appendChild(MugenUI.el("span", { class: "badge badge-success live-chat-kontak-badge" }, String(k.belum_dibuka)));
@@ -143,12 +196,13 @@ const MugenLiveChatWidget = (() => {
 
   function _gantiLayar(layar) {
     _screen = layar;
-    _elemList.hidden = layar !== "list";
+    _elemListWrap.hidden = layar !== "list";
     _elemThreadWrap.hidden = layar !== "thread";
     _elemBtnBack.hidden = layar !== "thread";
     _elemHeaderTitle.textContent = layar === "thread"
       ? (_kontakAktifNama() || _nomorAktif)
       : "Live Chat";
+    if (layar === "list" && _tabsCtl) requestAnimationFrame(_tabsCtl.moveIndicator);
   }
 
   function _kontakAktifNama() {
@@ -265,7 +319,16 @@ const MugenLiveChatWidget = (() => {
       MugenUI.el("div", { class: "rfc-header-actions" }, [btnMinimize, btnClose]),
     ]);
 
+    // FITUR BARU Border Penanda Kategori Chat (PERMINTAAN Owner, SAMA
+    // PERSIS pages/live_chat.js): tab "Semua"/"Belum Dibaca"/"Penting" di
+    // atas daftar kontak -- filter MURNI client-side (_lolosFilter()).
+    _tabsCtl = MugenUI.tabs(
+      [{ key: "semua", label: "Semua" }, { key: "belum_dibaca", label: "Belum Dibaca" }, { key: "penting", label: "Penting" }],
+      { initial: _filterAktif, onChange: (key) => { _filterAktif = key; _renderListScreen(); } },
+    );
+    _tabsCtl.bar.classList.add("live-chat-tabs-bar");
     _elemList = MugenUI.el("div", { class: "rfc-list" });
+    _elemListWrap = MugenUI.el("div", { class: "rfc-list-wrap" }, [_tabsCtl.bar, _elemList]);
 
     _elemThread = MugenUI.el("div", { class: "live-chat-thread rfc-thread" });
     _elemInputBalas = MugenUI.el("textarea", { rows: "1", placeholder: "Tulis balasan...",
@@ -280,7 +343,7 @@ const MugenLiveChatWidget = (() => {
 
     _elemPanel = MugenUI.el("div", { class: "rfc-panel", hidden: true }, [
       header,
-      MugenUI.el("div", { class: "rfc-body" }, [_elemList, _elemThreadWrap]),
+      MugenUI.el("div", { class: "rfc-body" }, [_elemListWrap, _elemThreadWrap]),
     ]);
 
     _dom = MugenUI.el("div", { class: "rfc-root" }, [fab, _elemPanel]);

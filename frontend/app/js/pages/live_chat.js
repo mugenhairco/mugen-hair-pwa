@@ -3,14 +3,14 @@
 // arsitektur lengkap -- PERMINTAAN Owner: HANYA lewat koneksi WhatsApp Web
 // sendiri/Baileys, jalur webhook Fonnte sudah dihapus total).
 //
-// Layout: 2 kolom -- daftar kontak (kiri) + thread chat kontak yang sedang
+// Layout: 2 kolom -- daftar kontak (kiri, dengan tab kategori Semua/Belum
+// Dibaca/Penting + menu aksi "⋮" per baris) + thread chat kontak yang sedang
 // dibuka (kanan). Kartu "Hubungkan WhatsApp" (status/QR Baileys) yang
 // SEBELUMNYA ada di atas halaman ini sudah DIPINDAH ke menu WhatsApp (lihat
-// catatan di dekat render() di bawah). Membuka sebuah thread otomatis
-// menandai SEMUA pesan di thread itu "dibuka di Rivoir" (lihat GET
-// /api/live-chat/pesan/{nomor_wa} di backend) -- inilah yang memicu hitung
-// mundur retensi otomatis (gambar 24 jam, teks 7 hari, PERMINTAAN Owner:
-// pesan yang belum pernah dibuka TIDAK PERNAH dihapus).
+// catatan di dekat render() di bawah). Retensi otomatis SEKARANG bulanan,
+// tanggal 10 setiap bulan, cutoff seragam seperti data_purge_db.py (lihat
+// live_chat_db.py::hapus_kedaluwarsa()) -- TIDAK lagi dihitung sejak thread
+// dibuka di Rivoir.
 //
 // REVISI (Persistent Floating Live Chat, PERMINTAAN Owner): halaman penuh
 // ini TETAP ada (berguna untuk triase banyak percakapan sekaligus di layar
@@ -26,6 +26,10 @@ const PageLiveChat = (() => {
   let _elemKontakList = null;
   let _elemThread = null;
   let _elemInputBalas = null;
+  // FITUR BARU (PERMINTAAN Owner): filter tab "Semua"/"Belum Dibaca"/
+  // "Penting" -- MURNI client-side (daftar kontak sudah lengkap di memori
+  // lewat _muatKontak(), filter ulang di sini TIDAK perlu fetch lagi).
+  let _filterAktif = "semua";
 
   function _formatWaktu(iso) {
     if (!iso) return "";
@@ -43,24 +47,80 @@ const PageLiveChat = (() => {
     _renderKontakList();
   }
 
-  function _renderKontakList() {
-    _elemKontakList.innerHTML = "";
-    if (!_kontakList.length) {
-      _elemKontakList.appendChild(MugenUI.el("div", { class: "subtitle", style: "padding:16px;" },
-        "Belum ada pesan masuk."));
+  // FITUR BARU Menu Aksi per percakapan (PERMINTAAN Owner): "Tandai
+  // Penting" (toggle, tersimpan di backend -- lihat live_chat_db.py::
+  // set_penting()) dan "Hapus" (permanen, konfirmasi dulu). Dipanggil
+  // tombol "⋮" (MugenUI.bukaMenuAksi(), pola SAMA PERSIS pages/produk.js).
+  async function _tandaiPenting(nomor, pentingBaru) {
+    try {
+      await MugenApi.put(`/api/live-chat/kontak/${encodeURIComponent(nomor)}/penting`, { penting: pentingBaru });
+      await _muatKontak();
+    } catch (e) {
+      MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
+    }
+  }
+
+  async function _hapusKontak(nomor, nama) {
+    if (!(await MugenUI.confirmModal({
+      message: `Seluruh riwayat percakapan dengan "${nama || nomor}" akan dihapus PERMANEN -- termasuk semua pesan & gambar, tidak bisa dikembalikan. Lanjutkan?`,
+      danger: true,
+    }))) return;
+    try {
+      await MugenApi.del(`/api/live-chat/kontak/${encodeURIComponent(nomor)}`);
+    } catch (e) {
+      MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
       return;
     }
-    for (const k of _kontakList) {
+    if (_nomorAktif === nomor) {
+      _nomorAktif = null;
+      _elemThread.innerHTML = "";
+      _elemThread.appendChild(MugenUI.el("div", { class: "subtitle", style: "padding:32px;text-align:center;" }, "Pilih kontak di sebelah kiri."));
+    }
+    await _muatKontak();
+  }
+
+  // Satu kontak lolos filter tab yang sedang aktif -- lihat docstring
+  // belum_dibuka di live_chat_db.py::list_kontak() (sudah mencerminkan
+  // "belum dibalas lewat WhatsApp asli", BUKAN lagi "belum dibuka di
+  // Rivoir").
+  function _lolosFilter(k) {
+    if (_filterAktif === "belum_dibaca") return k.belum_dibuka > 0;
+    if (_filterAktif === "penting") return !!k.penting;
+    return true;
+  }
+
+  function _renderKontakList() {
+    _elemKontakList.innerHTML = "";
+    const terfilter = _kontakList.filter(_lolosFilter);
+    if (!terfilter.length) {
+      _elemKontakList.appendChild(MugenUI.el("div", { class: "subtitle", style: "padding:16px;" },
+        _kontakList.length ? "Tidak ada percakapan di kategori ini." : "Belum ada pesan masuk."));
+      return;
+    }
+    for (const k of terfilter) {
       const aktif = k.nomor_wa === _nomorAktif;
+      const namaChildren = [k.nama_kontak || k.nomor_wa];
+      if (k.penting) namaChildren.push(MugenUI.el("span", { class: "live-chat-penting-dot", title: "Penting" }));
+      const btnAksi = MugenUI.el("button", {
+        type: "button", class: "aksi-btn live-chat-kontak-aksi", "aria-label": "Aksi", html: MugenIcons.moreVertical,
+      });
+      btnAksi.addEventListener("click", (e) => {
+        e.stopPropagation();
+        MugenUI.bukaMenuAksi(btnAksi, [
+          { label: k.penting ? "Lepas Tandai Penting" : "Tandai Penting", onClick: () => _tandaiPenting(k.nomor_wa, !k.penting) },
+          { label: "Hapus", danger: true, onClick: () => _hapusKontak(k.nomor_wa, k.nama_kontak) },
+        ]);
+      });
       const item = MugenUI.el("div", {
         class: "live-chat-kontak-item" + (aktif ? " active" : ""),
         onclick: () => _bukaThread(k.nomor_wa),
       }, [
         MugenUI.el("div", { class: "live-chat-kontak-top" }, [
-          MugenUI.el("span", { class: "live-chat-kontak-nama" }, k.nama_kontak || k.nomor_wa),
+          MugenUI.el("span", { class: "live-chat-kontak-nama" }, namaChildren),
           MugenUI.el("span", { class: "live-chat-kontak-waktu" }, _formatWaktu(k.waktu_terakhir)),
         ]),
         MugenUI.el("div", { class: "live-chat-kontak-preview" }, k.preview || ""),
+        btnAksi,
       ]);
       if (k.belum_dibuka > 0) {
         item.appendChild(MugenUI.el("span", { class: "badge badge-success live-chat-kontak-badge" }, String(k.belum_dibuka)));
@@ -159,7 +219,19 @@ const PageLiveChat = (() => {
     root.appendChild(MugenUI.pageTitle("Live Chat", MugenIcons.liveChat));
 
     const layout = MugenUI.el("div", { class: "card live-chat-layout" });
+    const kiriCol = MugenUI.el("div", { class: "live-chat-kiri" });
+    // FITUR BARU Border Penanda Kategori Chat (PERMINTAAN Owner): tab
+    // "Semua"/"Belum Dibaca"/"Penting" di atas daftar kontak -- filter
+    // MURNI client-side (lihat _lolosFilter()), tidak fetch ulang.
+    _filterAktif = "semua";
+    const tabsCtl = MugenUI.tabs(
+      [{ key: "semua", label: "Semua" }, { key: "belum_dibaca", label: "Belum Dibaca" }, { key: "penting", label: "Penting" }],
+      { initial: _filterAktif, onChange: (key) => { _filterAktif = key; _renderKontakList(); } },
+    );
+    tabsCtl.bar.classList.add("live-chat-tabs-bar");
+    kiriCol.appendChild(tabsCtl.bar);
     _elemKontakList = MugenUI.el("div", { class: "live-chat-kontak-list" });
+    kiriCol.appendChild(_elemKontakList);
     const kananCol = MugenUI.el("div", { class: "live-chat-kanan" });
     _elemThread = MugenUI.el("div", { class: "live-chat-thread" },
       MugenUI.el("div", { class: "subtitle", style: "padding:32px;text-align:center;" }, "Pilih kontak di sebelah kiri."));
@@ -169,9 +241,10 @@ const PageLiveChat = (() => {
     const formBalas = MugenUI.el("div", { class: "live-chat-form-balas" }, [_elemInputBalas, btnKirim]);
     kananCol.appendChild(_elemThread);
     kananCol.appendChild(formBalas);
-    layout.appendChild(_elemKontakList);
+    layout.appendChild(kiriCol);
     layout.appendChild(kananCol);
     root.appendChild(layout);
+    requestAnimationFrame(tabsCtl.moveIndicator);
 
     _nomorAktif = null;
     await _muatKontak();
