@@ -30,6 +30,18 @@ const PageLiveChat = (() => {
   // "Penting" -- MURNI client-side (daftar kontak sudah lengkap di memori
   // lewat _muatKontak(), filter ulang di sini TIDAK perlu fetch lagi).
   let _filterAktif = "semua";
+  // FITUR BARU Real-Time Update Live Chat (PERMINTAAN Owner: pesan masuk
+  // MAUPUN balasan dari WhatsApp asli toko harus langsung muncul di thread
+  // yang sedang terbuka, TANPA pindah halaman/refresh/minimize). Push
+  // ("live_chat_masuk", lihat suntikPesanMasuk() di bawah) sudah menyuntik
+  // INSTAN begitu diterima -- polling ringan ini SEKADAR jaring pengaman,
+  // karena pengiriman Web Push TIDAK selalu instan/terjamin di semua
+  // perangkat (throttle baterai, dsb). HANYA aktif selagi ADA thread
+  // terbuka (bukan app-wide) -- berhenti sendiri begitu halaman ini
+  // ditinggalkan (dicek tiap tick, pola SAMA PERSIS listener
+  // visibilitychange di bawah) atau thread ditutup.
+  let _pollTimer = null;
+  let _idPesanTerakhir = null;
 
   function _formatWaktu(iso) {
     if (!iso) return "";
@@ -90,11 +102,17 @@ const PageLiveChat = (() => {
   }
 
   function _renderKontakList() {
+    // Posisi scroll disimpan & dipulihkan -- sejak daftar ini ikut
+    // disegarkan tiap tick polling (lihat _pollTick()), tanpa ini admin
+    // yang sedang scroll ke bawah daftar panjang akan "dilempar" balik ke
+    // atas tiap 3 detik.
+    const scrollSebelum = _elemKontakList.scrollTop;
     _elemKontakList.innerHTML = "";
     const terfilter = _kontakList.filter(_lolosFilter);
     if (!terfilter.length) {
       _elemKontakList.appendChild(MugenUI.el("div", { class: "subtitle", style: "padding:16px;" },
         _kontakList.length ? "Tidak ada percakapan di kategori ini." : "Belum ada pesan masuk."));
+      _elemKontakList.scrollTop = scrollSebelum;
       return;
     }
     for (const k of terfilter) {
@@ -127,6 +145,7 @@ const PageLiveChat = (() => {
       }
       _elemKontakList.appendChild(item);
     }
+    _elemKontakList.scrollTop = scrollSebelum;
   }
 
   async function _bungkusGambar(p) {
@@ -160,6 +179,70 @@ const PageLiveChat = (() => {
       _elemThread.appendChild(await _bangunBubble(p));
     }
     _elemThread.scrollTop = _elemThread.scrollHeight;
+    _idPesanTerakhir = pesanList.length ? pesanList[pesanList.length - 1].id : null;
+  }
+
+  function _hentikanPolling() {
+    if (_pollTimer) { clearInterval(_pollTimer); _pollTimer = null; }
+  }
+
+  // Jaring pengaman real-time -- jalan TERUS selagi halaman Live Chat ini
+  // terbuka (bukan cuma saat ada thread aktif, lihat PERMINTAAN Owner
+  // "Sinkronisasi Status Pesan Belum Dibaca": status harus tersinkron
+  // real-time walau admin cuma sedang melihat daftar kontak, belum tentu
+  // membuka thread mana pun) -- berhenti sendiri begitu halaman ditinggalkan
+  // (dicek tiap tick, pola SAMA PERSIS listener visibilitychange di bawah).
+  function _mulaiPolling() {
+    _hentikanPolling();
+    _pollTimer = setInterval(_pollTick, 3000);
+  }
+
+  async function _pollTick() {
+    if (!_elemKontakList || !document.body.contains(_elemKontakList)) {
+      _hentikanPolling();
+      return;
+    }
+    // Selalu segarkan daftar kontak -- inilah yang membuat status "Belum
+    // Dibaca" ikut tersinkron real-time (dibalas via Rivoir/WA asli ATAU
+    // dibaca lewat WA asli, lihat live_chat_db.py::tandai_dibaca_wa_asli())
+    // tanpa perlu pesan baru sama sekali.
+    await _muatKontak();
+    if (_nomorAktif) await _pollThreadBaru(_nomorAktif);
+  }
+
+  // HANYA menambah pesan BARU (id > _idPesanTerakhir) ke bawah thread yang
+  // sedang terbuka, TIDAK render ulang semuanya (supaya gambar yang sudah
+  // tampil tidak diunduh ulang tiap tick & posisi scroll tidak lompat kalau
+  // tidak ada yang baru).
+  async function _pollThreadBaru(nomor) {
+    let pesan;
+    try {
+      pesan = await MugenApi.get(`/api/live-chat/pesan/${encodeURIComponent(nomor)}`);
+    } catch (e) {
+      return; // diam -- koneksi sempat gagal, dicoba lagi tick berikutnya
+    }
+    if (_nomorAktif !== nomor) return; // user sudah pindah kontak selagi fetch berjalan
+    const baruSaja = pesan.filter((p) => _idPesanTerakhir === null || p.id > _idPesanTerakhir);
+    if (!baruSaja.length) return;
+    for (const p of baruSaja) {
+      _elemThread.appendChild(await _bangunBubble(p));
+    }
+    _idPesanTerakhir = pesan[pesan.length - 1].id;
+    _elemThread.scrollTop = _elemThread.scrollHeight;
+  }
+
+  // Dipanggil setelah _kirimBalasan() menyuntik bubble optimis -- supaya
+  // _idPesanTerakhir ikut maju ke id ASLI dari server, poll berikutnya
+  // TIDAK menyuntik pesan yang sama itu dobel (bubble optimis tidak
+  // membawa id sungguhan dari database).
+  async function _sinkronIdTerakhir(nomor) {
+    try {
+      const pesan = await MugenApi.get(`/api/live-chat/pesan/${encodeURIComponent(nomor)}`);
+      if (_nomorAktif === nomor && pesan.length) _idPesanTerakhir = pesan[pesan.length - 1].id;
+    } catch (e) {
+      // diamkan -- poll berikutnya tetap jalan normal, paling buruk satu
+      // pesan ini sempat dobel sekali lalu benar lagi di tick sesudahnya
+    }
   }
 
   async function _bukaThread(nomor) {
@@ -186,6 +269,7 @@ const PageLiveChat = (() => {
         arah: "keluar", jenis: "teks", isi_teks: teks, waktu: new Date().toISOString(),
       }));
       _elemThread.scrollTop = _elemThread.scrollHeight;
+      _sinkronIdTerakhir(_nomorAktif);
     } catch (e) {
       MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
     }
@@ -248,6 +332,7 @@ const PageLiveChat = (() => {
 
     _nomorAktif = null;
     await _muatKontak();
+    _mulaiPolling();
   }
 
   // BUGFIX (laporan Owner: pesan baru tidak langsung muncul walau halaman

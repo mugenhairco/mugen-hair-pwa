@@ -147,6 +147,31 @@ async function mulaiSocket(tenantId) {
     }
   });
 
+  // FITUR BARU Sinkronisasi Status Belum Dibaca (PERMINTAAN Owner, WhatsApp
+  // asli <-> Live Chat Rivoir): WhatsApp mengirim event ini ke SEMUA linked
+  // device (socket Baileys ini salah satunya) begitu sebuah chat dibaca
+  // lewat device LAIN -- termasuk HP toko sendiri (perangkat utama/primary)
+  // -- `unreadCount` turun ke 0 persis saat itu terjadi. Dipakai SEBAGAI
+  // SATU-SATUNYA sumber "sudah dibaca di WhatsApp asli" (lihat docstring
+  // backend live_chat_db.py::tandai_dibaca_wa_asli()/list_kontak()) --
+  // BUKAN dari membuka thread di Rivoir (PERMINTAAN Owner sebelumnya:
+  // status harus ikuti kondisi WhatsApp sungguhan, bukan "dibuka di
+  // Rivoir"). Event ini JUGA bisa muncul massal saat socket baru pertama
+  // kali sinkron (riwayat semua chat) -- aman dilaporkan apa adanya, cuma
+  // menyamakan status dengan kondisi akun yang sungguhan saat itu.
+  sock.ev.on("chats.update", async (updates) => {
+    for (const u of updates) {
+      if (u.unreadCount !== 0 || !u.id) continue;
+      if (u.id.endsWith("@g.us") || u.id === "status@broadcast") continue; // bukan chat pribadi
+      const nomorWa = _nomorDariJid(u.id);
+      try {
+        await backend.laporDibaca(tenantId, nomorWa);
+      } catch (e) {
+        console.error(`[tenant ${tenantId}] gagal lapor dibaca:`, e.message);
+      }
+    }
+  });
+
   return sock;
 }
 

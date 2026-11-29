@@ -1821,6 +1821,10 @@ CREATE TABLE IF NOT EXISTS live_chat_kontak_meta (
     penting    INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (tenant_id, nomor_wa)
 );
+-- FITUR BARU Sinkronisasi Status Belum Dibaca (WhatsApp asli <-> Live Chat
+-- Rivoir, PERMINTAAN Owner) -- lihat docstring live_chat_db.py::
+-- tandai_dibaca_wa_asli()/list_kontak().
+ALTER TABLE live_chat_kontak_meta ADD COLUMN IF NOT EXISTS dibaca_hingga_waktu TEXT;
 """
 
 
