@@ -1979,12 +1979,16 @@ def verifikasi_pembayaran(booking_id: int, oleh: str = None):
                 "pembayaran_diterima_oleh = ? WHERE id = ?",
                 (now, (oleh or "").strip() or None, booking_id),
             )
-    # FITUR Sinkronisasi Booking -> Rekap: dipanggil TANPA guard
-    # `sudah_terverifikasi` (beda dari notifikasi WA di bawah) -- rebuild
-    # idempotent & murah, dan klik dobel/retry webhook yang kebetulan
-    # terjadi SETELAH baris Rekap sempat dihapus manual dari Rekap (lihat
-    # tombol "Hapus Transaksi") akan membangunnya ulang dengan benar juga.
-    rekap_gabungan_db.rebuild_transaksi_pos_booking_barber_hari(booking["tenant_id"], booking["barber_id"], booking["tanggal"])
+    # REVISI Upload Manual Transaksi Hari Ini -> Rekap (PERMINTAAN Owner):
+    # panggilan rebuild_transaksi_pos_booking_barber_hari() yang SEBELUMNYA
+    # ada di sini (dipicu SETIAP kali booking ini terverifikasi, termasuk
+    # klik dobel/retry webhook) SUDAH DIHAPUS -- booking yang baru
+    # terverifikasi TIDAK LAGI otomatis masuk Rekap/terlihat barber lain,
+    # Kasir/Admin harus menekan tombol upload di tab "Transaksi Hari Ini"
+    # (atau menunggu auto-upload jam 23:59 WIB), lihat rekap_gabungan_db.py
+    # ::upload_transaksi_hari_ini(). Booking ini TETAP langsung tampil di
+    # tab itu (pos_db.get_transaksi_hari_ini() baca langsung dari bookings,
+    # tidak bergantung pada rebuild ini).
     if not sudah_terverifikasi:
         _jalankan_di_belakang(_kirim_notifikasi_wa_booking, get_booking(booking_id), "konfirmasi_pembayaran")
 

@@ -738,10 +738,19 @@ CREATE TABLE IF NOT EXISTS pos_transaksi (
     updated_at         TEXT,
     paid_at            TEXT,
     uang_diterima      INTEGER,
-    kembalian          INTEGER
+    kembalian          INTEGER,
+    diupload_ke_rekap  INTEGER NOT NULL DEFAULT 0,
+    diupload_at        TEXT
 );
 ALTER TABLE pos_transaksi ADD COLUMN IF NOT EXISTS uang_diterima INTEGER;
 ALTER TABLE pos_transaksi ADD COLUMN IF NOT EXISTS kembalian INTEGER;
+-- FITUR BARU Upload Manual Transaksi Hari Ini -> Rekap (PERMINTAAN Owner):
+-- lihat docstring lengkap di pos_db.py::init_pos_db() (jalur SQLite) --
+-- backfill SATU KALI untuk baris LAMA ada di _migrasi_upload_rekap() di
+-- bawah (dipanggil dari create_all()), BUKAN di sini (ALTER TABLE polos
+-- tidak bisa membedakan baris lama vs baru).
+ALTER TABLE pos_transaksi ADD COLUMN IF NOT EXISTS diupload_ke_rekap INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE pos_transaksi ADD COLUMN IF NOT EXISTS diupload_at TEXT;
 
 -- `service_id` SENGAJA TANPA "REFERENCES services(id)" -- pola sama
 -- persis manual_customer_transaksi_service di atas (tabel `services`
@@ -1764,6 +1773,15 @@ CREATE TABLE IF NOT EXISTS pos_draft (
 -- dimatikan(), SEPENUHNYA digantikan create_all() ini).
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS notif_suara_dimatikan INTEGER NOT NULL DEFAULT 0;
 
+-- FITUR BARU Upload Manual Transaksi Hari Ini -> Rekap (PERMINTAAN Owner,
+-- booking_upload_rekap_migrasi.py jalur SQLite): booking yang baru
+-- terverifikasi TIDAK LAGI otomatis masuk Rekap -- lihat rekap_gabungan_
+-- db.py::upload_transaksi_hari_ini()/_ambil_kontribusi_booking(). Backfill
+-- SATU KALI untuk baris LAMA ada di _migrasi_upload_rekap() di bawah
+-- (dipanggil dari create_all()), BUKAN di sini.
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS diupload_ke_rekap INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS diupload_at TEXT;
+
 -- FITUR BARU Live Chat (live_chat_db.py) -- Inbox WhatsApp customer
 -- terintegrasi, dua arah lewat koneksi WhatsApp Web sendiri (Baileys, lihat
 -- live_chat_baileys_db.py) -- TIDAK lagi lewat Fonnte (jalur webhook +
@@ -2176,6 +2194,7 @@ def create_all():
         _logger.info("[postgres_schema] create_all(): migrasi billing packages/features selesai (%.2fs).",
                      time.monotonic() - _mulai)
         _migrasi_unique_index_email(conn)
+        _migrasi_upload_rekap(conn)
         _logger.info("[postgres_schema] create_all(): unique index users.email diverifikasi (%.2fs) -- commit transaksi.",
                      time.monotonic() - _mulai)
 
@@ -2296,6 +2315,7 @@ _SEBARAN_FITUR_DEKORATIF_PER_PAKET_POSTGRES = {
 _KUNCI_SEED_FITUR_PAKET = "billing_seed_fitur_nyata_paket_selesai"
 _KUNCI_HAPUS_FITUR_DEKORATIF = "billing_hapus_fitur_tanpa_fungsi_nyata_selesai"
 _KUNCI_SEED_FITUR_BARU_DIGERBANG = "billing_seed_fitur_baru_digerbang_selesai"
+_KUNCI_BACKFILL_UPLOAD_REKAP = "backfill_diupload_ke_rekap_selesai"
 _KUNCI_HAPUS_GERBANG_QRIS = "billing_hapus_gerbang_qris_selesai"
 _KUNCI_SEED_FITUR_DEKORATIF_MARKETING = "billing_seed_fitur_dekoratif_marketing_selesai"
 
@@ -2649,6 +2669,27 @@ def _migrasi_unique_index_email(conn):
         "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_unik ON users (LOWER(email)) "
         "WHERE email IS NOT NULL"
     )
+
+
+def _migrasi_upload_rekap(conn):
+    """FITUR BARU Upload Manual Transaksi Hari Ini -> Rekap (PERMINTAAN
+    Owner) -- versi PostgreSQL, SAMA PERSIS logikanya dengan backfill di
+    pos_db.py::init_pos_db() (jalur SQLite): kolom `diupload_ke_rekap`
+    SELALU di-ADD dengan DEFAULT 0 (lihat ALTER TABLE di atas, dijalankan
+    SETIAP startup) -- itu BENAR untuk baris baru, tapi SALAH untuk baris
+    LAMA (sudah 'lunas'/'terverifikasi' sebelum fitur ini ada, SUDAH
+    terlanjur masuk Rekap lewat jalur otomatis lama). Baris lama itu WAJIB
+    ditandai 1 di sini SEKALI SAJA (lewat flag settings, BUKAN dijalankan
+    ulang tiap startup -- kalau diulang, transaksi yang BELAKANGAN memang
+    sengaja belum diupload Kasir akan ikut salah tertandai)."""
+    if _ambil_flag(conn, _KUNCI_BACKFILL_UPLOAD_REKAP):
+        return
+    conn.execute("UPDATE pos_transaksi SET diupload_ke_rekap = 1 WHERE status = 'lunas'")
+    conn.execute(
+        "UPDATE bookings SET diupload_ke_rekap = 1 "
+        "WHERE status_pembayaran = 'terverifikasi' AND status_booking = 'aktif'"
+    )
+    _set_flag(conn, _KUNCI_BACKFILL_UPLOAD_REKAP)
 
 
 def _normalisasi_urutan_service_kolisi(conn):

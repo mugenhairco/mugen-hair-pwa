@@ -19,6 +19,7 @@ import booking_db
 import payment_provider_client
 import pos_db
 import pos_draft_db
+import rekap_gabungan_db
 import snap_payment_db
 import snap_webhook
 from auth import require_menu_read, require_permission
@@ -260,3 +261,18 @@ def transaksi_hari_ini(tanggal: str = None, user: dict = Depends(require_menu_re
     get_transaksi_hari_ini(). Default hari ini (WIB) kalau `tanggal` tidak
     diisi."""
     return pos_db.get_transaksi_hari_ini(user["tenant_id"], tanggal or _hari_ini_wib())
+
+
+@router.post("/transaksi-hari-ini/upload")
+def upload_transaksi_hari_ini(user: dict = Depends(require_permission("izin_pos_kelola"))):
+    """FITUR BARU Upload Manual Transaksi Hari Ini -> Rekap (PERMINTAAN
+    Owner): tombol ikon upload di kartu Detail (pages/pos.js) -- SELALU
+    hari ini (WIB), tab ini TIDAK punya navigasi tanggal lain. Lihat
+    rekap_gabungan_db.upload_transaksi_hari_ini() untuk logika lengkap
+    (idempotent, aman dipanggil berkali-kali sehari). `rekap_transaksi_ids`
+    dipakai frontend suntik diam-diam ke Rekap (pola SAMA PERSIS payment
+    POS biasa, lihat get_rekap_transaksi_ids())."""
+    tanggal = _hari_ini_wib()
+    hasil = rekap_gabungan_db.upload_transaksi_hari_ini(user["tenant_id"], tanggal)
+    rekap_transaksi_ids = pos_db.get_rekap_transaksi_ids_untuk_barber(tanggal, hasil["barber_ids"])
+    return {"ok": True, **hasil, "rekap_transaksi_ids": rekap_transaksi_ids}

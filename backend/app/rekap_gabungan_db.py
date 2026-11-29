@@ -26,16 +26,40 @@ Manual Customer (sumber='manual_customer') SENGAJA TIDAK ikut digabung di
 sini -- di luar permintaan Owner, tetap baris sendiri seperti sekarang.
 
 `catatan` TIDAK pernah diisi di sini (baik rebuild POS maupun Booking yang
-lama juga tidak pernah mengisi field ini)."""
+lama juga tidak pernah mengisi field ini).
+
+REVISI Upload Manual Transaksi Hari Ini -> Rekap (PERMINTAAN Owner):
+_ambil_kontribusi_pos()/_ambil_kontribusi_booking() di bawah SEKARANG
+HANYA membaca baris yang `diupload_ke_rekap = 1` -- transaksi yang baru
+lunas/terverifikasi TIDAK LAGI otomatis ikut (lihat pos_db.py::
+_proses_setelah_lunas()/booking_db.py::verifikasi_pembayaran(), KEDUANYA
+TIDAK LAGI memanggil rebuild_transaksi_pos_booking_barber_hari() begitu
+status berubah). Satu-satunya jalur yang MENAIKKAN flag ini adalah
+upload_transaksi_hari_ini() di bawah -- dipanggil tombol upload manual
+Kasir (routers/pos.py) ATAU cron otomatis jam 23:59 WIB (routers/
+cron_pos_upload.py). Pemanggil LAMA rebuild_...() yang sifatnya "undo"
+(hapus_transaksi_lunas/reset_hari_pos/batalkan_booking/reschedule/hapus
+booking) TETAP memanggil fungsi ini APA ADANYA -- supaya kontribusi yang
+SUDAH terupload ikut terkoreksi/terhapus kalau sumbernya dibatalkan
+belakangan."""
 
 import logging
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import locks_db
+import tenant_db
 from database import get_conn, hapus_transaksi, tambah_transaksi
 
 logger = logging.getLogger(__name__)
 
 SUMBER_POS_BOOKING = "pos_booking"
+
+WIB = ZoneInfo("Asia/Jakarta")
+
+
+def _sekarang_wib() -> datetime:
+    return datetime.now(WIB)
 
 # BUGFIX UANG (audit "susuri menyeluruh" -- pola sama persis
 # kasbon_db.py::_kunci_per_kasbon / slip_gaji_db.py::_kunci_per_slip):
@@ -64,13 +88,15 @@ def _ambil_kontribusi_pos(tenant_id: int, barber_id: int, tanggal: str):
         service_rows = [dict(r) for r in conn.execute(
             "SELECT pts.service_id FROM pos_transaksi_service pts "
             "JOIN pos_transaksi pt ON pt.id = pts.pos_transaksi_id "
-            "WHERE pt.tenant_id = ? AND pt.tanggal = ? AND pt.status = 'lunas' AND pts.barber_id = ?",
+            "WHERE pt.tenant_id = ? AND pt.tanggal = ? AND pt.status = 'lunas' "
+            "AND pt.diupload_ke_rekap = 1 AND pts.barber_id = ?",
             (tenant_id, tanggal, barber_id),
         ).fetchall()]
         total_tips = conn.execute(
             "SELECT COALESCE(SUM(ptbt.tips), 0) AS total FROM pos_transaksi_barber_tips ptbt "
             "JOIN pos_transaksi pt ON pt.id = ptbt.pos_transaksi_id "
-            "WHERE pt.tenant_id = ? AND pt.tanggal = ? AND pt.status = 'lunas' AND ptbt.barber_id = ?",
+            "WHERE pt.tenant_id = ? AND pt.tanggal = ? AND pt.status = 'lunas' "
+            "AND pt.diupload_ke_rekap = 1 AND ptbt.barber_id = ?",
             (tenant_id, tanggal, barber_id),
         ).fetchone()["total"]
 
@@ -90,7 +116,8 @@ def _ambil_kontribusi_booking(tenant_id: int, barber_id: int, tanggal: str):
             "SELECT bi.service_id FROM booking_items bi "
             "JOIN bookings bk ON bk.id = bi.booking_id "
             "WHERE bk.tenant_id = ? AND bk.tanggal = ? AND bk.barber_id = ? "
-            "AND bk.status_pembayaran = 'terverifikasi' AND bk.status_booking = 'aktif'",
+            "AND bk.status_pembayaran = 'terverifikasi' AND bk.status_booking = 'aktif' "
+            "AND bk.diupload_ke_rekap = 1",
             (tenant_id, tanggal, barber_id),
         ).fetchall()]
 
@@ -162,3 +189,113 @@ def _rebuild_terkunci(tenant_id: int, barber_id: int, tanggal: str) -> None:
 
     items = [{"service_id": sid, "jumlah": qty} for sid, qty in agregat.items()]
     tambah_transaksi(tanggal=tanggal, barber_id=barber_id, items=items, tips=tips, sumber=SUMBER_POS_BOOKING)
+
+
+def upload_transaksi_hari_ini(tenant_id: int, tanggal: str) -> dict:
+    """FITUR BARU Upload Manual Transaksi Hari Ini -> Rekap (PERMINTAAN
+    Owner) -- SATU-SATUNYA fungsi yang menaikkan flag `diupload_ke_rekap`,
+    dipanggil tombol upload manual Kasir (routers/pos.py, tiap klik
+    mengupload SEMUA transaksi hari ini yang BELUM diupload, bisa
+    berkali-kali sehari) MAUPUN cron otomatis jam 23:59 WIB (routers/
+    cron_pos_upload.py, SATU kali per tenant per hari, menyapu SISA yang
+    tidak sempat diupload manual).
+
+    Idempotent: guard `diupload_ke_rekap = 0` di kedua UPDATE di bawah
+    membuat panggilan susulan (klik manual kedua, atau cron SETELAH
+    sempat diupload manual sebagian) HANYA menandai baris yang BENAR-BENAR
+    belum pernah diupload -- tidak pernah menimpa/memproses ulang baris
+    yang sudah ber-flag 1.
+
+    TIDAK PERNAH dobel-hitung di Rekap walau dipanggil berkali-kali sehari:
+    rebuild_transaksi_pos_booking_barber_hari() (dipanggil di bawah, untuk
+    SETIAP barber yang relevan) selalu menghapus baris lama lalu membangun
+    ULANG dari SCRATCH membaca SEMUA kontribusi ber-flag diupload=1 untuk
+    barber+tanggal itu (bukan cuma delta yang baru saja ditandai) -- jadi
+    upload susulan di hari yang sama otomatis menghasilkan SATU baris
+    kumulatif yang benar, menggabungkan upload pertama + susulan."""
+    waktu = _sekarang_wib().isoformat(timespec="seconds")
+    with get_conn() as conn:
+        pos_diupload = conn.execute(
+            "UPDATE pos_transaksi SET diupload_ke_rekap = 1, diupload_at = ? "
+            "WHERE tenant_id = ? AND tanggal = ? AND status = 'lunas' AND diupload_ke_rekap = 0",
+            (waktu, tenant_id, tanggal),
+        ).rowcount
+        booking_diupload = conn.execute(
+            "UPDATE bookings SET diupload_ke_rekap = 1, diupload_at = ? "
+            "WHERE tenant_id = ? AND tanggal = ? AND status_pembayaran = 'terverifikasi' "
+            "AND status_booking = 'aktif' AND diupload_ke_rekap = 0",
+            (waktu, tenant_id, tanggal),
+        ).rowcount
+
+        # Kumpulkan SEMUA barber_id yang relevan tenant+tanggal ini dari
+        # baris yang SEKARANG ber-flag diupload=1 -- SENGAJA termasuk yang
+        # sudah diupload SEBELUMNYA di hari yang sama (bukan cuma barber
+        # yang baru saja ditandai di atas), supaya rebuild_...() di bawah
+        # tetap mengagregasi utuh (lihat docstring di atas soal "tidak
+        # pernah dobel").
+        barber_ids = set()
+        for r in conn.execute(
+            "SELECT DISTINCT pts.barber_id FROM pos_transaksi_service pts "
+            "JOIN pos_transaksi pt ON pt.id = pts.pos_transaksi_id "
+            "WHERE pt.tenant_id = ? AND pt.tanggal = ? AND pt.status = 'lunas' "
+            "AND pt.diupload_ke_rekap = 1 AND pts.barber_id IS NOT NULL",
+            (tenant_id, tanggal),
+        ).fetchall():
+            barber_ids.add(r["barber_id"])
+        for r in conn.execute(
+            "SELECT DISTINCT ptbt.barber_id FROM pos_transaksi_barber_tips ptbt "
+            "JOIN pos_transaksi pt ON pt.id = ptbt.pos_transaksi_id "
+            "WHERE pt.tenant_id = ? AND pt.tanggal = ? AND pt.status = 'lunas' AND pt.diupload_ke_rekap = 1",
+            (tenant_id, tanggal),
+        ).fetchall():
+            barber_ids.add(r["barber_id"])
+        for r in conn.execute(
+            "SELECT DISTINCT barber_id FROM bookings WHERE tenant_id = ? AND tanggal = ? "
+            "AND status_pembayaran = 'terverifikasi' AND status_booking = 'aktif' AND diupload_ke_rekap = 1",
+            (tenant_id, tanggal),
+        ).fetchall():
+            barber_ids.add(r["barber_id"])
+
+    for barber_id in barber_ids:
+        rebuild_transaksi_pos_booking_barber_hari(tenant_id, barber_id, tanggal)
+
+    return {
+        "barber_ids": sorted(barber_ids),
+        "pos_diupload": pos_diupload,
+        "booking_diupload": booking_diupload,
+    }
+
+
+def jalankan_upload_otomatis_harian() -> dict:
+    """FITUR BARU Upload Manual Transaksi Hari Ini -> Rekap (PERMINTAAN
+    Owner, "Upload Otomatis sebelum Pergantian Hari 23:59") -- dipanggil
+    endpoint cron EKSTERNAL (routers/cron_pos_upload.py, dijadwalkan
+    cron-job.org jam 23:59 WIB) SEKALI SEHARI: sapu SEMUA tenant (TIDAK
+    disaring status/fitur apa pun -- berlaku untuk SEMUA tenant, BUKAN
+    fitur opsional per-tenant) dan upload SISA transaksi hari itu yang
+    tidak sempat diupload manual Kasir. Satu tenant gagal (exception apa
+    pun) TIDAK menghentikan tenant lain -- dicatat log & dilanjutkan,
+    pola SAMA PERSIS data_purge_db.jalankan_pembersihan()/
+    absensi_reminder_db.jalankan_pengecekan().
+
+    Idempotent (lihat docstring upload_transaksi_hari_ini()) -- tenant
+    yang SEMUA transaksinya sudah diupload manual sepanjang hari itu
+    cukup no-op di sini (guard `diupload_ke_rekap = 0` tidak menemukan
+    apa pun untuk ditandai)."""
+    tanggal = _sekarang_wib().strftime("%Y-%m-%d")
+    ringkasan = {"tanggal": tanggal, "tenant_diperiksa": 0, "tenant_gagal": 0, "per_tenant": {}}
+    for tenant in tenant_db.list_tenants():
+        tenant_id = tenant["id"]
+        if tenant.get("status") != "aktif":
+            continue
+        ringkasan["tenant_diperiksa"] += 1
+        try:
+            hasil = upload_transaksi_hari_ini(tenant_id, tanggal)
+            ringkasan["per_tenant"][tenant_id] = hasil
+        except Exception as e:
+            ringkasan["tenant_gagal"] += 1
+            logger.error(
+                "Upload Otomatis Harian GAGAL untuk tenant_id=%s, tanggal=%s: %s: %s",
+                tenant_id, tanggal, type(e).__name__, e, exc_info=True,
+            )
+    return ringkasan

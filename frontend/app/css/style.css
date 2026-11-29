@@ -1692,6 +1692,24 @@ button:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
 .modal-close-x:hover { background: var(--border); color: var(--text); }
 .modal-close-x:active { transform: scale(0.82); }
 
+/* FITUR BARU Upload Manual Transaksi Hari Ini -> Rekap (PERMINTAAN Owner):
+   tombol ikon upload pojok kanan BAWAH kartu Detail (pages/pos.js) --
+   mirror .modal-close-x di atas (posisi bawah bukan atas), ikon-saja
+   tanpa label, reuse .aksi-btn sebagai dasar (32x32, sudah ada). */
+.modal-upload-btn {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  background: var(--bg-input);
+  box-shadow: var(--shadow-elevated);
+}
+.modal-upload-btn:disabled {
+  color: var(--accent);
+  cursor: default;
+  opacity: 1;
+}
+.modal-upload-btn:disabled:hover { background: var(--bg-input); }
+
 .offline-banner {
   background: var(--danger); color: #fff; text-align: center;
   padding: 8px; font-size: 13px; border-radius: 10px; margin-bottom: 12px;
