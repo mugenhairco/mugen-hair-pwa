@@ -116,6 +116,36 @@ from faspay_settlement_migrasi import migrasi_faspay_settlement  # Settlement Fa
 from snap_payment_migrasi import migrasi_snap_payment  # Migrasi Faspay SNAP Advance: tabel snap_payment_transactions/snap_payment_status_log TERPADU Booking+SaaS Billing (idempotent)
 from routers import auth_router, dashboard, input_data, rekap, pengeluaran, pengaturan, produk, booking, website, slip_gaji, kasbon, komisi, reimburse, izin_cuti, pemasukan, uang_kas, data_non_barber, manual_customer, pos, superadmin, branding, subscription, billing, billing_webhook, landing, tenant_registration, payment_gateway, booking_gateway_webhook, transaction_report, gateway_notification, attendance, uang_harian_dinamis, push, snap_advance, faspay_settlement, faspay_settlement_superadmin, cron_reminder, cron_purge_data, sales, absen_mandiri, live_chat, live_chat_baileys, cron_live_chat_purge
 
+# FITUR BARU Monitoring Error (Sentry, PERMINTAAN Owner): opt-in murni lewat
+# env var SENTRY_DSN -- kosong (default, belum diisi) -> sentry_sdk TIDAK
+# diinisialisasi sama sekali, perilaku aplikasi IDENTIK seperti sebelum
+# fitur ini ada (pola IS_ENABLED yang sama dipakai push_service.py/
+# email_service.py). send_default_pii dimatikan eksplisit (bukan andalkan
+# default SDK) -- data tenant (nomor WA customer, nama, dst) TIDAK PERNAH
+# boleh ikut terkirim ke pihak ketiga tanpa diminta eksplisit. `environment`
+# dibedakan production/development lewat db_compat.IS_POSTGRES (SATU-
+# SATUNYA sinyal yang sudah ada di codebase ini, BUKAN variabel baru) --
+# Postgres/Neon = produksi (traces_sample_rate kecil, TIDAK 0 -- 0 berarti
+# TIDAK ADA trace terkirim sama sekali, murni hemat kuota gratis), SQLite
+# lokal = development (1.0, supaya langsung terlihat saat verifikasi
+# manual). Sampling ini HANYA memengaruhi tracing performa -- ERROR tetap
+# SELALU ditangkap & dikirim terlepas dari angka ini. `enable_logs` SENGAJA
+# TIDAK diaktifkan -- beberapa logger.warning/error yang sudah ada di
+# codebase ini (push_service.py dkk) ikut menyebut nomor WA/user_id, jadi
+# mengirim SELURUH log aplikasi ke pihak ketiga butuh persetujuan eksplisit
+# dulu, bukan dinyalakan diam-diam.
+_SENTRY_DSN = os.environ.get("SENTRY_DSN", "").strip()
+if _SENTRY_DSN:
+    import sentry_sdk
+
+    sentry_sdk.init(
+        dsn=_SENTRY_DSN,
+        environment="production" if db_compat.IS_POSTGRES else "development",
+        traces_sample_rate=0.1 if db_compat.IS_POSTGRES else 1.0,
+        send_default_pii=False,
+        _experiments={"agent_setup_complete": True},
+    )
+
 app = FastAPI(title="Rivoir API", version="1.0.0")
 
 # AUDIT SINKRONISASI: logging terstruktur ke stdout (Render/hosting mana pun

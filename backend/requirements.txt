@@ -83,3 +83,13 @@ Pillow>=10.0.0
 # tidak perlu layanan pembuat QR eksternal.
 qrcode>=7.4.0
 
+# FITUR BARU Monitoring Error (Sentry, PERMINTAAN Owner): lihat main.py --
+# opt-in murni lewat env var SENTRY_DSN (pola IS_ENABLED sama seperti
+# pywebpush/boto3 di atas, kosong = tidak pernah dipanggil jaringan).
+# DIKUNCI < 3.0.0 SENGAJA -- versi 3.x mengganti total API opsi privasi
+# (send_default_pii diganti sistem "data_collection" baru) -- dipastikan
+# langsung lewat inspeksi source code terpasang saat verifikasi, BUKAN
+# tebakan. Versi 2.x stabil & well-known, aman dipakai sampai ada alasan
+# eksplisit untuk migrasi ke API baru itu.
+sentry-sdk>=2.0.0,<3.0.0
+
