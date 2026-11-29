@@ -123,6 +123,13 @@ const MugenIcons = (() => {
     // referensi Claude AI (bukan desain/tampilan sidebar lainnya, lihat
     // router.js::shell()/style.css .hamburger).
     menuTrigger: `<svg ${S}><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h7"/></svg>`,
+
+    // FITUR BARU Persistent Floating Live Chat: tombol kembali (layar thread
+    // -> daftar kontak), minimize (panel desktop -> tombol mengambang), dan
+    // kirim (tombol input balasan) -- lihat live_chat_widget.js.
+    arrowLeft: `<svg ${S}><path d="M19 12H5"/><path d="m11 18-6-6 6-6"/></svg>`,
+    minimize: `<svg ${S}><path d="M5 12h14"/></svg>`,
+    send: `<svg ${S}><path d="m3 11 18-8-8 18-2-8z"/><path d="M12 13 21 3"/></svg>`,
   };
 })();
 

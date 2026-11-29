@@ -207,6 +207,11 @@ if ("serviceWorker" in navigator) {
           && typeof PageLiveChat.suntikPesanMasuk === "function") {
         PageLiveChat.suntikPesanMasuk(data.data);
       }
+      // FITUR BARU Persistent Floating Live Chat: BEDA dari PageLiveChat di
+      // atas (hanya reaktif kalau #/live-chat sedang terbuka) -- widget
+      // mengambang ini justru harus reaktif APA PUN menu yang sedang
+      // dibuka user (lihat live_chat_widget.js::suntikPesanMasuk()).
+      if (typeof MugenLiveChatWidget !== "undefined") MugenLiveChatWidget.suntikPesanMasuk(data.data);
     }
   });
 }
@@ -259,4 +264,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   // Modul Karyawan Fase 5: Notifikasi Izin & Cuti -- pola sama seperti
   // MugenBookingNotif di atas (badge jumlah pengajuan Pending, app-wide).
   MugenIzinNotif.init();
+  // FITUR BARU Persistent Floating Live Chat: pola SAMA PERSIS dua modul
+  // di atas (app-wide sejak boot, TIDAK terikat ke halaman mana pun).
+  MugenLiveChatWidget.init();
 });

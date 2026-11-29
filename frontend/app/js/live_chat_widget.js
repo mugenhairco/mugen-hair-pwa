@@ -1,0 +1,352 @@
+// live_chat_widget.js — FITUR BARU Persistent Floating Live Chat (PERMINTAAN
+// Owner): tombol chat mengambang gaya WhatsApp, selalu tampil di pojok
+// kanan-bawah untuk Owner/Admin ('staff' dengan izin_live_chat_lihat), di
+// LUAR <div id="app"> (lihat router.js::shell() -- appRoot.innerHTML="" tiap
+// pindah menu akan menghapus APAPUN di dalam #app, jadi widget ini SENGAJA
+// mount langsung ke document.body, SEKALI untuk sisa umur SPA, supaya
+// riwayat percakapan & state buka/tutup TIDAK PERNAH hilang/dibuat ulang
+// saat user berpindah menu -- pola arsitektur SAMA PERSIS modul app-wide
+// lain yang sudah ada (booking_notif.js/izin_notif.js), hanya ini sekarang
+// punya UI mengambang, bukan cuma badge angka.
+//
+// Data (kontak/thread/kirim/gambar) memakai endpoint backend YANG SAMA
+// dengan halaman penuh Inbox Live Chat (pages/live_chat.js, #/live-chat) --
+// TIDAK ADA endpoint baru. Kartu "Hubungkan WhatsApp" (status/QR Baileys)
+// SENGAJA TIDAK ada di sini -- dipindah ke menu WhatsApp (PERMINTAAN Owner,
+// lihat pages/whatsapp.js) karena itu kredensial sensitif (nomor WA toko),
+// bukan percakapan sehari-hari.
+//
+// Pola permission & refresh SAMA PERSIS booking_notif.js/izin_notif.js:
+// TIDAK ADA setInterval ke jaringan sama sekali -- refreshBadge() dipanggil
+// murni event-driven (boot, tiap pindah menu lewat router.js, tab kembali
+// terlihat, push "live_chat_masuk" lewat app.js). Kelayakan tampil (login +
+// role + izin) dicek ULANG di SETIAP pemanggilan refreshBadge() (bukan
+// sekali saat init()) -- supaya widget otomatis muncul begitu user login
+// (router.js memanggil refreshBadge() di navigasi PERTAMA setelah login,
+// tanpa perlu init() ulang) dan otomatis hilang+reset begitu logout.
+
+const MugenLiveChatWidget = (() => {
+  // Perbedaan tampilan mobile (full screen) vs desktop (panel mengambang)
+  // MURNI CSS (media query 820px, SAMA PERSIS breakpoint sidebar/topbar --
+  // lihat router.js::_posisikanTopbar() -- di style.css ".rfc-panel") --
+  // JS di bawah ini TIDAK bercabang berdasar ukuran layar sama sekali,
+  // satu alur DOM/logika yang sama untuk kedua bentuk tampilan.
+
+  let _dom = null; // root element, dibangun SEKALI (lihat _bangunDomSekali())
+  let _elemFabBadge = null;
+  let _elemPanel = null;
+  let _elemHeaderTitle = null;
+  let _elemBtnBack = null;
+  let _elemList = null;
+  let _elemThreadWrap = null;
+  let _elemThread = null;
+  let _elemInputBalas = null;
+  let _elemBtnKirim = null;
+
+  let _isOpenPanel = false;
+  let _screen = "list"; // "list" | "thread"
+  let _nomorAktif = null;
+  let _kontakList = [];
+
+  function _bolehTampil() {
+    if (typeof MugenState === "undefined" || !MugenState.isLoggedIn()) return false;
+    const user = MugenState.getUser();
+    return !!user && (user.role === "admin" || user.role === "staff");
+  }
+
+  function _formatWaktu(iso) {
+    if (!iso) return "";
+    const d = new Date(iso.replace(" ", "T"));
+    if (isNaN(d.getTime())) return "";
+    const sekarang = new Date();
+    const sameDay = d.toDateString() === sekarang.toDateString();
+    const jam = d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+    if (sameDay) return jam;
+    return d.toLocaleDateString("id-ID", { day: "2-digit", month: "short" }) + " " + jam;
+  }
+
+  async function _bungkusGambar(p) {
+    const wrap = MugenUI.el("div", { class: "live-chat-bubble-img-wrap" },
+      MugenUI.el("div", { class: "subtitle" }, "Memuat gambar..."));
+    try {
+      const blob = await MugenApi.fetchBlob(`/api/live-chat/gambar/${p.id}`);
+      const url = URL.createObjectURL(blob);
+      wrap.innerHTML = "";
+      wrap.appendChild(MugenUI.el("img", { src: url, class: "live-chat-bubble-img", alt: "Gambar" }));
+    } catch (e) {
+      wrap.innerHTML = "";
+      wrap.appendChild(MugenUI.el("div", { class: "subtitle" }, "Gagal memuat gambar."));
+    }
+    return wrap;
+  }
+
+  async function _bangunBubble(p) {
+    const bubble = MugenUI.el("div", {
+      class: "live-chat-bubble live-chat-bubble--" + (p.arah === "keluar" ? "keluar" : "masuk"),
+    });
+    if (p.jenis === "gambar") bubble.appendChild(await _bungkusGambar(p));
+    else bubble.appendChild(MugenUI.el("div", { class: "live-chat-bubble-teks" }, p.isi_teks || ""));
+    bubble.appendChild(MugenUI.el("div", { class: "live-chat-bubble-waktu" }, _formatWaktu(p.waktu)));
+    return bubble;
+  }
+
+  // ---- Layar daftar kontak ----
+
+  function _renderListScreen() {
+    if (!_elemList) return;
+    _elemList.innerHTML = "";
+    if (!_kontakList.length) {
+      _elemList.appendChild(MugenUI.el("div", { class: "subtitle", style: "padding:20px;text-align:center;" },
+        "Belum ada pesan masuk."));
+      return;
+    }
+    for (const k of _kontakList) {
+      const item = MugenUI.el("div", {
+        class: "live-chat-kontak-item",
+        onclick: () => _bukaThread(k.nomor_wa),
+      }, [
+        MugenUI.el("div", { class: "live-chat-kontak-top" }, [
+          MugenUI.el("span", { class: "live-chat-kontak-nama" }, k.nama_kontak || k.nomor_wa),
+          MugenUI.el("span", { class: "live-chat-kontak-waktu" }, _formatWaktu(k.waktu_terakhir)),
+        ]),
+        MugenUI.el("div", { class: "live-chat-kontak-preview" }, k.preview || ""),
+      ]);
+      if (k.belum_dibuka > 0) {
+        item.appendChild(MugenUI.el("span", { class: "badge badge-success live-chat-kontak-badge" }, String(k.belum_dibuka)));
+      }
+      _elemList.appendChild(item);
+    }
+  }
+
+  function _updateFabBadge(kontakList) {
+    if (!_elemFabBadge) return;
+    const total = kontakList.reduce((a, k) => a + (k.belum_dibuka || 0), 0);
+    if (total > 0) {
+      _elemFabBadge.textContent = total > 99 ? "99+" : String(total);
+      _elemFabBadge.style.display = "";
+    } else {
+      _elemFabBadge.style.display = "none";
+    }
+  }
+
+  async function _muatKontak() {
+    try {
+      _kontakList = await MugenApi.get("/api/live-chat/kontak");
+    } catch (e) {
+      return; // offline/gagal -- diamkan, pola sama booking_notif.js
+    }
+    _updateFabBadge(_kontakList);
+    if (_isOpenPanel && _screen === "list") _renderListScreen();
+  }
+
+  // ---- Layar thread (satu percakapan) ----
+
+  function _gantiLayar(layar) {
+    _screen = layar;
+    _elemList.hidden = layar !== "list";
+    _elemThreadWrap.hidden = layar !== "thread";
+    _elemBtnBack.hidden = layar !== "thread";
+    _elemHeaderTitle.textContent = layar === "thread"
+      ? (_kontakAktifNama() || _nomorAktif)
+      : "Live Chat";
+  }
+
+  function _kontakAktifNama() {
+    const k = _kontakList.find((x) => x.nomor_wa === _nomorAktif);
+    return k ? (k.nama_kontak || k.nomor_wa) : null;
+  }
+
+  async function _renderThread(pesanList) {
+    _elemThread.innerHTML = "";
+    for (const p of pesanList) {
+      _elemThread.appendChild(await _bangunBubble(p));
+    }
+    _elemThread.scrollTop = _elemThread.scrollHeight;
+  }
+
+  async function _bukaThread(nomor) {
+    _nomorAktif = nomor;
+    _gantiLayar("thread");
+    _elemThread.innerHTML = "";
+    _elemThread.appendChild(MugenUI.el("div", { style: "display:flex;justify-content:center;padding:28px 0;" },
+      MugenUI.loadingRing(48).el));
+    let pesan;
+    try {
+      pesan = await MugenApi.get(`/api/live-chat/pesan/${encodeURIComponent(nomor)}`);
+    } catch (e) {
+      _elemThread.innerHTML = "";
+      _elemThread.appendChild(MugenUI.errorState("Gagal memuat percakapan."));
+      return;
+    }
+    if (_nomorAktif !== nomor) return; // user sudah pindah kontak sebelum fetch ini selesai
+    await _renderThread(pesan);
+    _muatKontak(); // thread ini baru saja ditandai dibuka di backend -- segarkan badge unread
+  }
+
+  async function _kirimBalasan() {
+    if (!_nomorAktif) return;
+    const teks = _elemInputBalas.value.trim();
+    if (!teks) return;
+    try {
+      await MugenUI.withButtonLoading(_elemBtnKirim, () =>
+        MugenApi.post(`/api/live-chat/kirim/${encodeURIComponent(_nomorAktif)}`, { pesan: teks }));
+      _elemInputBalas.value = "";
+      _elemThread.appendChild(await _bangunBubble({
+        arah: "keluar", jenis: "teks", isi_teks: teks, waktu: new Date().toISOString(),
+      }));
+      _elemThread.scrollTop = _elemThread.scrollHeight;
+    } catch (e) {
+      MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
+    }
+  }
+
+  function _kembaliKeList() {
+    _nomorAktif = null;
+    _gantiLayar("list");
+    _renderListScreen();
+  }
+
+  // ---- Buka/tutup panel ----
+
+  function _bukaPanel() {
+    _isOpenPanel = true;
+    _elemPanel.hidden = false;
+    _dom.classList.add("is-open");
+    document.body.classList.add("rfc-panel-open");
+    document.documentElement.classList.add("rfc-panel-open");
+    // PERMINTAAN Owner: "Ketika chat dibuka kembali, tampilkan percakapan
+    // terakhir" -- kalau sebelumnya SEDANG membuka thread tertentu
+    // (_nomorAktif masih terisi dari sesi minimize sebelumnya), langsung
+    // ke situ lagi; kalau belum pernah/baru di-reset, ke daftar kontak.
+    if (_nomorAktif) _gantiLayar("thread");
+    else _gantiLayar("list");
+    _muatKontak();
+    if (_screen === "thread" && _nomorAktif) _bukaThread(_nomorAktif);
+  }
+
+  // Dipakai tombol Minimize MAUPUN Close (desktop) serta tombol kembali/
+  // tutup di layar daftar kontak (mobile) -- PERMINTAAN Owner: "Hanya
+  // minimize jika customer menekan tombol minimize atau close" --
+  // scroll/pindah menu TIDAK PERNAH memanggil ini. Riwayat (_nomorAktif/
+  // _kontakList) SENGAJA TIDAK direset di sini -- itulah yang membuat
+  // "dibuka kembali -> percakapan terakhir" di _bukaPanel() di atas bekerja.
+  function _tutupPanel() {
+    _isOpenPanel = false;
+    _elemPanel.hidden = true;
+    if (_dom) _dom.classList.remove("is-open");
+    document.body.classList.remove("rfc-panel-open");
+    document.documentElement.classList.remove("rfc-panel-open");
+  }
+
+  function _togglePanel() {
+    if (_isOpenPanel) _tutupPanel();
+    else _bukaPanel();
+  }
+
+  // ---- Bangun DOM (sekali, lihat docstring modul) ----
+
+  function _bangunDomSekali() {
+    if (_dom) return;
+
+    const fab = MugenUI.el("button", { class: "rfc-fab", type: "button", "aria-label": "Buka Live Chat", html: MugenIcons.whatsapp });
+    _elemFabBadge = MugenUI.el("span", { class: "rfc-fab-badge", style: "display:none;" });
+    fab.appendChild(_elemFabBadge);
+    fab.addEventListener("click", _togglePanel);
+
+    _elemBtnBack = MugenUI.el("button", { class: "rfc-icon-btn", type: "button", "aria-label": "Kembali", html: MugenIcons.arrowLeft, hidden: true });
+    _elemBtnBack.addEventListener("click", _kembaliKeList);
+    _elemHeaderTitle = MugenUI.el("div", { class: "rfc-header-title" }, "Live Chat");
+    const btnMinimize = MugenUI.el("button", { class: "rfc-icon-btn rfc-only-desktop", type: "button", "aria-label": "Minimize", html: MugenIcons.minimize });
+    btnMinimize.addEventListener("click", _tutupPanel);
+    const btnClose = MugenUI.el("button", { class: "rfc-icon-btn", type: "button", "aria-label": "Tutup", html: MugenIcons.close });
+    btnClose.addEventListener("click", _tutupPanel);
+    const header = MugenUI.el("div", { class: "rfc-header" }, [
+      _elemBtnBack, _elemHeaderTitle,
+      MugenUI.el("div", { class: "rfc-header-actions" }, [btnMinimize, btnClose]),
+    ]);
+
+    _elemList = MugenUI.el("div", { class: "rfc-list" });
+
+    _elemThread = MugenUI.el("div", { class: "live-chat-thread rfc-thread" });
+    _elemInputBalas = MugenUI.el("textarea", { rows: "1", placeholder: "Tulis balasan...",
+      onkeydown: (e) => {
+        if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); _kirimBalasan(); }
+      },
+    });
+    _elemBtnKirim = MugenUI.el("button", { class: "btn-primary rfc-send-btn", type: "button", "aria-label": "Kirim", html: MugenIcons.send });
+    _elemBtnKirim.addEventListener("click", () => _kirimBalasan());
+    const formBalas = MugenUI.el("div", { class: "rfc-input-bar" }, [_elemInputBalas, _elemBtnKirim]);
+    _elemThreadWrap = MugenUI.el("div", { class: "rfc-thread-wrap", hidden: true }, [_elemThread, formBalas]);
+
+    _elemPanel = MugenUI.el("div", { class: "rfc-panel", hidden: true }, [
+      header,
+      MugenUI.el("div", { class: "rfc-body" }, [_elemList, _elemThreadWrap]),
+    ]);
+
+    _dom = MugenUI.el("div", { class: "rfc-root" }, [fab, _elemPanel]);
+    document.body.appendChild(_dom);
+  }
+
+  // ---- API publik ----
+
+  // Dipanggil app.js sekali saat boot, router.js tiap pindah menu (via
+  // refreshBadge langsung, lihat di bawah), dan visibilitychange --
+  // kelayakan tampil (login+role+izin) dicek ULANG setiap panggilan, lihat
+  // docstring modul di atas.
+  async function refreshBadge() {
+    if (!_bolehTampil()) {
+      if (_dom) _dom.style.display = "none";
+      if (_isOpenPanel) _tutupPanel();
+      return;
+    }
+    const user = MugenState.getUser();
+    if (user.role === "staff") {
+      // PENTING: ini MURNI kenyamanan UI (sembunyikan tombol kalau memang
+      // tidak relevan) -- perlindungan sebenarnya tetap backend
+      // (require_permission di routers/live_chat.py), lihat menu_access.js.
+      let boleh;
+      try {
+        boleh = await MugenMenuAccess.has("izin_live_chat_lihat");
+      } catch (e) {
+        boleh = true; // fail-open, sama seperti MugenMenuAccess.has() sendiri
+      }
+      if (!boleh) {
+        if (_dom) _dom.style.display = "none";
+        if (_isOpenPanel) _tutupPanel();
+        return;
+      }
+    }
+    _bangunDomSekali();
+    _dom.style.display = "";
+    _muatKontak();
+  }
+
+  function init() {
+    refreshBadge();
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") refreshBadge();
+    });
+  }
+
+  // Dipanggil app.js saat push "live_chat_masuk" diterima -- TANPA SYARAT
+  // hash yang sedang terbuka (BEDA dari PageLiveChat.suntikPesanMasuk() yang
+  // lama, itu hanya reaktif kalau #/live-chat sedang terbuka -- widget ini
+  // justru POIN UTAMANYA tetap reaktif app-wide, menu apa pun yang sedang
+  // dibuka user).
+  function suntikPesanMasuk(data) {
+    if (!data || !_bolehTampil()) return;
+    if (_isOpenPanel && _screen === "thread" && data.nomor_wa === _nomorAktif) {
+      _bukaThread(_nomorAktif);
+    } else {
+      _muatKontak();
+    }
+  }
+
+  return { init, refreshBadge, suntikPesanMasuk };
+})();
+
+// PERBAIKAN PERFORMA: modul ini dimuat NON-lazy lewat <script> biasa di
+// index.html (pola SAMA PERSIS booking_notif.js/izin_notif.js) -- HARUS
+// aktif app-wide sejak boot, bukan cuma saat menu Live Chat dibuka, jadi
+// TIDAK memenuhi syarat untuk page_loader.js (lazy-load per-menu).
+window.MugenLiveChatWidget = MugenLiveChatWidget;
