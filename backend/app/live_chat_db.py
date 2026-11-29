@@ -102,6 +102,20 @@ def init_live_chat_db():
                 PRIMARY KEY (tenant_id, nomor_wa)
             )
         """)
+        # FITUR BARU Sinkronisasi Status Belum Dibaca (WhatsApp asli <->
+        # Live Chat Rivoir, PERMINTAAN Owner): kolom baru di tabel yang
+        # SUDAH ADA (migrasi ALTER TABLE idempotent, pola SAMA PERSIS
+        # booking_notif_dimatikan_migrasi.py -- tabel ini sendiri sudah
+        # pernah dibuat di produksi SEBELUM kolom ini ada, jadi tidak cukup
+        # cuma CREATE TABLE IF NOT EXISTS di atas). Menyimpan kapan terakhir
+        # pesan customer "dianggap sudah dibaca" lewat WhatsApp ASLI (linked
+        # device lain, termasuk HP toko -- lihat baileys-service/index.js::
+        # listener "chats.update" unreadCount=0) -- lihat tandai_dibaca_
+        # wa_asli() & list_kontak() di bawah untuk bagaimana ini digabung
+        # dengan status "sudah dibalas" yang sudah ada sebelumnya.
+        kolom_meta = [r["name"] for r in conn.execute("PRAGMA table_info(live_chat_kontak_meta)").fetchall()]
+        if "dibaca_hingga_waktu" not in kolom_meta:
+            conn.execute("ALTER TABLE live_chat_kontak_meta ADD COLUMN dibaca_hingga_waktu TEXT")
 
 
 # ---------------------------------------------------------------------------
@@ -190,7 +204,17 @@ def list_kontak(tenant_id: int) -> list:
     diganti nama) supaya frontend yang sudah ada tidak perlu diubah --
     SEMANTIKNYA yang berubah, bukan bentuknya. `dibuka_di_rivoir_at` TETAP
     ada di skema (tidak dihapus, lihat tandai_dibuka()) tapi TIDAK LAGI
-    dipakai di sini."""
+    dipakai di sini.
+
+    REVISI Sinkronisasi Status Belum Dibaca (PERMINTAAN Owner, WhatsApp asli
+    <-> Live Chat Rivoir): selain batas_balasan (MAX(waktu) pesan 'keluar',
+    lihat di atas), sekarang JUGA menggabungkan `dibaca_hingga_waktu` (lihat
+    tandai_dibaca_wa_asli()) -- waktu terakhir pesan dianggap "sudah dibaca"
+    lewat linked-device WhatsApp LAIN (termasuk HP toko), dilaporkan
+    baileys-service lewat event "chats.update" (unreadCount turun ke 0).
+    Batas yang dipakai adalah yang PALING BARU di antara keduanya (string
+    ISO +07:00 timespec="seconds" konsisten di SELURUH modul ini, jadi
+    perbandingan leksikal sama hasilnya dengan perbandingan waktu asli)."""
     with get_conn() as conn:
         rows = conn.execute(
             """SELECT nomor_wa, nama_kontak, jenis, isi_teks, waktu
@@ -207,23 +231,26 @@ def list_kontak(tenant_id: int) -> list:
                 "SELECT MAX(waktu) AS w FROM live_chat_pesan WHERE tenant_id = ? AND nomor_wa = ? AND arah = 'keluar'",
                 (tenant_id, r["nomor_wa"]),
             ).fetchone()["w"]
-            if batas_balasan:
+            meta = conn.execute(
+                "SELECT penting, dibaca_hingga_waktu FROM live_chat_kontak_meta WHERE tenant_id = ? AND nomor_wa = ?",
+                (tenant_id, r["nomor_wa"]),
+            ).fetchone()
+            batas_dibaca = meta["dibaca_hingga_waktu"] if meta else None
+            batas_gabungan = max(filter(None, [batas_balasan, batas_dibaca]), default=None)
+            if batas_gabungan:
                 belum_dibuka = conn.execute(
                     "SELECT COUNT(*) AS n FROM live_chat_pesan "
                     "WHERE tenant_id = ? AND nomor_wa = ? AND arah = 'masuk' AND waktu > ?",
-                    (tenant_id, r["nomor_wa"], batas_balasan),
+                    (tenant_id, r["nomor_wa"], batas_gabungan),
                 ).fetchone()["n"]
             else:
-                # belum pernah ada balasan 'keluar' sama sekali di thread ini
-                # -- SEMUA pesan masuk masih dianggap belum dibalas.
+                # belum pernah ada balasan 'keluar' MAUPUN event "sudah
+                # dibaca di WA asli" sama sekali di thread ini -- SEMUA
+                # pesan masuk masih dianggap belum dibaca/dibalas.
                 belum_dibuka = conn.execute(
                     "SELECT COUNT(*) AS n FROM live_chat_pesan WHERE tenant_id = ? AND nomor_wa = ? AND arah = 'masuk'",
                     (tenant_id, r["nomor_wa"]),
                 ).fetchone()["n"]
-            meta = conn.execute(
-                "SELECT penting FROM live_chat_kontak_meta WHERE tenant_id = ? AND nomor_wa = ?",
-                (tenant_id, r["nomor_wa"]),
-            ).fetchone()
             hasil.append({
                 "nomor_wa": r["nomor_wa"],
                 "nama_kontak": r["nama_kontak"],
@@ -233,6 +260,21 @@ def list_kontak(tenant_id: int) -> list:
                 "penting": bool(meta["penting"]) if meta else False,
             })
         return hasil
+
+
+def tandai_dibaca_wa_asli(tenant_id: int, nomor_wa: str):
+    """Dipanggil endpoint internal (lihat routers/live_chat_baileys.py)
+    begitu baileys-service melaporkan chat ini sudah dibaca lewat linked-
+    device WhatsApp LAIN (termasuk HP toko sendiri) -- lihat docstring
+    list_kontak() untuk bagaimana ini dipakai menghitung `belum_dibuka`."""
+    waktu = _sekarang_wib().isoformat(timespec="seconds")
+    with get_conn() as conn:
+        conn.execute(
+            "INSERT INTO live_chat_kontak_meta (tenant_id, nomor_wa, penting, dibaca_hingga_waktu) "
+            "VALUES (?, ?, 0, ?) "
+            "ON CONFLICT(tenant_id, nomor_wa) DO UPDATE SET dibaca_hingga_waktu = excluded.dibaca_hingga_waktu",
+            (tenant_id, nomor_wa, waktu),
+        )
 
 
 def set_penting(tenant_id: int, nomor_wa: str, penting: bool):

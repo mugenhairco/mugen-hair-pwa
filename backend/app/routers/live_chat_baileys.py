@@ -199,6 +199,10 @@ class StatusBody(BaseModel):
     nomor_tersambung: str | None = None
 
 
+class DibacaBody(BaseModel):
+    nomor_wa: str
+
+
 class PesanBody(BaseModel):
     arah: str  # 'masuk' / 'keluar'
     nomor_wa: str
@@ -300,3 +304,18 @@ def lapor_pesan(tenant_id: int, body: PesanBody, x_baileys_secret: str | None = 
         data={"nomor_wa": body.nomor_wa, "nama_kontak": body.nama_kontak, "jenis": "teks", "isi_teks": body.isi_teks},
     )
     return {"ok": True, "disimpan": True}
+
+
+# FITUR BARU Sinkronisasi Status Belum Dibaca (PERMINTAAN Owner, WhatsApp
+# asli <-> Live Chat Rivoir): dipanggil baileys-service begitu linked-device
+# WhatsApp LAIN (termasuk HP toko sendiri) membaca chat ini -- lihat
+# baileys-service/index.js, listener "chats.update" (unreadCount turun ke
+# 0). SENGAJA TIDAK memicu push_service.kirim_ke_role() (tidak perlu
+# notifikasi sistem untuk ini, akan berisik -- cukup update status, badge
+# "Belum Dibaca" di Live Chat disegarkan lewat polling ringan frontend yang
+# SUDAH ada, lihat pages/live_chat.js/live_chat_widget.js).
+@internal_router.post("/dibaca/{tenant_id}")
+def lapor_dibaca(tenant_id: int, body: DibacaBody, x_baileys_secret: str | None = Header(default=None)):
+    _wajib_secret_internal(x_baileys_secret)
+    live_chat_db.tandai_dibaca_wa_asli(tenant_id, body.nomor_wa)
+    return {"ok": True}

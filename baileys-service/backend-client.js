@@ -55,4 +55,16 @@ async function laporPesan(tenantId, body) {
   if (!r.ok) throw new Error(`laporPesan gagal (HTTP ${r.status})`);
 }
 
-module.exports = { ambilTenantTersambung, ambilSesi, simpanSesi, laporStatus, laporPesan };
+// FITUR BARU Sinkronisasi Status Belum Dibaca (PERMINTAAN Owner): dipanggil
+// index.js begitu linked-device WhatsApp LAIN (termasuk HP toko sendiri)
+// membaca sebuah chat (lihat listener "chats.update" di index.js).
+async function laporDibaca(tenantId, nomorWa) {
+  const r = await fetch(`${BACKEND_URL}/api/internal/baileys/dibaca/${tenantId}`, {
+    method: "POST",
+    headers: _headers(),
+    body: JSON.stringify({ nomor_wa: nomorWa }),
+  });
+  if (!r.ok) throw new Error(`laporDibaca gagal (HTTP ${r.status})`);
+}
+
+module.exports = { ambilTenantTersambung, ambilSesi, simpanSesi, laporStatus, laporPesan, laporDibaca };
