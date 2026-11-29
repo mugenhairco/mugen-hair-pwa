@@ -1812,6 +1812,15 @@ CREATE TABLE IF NOT EXISTS live_chat_baileys_sesi (
 -- Live Chat sendiri tidak tersimpan dobel saat "terlihat lagi" oleh
 -- listener Baileys (lihat routers/live_chat_baileys.py).
 ALTER TABLE live_chat_pesan ADD COLUMN IF NOT EXISTS baileys_msg_id TEXT;
+
+-- FITUR BARU Menu Aksi per percakapan Live Chat (PERMINTAAN Owner, "Tandai
+-- Penting"/"Hapus") -- lihat docstring live_chat_db.py::init_live_chat_db().
+CREATE TABLE IF NOT EXISTS live_chat_kontak_meta (
+    tenant_id  INTEGER NOT NULL,
+    nomor_wa   TEXT NOT NULL,
+    penting    INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (tenant_id, nomor_wa)
+);
 """
 
 

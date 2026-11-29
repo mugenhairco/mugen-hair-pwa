@@ -1935,7 +1935,13 @@ button:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
 
 .aksi-menu {
   position: fixed;
-  z-index: 60;
+  /* BUGFIX (ditemukan Playwright, FITUR BARU menu aksi Live Chat di widget
+     mengambang): z-index SEBELUMNYA 60 -- aman untuk tabel biasa, tapi
+     .rfc-root (widget mengambang Live Chat) sendiri z-index 8000, jadi
+     popup aksi "⋮" ini tertimpa/tidak bisa diklik begitu dipanggil dari
+     DALAM panel widget. Dinaikkan di atas .rfc-root, TETAP di bawah
+     .modal-overlay (9500) supaya konfirmasi modal tetap paling atas. */
+  z-index: 8600;
   display: flex;
   flex-direction: column;
   min-width: 170px;
@@ -4368,21 +4374,37 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
 /* FITUR BARU Live Chat (Inbox WhatsApp customer, lihat pages/live_chat.js):
    layout 2 kolom (daftar kontak + thread chat kontak aktif). */
 .live-chat-layout { display: flex; gap: 0; padding: 0; overflow: hidden; height: 560px; }
-.live-chat-kontak-list { width: 280px; flex-shrink: 0; border-right: 1px solid var(--border); overflow-y: auto; }
+/* FITUR BARU "Penyempurnaan Live Chat" (PERMINTAAN Owner): kolom kiri
+   dibungkus .live-chat-kiri (tabs kategori + daftar kontak) -- width/
+   border-right yang dulu ada di .live-chat-kontak-list dipindah ke
+   wrapper ini. */
+.live-chat-kiri { width: 280px; flex-shrink: 0; border-right: 1px solid var(--border); display: flex; flex-direction: column; min-width: 0; }
+.live-chat-tabs-bar {
+  flex-shrink: 0; padding: 0 10px; margin-bottom: 0; border-bottom: 2px solid var(--border);
+  overflow-x: visible;
+}
+.live-chat-kontak-list { flex: 1; overflow-y: auto; }
 .live-chat-kontak-item {
   padding: 12px 14px; border-bottom: 1px solid var(--border); cursor: pointer; position: relative;
   transition: background-color var(--dur-base) var(--ease-standard);
 }
 .live-chat-kontak-item:hover { background: var(--bg-input); }
 .live-chat-kontak-item.active { background: var(--bg-input); }
-.live-chat-kontak-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.live-chat-kontak-nama { font-weight: 700; font-size: 14px; }
+.live-chat-kontak-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding-right: 30px; }
+.live-chat-kontak-nama { font-weight: 700; font-size: 14px; display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .live-chat-kontak-waktu { font-size: 11.5px; color: var(--text-dim); flex-shrink: 0; }
 .live-chat-kontak-preview {
   font-size: 12.5px; color: var(--text-dim); margin-top: 2px; white-space: nowrap; overflow: hidden;
   text-overflow: ellipsis; padding-right: 26px;
 }
-.live-chat-kontak-badge { position: absolute; right: 14px; bottom: 12px; min-width: 20px; text-align: center; }
+.live-chat-kontak-badge { position: absolute; right: 42px; bottom: 12px; min-width: 20px; text-align: center; }
+.live-chat-kontak-aksi { position: absolute; top: 6px; right: 6px; }
+/* Indikator "Tandai Penting": bulatan merah di sebelah kanan nomor HP,
+   tersimpan permanen (tabel live_chat_kontak_meta) lintas reload. */
+.live-chat-penting-dot {
+  width: 8px; height: 8px; min-width: 8px; border-radius: 50%; background: var(--danger, #e53935);
+  display: inline-block; flex-shrink: 0;
+}
 .live-chat-kanan { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .live-chat-thread { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
 .live-chat-bubble { max-width: 70%; padding: 8px 12px; border-radius: 14px; font-size: 13.5px; line-height: 1.4; }
@@ -4401,7 +4423,8 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
 }
 @media (max-width: 860px) {
   .live-chat-layout { flex-direction: column; height: auto; }
-  .live-chat-kontak-list { width: auto; max-height: 220px; border-right: none; border-bottom: 1px solid var(--border); }
+  .live-chat-kiri { width: auto; border-right: none; border-bottom: 1px solid var(--border); }
+  .live-chat-kontak-list { max-height: 220px; }
   .live-chat-thread { height: 360px; }
 }
 
@@ -4496,6 +4519,11 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
 .rfc-icon-btn:active { transform: scale(0.88); }
 .rfc-icon-btn[hidden] { display: none; }
 .rfc-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* FITUR BARU tabs kategori Semua/Belum Dibaca/Penting (PERMINTAAN Owner,
+   SAMA PERSIS pages/live_chat.js) -- .rfc-list-wrap membungkus tabs-bar +
+   daftar kontak supaya tabs ikut sembunyi/tampil bareng layar "list". */
+.rfc-list-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.rfc-list-wrap[hidden] { display: none; }
 .rfc-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .rfc-thread-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .rfc-thread-wrap[hidden] { display: none; }

@@ -9,23 +9,20 @@ riwayat git kalau perlu arsip kodenya). Pesan masuk dari customer MAUPUN
 keluar (dari Rivoir atau diketik manual dari HP toko) sama-sama dilaporkan
 baileys-service lewat routers/live_chat_baileys.py.
 
-Retensi otomatis (PERMINTAAN Owner, lihat routers/cron_live_chat_purge.py):
-pesan TIDAK PERNAH dihapus selama belum pernah dibuka di Rivoir
-(`dibuka_di_rivoir_at IS NULL`) -- begitu Owner/Admin membuka thread
-kontak itu (tandai_dibuka()), SEMUA pesan di thread itu yang belum pernah
-dibuka ditandai waktunya, lalu hapus_kedaluwarsa() yang dipanggil cron
-terjadwal akan menghapus baris gambar >24 jam dan baris teks >7 hari
-SEJAK waktu itu (BUKAN sejak pesan dibuat) -- "dibaca di aplikasi WhatsApp
-asli" TIDAK dipakai sebagai pemicu (lihat diskusi fitur ini: dokumentasi
-Fonnte mewajibkan autoread aktif supaya webhook jalan sama sekali, jadi
-status "dibaca" di akun WhatsApp sudah tidak bisa dibedakan dari "pesan
-baru masuk" -- sinyal itu tidak andal, sengaja tidak dipakai).
+Retensi otomatis (REVISI PERMINTAAN Owner -- diseragamkan dengan jadwal
+Pembersihan Data Bulanan Otomatis, lihat data_purge_db.py & routers/
+cron_live_chat_purge.py): SATU kali sebulan (cron eksternal dikonfigurasi
+menembak tanggal 10), hapus_kedaluwarsa() menghapus PERMANEN seluruh pesan
+(gambar MAUPUN teks) dengan `waktu` sebelum tanggal 1 bulan berjalan --
+TANPA arsip PDF (beda dari sebagian kategori di data_purge_db.py). Jadwal
+LAMA (gambar >24 jam / teks >7 hari sejak dibuka_di_rivoir_at, dipicu
+SERING/tiap jam) sudah tidak dipakai lagi.
 
 Tabel baru murni milik modul ini -- init_live_chat_db() dipanggil dari
 main.py on_startup() jalur SQLite. Jalur PostgreSQL: tabel yang SAMA
 dibuat di postgres_schema.py."""
 
-from datetime import datetime, timedelta
+from datetime import datetime
 from zoneinfo import ZoneInfo
 
 import r2_storage
@@ -68,11 +65,6 @@ GAMBAR_EXT_KE_CONTENT_TYPE = {
 }
 MAKS_UKURAN_GAMBAR_BYTES = 10 * 1024 * 1024  # 10MB -- generos, WA sendiri kompres sebelum kirim
 
-# PERMINTAAN Owner: gambar dihapus 24 jam, teks dihapus 7 hari -- SEJAK
-# dibuka_di_rivoir_at (bukan sejak pesan dibuat), lihat docstring modul.
-RETENSI_GAMBAR_JAM = 24
-RETENSI_TEKS_HARI = 7
-
 
 def init_live_chat_db():
     with get_conn() as conn:
@@ -96,6 +88,20 @@ def init_live_chat_db():
         conn.execute("CREATE INDEX IF NOT EXISTS idx_live_chat_pesan_tenant_waktu ON live_chat_pesan(tenant_id, waktu)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_live_chat_pesan_tenant_nomor ON live_chat_pesan(tenant_id, nomor_wa, waktu)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_live_chat_pesan_dibuka ON live_chat_pesan(dibuka_di_rivoir_at)")
+        # FITUR BARU Menu Aksi per percakapan (PERMINTAAN Owner): "Tandai
+        # Penting" perlu disimpan per (tenant_id, nomor_wa) -- BUKAN per
+        # pesan -- supaya tetap tersimpan lintas reload walau pesan baru
+        # terus masuk/keluar di thread itu. Tabel kecil TERPISAH (bukan
+        # kolom baru di live_chat_pesan) karena ini properti PERCAKAPAN,
+        # bukan properti satu baris pesan.
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS live_chat_kontak_meta (
+                tenant_id  INTEGER NOT NULL,
+                nomor_wa   TEXT NOT NULL,
+                penting    INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (tenant_id, nomor_wa)
+            )
+        """)
 
 
 # ---------------------------------------------------------------------------
@@ -165,8 +171,26 @@ def baileys_msg_id_sudah_tersimpan(baileys_msg_id: str) -> bool:
 def list_kontak(tenant_id: int) -> list:
     """Satu baris per nomor_wa unik, diurutkan dari pesan TERBARU -- preview
     pesan terakhir (teks apa adanya, atau label "📷 Gambar" untuk jenis
-    gambar) + jumlah pesan MASUK yang belum pernah dibuka di Rivoir (badge
-    unread, lihat tandai_dibuka())."""
+    gambar), status "penting" (lihat set_penting()), dan indikator belum
+    dibalas.
+
+    REVISI (PERMINTAAN Owner, logika status belum dibaca diperbaiki):
+    field `belum_dibuka` SEBELUMNYA menghitung pesan masuk yang belum
+    pernah DIBUKA DI RIVOIR (dibuka_di_rivoir_at IS NULL) -- ini TIDAK
+    mencerminkan kondisi percakapan sebenarnya (staff bisa saja sudah
+    buka & baca di Rivoir TAPI belum sungguhan membalas lewat WhatsApp,
+    atau sebaliknya sudah balas manual dari HP toko tapi di Rivoir thread-
+    nya belum pernah dibuka). Field ini SEKARANG dihitung murni dari ARAH
+    pesan: jumlah pesan 'masuk' BERUNTUN sejak balasan 'keluar' TERAKHIR
+    di thread itu (lewat Rivoir MAUPUN diketik manual dari HP toko --
+    Baileys melaporkan keduanya sebagai 'keluar', lihat routers/live_chat_
+    baileys.py) -- 0 kalau pesan TERAKHIR di thread itu arahnya 'keluar'
+    (berarti sudah dibalas), >0 kalau pesan terakhir 'masuk' (belum
+    dibalas sama sekali). Nama field JSON TETAP `belum_dibuka` (BUKAN
+    diganti nama) supaya frontend yang sudah ada tidak perlu diubah --
+    SEMANTIKNYA yang berubah, bukan bentuknya. `dibuka_di_rivoir_at` TETAP
+    ada di skema (tidak dihapus, lihat tandai_dibuka()) tapi TIDAK LAGI
+    dipakai di sini."""
     with get_conn() as conn:
         rows = conn.execute(
             """SELECT nomor_wa, nama_kontak, jenis, isi_teks, waktu
@@ -179,19 +203,75 @@ def list_kontak(tenant_id: int) -> list:
         ).fetchall()
         hasil = []
         for r in rows:
-            belum_dibuka = conn.execute(
-                "SELECT COUNT(*) AS n FROM live_chat_pesan "
-                "WHERE tenant_id = ? AND nomor_wa = ? AND arah = 'masuk' AND dibuka_di_rivoir_at IS NULL",
+            batas_balasan = conn.execute(
+                "SELECT MAX(waktu) AS w FROM live_chat_pesan WHERE tenant_id = ? AND nomor_wa = ? AND arah = 'keluar'",
                 (tenant_id, r["nomor_wa"]),
-            ).fetchone()["n"]
+            ).fetchone()["w"]
+            if batas_balasan:
+                belum_dibuka = conn.execute(
+                    "SELECT COUNT(*) AS n FROM live_chat_pesan "
+                    "WHERE tenant_id = ? AND nomor_wa = ? AND arah = 'masuk' AND waktu > ?",
+                    (tenant_id, r["nomor_wa"], batas_balasan),
+                ).fetchone()["n"]
+            else:
+                # belum pernah ada balasan 'keluar' sama sekali di thread ini
+                # -- SEMUA pesan masuk masih dianggap belum dibalas.
+                belum_dibuka = conn.execute(
+                    "SELECT COUNT(*) AS n FROM live_chat_pesan WHERE tenant_id = ? AND nomor_wa = ? AND arah = 'masuk'",
+                    (tenant_id, r["nomor_wa"]),
+                ).fetchone()["n"]
+            meta = conn.execute(
+                "SELECT penting FROM live_chat_kontak_meta WHERE tenant_id = ? AND nomor_wa = ?",
+                (tenant_id, r["nomor_wa"]),
+            ).fetchone()
             hasil.append({
                 "nomor_wa": r["nomor_wa"],
                 "nama_kontak": r["nama_kontak"],
                 "preview": "📷 Gambar" if r["jenis"] == "gambar" else (r["isi_teks"] or ""),
                 "waktu_terakhir": r["waktu"],
                 "belum_dibuka": belum_dibuka,
+                "penting": bool(meta["penting"]) if meta else False,
             })
         return hasil
+
+
+def set_penting(tenant_id: int, nomor_wa: str, penting: bool):
+    """FITUR BARU Menu Aksi "Tandai Penting" -- upsert (lihat docstring
+    init_live_chat_db() soal tabel live_chat_kontak_meta). Dipanggil juga
+    dengan penting=False untuk melepas tanda (toggle dari frontend)."""
+    with get_conn() as conn:
+        conn.execute(
+            "INSERT INTO live_chat_kontak_meta (tenant_id, nomor_wa, penting) VALUES (?, ?, ?) "
+            "ON CONFLICT(tenant_id, nomor_wa) DO UPDATE SET penting = excluded.penting",
+            (tenant_id, nomor_wa, int(penting)),
+        )
+
+
+def hapus_percakapan(tenant_id: int, nomor_wa: str) -> int:
+    """FITUR BARU Menu Aksi "Hapus" -- PERMINTAAN Owner: hapus PERMANEN
+    (bukan sekadar sembunyikan dari daftar) SELURUH riwayat pesan thread
+    ini, termasuk gambar yang masih tersimpan di R2 (kalau ada) supaya
+    tidak jadi file yatim, dan baris live_chat_kontak_meta (status
+    penting) -- tidak ada gunanya menyimpan status penting untuk
+    percakapan yang sudah tidak ada riwayatnya sama sekali. Return jumlah
+    baris pesan yang terhapus."""
+    with get_conn() as conn:
+        baris_gambar = conn.execute(
+            "SELECT gambar_r2_key FROM live_chat_pesan "
+            "WHERE tenant_id = ? AND nomor_wa = ? AND jenis = 'gambar' AND gambar_r2_key IS NOT NULL",
+            (tenant_id, nomor_wa),
+        ).fetchall()
+        for b in baris_gambar:
+            r2_storage.delete(b["gambar_r2_key"])
+        cur = conn.execute(
+            "DELETE FROM live_chat_pesan WHERE tenant_id = ? AND nomor_wa = ?",
+            (tenant_id, nomor_wa),
+        )
+        conn.execute(
+            "DELETE FROM live_chat_kontak_meta WHERE tenant_id = ? AND nomor_wa = ?",
+            (tenant_id, nomor_wa),
+        )
+        return cur.rowcount
 
 
 def list_pesan_thread(tenant_id: int, nomor_wa: str, limit: int = 200) -> list:
@@ -236,33 +316,30 @@ def get_gambar(tenant_id: int, pesan_id: int):
 
 
 def hapus_kedaluwarsa() -> dict:
-    """Dipanggil cron terjadwal (lihat routers/cron_live_chat_purge.py) --
-    SELALU di-scan lintas SEMUA tenant sekaligus (pola sama data_purge_db.py),
-    bukan per-tenant, karena dipanggil layanan penjadwal eksternal tanpa
-    konteks tenant. Baris dengan dibuka_di_rivoir_at IS NULL TIDAK PERNAH
-    ikut tersentuh di sini sama sekali (lihat WHERE di bawah)."""
-    batas_gambar = (_sekarang_wib() - timedelta(hours=RETENSI_GAMBAR_JAM)).isoformat(timespec="seconds")
-    batas_teks = (_sekarang_wib() - timedelta(days=RETENSI_TEKS_HARI)).isoformat(timespec="seconds")
+    """REVISI (PERMINTAAN Owner, jadwal penghapusan diseragamkan dengan
+    Pembersihan Data Bulanan Otomatis -- lihat data_purge_db.py): jadwal
+    LAMA (gambar >24 jam / teks >7 hari SEJAK dibuka_di_rivoir_at, dipicu
+    SERING/tiap jam) DIGANTI TOTAL jadi SATU jadwal bulanan, SAMA PERSIS
+    aturan data_purge_db.jalankan_pembersihan() ("tanggal < tanggal 1 bulan
+    ini", cron eksternal dikonfigurasi HANYA menembak tanggal 10 tiap bulan
+    -- lihat docstring routers/cron_live_chat_purge.py) -- TANPA arsip PDF
+    (beda dari sebagian kategori data_purge_db.py, PERMINTAAN Owner
+    eksplisit untuk Live Chat: riwayat chat tidak perlu diarsipkan dulu).
+    `dibuka_di_rivoir_at` TIDAK LAGI relevan untuk retensi (lihat juga
+    list_kontak() -- field itu TIDAK dihapus dari skema, cuma tidak lagi
+    dipakai di sini maupun di sana). Dipicu EKSTERNAL (lihat routers/
+    cron_live_chat_purge.py), SELALU lintas SEMUA tenant sekaligus (pola
+    SAMA data_purge_db.py)."""
+    batas = _sekarang_wib().replace(day=1, hour=0, minute=0, second=0, microsecond=0).isoformat(timespec="seconds")
     with get_conn() as conn:
         baris_gambar = conn.execute(
-            "SELECT id, gambar_r2_key FROM live_chat_pesan "
-            "WHERE jenis = 'gambar' AND dibuka_di_rivoir_at IS NOT NULL AND dibuka_di_rivoir_at <= ?",
-            (batas_gambar,),
+            "SELECT gambar_r2_key FROM live_chat_pesan WHERE jenis = 'gambar' AND waktu < ? AND gambar_r2_key IS NOT NULL",
+            (batas,),
         ).fetchall()
         for b in baris_gambar:
-            if b["gambar_r2_key"]:
-                r2_storage.delete(b["gambar_r2_key"])
-        conn.execute(
-            "DELETE FROM live_chat_pesan WHERE jenis = 'gambar' AND dibuka_di_rivoir_at IS NOT NULL AND dibuka_di_rivoir_at <= ?",
-            (batas_gambar,),
-        )
-        jumlah_teks = conn.execute(
-            "SELECT COUNT(*) AS n FROM live_chat_pesan "
-            "WHERE jenis = 'teks' AND dibuka_di_rivoir_at IS NOT NULL AND dibuka_di_rivoir_at <= ?",
-            (batas_teks,),
+            r2_storage.delete(b["gambar_r2_key"])
+        jumlah = conn.execute(
+            "SELECT COUNT(*) AS n FROM live_chat_pesan WHERE waktu < ?", (batas,),
         ).fetchone()["n"]
-        conn.execute(
-            "DELETE FROM live_chat_pesan WHERE jenis = 'teks' AND dibuka_di_rivoir_at IS NOT NULL AND dibuka_di_rivoir_at <= ?",
-            (batas_teks,),
-        )
-    return {"gambar_dihapus": len(baris_gambar), "teks_dihapus": jumlah_teks}
+        conn.execute("DELETE FROM live_chat_pesan WHERE waktu < ?", (batas,))
+    return {"pesan_dihapus": jumlah, "gambar_r2_dihapus": len(baris_gambar), "batas_cutoff": batas}

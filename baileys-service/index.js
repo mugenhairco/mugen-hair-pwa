@@ -38,7 +38,7 @@
 const express = require("express");
 const pino = require("pino");
 const makeWASocket = require("@whiskeysockets/baileys").default;
-const { DisconnectReason, Browsers, fetchLatestBaileysVersion, toNumber } = require("@whiskeysockets/baileys");
+const { DisconnectReason, Browsers, fetchLatestBaileysVersion, toNumber, jidDecode } = require("@whiskeysockets/baileys");
 
 const backend = require("./backend-client");
 
@@ -60,8 +60,25 @@ const PORT = process.env.PORT || 3000;
 // auth_state tersimpan, jadi tidak perlu scan QR ulang.
 const sockets = new Map();
 
+// BUGFIX (laporan Owner: nomor WhatsApp yang tampil di Live Chat kadang
+// tidak sesuai/salah, satu customer bisa "terpecah" jadi 2 nomor_wa
+// berbeda): SEBELUMNYA fungsi ini cuma `jid.split("@")[0]" -- JID WhatsApp
+// multi-device BISA menyertakan sufiks ":<device>" (mis.
+// "6281234567890:42@s.whatsapp.net" untuk perangkat tertaut ke-42, atau
+// "_<agent>" untuk kasus lain) SEBELUM "@", split naif di atas ikut
+// membawa sufiks itu sebagai "bagian dari nomor" -- pesan dari nomor WA
+// yang SAMA PERSIS bisa tersimpan dengan nomor_wa yang BEDA (satu dengan
+// sufiks, satu tanpa) tergantung device mana yang terakhir mengirim,
+// memecah SATU percakapan jadi dua baris kontak berbeda di Live Chat.
+// `jidDecode()` (helper RESMI Baileys, dipakai library ini sendiri secara
+// internal -- lihat node_modules/@whiskeysockets/baileys/lib/WABinary/
+// jid-utils.js) mem-parse JID dengan BENAR dan membuang sufiks itu,
+// menyisakan `user` (nomor HP murni, SELALU format kode negara+nomor
+// tanpa "+", mis. "6281234567890") terlepas device mana yang mengirim.
 function _nomorDariJid(jid) {
-  return (jid || "").split("@")[0];
+  const decoded = jidDecode(jid || "");
+  if (decoded && decoded.user) return decoded.user;
+  return (jid || "").split("@")[0].split(":")[0]; // fallback kalau jidDecode gagal (jid kosong/tidak valid)
 }
 
 async function mulaiSocket(tenantId) {
