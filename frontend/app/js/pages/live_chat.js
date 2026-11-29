@@ -30,6 +30,18 @@ const PageLiveChat = (() => {
   // "Penting" -- MURNI client-side (daftar kontak sudah lengkap di memori
   // lewat _muatKontak(), filter ulang di sini TIDAK perlu fetch lagi).
   let _filterAktif = "semua";
+  // FITUR BARU Real-Time Update Live Chat (PERMINTAAN Owner: pesan masuk
+  // MAUPUN balasan dari WhatsApp asli toko harus langsung muncul di thread
+  // yang sedang terbuka, TANPA pindah halaman/refresh/minimize). Push
+  // ("live_chat_masuk", lihat suntikPesanMasuk() di bawah) sudah menyuntik
+  // INSTAN begitu diterima -- polling ringan ini SEKADAR jaring pengaman,
+  // karena pengiriman Web Push TIDAK selalu instan/terjamin di semua
+  // perangkat (throttle baterai, dsb). HANYA aktif selagi ADA thread
+  // terbuka (bukan app-wide) -- berhenti sendiri begitu halaman ini
+  // ditinggalkan (dicek tiap tick, pola SAMA PERSIS listener
+  // visibilitychange di bawah) atau thread ditutup.
+  let _pollTimer = null;
+  let _idPesanTerakhir = null;
 
   function _formatWaktu(iso) {
     if (!iso) return "";
@@ -73,6 +85,7 @@ const PageLiveChat = (() => {
     }
     if (_nomorAktif === nomor) {
       _nomorAktif = null;
+      _hentikanPolling();
       _elemThread.innerHTML = "";
       _elemThread.appendChild(MugenUI.el("div", { class: "subtitle", style: "padding:32px;text-align:center;" }, "Pilih kontak di sebelah kiri."));
     }
@@ -160,6 +173,57 @@ const PageLiveChat = (() => {
       _elemThread.appendChild(await _bangunBubble(p));
     }
     _elemThread.scrollTop = _elemThread.scrollHeight;
+    _idPesanTerakhir = pesanList.length ? pesanList[pesanList.length - 1].id : null;
+  }
+
+  function _hentikanPolling() {
+    if (_pollTimer) { clearInterval(_pollTimer); _pollTimer = null; }
+  }
+
+  function _mulaiPolling() {
+    _hentikanPolling();
+    _pollTimer = setInterval(_pollThreadAktif, 3000);
+  }
+
+  // Jaring pengaman real-time (lihat catatan _pollTimer di atas) -- HANYA
+  // menambah pesan BARU (id > _idPesanTerakhir) ke bawah thread, TIDAK
+  // render ulang semuanya (supaya gambar yang sudah tampil tidak diunduh
+  // ulang tiap tick & posisi scroll tidak lompat kalau tidak ada yang baru).
+  async function _pollThreadAktif() {
+    if (!_nomorAktif || !_elemKontakList || !document.body.contains(_elemKontakList)) {
+      _hentikanPolling();
+      return;
+    }
+    const nomorDicek = _nomorAktif;
+    let pesan;
+    try {
+      pesan = await MugenApi.get(`/api/live-chat/pesan/${encodeURIComponent(nomorDicek)}`);
+    } catch (e) {
+      return; // diam -- koneksi sempat gagal, dicoba lagi tick berikutnya
+    }
+    if (_nomorAktif !== nomorDicek) return; // user sudah pindah kontak selagi fetch berjalan
+    const baruSaja = pesan.filter((p) => _idPesanTerakhir === null || p.id > _idPesanTerakhir);
+    if (!baruSaja.length) return;
+    for (const p of baruSaja) {
+      _elemThread.appendChild(await _bangunBubble(p));
+    }
+    _idPesanTerakhir = pesan[pesan.length - 1].id;
+    _elemThread.scrollTop = _elemThread.scrollHeight;
+    _muatKontak(); // preview/badge daftar kontak ikut segar
+  }
+
+  // Dipanggil setelah _kirimBalasan() menyuntik bubble optimis -- supaya
+  // _idPesanTerakhir ikut maju ke id ASLI dari server, poll berikutnya
+  // TIDAK menyuntik pesan yang sama itu dobel (bubble optimis tidak
+  // membawa id sungguhan dari database).
+  async function _sinkronIdTerakhir(nomor) {
+    try {
+      const pesan = await MugenApi.get(`/api/live-chat/pesan/${encodeURIComponent(nomor)}`);
+      if (_nomorAktif === nomor && pesan.length) _idPesanTerakhir = pesan[pesan.length - 1].id;
+    } catch (e) {
+      // diamkan -- poll berikutnya tetap jalan normal, paling buruk satu
+      // pesan ini sempat dobel sekali lalu benar lagi di tick sesudahnya
+    }
   }
 
   async function _bukaThread(nomor) {
@@ -172,6 +236,7 @@ const PageLiveChat = (() => {
     if (_nomorAktif !== nomor) return; // user sudah pindah ke kontak lain sebelum fetch ini selesai
     await _renderThread(pesan);
     _muatKontak(); // thread ini baru saja ditandai dibuka di backend -- segarkan badge unread
+    _mulaiPolling();
   }
 
   async function _kirimBalasan(btnKirim) {
@@ -186,6 +251,7 @@ const PageLiveChat = (() => {
         arah: "keluar", jenis: "teks", isi_teks: teks, waktu: new Date().toISOString(),
       }));
       _elemThread.scrollTop = _elemThread.scrollHeight;
+      _sinkronIdTerakhir(_nomorAktif);
     } catch (e) {
       MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
     }
