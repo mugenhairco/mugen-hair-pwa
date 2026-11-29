@@ -148,6 +148,13 @@ if _SENTRY_DSN:
 
 app = FastAPI(title="Rivoir API", version="1.0.0")
 
+# TEMP -- verifikasi Sentry (PERMINTAAN Owner, hapus setelah dikonfirmasi
+# muncul di dashboard Sentry): endpoint ini SENGAJA selalu error, tidak ada
+# logika lain. Dipanggil manual sekali lalu dihapus di PR berikutnya.
+@app.get("/api/debug/test-sentry")
+def _tes_error_sentry_sengaja():
+    raise RuntimeError("Error percobaan sengaja -- verifikasi integrasi Sentry (Rivoir).")
+
 # AUDIT SINKRONISASI: logging terstruktur ke stdout (Render/hosting mana pun
 # menangkap stdout sebagai log platform secara otomatis, tidak perlu setup
 # tambahan) -- setiap request dicatat method/path/status/durasi (lihat
