@@ -172,13 +172,43 @@ def kirim_whatsapp(nomor_tujuan: str, pesan: str, tenant_id: int = None) -> bool
     (default): LANGSUNG _kirim_via_fonnte(), tanpa menyentuh Baileys sama
     sekali. Dengan ini maks 1 percobaan Baileys + maks 1 percobaan Fonnte
     per panggilan -- begitu satu berhasil, yang lain TIDAK PERNAH dipanggil
-    (lihat docstring modul soal garansi tidak kirim dobel)."""
+    (lihat docstring modul soal garansi tidak kirim dobel).
+
+    Wrapper tipis di atas kirim_whatsapp_dengan_id() (lihat fungsi itu) --
+    SEMUA pemanggil lama yang cuma butuh bool (absensi_reminder_db.py, OTP,
+    dst) TIDAK PERLU berubah sama sekali."""
+    terkirim, _ = kirim_whatsapp_dengan_id(nomor_tujuan, pesan, tenant_id=tenant_id)
+    return terkirim
+
+
+def kirim_whatsapp_dengan_id(nomor_tujuan: str, pesan: str, tenant_id: int = None) -> tuple:
+    """Sama PERSIS kirim_whatsapp() di atas (SATU-SATUNYA badan asli, lihat
+    fungsi itu) -- BEDANYA mengembalikan tuple (berhasil, baileys_msg_id)
+    alih-alih bool saja. baileys_msg_id hanya terisi kalau pengiriman
+    SUNGGUHAN lewat Baileys (None untuk Fonnte ATAU kalau gagal total).
+
+    BUGFIX (laporan Owner: notifikasi booking otomatis tercatat 2-3x di
+    Live Chat untuk tenant provider Baileys, padahal WhatsApp ASLI cuma
+    menerima SATU pesan): booking_db.py::_kirim_notifikasi_wa_booking()
+    SEBELUMNYA memanggil kirim_whatsapp() (bool saja) lalu menyimpan ke
+    Live Chat TANPA baileys_msg_id apa pun -- baris itu TIDAK PERNAH bisa
+    dicocokkan/di-dedup terhadap event "echo" pesan keluar yang nanti
+    dilaporkan BALIK oleh baileys-service sendiri (sock melihat SEMUA
+    pesan keluar, termasuk yang baru saja dikirim lewat jalur ini),
+    sehingga SELALU tercatat dobel (satu dari sini, satu lagi dari echo)
+    untuk SETIAP notifikasi booking yang terkirim lewat Baileys -- bukan
+    cuma race condition, tapi celah desain yang pasti kena. Dipakai
+    booking_db.py::_kirim_notifikasi_wa_booking() lewat fungsi ini supaya
+    baileys_msg_id ikut tercatat, menyamakan perilakunya dengan
+    routers/live_chat.py::kirim_balasan() (balasan manual Live Chat) yang
+    dari awal SUDAH benar mengambil & menyertakan ID ini."""
     if get_provider(tenant_id) == PROVIDER_BAILEYS:
-        if _kirim_via_baileys(nomor_tujuan, pesan, tenant_id):
-            return True
+        baileys_msg_id = _kirim_via_baileys(nomor_tujuan, pesan, tenant_id)
+        if baileys_msg_id:
+            return True, baileys_msg_id
         logger.warning("Baileys gagal/tidak tersedia KE %s (tenant_id=%s) -- fallback ke Fonnte.",
                         nomor_tujuan, tenant_id)
-    return _kirim_via_fonnte(nomor_tujuan, pesan, tenant_id)
+    return _kirim_via_fonnte(nomor_tujuan, pesan, tenant_id), None
 
 
 def _kirim_via_fonnte(nomor_tujuan: str, pesan: str, tenant_id: int = None) -> bool:
@@ -210,23 +240,28 @@ def _kirim_via_fonnte(nomor_tujuan: str, pesan: str, tenant_id: int = None) -> b
         return False
 
 
-def _kirim_via_baileys(nomor_tujuan: str, pesan: str, tenant_id: int = None) -> bool:
+def _kirim_via_baileys(nomor_tujuan: str, pesan: str, tenant_id: int = None) -> str | None:
     """Coba kirim lewat sesi Baileys (WhatsApp Web) milik tenant ini --
     SATU percobaan saja (fast-fail, lihat _BAILEYS_PERCOBAAN_MAKS), TIDAK
     pernah raise ke pemanggil (sama pola best-effort seperti _kirim_via_
     fonnte()). Skip LANGSUNG (tanpa mencoba HTTP sama sekali) kalau sesi
-    belum tersambung -- menghindari 1 panggilan jaringan yang pasti gagal."""
+    belum tersambung -- menghindari 1 panggilan jaringan yang pasti gagal.
+
+    Return baileys_msg_id (truthy) kalau sukses, None kalau gagal/dilewati
+    -- BUKAN bool lagi (lihat kirim_whatsapp_dengan_id() untuk alasan ID
+    ini perlu diteruskan ke pemanggil, BUGFIX notifikasi booking tercatat
+    dobel di Live Chat)."""
     if not live_chat_baileys_db.kirim_terpasang(tenant_id):
         logger.info("Baileys dilewati KE %s (tenant_id=%s) -- sesi belum tersambung, langsung Fonnte.",
                      nomor_tujuan, tenant_id)
-        return False
+        return None
     try:
-        baileys_client.kirim_pesan_lewat_baileys(
+        baileys_msg_id = baileys_client.kirim_pesan_lewat_baileys(
             tenant_id, normalisasi_nomor_wa(nomor_tujuan), pesan,
             percobaan_maks=_BAILEYS_PERCOBAAN_MAKS, timeout_detik=_BAILEYS_TIMEOUT_DETIK)
         logger.info("WhatsApp KE %s terkirim lewat Baileys (tenant_id=%s).", nomor_tujuan, tenant_id)
-        return True
+        return baileys_msg_id
     except Exception as e:
         logger.error("Baileys GAGAL kirim KE %s (tenant_id=%s): %s: %s",
                       nomor_tujuan, tenant_id, type(e).__name__, e)
-        return False
+        return None

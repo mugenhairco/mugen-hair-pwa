@@ -34,13 +34,17 @@ def _siapkan_barber_dan_service(tenant_id, nominal=100000):
 
 
 def _pasang_penangkap_wa(monkeypatch):
+    """BUGFIX (notifikasi booking tercatat dobel di Live Chat untuk provider
+    Baileys): booking_db.py sekarang memanggil kirim_whatsapp_dengan_id()
+    (BUKAN kirim_whatsapp() lagi) -- monkeypatch target & bentuk return
+    (tuple) disesuaikan, TIDAK ada perubahan pada apa yang diuji."""
     panggilan = []
 
     def _tangkap(nomor, pesan, tenant_id=None):
         panggilan.append({"nomor": nomor, "pesan": pesan, "tenant_id": tenant_id})
-        return True
+        return True, None
 
-    monkeypatch.setattr("booking_db.whatsapp_service.kirim_whatsapp", _tangkap)
+    monkeypatch.setattr("booking_db.whatsapp_service.kirim_whatsapp_dengan_id", _tangkap)
     return panggilan
 
 

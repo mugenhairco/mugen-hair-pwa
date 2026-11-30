@@ -1162,7 +1162,8 @@ def _kirim_notifikasi_wa_booking(booking: dict, jenis: str):
         except Exception as e:
             logger.error("Link status booking #%s GAGAL dibentuk: %s: %s", booking.get("id"), type(e).__name__, e)
         pesan = whatsapp_templates.render(jenis, booking, nama_toko, template_text, link_status=link_status)
-        terkirim = whatsapp_service.kirim_whatsapp(booking["customer_whatsapp"], pesan, tenant_id=tenant_id)
+        terkirim, baileys_msg_id = whatsapp_service.kirim_whatsapp_dengan_id(
+            booking["customer_whatsapp"], pesan, tenant_id=tenant_id)
         # BUGFIX (laporan Owner: "pesan WA yang dikirim dari toko ke
         # customer tidak muncul di Live Chat, yang muncul hanya chat dari
         # customer"): notifikasi booking otomatis ini SELALU lewat jalur
@@ -1177,10 +1178,25 @@ def _kirim_notifikasi_wa_booking(booking: dict, jenis: str):
         # WAJIB disamakan dengan format yang dikirim webhook Fonnte (lihat
         # docstring fungsi itu) -- tanpa ini, nomor yang sama bisa kebentuk
         # jadi 2 "kontak" berbeda (satu dari sini, satu dari webhook).
+        #
+        # BUGFIX LANJUTAN (laporan Owner: notifikasi booking tercatat 2-3x
+        # di Live Chat untuk tenant provider Baileys, padahal WhatsApp ASLI
+        # cuma menerima SATU pesan): SEBELUMNYA baris ini disimpan TANPA
+        # baileys_msg_id (kirim_whatsapp() lama cuma mengembalikan bool) --
+        # kalau providernya Baileys, pesan yang BARU SAJA dikirim di sini
+        # SELALU ikut "ter-echo" balik lewat socket Baileys sendiri (sock
+        # melihat SEMUA pesan keluar, lihat baileys-service/index.js::
+        # messages.upsert) dan dilaporkan ULANG ke routers/live_chat_baileys.
+        # py::lapor_pesan() -- TANPA ID yang cocok, event echo itu tidak
+        # bisa dikenali "sudah tercatat", jadi SELALU disimpan LAGI jadi
+        # baris KEDUA (celah desain, pasti terjadi, bukan cuma race). Dengan
+        # baileys_msg_id disertakan DI SINI, event echo yang menyusul akan
+        # match lewat baileys_msg_id_sudah_tersimpan() dan dilewati.
         if terkirim:
             try:
                 live_chat_db.simpan_pesan_teks_keluar(
-                    tenant_id, whatsapp_service.normalisasi_nomor_wa(booking["customer_whatsapp"]), pesan)
+                    tenant_id, whatsapp_service.normalisasi_nomor_wa(booking["customer_whatsapp"]), pesan,
+                    baileys_msg_id)
             except Exception as e:
                 logger.error("Gagal menyimpan notifikasi booking #%s ke Live Chat: %s: %s",
                              booking.get("id"), type(e).__name__, e)

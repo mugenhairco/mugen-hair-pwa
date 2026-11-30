@@ -99,6 +99,35 @@ def test_baileys_tersambung_sukses_fonnte_tidak_dipanggil(single_tenant, monkeyp
     assert panggilan_baileys[0][3]["percobaan_maks"] == whatsapp_service._BAILEYS_PERCOBAAN_MAKS
 
 
+def test_kirim_whatsapp_dengan_id_mengembalikan_baileys_msg_id(single_tenant, monkeypatch):
+    """BUGFIX (notifikasi booking tercatat dobel di Live Chat untuk provider
+    Baileys): booking_db.py::_kirim_notifikasi_wa_booking() butuh
+    baileys_msg_id ini supaya baris yang dicatat ke Live Chat bisa
+    di-dedup dengan BENAR terhadap event "echo" pesan keluar yang nanti
+    dilaporkan balik oleh baileys-service sendiri."""
+    tenant_id = single_tenant["tenant_id"]
+    whatsapp_service.set_provider(whatsapp_service.PROVIDER_BAILEYS, tenant_id=tenant_id)
+    monkeypatch.setattr(live_chat_baileys_db, "kirim_terpasang", lambda tid: True)
+    monkeypatch.setattr(baileys_client, "kirim_pesan_lewat_baileys", lambda *a, **kw: "baileys-msg-id-999")
+    monkeypatch.setattr(whatsapp_service.requests, "post", _gagal_kalau_dipanggil)
+
+    terkirim, baileys_msg_id = whatsapp_service.kirim_whatsapp_dengan_id("081234567890", "halo", tenant_id=tenant_id)
+    assert terkirim is True
+    assert baileys_msg_id == "baileys-msg-id-999"
+
+
+def test_kirim_whatsapp_dengan_id_fonnte_tidak_ada_baileys_msg_id(single_tenant, monkeypatch):
+    tenant_id = single_tenant["tenant_id"]
+    whatsapp_service.set_token("token-valid", tenant_id=tenant_id)
+    monkeypatch.setattr(live_chat_baileys_db, "kirim_terpasang", _gagal_kalau_dipanggil)
+    monkeypatch.setattr(baileys_client, "kirim_pesan_lewat_baileys", _gagal_kalau_dipanggil)
+    monkeypatch.setattr(whatsapp_service.requests, "post", lambda *a, **kw: _RespFonnteSukses())
+
+    terkirim, baileys_msg_id = whatsapp_service.kirim_whatsapp_dengan_id("081234567890", "halo", tenant_id=tenant_id)
+    assert terkirim is True
+    assert baileys_msg_id is None
+
+
 def test_baileys_belum_tersambung_langsung_fonnte(single_tenant, monkeypatch):
     tenant_id = single_tenant["tenant_id"]
     whatsapp_service.set_provider(whatsapp_service.PROVIDER_BAILEYS, tenant_id=tenant_id)
