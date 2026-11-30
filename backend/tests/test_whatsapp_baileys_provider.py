@@ -251,3 +251,62 @@ def test_live_chat_retry_lama_tidak_berubah(monkeypatch):
         baileys_client.request_baileys_retry("POST", "/tenant/1/kirim")
 
     assert len(percobaan_tercatat) == baileys_client.PERCOBAAN_MAKS
+
+
+# ---------------------------------------------------------------------------
+# idempotency_key -- BUGFIX anti-kirim-dobel ke customer ASLI saat retry
+# (laporan Owner: Live Chat mengirim pesan ke customer berkali-kali)
+# ---------------------------------------------------------------------------
+
+class _RespBaileysSukses:
+    status_code = 200
+    def json(self): return {"ok": True, "baileys_msg_id": "abc123"}
+    def raise_for_status(self): pass
+
+
+def test_kirim_pesan_lewat_baileys_sertakan_idempotency_key_sama_di_setiap_percobaan(monkeypatch):
+    """Percobaan ulang (ConnectionError lalu sukses) HARUS mengirim
+    idempotency_key yang SAMA persis di setiap percobaan -- itu yang
+    dipakai baileys-service (lihat index.js::_pesanTerkirimCache) untuk
+    mencegah sock.sendMessage() terpanggil dua kali untuk SATU balasan
+    yang sama kalau koneksi putus setelah pesan asli sudah terkirim."""
+    import requests as requests_asli
+
+    panggilan = []
+
+    def _request(method, url, timeout=None, json=None, **kw):
+        panggilan.append(json)
+        if len(panggilan) == 1:
+            raise requests_asli.exceptions.ConnectionError("putus setelah pesan terkirim")
+        return _RespBaileysSukses()
+
+    monkeypatch.setattr(baileys_client.requests, "request", _request)
+    monkeypatch.setattr(baileys_client.time, "sleep", lambda *a, **kw: None)
+    monkeypatch.setattr(baileys_client, "BAILEYS_SERVICE_URL", "https://baileys.contoh.test")
+
+    hasil = baileys_client.kirim_pesan_lewat_baileys(1, "081234567890", "halo")
+
+    assert hasil == "abc123"
+    assert len(panggilan) == 2
+    assert panggilan[0]["nomor_wa"] == "081234567890" == panggilan[1]["nomor_wa"]
+    assert panggilan[0]["pesan"] == "halo" == panggilan[1]["pesan"]
+    assert panggilan[0]["idempotency_key"]  # tidak kosong
+    assert panggilan[0]["idempotency_key"] == panggilan[1]["idempotency_key"]
+
+
+def test_kirim_pesan_lewat_baileys_key_berbeda_antar_pesan_berbeda(monkeypatch):
+    """Dua panggilan BERBEDA (dua balasan berbeda) harus punya
+    idempotency_key YANG BERBEDA -- bukan nilai statis/konstan."""
+    panggilan = []
+
+    def _request(method, url, timeout=None, json=None, **kw):
+        panggilan.append(json)
+        return _RespBaileysSukses()
+
+    monkeypatch.setattr(baileys_client.requests, "request", _request)
+    monkeypatch.setattr(baileys_client, "BAILEYS_SERVICE_URL", "https://baileys.contoh.test")
+
+    baileys_client.kirim_pesan_lewat_baileys(1, "081234567890", "pesan pertama")
+    baileys_client.kirim_pesan_lewat_baileys(1, "081234567890", "pesan kedua")
+
+    assert panggilan[0]["idempotency_key"] != panggilan[1]["idempotency_key"]

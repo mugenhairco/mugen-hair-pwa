@@ -1801,6 +1801,8 @@ CREATE TABLE IF NOT EXISTS live_chat_pesan (
     gambar_data          BYTEA,
     gambar_r2_key        TEXT,
     gambar_content_type  TEXT,
+    gambar_thumb_data         BYTEA,
+    gambar_thumb_content_type TEXT,
     waktu                TEXT NOT NULL,
     dibuka_di_rivoir_at  TEXT
 );
@@ -1830,6 +1832,15 @@ CREATE TABLE IF NOT EXISTS live_chat_baileys_sesi (
 -- Live Chat sendiri tidak tersimpan dobel saat "terlihat lagi" oleh
 -- listener Baileys (lihat routers/live_chat_baileys.py).
 ALTER TABLE live_chat_pesan ADD COLUMN IF NOT EXISTS baileys_msg_id TEXT;
+
+-- FITUR BARU Dukungan Gambar Masuk -- Thumbnail Otomatis (PERMINTAAN
+-- Owner): thumbnail kecil (target 10-30KB, WebP, lihat live_chat_db.py::
+-- _buat_thumbnail_gambar()) disimpan LANGSUNG sebagai BYTEA di tabel yang
+-- SAMA (bukan R2) -- tabel ini sudah ada sebelum kolom ini ditambahkan di
+-- produksi, jadi perlu ALTER TABLE idempotent SELAIN inline CREATE TABLE
+-- di atas (pola sama baileys_msg_id tepat di atas ini).
+ALTER TABLE live_chat_pesan ADD COLUMN IF NOT EXISTS gambar_thumb_data BYTEA;
+ALTER TABLE live_chat_pesan ADD COLUMN IF NOT EXISTS gambar_thumb_content_type TEXT;
 
 -- FITUR BARU Menu Aksi per percakapan Live Chat (PERMINTAAN Owner, "Tandai
 -- Penting"/"Hapus") -- lihat docstring live_chat_db.py::init_live_chat_db().
