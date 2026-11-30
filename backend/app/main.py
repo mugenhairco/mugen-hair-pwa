@@ -336,6 +336,13 @@ async def _log_dan_no_store(request: Request, call_next):
        atau gagal (4xx/5xx) beserta durasinya (durasi tinggi bisa jadi
        tanda kontensi lock database, lihat get_conn() di database.py).
     """
+    if request.url.path.startswith("/api/"):
+        # FITUR BARU Auto-Hapus Pesan Gambar Live Chat Berdasarkan Status
+        # Dibaca (PERMINTAAN Owner): TIDAK memakai cron eksternal -- cukup
+        # dipicu lalu-lalang pemakaian aplikasi sehari-hari. Murah di jalur
+        # umum (satu perbandingan tanggal), lihat docstring fungsi ini.
+        live_chat_db.cek_dan_jalankan_hapus_gambar_jika_hari_berganti()
+
     mulai = time.monotonic()
     response = await call_next(request)
     durasi_ms = round((time.monotonic() - mulai) * 1000, 1)

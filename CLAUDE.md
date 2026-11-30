@@ -29,6 +29,20 @@ kode atau menunggu Owner menyalin pesan error manual. Berguna juga untuk
 verifikasi pasif: setelah fitur baru live, cek apakah ada error baru muncul
 di project itu yang berkaitan.
 
+## Server Live Chat (Baileys) ada di akun Render LAIN -- tidak terlihat dari sini
+
+Owner memakai **akun Render terpisah** untuk server Live Chat (sidecar
+Node.js `baileys-service/`) -- BUKAN akun/workspace Render yang terhubung
+ke tool `mcp__Render__*` di sesi ini. Service `mugen-hair-baileys` yang
+TERLIHAT lewat tool Render sesi ini (workspace "My Workspace") **belum
+pasti** server produksi yang sungguhan dipakai untuk Live Chat -- JANGAN
+simpulkan status deploy/suspend/live dari situ sebagai kebenaran mutlak
+soal server Live Chat yang sedang dipakai Owner. Kalau Owner tanya soal
+status server Live Chat dan hasil cek lewat tool Render sesi ini terasa
+tidak sinkron dengan apa yang Owner lihat sendiri, TANYAKAN dulu alih-alih
+langsung percaya hasil tool -- kemungkinan besar itu akun/service yang
+berbeda, bukan bug.
+
 ## CODE MODIFICATION & DEBUGGING RULES
 
 ### 1. Jangan Membaca Seluruh Codebase dari Awal
