@@ -26,6 +26,7 @@ import email_auth_db
 import email_service
 import email_templates
 import laporan_pdf
+import live_chat_baileys_db
 import pengaturan_barber
 import pengaturan_backup
 import pengaturan_bonus
@@ -246,6 +247,16 @@ def simpan_komisi(body: KomisiBody, user: dict = Depends(require_permission("izi
 
 def _whatsapp_state(tenant_id: int) -> dict:
     return {
+        # REVISI FITUR Baileys sebagai Provider Alternatif: "provider" =
+        # "fonnte" (default) atau "baileys" (lihat whatsapp_service.py).
+        # "baileys_status" dibaca LANGSUNG dari live_chat_baileys_db (BUKAN
+        # lewat GET /api/live-chat/baileys/status) -- endpoint itu
+        # digerbangi izin_live_chat_lihat, permission BEDA dari
+        # izin_whatsapp_notifikasi_booking yang menggerbangi tab ini; admin
+        # yang cuma didelegasikan permission WhatsApp (bukan Live Chat)
+        # akan kena 403 kalau frontend memanggil endpoint itu langsung.
+        "provider": whatsapp_service.get_provider(tenant_id=tenant_id),
+        "baileys_status": live_chat_baileys_db.get_status(tenant_id),
         "fonnte_token": whatsapp_service.get_token(tenant_id=tenant_id),
         "aktif": whatsapp_service.is_enabled(tenant_id=tenant_id),
         # REVISI: teks pesan bisa diatur sendiri -- `templates` = teks CUSTOM
@@ -266,12 +277,18 @@ def ambil_whatsapp(user: dict = Depends(require_permission("izin_whatsapp_notifi
 
 
 class WhatsappBody(BaseModel):
+    provider: str | None = None
     fonnte_token: str | None = None
     templates: dict[str, str] | None = None
 
 
 @router.put("/whatsapp")
 def simpan_whatsapp(body: WhatsappBody, user: dict = Depends(require_permission("izin_whatsapp_notifikasi_booking"))):
+    if body.provider is not None:
+        try:
+            whatsapp_service.set_provider(body.provider, tenant_id=user["tenant_id"])
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
     if body.fonnte_token is not None:
         whatsapp_service.set_token(body.fonnte_token, tenant_id=user["tenant_id"])
     if body.templates is not None:

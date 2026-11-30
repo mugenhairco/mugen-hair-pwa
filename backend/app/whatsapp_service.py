@@ -16,13 +16,36 @@ Token belum diisi -> kirim_whatsapp() TIDAK PERNAH memanggil jaringan sama
 sekali, cukup mencatat log & mengembalikan False -- pemanggil (booking_db.py)
 TETAP berhasil menyelesaikan operasi utamanya (buat booking, verifikasi
 pembayaran, batalkan booking) walau pesan WhatsApp tidak terkirim, pola
-SAMA PERSIS "best effort" seperti email_service.py::kirim_email()."""
+SAMA PERSIS "best effort" seperti email_service.py::kirim_email().
+
+REVISI FITUR Baileys sebagai Provider Alternatif (PERMINTAAN Owner): tenant
+sekarang bisa pilih provider="baileys" (WhatsApp Web toko sendiri, lewat
+sidecar baileys_client.py -- SAMA sesi yang dipakai Live Chat) alih-alih
+Fonnte, dengan fallback OTOMATIS ke Fonnte kalau Baileys gagal/sesi belum
+tersambung. `kirim_whatsapp()` jadi dispatcher tipis (lihat get_provider()/
+_kirim_via_baileys()/_kirim_via_fonnte() di bawah) -- SEMUA pemanggil lama
+(booking_db.py, absensi_reminder_db.py, routers/auth_router.py, routers/
+pengaturan.py::tes_whatsapp()) TIDAK PERLU diubah sama sekali, signature &
+return type (bool) tetap sama, dan tenant yang TIDAK pernah mengatur
+provider (default "fonnte") berperilaku BYTE-FOR-BYTE identik seperti
+sebelum revisi ini -- lihat _kirim_via_fonnte() (badan fungsi lama, cuma
+di-rename). Baileys HANYA dicoba kalau tenant eksplisit memilihnya DAN
+sesinya sudah tersambung (live_chat_baileys_db.kirim_terpasang()) --
+percobaan Baileys di sini SENGAJA fast-fail (percobaan_maks=1, TIDAK
+seperti Live Chat yang retry ~24s) karena fallback ke Fonnte harus SEGERA
+terjadi, bukan menunggu sidecar yang mungkin sedang tertidur (Render
+free-tier). Keterbatasan yang disadari: baik Fonnte maupun Baileys di
+jalur ini hanya mengonfirmasi "diterima provider", bukan "benar-benar
+terbaca" -- provider mana yang akhirnya mengirim HANYA tercatat di log,
+tidak dikembalikan ke pemanggil (supaya signature caller tidak berubah)."""
 
 import logging
 
 import requests
 
+import baileys_client
 import database as db
+import live_chat_baileys_db
 
 logger = logging.getLogger("mugen.whatsapp")
 
@@ -30,6 +53,19 @@ _FONNTE_URL = "https://api.fonnte.com/send"
 _TIMEOUT_DETIK = 15
 
 TOKEN_SETTING_KEY = "whatsapp_fonnte_token"
+
+PROVIDER_SETTING_KEY = "whatsapp_provider"
+PROVIDER_FONNTE = "fonnte"
+PROVIDER_BAILEYS = "baileys"
+_PROVIDER_VALID = {PROVIDER_FONNTE, PROVIDER_BAILEYS}
+
+# Baileys dipakai sebagai percobaan PERTAMA & SATU-SATUNYA sebelum fallback
+# Fonnte -- BEDA dari Live Chat (baileys_client.PERCOBAAN_MAKS=8, ~24s
+# worst-case, karena Live Chat TIDAK punya fallback jadi layak ditunggu).
+# Di sini fallback Fonnte harus SEGERA terjadi, bukan menunggu sidecar
+# bangun -- satu percobaan, timeout pendek, gagal = langsung lanjut Fonnte.
+_BAILEYS_PERCOBAAN_MAKS = 1
+_BAILEYS_TIMEOUT_DETIK = 10
 
 # REVISI: teks pesan bisa diatur sendiri per tenant (lihat whatsapp_templates.py
 # untuk placeholder & default) -- SATU key settings per jenis pesan, kosong
@@ -58,8 +94,29 @@ def set_token(token: str, tenant_id: int = None):
     db.set_setting(TOKEN_SETTING_KEY, (token or "").strip(), tenant_id=tenant_id)
 
 
+def get_provider(tenant_id: int = None) -> str:
+    """Default "fonnte" kalau belum pernah diatur ATAU nilainya tidak
+    dikenal (migrasi aman, tidak ada backfill yang diperlukan -- tabel
+    `settings` generik, lihat docstring modul)."""
+    nilai = (db.get_setting(PROVIDER_SETTING_KEY, PROVIDER_FONNTE, tenant_id=tenant_id) or "").strip()
+    return nilai if nilai in _PROVIDER_VALID else PROVIDER_FONNTE
+
+
+def set_provider(provider: str, tenant_id: int = None):
+    provider = (provider or "").strip()
+    if provider not in _PROVIDER_VALID:
+        raise ValueError(f"Provider WhatsApp tidak dikenal: {provider}")
+    db.set_setting(PROVIDER_SETTING_KEY, provider, tenant_id=tenant_id)
+
+
 def is_enabled(tenant_id: int = None) -> bool:
-    return bool(get_token(tenant_id))
+    if get_provider(tenant_id) == PROVIDER_BAILEYS:
+        # Baileys tersambung ATAU token Fonnte fallback ada -- supaya
+        # pre-flight gate (routers/auth_router.py OTP, pengaturan.py::
+        # tes_whatsapp()) tidak salah memblokir tenant yang fallback-nya
+        # masih bisa jalan walau sesi Baileys belum/putus tersambung.
+        return live_chat_baileys_db.kirim_terpasang(tenant_id) or bool(get_token(tenant_id))
+    return bool(get_token(tenant_id))  # tenant provider=fonnte (default) -- TIDAK berubah
 
 
 def get_templates(tenant_id: int = None) -> dict:
@@ -99,15 +156,35 @@ def normalisasi_nomor_wa(nomor: str) -> str:
 
 
 def kirim_whatsapp(nomor_tujuan: str, pesan: str, tenant_id: int = None) -> bool:
-    """Kirim SATU pesan teks WhatsApp lewat Fonnte, memakai token milik
-    TENANT ini. SELALU aman dipanggil -- TIDAK PERNAH melempar exception ke
-    pemanggil (booking_db.py), mengembalikan False (bukan crash) kalau
-    token belum diisi ATAU permintaan ke Fonnte gagal (token salah, nomor
-    tidak valid, jaringan turun, dst). Pemanggil TIDAK PERNAH boleh
-    membiarkan hasil False di sini menggagalkan operasi utamanya (buat/
-    verifikasi/batalkan booking) -- notifikasi WhatsApp murni "best
-    effort", TIDAK ada mekanisme "Kirim Ulang" manual untuk pesan ini
-    (beda dari email verifikasi yang punya tombol Kirim Ulang)."""
+    """Kirim SATU pesan teks WhatsApp, memakai provider pilihan TENANT ini
+    (get_provider() -- default "fonnte"). SELALU aman dipanggil -- TIDAK
+    PERNAH melempar exception ke pemanggil (booking_db.py dst), mengembalikan
+    False (bukan crash) kalau pengiriman gagal lewat SEMUA jalur yang
+    dicoba. Pemanggil TIDAK PERNAH boleh membiarkan hasil False di sini
+    menggagalkan operasi utamanya (buat/verifikasi/batalkan booking) --
+    notifikasi WhatsApp murni "best effort", TIDAK ada mekanisme "Kirim
+    Ulang" manual untuk pesan ini (beda dari email verifikasi yang punya
+    tombol Kirim Ulang).
+
+    Provider "baileys": coba _kirim_via_baileys() dulu (maks 1 percobaan,
+    fast-fail) -- gagal (sesi belum tersambung ATAU sidecar menolak/timeout)
+    -> fallback _kirim_via_fonnte() (maks 1 percobaan). Provider "fonnte"
+    (default): LANGSUNG _kirim_via_fonnte(), tanpa menyentuh Baileys sama
+    sekali. Dengan ini maks 1 percobaan Baileys + maks 1 percobaan Fonnte
+    per panggilan -- begitu satu berhasil, yang lain TIDAK PERNAH dipanggil
+    (lihat docstring modul soal garansi tidak kirim dobel)."""
+    if get_provider(tenant_id) == PROVIDER_BAILEYS:
+        if _kirim_via_baileys(nomor_tujuan, pesan, tenant_id):
+            return True
+        logger.warning("Baileys gagal/tidak tersedia KE %s (tenant_id=%s) -- fallback ke Fonnte.",
+                        nomor_tujuan, tenant_id)
+    return _kirim_via_fonnte(nomor_tujuan, pesan, tenant_id)
+
+
+def _kirim_via_fonnte(nomor_tujuan: str, pesan: str, tenant_id: int = None) -> bool:
+    """Badan PERSIS kirim_whatsapp() sebelum revisi provider ganda -- cuma
+    di-rename, logika/log TIDAK diubah sedikit pun, supaya tenant provider
+    "fonnte" (default) berperilaku byte-for-byte identik seperti dulu."""
     token = get_token(tenant_id)
     if not token:
         logger.warning("WhatsApp KE %s TIDAK dikirim -- token Fonnte belum diisi (tenant_id=%s).",
@@ -130,4 +207,26 @@ def kirim_whatsapp(nomor_tujuan: str, pesan: str, tenant_id: int = None) -> bool
         return True
     except Exception as e:
         logger.error("WhatsApp KE %s GAGAL (exception): %s: %s", nomor_tujuan, type(e).__name__, e)
+        return False
+
+
+def _kirim_via_baileys(nomor_tujuan: str, pesan: str, tenant_id: int = None) -> bool:
+    """Coba kirim lewat sesi Baileys (WhatsApp Web) milik tenant ini --
+    SATU percobaan saja (fast-fail, lihat _BAILEYS_PERCOBAAN_MAKS), TIDAK
+    pernah raise ke pemanggil (sama pola best-effort seperti _kirim_via_
+    fonnte()). Skip LANGSUNG (tanpa mencoba HTTP sama sekali) kalau sesi
+    belum tersambung -- menghindari 1 panggilan jaringan yang pasti gagal."""
+    if not live_chat_baileys_db.kirim_terpasang(tenant_id):
+        logger.info("Baileys dilewati KE %s (tenant_id=%s) -- sesi belum tersambung, langsung Fonnte.",
+                     nomor_tujuan, tenant_id)
+        return False
+    try:
+        baileys_client.kirim_pesan_lewat_baileys(
+            tenant_id, normalisasi_nomor_wa(nomor_tujuan), pesan,
+            percobaan_maks=_BAILEYS_PERCOBAAN_MAKS, timeout_detik=_BAILEYS_TIMEOUT_DETIK)
+        logger.info("WhatsApp KE %s terkirim lewat Baileys (tenant_id=%s).", nomor_tujuan, tenant_id)
+        return True
+    except Exception as e:
+        logger.error("Baileys GAGAL kirim KE %s (tenant_id=%s): %s: %s",
+                      nomor_tujuan, tenant_id, type(e).__name__, e)
         return False

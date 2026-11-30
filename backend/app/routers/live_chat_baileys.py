@@ -22,17 +22,25 @@ cron_reminder.py) -- endpoint internal menolak SEMUA permintaan, bukan
 menyala tanpa proteksi. BAILEYS_SERVICE_URL kosong -> authed_router
 mengembalikan status "belum_terhubung" apa adanya -- Live Chat tidak bisa
 kirim/terima apa pun sampai dikonfigurasi (TIDAK ada fallback Fonnte lagi,
-lihat docstring live_chat_baileys_db.py)."""
+lihat docstring live_chat_baileys_db.py).
+
+Klien HTTP ke service Baileys (retry, konstanta URL/timeout,
+kirim_pesan_lewat_baileys()) ada di modul top-level `baileys_client.py`
+(lihat docstring di sana) -- whatsapp_service.py (fallback OTP/reminder)
+juga memakainya, modul top-level TIDAK import dari routers.* jadi
+klien-nya harus ada di luar file ini. `kirim_pesan_lewat_baileys()` di
+bawah TETAP ada di sini sebagai wrapper tipis supaya routers/live_chat.py
+(satu-satunya pemanggil eksternal) tidak perlu diubah."""
 
 import logging
 import os
 import threading
-import time
 
 import requests
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel
 
+import baileys_client
 import live_chat_baileys_db
 import live_chat_db
 import push_service
@@ -43,24 +51,7 @@ logger = logging.getLogger("mugen.live_chat_baileys")
 authed_router = APIRouter(prefix="/api/live-chat/baileys", tags=["live-chat-baileys"])
 internal_router = APIRouter(prefix="/api/internal/baileys", tags=["live-chat-baileys-internal"])
 
-_BAILEYS_SERVICE_URL = os.environ.get("BAILEYS_SERVICE_URL", "").strip().rstrip("/")
 _INTERNAL_SECRET = os.environ.get("BAILEYS_INTERNAL_SECRET", "").strip()
-_TIMEOUT_DETIK = 20
-# BUGFIX (laporan Owner: kirim pesan Live Chat TETAP gagal 502 walau
-# timeout di atas sudah pernah dinaikkan): dipastikan lewat log Render --
-# 502 dari Render BUKAN soal lambat/timeout, itu jawaban SEGERA dari proxy
-# Render sendiri selama container baileys-service masih di tengah proses
-# "dibangunkan" dari tidur (belum sama sekali mulai mendengarkan port).
-# Menaikkan timeout TIDAK membantu kasus ini sama sekali -- request tidak
-# pernah menunggu, langsung ditolak instan. Satu-satunya cara: COBA LAGI
-# beberapa kali dengan jeda singkat sampai container-nya benar-benar
-# selesai bangun (lihat _request_baileys_retry() di bawah, dipakai
-# kirim_pesan_lewat_baileys() & mulai_connect()). Lihat juga ambil_status()
-# di bawah -- "ping bangun" di background supaya IDEALNYA service sudah
-# bangun sebelum Owner sempat klik kirim sama sekali; retry ini jaring
-# pengaman kalau pancingan itu belum sempat selesai.
-_PERCOBAAN_MAKS = 8
-_JEDA_RETRY_DETIK = 3
 
 
 def _wajib_secret_internal(x_baileys_secret: str | None):
@@ -68,43 +59,13 @@ def _wajib_secret_internal(x_baileys_secret: str | None):
         raise HTTPException(status_code=403, detail="Tidak diizinkan.")
 
 
-def _request_baileys_retry(method: str, path: str, **kwargs) -> requests.Response:
-    """Lihat catatan panjang di _PERCOBAAN_MAKS di atas -- coba ulang kalau
-    kena 502/503 (container masih bangun) atau ConnectionError (belum
-    mendengarkan port sama sekali), BUKAN kalau error lain (4xx dari
-    Baileys sendiri, dst -- itu kegagalan asli, langsung dilempar)."""
-    error_terakhir = None
-    for percobaan in range(1, _PERCOBAAN_MAKS + 1):
-        try:
-            resp = requests.request(method, f"{_BAILEYS_SERVICE_URL}{path}", timeout=_TIMEOUT_DETIK, **kwargs)
-        except requests.exceptions.ConnectionError as e:
-            error_terakhir = e
-            time.sleep(_JEDA_RETRY_DETIK)
-            continue
-        if resp.status_code in (502, 503):
-            error_terakhir = requests.exceptions.HTTPError(
-                f"{resp.status_code} dari Render -- service masih bangun (percobaan {percobaan}/{_PERCOBAAN_MAKS})")
-            time.sleep(_JEDA_RETRY_DETIK)
-            continue
-        return resp
-    raise error_terakhir or RuntimeError("Gagal menghubungi service Baileys setelah beberapa percobaan.")
-
-
 def kirim_pesan_lewat_baileys(tenant_id: int, nomor_wa: str, pesan: str) -> str:
     """Dipanggil routers/live_chat.py::kirim_balasan() KHUSUS kalau tenant
     ini sudah berstatus 'tersambung' (live_chat_baileys_db.kirim_terpasang()
-    -- dicek PEMANGGIL, bukan di sini). Return baileys_msg_id (dipakai
-    mekanisme dedup, lihat docstring lapor_pesan() di bawah) -- melempar
-    Exception kalau gagal, pemanggil yang menentukan pesan error ke user."""
-    if not _BAILEYS_SERVICE_URL:
-        raise RuntimeError("BAILEYS_SERVICE_URL belum dikonfigurasi.")
-    resp = _request_baileys_retry(
-        "POST", f"/tenant/{tenant_id}/kirim", json={"nomor_wa": nomor_wa, "pesan": pesan})
-    resp.raise_for_status()
-    hasil = resp.json()
-    if not hasil.get("ok"):
-        raise RuntimeError(f"Service Baileys menolak kirim: {hasil}")
-    return hasil["baileys_msg_id"]
+    -- dicek PEMANGGIL, bukan di sini). Wrapper tipis ke baileys_client.py
+    (lihat docstring modul ini) -- Live Chat TIDAK override parameter retry
+    apa pun, jadi perilakunya PERSIS sama seperti sebelum ekstraksi."""
+    return baileys_client.kirim_pesan_lewat_baileys(tenant_id, nomor_wa, pesan)
 
 
 # ---------------------------------------------------------------------------
@@ -116,14 +77,15 @@ def _ping_bangun_baileys_latar():
     (dipanggil di thread terpisah, lihat di bawah) -- paling buruk service
     masih/tetap tidur dan Owner perlu klik lagi, bukan error yang terlihat."""
     try:
-        requests.get(f"{_BAILEYS_SERVICE_URL}/health", timeout=_TIMEOUT_DETIK)
+        requests.get(f"{baileys_client.BAILEYS_SERVICE_URL}/health", timeout=baileys_client.TIMEOUT_DETIK)
     except Exception:
         pass
 
 
 @authed_router.get("/status")
 def ambil_status(user: dict = Depends(require_permission("izin_live_chat_lihat"))):
-    # BUGFIX (lihat catatan panjang di _TIMEOUT_DETIK di atas): frontend
+    # BUGFIX (lihat catatan panjang di baileys_client.py soal TIMEOUT_DETIK/
+    # PERCOBAAN_MAKS): frontend
     # (pages/live_chat.js::_renderKartuBaileys()) memanggil endpoint ini
     # SETIAP ~3 DETIK selama halaman Live Chat terbuka -- dipakai SEKALIAN
     # untuk memancing baileys-service tetap bangun (atau membangunkannya
@@ -135,17 +97,17 @@ def ambil_status(user: dict = Depends(require_permission("izin_live_chat_lihat")
     # ~15 menit) -- kalau memang sedang tidur (baru dibuka lagi setelah
     # lama), percobaan bangun ini sudah berjalan DULUAN di background
     # sebelum Owner sempat klik kirim sama sekali.
-    if _BAILEYS_SERVICE_URL:
+    if baileys_client.BAILEYS_SERVICE_URL:
         threading.Thread(target=_ping_bangun_baileys_latar, daemon=True).start()
     return live_chat_baileys_db.get_status(user["tenant_id"])
 
 
 @authed_router.post("/connect")
 def mulai_connect(user: dict = Depends(require_permission("izin_live_chat_lihat"))):
-    if not _BAILEYS_SERVICE_URL:
+    if not baileys_client.BAILEYS_SERVICE_URL:
         raise HTTPException(status_code=503, detail="Service Baileys belum dikonfigurasi.")
     try:
-        resp = _request_baileys_retry("POST", f"/tenant/{user['tenant_id']}/connect")
+        resp = baileys_client.request_baileys_retry("POST", f"/tenant/{user['tenant_id']}/connect")
         resp.raise_for_status()
     except Exception as e:
         logger.error("Gagal memulai connect Baileys tenant_id=%s: %s: %s", user["tenant_id"], type(e).__name__, e)
@@ -155,10 +117,11 @@ def mulai_connect(user: dict = Depends(require_permission("izin_live_chat_lihat"
 
 @authed_router.post("/putuskan")
 def putuskan(user: dict = Depends(require_permission("izin_live_chat_lihat"))):
-    if _BAILEYS_SERVICE_URL:
+    if baileys_client.BAILEYS_SERVICE_URL:
         try:
             requests.post(
-                f"{_BAILEYS_SERVICE_URL}/tenant/{user['tenant_id']}/putuskan", timeout=_TIMEOUT_DETIK)
+                f"{baileys_client.BAILEYS_SERVICE_URL}/tenant/{user['tenant_id']}/putuskan",
+                timeout=baileys_client.TIMEOUT_DETIK)
         except Exception as e:
             # Best-effort -- tetap hapus sesi di sisi kita walau service
             # Baileys sedang tidak bisa dihubungi (mis. sudah mati), supaya

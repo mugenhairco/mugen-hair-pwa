@@ -65,6 +65,42 @@ const PageWhatsapp = (() => {
     card.appendChild(MugenUI.el("div", { class: "badge " + (s.aktif ? "badge-success" : "badge-libur"),
       style: "margin-bottom:12px;" }, s.aktif ? "Aktif" : "Belum Diaktifkan"));
 
+    // FITUR BARU Provider Alternatif Baileys (PERMINTAAN Owner): pilih
+    // provider pengiriman -- "fonnte" (API pihak ketiga, default) atau
+    // "baileys" (WhatsApp Web toko sendiri, SESI SAMA dengan tab
+    // "Hubungkan Live Chat" -- tidak ada QR/connect terpisah di sini).
+    // Field Token API di bawah TETAP tampil apa pun provider yang dipilih
+    // -- dia dobel fungsi sebagai token cadangan (fallback) kalau Baileys
+    // dipilih tapi sesinya belum tersambung/pengiriman gagal.
+    card.appendChild(MugenUI.el("label", {}, "Provider Pengiriman"));
+    const attrsFonnte = { type: "radio", name: "wa_provider_" + Date.now(), value: "fonnte" };
+    const attrsBaileys = { type: "radio", name: attrsFonnte.name, value: "baileys" };
+    if (s.provider !== "baileys") attrsFonnte.checked = true;
+    else attrsBaileys.checked = true;
+    const radioFonnte = MugenUI.el("input", attrsFonnte);
+    const radioBaileys = MugenUI.el("input", attrsBaileys);
+    const radioWrap = MugenUI.el("div", { style: "display:flex;gap:18px;margin-bottom:10px;flex-wrap:wrap;" }, [
+      MugenUI.el("label", { style: "display:flex;align-items:center;gap:6px;font-weight:normal;" },
+        [radioFonnte, "Fonnte (API pihak ketiga)"]),
+      MugenUI.el("label", { style: "display:flex;align-items:center;gap:6px;font-weight:normal;" },
+        [radioBaileys, "Baileys (WhatsApp Web toko sendiri)"]),
+    ]);
+    card.appendChild(radioWrap);
+
+    const baileysInfo = MugenUI.el("div", { class: "subtitle", style: "margin-bottom:12px;" });
+    function _segarkanBaileysInfo() {
+      if (!radioBaileys.checked) { baileysInfo.style.display = "none"; return; }
+      baileysInfo.style.display = "";
+      const st = s.baileys_status || {};
+      baileysInfo.textContent = st.status === "tersambung"
+        ? `Tersambung sebagai ${st.nomor_tersambung || "-"}. Token Fonnte di bawah (kalau diisi) tetap dipakai otomatis sebagai cadangan kalau pengiriman Baileys gagal.`
+        : "Belum terhubung -- buka tab \"Hubungkan Live Chat\" untuk menyambungkan WhatsApp toko lewat scan QR. Selama belum tersambung, pesan dikirim lewat Fonnte (kalau token di bawah diisi).";
+    }
+    _segarkanBaileysInfo();
+    radioFonnte.addEventListener("change", _segarkanBaileysInfo);
+    radioBaileys.addEventListener("change", _segarkanBaileysInfo);
+    card.appendChild(baileysInfo);
+
     card.appendChild(MugenUI.el("label", {}, "Token API"));
     const inputToken = MugenUI.el("input", { type: "text", value: s.fonnte_token || "",
       placeholder: "Tempel token dari dashboard Fonnte Anda" });
@@ -78,7 +114,10 @@ const PageWhatsapp = (() => {
     btnSimpan.addEventListener("click", async () => {
       errorBox.textContent = "";
       try {
-        await MugenUI.withButtonLoading(btnSimpan, () => MugenApi.put("/api/pengaturan/whatsapp", { fonnte_token: inputToken.value.trim() }));
+        await MugenUI.withButtonLoading(btnSimpan, () => MugenApi.put("/api/pengaturan/whatsapp", {
+          provider: radioBaileys.checked ? "baileys" : "fonnte",
+          fonnte_token: inputToken.value.trim(),
+        }));
         MugenUI.toast("Token WhatsApp disimpan.", "success");
         renderNotifikasiBooking(body);
         // Pengaturan WhatsApp murni config notifikasi keluar, TIDAK PERNAH
