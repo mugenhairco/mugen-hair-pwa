@@ -16,9 +16,16 @@ PERMINTAAN Owner (lanjutan): Live Chat jadi HANYA lewat Baileys, jalur
 webhook Fonnte + fallback kirimnya sudah DIHAPUS TOTAL dari
 routers/live_chat.py -- tenant WAJIB scan QR dulu (status 'tersambung' di
 sini, lihat kirim_terpasang() di bawah) sebelum Live Chat bisa kirim/
-terima sama sekali. Reminder absensi/OTP/notifikasi booking otomatis TIDAK
-ADA HUBUNGANNYA dengan modul ini -- semua itu tetap lewat
-whatsapp_service.kirim_whatsapp() (Fonnte), sama sekali tidak diubah.
+terima sama sekali.
+
+REVISI (FITUR Baileys sebagai Provider Alternatif untuk OTP/Reminder,
+PERMINTAAN Owner): kalimat di atas soal "reminder/OTP tidak ada hubungannya
+dengan modul ini" SUDAH TIDAK AKURAT -- whatsapp_service.py::kirim_whatsapp()
+SEKARANG bisa memanggil kirim_terpasang() di bawah (lewat baileys_client.py)
+untuk tenant yang memilih provider="baileys" pada reminder/OTP/notifikasi
+booking, dengan fallback otomatis ke Fonnte kalau sesi ini belum tersambung
+atau pengiriman gagal. Modul ini SENDIRI tetap TIDAK diubah sama sekali --
+cuma dibaca lebih banyak pemanggil sekarang.
 
 Modul ini TIDAK PERNAH bicara langsung ke service Baileys (lihat
 routers/live_chat_baileys.py untuk itu) -- murni baca/tulis tabel
