@@ -38,7 +38,7 @@
 const express = require("express");
 const pino = require("pino");
 const makeWASocket = require("@whiskeysockets/baileys").default;
-const { DisconnectReason, Browsers, fetchLatestBaileysVersion, toNumber, jidDecode } = require("@whiskeysockets/baileys");
+const { DisconnectReason, Browsers, fetchLatestBaileysVersion, toNumber, jidDecode, downloadMediaMessage } = require("@whiskeysockets/baileys");
 
 const backend = require("./backend-client");
 
@@ -143,7 +143,7 @@ async function mulaiSocket(tenantId) {
     // di sini tanpa menyaring tipe secara eksplisit.
     if (type !== "notify" && type !== "append") return;
     for (const msg of messages) {
-      await _teruskanPesan(tenantId, msg);
+      await _teruskanPesan(tenantId, msg, sock);
     }
   });
 
@@ -175,7 +175,7 @@ async function mulaiSocket(tenantId) {
   return sock;
 }
 
-async function _teruskanPesan(tenantId, msg) {
+async function _teruskanPesan(tenantId, msg, sock) {
   if (!msg.message || !msg.key) return; // bukan pesan konten (reaksi/status, dst)
   let jid = msg.key.remoteJid || "";
   if (jid.endsWith("@g.us") || jid === "status@broadcast") return; // Live Chat khusus chat pribadi, bukan grup
@@ -192,13 +192,53 @@ async function _teruskanPesan(tenantId, msg) {
     jid = msg.key.remoteJidAlt;
   }
 
-  // Jenis gambar BELUM didukung di sini (lihat catatan rencana) -- hanya
-  // pesan teks biasa (conversation/extendedTextMessage) yang diteruskan.
+  const nomorWa = _nomorDariJid(jid);
+  const arah = msg.key.fromMe ? "keluar" : "masuk";
+
+  // FITUR BARU Dukungan Gambar Masuk (PERMINTAAN Owner, laporan: gambar
+  // ke WhatsApp toko tidak muncul di Live Chat): pesan gambar WhatsApp
+  // ada di field `imageMessage`, BUKAN `conversation`/`extendedTextMessage`
+  // (dua field yang dibaca di bawah) -- SEBELUM revisi ini field itu
+  // tidak pernah dibaca sama sekali, jadi gambar jatuh ke `if (!teks)
+  // return` dan diabaikan diam-diam. Ditangani di cabang TERPISAH (bukan
+  // mencoba memasukkannya ke variabel `teks` di bawah) karena perlu
+  // mengunduh BYTES gambarnya (downloadMediaMessage, helper RESMI
+  // Baileys), bukan sekadar membaca teks dari field pesan.
+  if (msg.message.imageMessage) {
+    try {
+      const buffer = await downloadMediaMessage(msg, "buffer", {}, {
+        logger: _logBaileys,
+        // reuploadRequest: praktik resmi Baileys untuk media yang URL
+        // unduhannya sudah kedaluwarsa -- bisa terjadi untuk pesan LAMA
+        // yang baru diteruskan sebagai event "append" (lihat catatan
+        // messages.upsert di atas, skenario SAMA seperti pesan teks
+        // susulan saat service ini baru bangun dari tidur).
+        reuploadRequest: sock.updateMediaMessage,
+      });
+      console.log(`[tenant ${tenantId}] pesan gambar ${arah} dari/ke ${nomorWa} (${buffer.length} bytes)`);
+      await backend.laporPesan(tenantId, {
+        arah,
+        nomor_wa: nomorWa,
+        nama_kontak: null,
+        jenis: "gambar",
+        gambar_base64: buffer.toString("base64"),
+        gambar_mimetype: msg.message.imageMessage.mimetype || "image/jpeg",
+        // Caption (teks yang menyertai gambar, kalau customer mengisinya)
+        // -- Live Chat sudah punya kolom isi_teks untuk SEMUA jenis pesan,
+        // jadi ikut disimpan apa adanya, null kalau tidak ada caption.
+        isi_teks: msg.message.imageMessage.caption || null,
+        baileys_msg_id: msg.key.id,
+        waktu_wa_epoch: toNumber(msg.messageTimestamp) || null,
+      });
+    } catch (e) {
+      console.error(`[tenant ${tenantId}] gagal unduh/lapor pesan gambar:`, e.message);
+    }
+    return;
+  }
+
   const teks = msg.message.conversation || (msg.message.extendedTextMessage && msg.message.extendedTextMessage.text);
   if (!teks) return;
 
-  const nomorWa = _nomorDariJid(jid);
-  const arah = msg.key.fromMe ? "keluar" : "masuk";
   // Log bersih (BUKAN lewat _logBaileys yang sengaja dibungkam, lihat
   // catatan keamanan di atas) -- supaya gampang dicek di log Render kalau
   // ada laporan pesan tidak muncul/salah nomor, tanpa perlu menebak lagi.

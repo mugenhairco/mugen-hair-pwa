@@ -32,6 +32,7 @@ klien-nya harus ada di luar file ini. `kirim_pesan_lewat_baileys()` di
 bawah TETAP ada di sini sebagai wrapper tipis supaya routers/live_chat.py
 (satu-satunya pemanggil eksternal) tidak perlu diubah."""
 
+import base64
 import logging
 import os
 import threading
@@ -170,7 +171,7 @@ class PesanBody(BaseModel):
     arah: str  # 'masuk' / 'keluar'
     nomor_wa: str
     nama_kontak: str | None = None
-    isi_teks: str
+    isi_teks: str | None = None  # None untuk jenis='gambar' tanpa caption
     baileys_msg_id: str
     # BUGFIX (laporan Owner): detik epoch UTC dari WhatsApp sendiri
     # (msg.messageTimestamp di baileys-service/index.js) -- BUKAN kapan
@@ -179,6 +180,20 @@ class PesanBody(BaseModel):
     # tertunda dibanding backend -- fallback ke waktu proses seperti
     # sebelumnya, lihat lapor_pesan() di bawah.
     waktu_wa_epoch: int | None = None
+    # FITUR BARU Dukungan Gambar Masuk (PERMINTAAN Owner): "teks" (default,
+    # perilaku LAMA tidak berubah) atau "gambar" -- lihat cabang baru di
+    # lapor_pesan() di bawah.
+    jenis: str = "teks"
+    gambar_base64: str | None = None
+    gambar_mimetype: str | None = None
+
+
+# Mimetype WhatsApp (selalu JPEG untuk foto biasa, kadang PNG/WebP untuk
+# stiker/gambar lain) -> ekstensi yang dikenal live_chat_db.GAMBAR_EXT_KE_
+# CONTENT_TYPE (dipakai r2_storage.validasi_dan_beri_nama() lewat simpan_
+# pesan_gambar_masuk()) -- fallback "jpg" (format WhatsApp paling umum)
+# kalau mimetype tidak dikenal/tidak dikirim.
+_EXT_DARI_MIMETYPE_WA = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
 
 
 @internal_router.get("/tersambung")
@@ -228,10 +243,28 @@ def lapor_pesan(tenant_id: int, body: PesanBody, x_baileys_secret: str | None = 
     Baileys SEBELUM endpoint ini dipanggil (dijaga service Baileys sendiri
     -- cuma mengirim event untuk socket yang memang sedang aktif).
 
-    Gambar BELUM didukung di endpoint ini (hanya jenis='teks'). Ini
-    keterbatasan YANG DIKETAHUI, bukan bug -- didokumentasikan di
-    README/plan untuk fase berikutnya kalau diperlukan."""
+    REVISI Dukungan Gambar Masuk (PERMINTAAN Owner): jenis='gambar' + arah
+    == 'masuk' SEKARANG didukung (lihat cabang baru di bawah). jenis=
+    'gambar' + arah == 'keluar' (gambar dikirim MANUAL dari HP toko)
+    SENGAJA BELUM didukung -- di luar cakupan permintaan ini (gambar
+    MASUK dari customer) -- diabaikan dengan aman alih-alih disimpan
+    dengan arah yang salah (simpan_pesan_gambar_masuk() SELALU menulis
+    arah='masuk')."""
     _wajib_secret_internal(x_baileys_secret)
+
+    if body.jenis == "gambar":
+        if body.arah != "masuk" or not body.gambar_base64:
+            return {"ok": True, "disimpan": False}
+        konten = base64.b64decode(body.gambar_base64)
+        ext = _EXT_DARI_MIMETYPE_WA.get(body.gambar_mimetype or "", "jpg")
+        live_chat_db.simpan_pesan_gambar_masuk(
+            tenant_id, body.nomor_wa, body.nama_kontak, f"whatsapp-image.{ext}", konten)
+        push_service.kirim_ke_role(
+            tenant_id, ["admin", "staff"], f"Live Chat -- {body.nama_kontak or body.nomor_wa}",
+            "📷 Gambar", url="#/live-chat", jenis="live_chat_masuk",
+            data={"nomor_wa": body.nomor_wa, "nama_kontak": body.nama_kontak, "jenis": "gambar", "isi_teks": None},
+        )
+        return {"ok": True, "disimpan": True}
 
     if body.arah == "keluar":
         if live_chat_db.baileys_msg_id_sudah_tersimpan(body.baileys_msg_id):

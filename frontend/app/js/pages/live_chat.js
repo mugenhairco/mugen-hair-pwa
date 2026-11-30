@@ -148,18 +148,46 @@ const PageLiveChat = (() => {
     _elemKontakList.scrollTop = scrollSebelum;
   }
 
+  // FITUR BARU Dukungan Gambar Masuk -- Lazy-Load Download (PERMINTAAN
+  // Owner): JANGAN auto-tampilkan gambar resolusi penuh begitu pesan
+  // masuk -- tampilkan thumbnail kecil (dibuat server, lihat live_chat_db.py
+  // ::_buat_thumbnail_gambar()) dengan ikon download di tengahnya. Gambar
+  // PENUH (endpoint lama, TIDAK diubah) baru diunduh saat ikon itu diklik
+  // -- SEBELUM diklik, TIDAK ADA permintaan jaringan untuk gambar penuh
+  // sama sekali. Klik mengganti thumbnail DI TEMPAT YANG SAMA (bukan
+  // lightbox/modal baru, sesuai jawaban Owner).
   async function _bungkusGambar(p) {
     const wrap = MugenUI.el("div", { class: "live-chat-bubble-img-wrap" },
-      MugenUI.el("div", { class: "subtitle" }, "Memuat gambar..."));
+      MugenUI.el("div", { class: "subtitle" }, "Memuat..."));
+
+    const btnDownload = MugenUI.el("button", {
+      type: "button", class: "aksi-btn live-chat-img-download-btn",
+      "aria-label": "Unduh gambar", title: "Unduh gambar resolusi penuh",
+      html: MugenIcons.download,
+    });
+    btnDownload.addEventListener("click", async () => {
+      try {
+        const blob = await MugenUI.withButtonLoading(btnDownload, () => MugenApi.fetchBlob(`/api/live-chat/gambar/${p.id}`));
+        const url = URL.createObjectURL(blob);
+        wrap.innerHTML = "";
+        wrap.appendChild(MugenUI.el("img", { src: url, class: "live-chat-bubble-img", alt: "Gambar" }));
+      } catch (e) {
+        MugenUI.toast("Gagal memuat gambar.", "error");
+      }
+    });
+
     try {
-      const blob = await MugenApi.fetchBlob(`/api/live-chat/gambar/${p.id}`);
+      const blob = await MugenApi.fetchBlob(`/api/live-chat/gambar/${p.id}/thumbnail`);
       const url = URL.createObjectURL(blob);
       wrap.innerHTML = "";
-      wrap.appendChild(MugenUI.el("img", { src: url, class: "live-chat-bubble-img", alt: "Gambar" }));
+      wrap.appendChild(MugenUI.el("img", { src: url, class: "live-chat-bubble-img-thumb", alt: "Pratinjau gambar" }));
     } catch (e) {
+      // Thumbnail tidak ada -- gambar lama dari sebelum fitur ini, atau
+      // gagal dibuat saat masuk (lihat _buat_thumbnail_gambar()). Fallback
+      // aman: kotak placeholder polos, tombol download tetap berfungsi.
       wrap.innerHTML = "";
-      wrap.appendChild(MugenUI.el("div", { class: "subtitle" }, "Gagal memuat gambar."));
     }
+    wrap.appendChild(btnDownload);
     return wrap;
   }
 

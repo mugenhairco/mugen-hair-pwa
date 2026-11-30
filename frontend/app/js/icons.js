@@ -116,6 +116,12 @@ const MugenIcons = (() => {
     // Owner): ikon upload polos (tray + panah ke atas) untuk tombol
     // icon-only di kartu Detail (pages/pos.js).
     upload: `<svg ${S}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>`,
+
+    // FITUR BARU Dukungan Gambar Masuk Live Chat (PERMINTAAN Owner): ikon
+    // download polos (tray + panah ke BAWAH, kebalikan `upload` di atas)
+    // untuk tombol di tengah thumbnail -- gambar resolusi penuh baru
+    // diunduh saat ikon ini diklik (pages/live_chat.js/live_chat_widget.js).
+    download: `<svg ${S}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`,
     xCircle: `<svg ${S}><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></svg>`,
     alertTriangle: `<svg ${S}><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>`,
     infoCircle: `<svg ${S}><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>`,

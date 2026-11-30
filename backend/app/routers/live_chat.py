@@ -85,6 +85,18 @@ def ambil_gambar(pesan_id: int, user: dict = Depends(require_permission("izin_li
     return Response(content=data, media_type=content_type)
 
 
+@authed_router.get("/gambar/{pesan_id}/thumbnail")
+def ambil_gambar_thumbnail(pesan_id: int, user: dict = Depends(require_permission("izin_live_chat_lihat"))):
+    """FITUR BARU Dukungan Gambar Masuk -- Thumbnail Otomatis (PERMINTAAN
+    Owner): placeholder kecil yang ditampilkan SEGERA (lihat pages/
+    live_chat.js::_bungkusGambar()) -- gambar resolusi PENUH (ambil_gambar()
+    di atas, TIDAK diubah) hanya diunduh saat ikon download diklik."""
+    data, content_type = live_chat_db.get_gambar_thumbnail(user["tenant_id"], pesan_id)
+    if data is None:
+        raise HTTPException(status_code=404, detail="Thumbnail tidak ditemukan.")
+    return Response(content=data, media_type=content_type)
+
+
 # FITUR BARU Menu Aksi per percakapan (PERMINTAAN Owner): "Tandai Penting"
 # (toggle, tersimpan permanen lintas reload) + "Hapus" (permanen, bukan
 # sekadar sembunyikan). Izin SAMA PERSIS endpoint lain di router ini

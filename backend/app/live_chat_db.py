@@ -22,10 +22,13 @@ Tabel baru murni milik modul ini -- init_live_chat_db() dipanggil dari
 main.py on_startup() jalur SQLite. Jalur PostgreSQL: tabel yang SAMA
 dibuat di postgres_schema.py."""
 
+import io
 import logging
 import threading
 from datetime import datetime
 from zoneinfo import ZoneInfo
+
+from PIL import Image, ImageOps
 
 import r2_storage
 from database import get_conn
@@ -85,10 +88,25 @@ def init_live_chat_db():
                 gambar_data          BLOB,
                 gambar_r2_key        TEXT,
                 gambar_content_type  TEXT,
+                gambar_thumb_data         BLOB,
+                gambar_thumb_content_type TEXT,
                 waktu                TEXT NOT NULL,
                 dibuka_di_rivoir_at  TEXT
             )
         """)
+        # FITUR BARU Dukungan Gambar Masuk -- Thumbnail Otomatis (PERMINTAAN
+        # Owner): tabel ini SUDAH ADA sejak sebelum kolom ini ditambahkan di
+        # produksi, jadi CREATE TABLE IF NOT EXISTS di atas tidak cukup --
+        # ALTER TABLE idempotent, pola SAMA PERSIS `dibaca_hingga_waktu` di
+        # bawah. Disimpan LANGSUNG sebagai BLOB di tabel yang sama (BUKAN
+        # R2) -- thumbnail-nya kecil (target 10-30KB, lihat _buat_thumbnail_
+        # gambar()), satu DELETE baris pesan otomatis ikut membersihkan
+        # thumbnail-nya juga, tidak perlu logika hapus terpisah.
+        kolom_pesan = [r["name"] for r in conn.execute("PRAGMA table_info(live_chat_pesan)").fetchall()]
+        if "gambar_thumb_data" not in kolom_pesan:
+            conn.execute("ALTER TABLE live_chat_pesan ADD COLUMN gambar_thumb_data BLOB")
+        if "gambar_thumb_content_type" not in kolom_pesan:
+            conn.execute("ALTER TABLE live_chat_pesan ADD COLUMN gambar_thumb_content_type TEXT")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_live_chat_pesan_tenant_waktu ON live_chat_pesan(tenant_id, waktu)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_live_chat_pesan_tenant_nomor ON live_chat_pesan(tenant_id, nomor_wa, waktu)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_live_chat_pesan_dibuka ON live_chat_pesan(dibuka_di_rivoir_at)")
@@ -137,11 +155,52 @@ def simpan_pesan_teks_masuk(tenant_id: int, nomor_wa: str, nama_kontak: str, isi
         return cur.lastrowid
 
 
+# FITUR BARU Dukungan Gambar Masuk -- Thumbnail Otomatis (PERMINTAAN
+# Owner): placeholder kecil ditampilkan SEGERA di Live Chat (lihat pages/
+# live_chat.js::_bungkusGambar()), gambar resolusi penuh baru diunduh saat
+# ikon download diklik -- TIDAK pernah otomatis.
+_THUMB_MAKS_DIMENSI_PX = 240
+_THUMB_TARGET_MAKS_BYTES = 30 * 1024  # "sekitar 10-30KB", best-effort
+_THUMB_KUALITAS_BERTAHAP = (60, 45, 30, 20)
+
+
+def _buat_thumbnail_gambar(konten: bytes) -> bytes | None:
+    """Pola PERSIS booking_db.py::_perkecil_foto_barber() (Pillow sudah
+    terpasang untuk itu) -- SELALU keluaran WEBP (beda dari fungsi itu
+    yang mempertahankan format asli) karena ini thumbnail baru, bukan
+    varian dari file yang sudah ada. Coba quality menurun bertahap sampai
+    ukuran <= _THUMB_TARGET_MAKS_BYTES ("sekitar 10-30KB kalau
+    memungkinkan" -- best-effort, BUKAN gagal keras kalau gambar sumber
+    memang padat/detail jadi tidak bisa turun sampai target itu, dipakai
+    hasil quality TERENDAH yang sudah dicoba). Kegagalan proses (file
+    aneh/corrupt tapi lolos validasi ekstensi) -> return None, TIDAK
+    PERNAH membatalkan penyimpanan pesan gambar aslinya -- pemanggil
+    (simpan_pesan_gambar_masuk()) tetap menyimpan foto asli apa pun
+    hasilnya di sini."""
+    try:
+        img = ImageOps.exif_transpose(Image.open(io.BytesIO(konten)))
+        img.thumbnail((_THUMB_MAKS_DIMENSI_PX, _THUMB_MAKS_DIMENSI_PX), Image.Resampling.LANCZOS)
+        if img.mode not in ("RGB", "RGBA", "L"):
+            img = img.convert("RGB")
+        hasil = None
+        for kualitas in _THUMB_KUALITAS_BERTAHAP:
+            buf = io.BytesIO()
+            img.save(buf, format="WEBP", quality=kualitas)
+            hasil = buf.getvalue()
+            if len(hasil) <= _THUMB_TARGET_MAKS_BYTES:
+                break
+        return hasil
+    except Exception:
+        logger.warning("Gagal membuat thumbnail gambar Live Chat, pesan tetap disimpan tanpa thumbnail.", exc_info=True)
+        return None
+
+
 def simpan_pesan_gambar_masuk(tenant_id: int, nomor_wa: str, nama_kontak: str,
                                filename_asli: str, konten: bytes) -> int:
     nama_file, content_type = r2_storage.validasi_dan_beri_nama(
         filename_asli, konten, GAMBAR_EXT_KE_CONTENT_TYPE, "gambar",
         maks_ukuran_bytes=MAKS_UKURAN_GAMBAR_BYTES)
+    thumb_data = _buat_thumbnail_gambar(konten)
     if r2_storage.IS_ENABLED:
         r2_key = r2_storage.upload("live-chat", nama_file, konten, content_type)
         data_kolom = None
@@ -151,9 +210,11 @@ def simpan_pesan_gambar_masuk(tenant_id: int, nomor_wa: str, nama_kontak: str,
     with get_conn() as conn:
         cur = conn.execute(
             "INSERT INTO live_chat_pesan (tenant_id, arah, nomor_wa, nama_kontak, jenis, "
-            "gambar_filename, gambar_data, gambar_r2_key, gambar_content_type, waktu) "
-            "VALUES (?, 'masuk', ?, ?, 'gambar', ?, ?, ?, ?, ?)",
+            "gambar_filename, gambar_data, gambar_r2_key, gambar_content_type, "
+            "gambar_thumb_data, gambar_thumb_content_type, waktu) "
+            "VALUES (?, 'masuk', ?, ?, 'gambar', ?, ?, ?, ?, ?, ?, ?)",
             (tenant_id, nomor_wa, nama_kontak, nama_file, data_kolom, r2_key, content_type,
+             thumb_data, "image/webp" if thumb_data else None,
              _sekarang_wib().isoformat(timespec="seconds")),
         )
         return cur.lastrowid
@@ -377,6 +438,23 @@ def get_gambar(tenant_id: int, pesan_id: int):
     if row["gambar_data"] is not None:
         return bytes(row["gambar_data"]), row["gambar_content_type"]
     return None, None
+
+
+def get_gambar_thumbnail(tenant_id: int, pesan_id: int):
+    """Return (bytes, content_type) -- None, None kalau pesan tidak ada/
+    bukan milik tenant ini/bukan jenis gambar/thumbnail gagal dibuat saat
+    pesan masuk (lihat _buat_thumbnail_gambar()) -- pola PERSIS get_gambar()
+    di atas, TANPA fallback R2 (thumbnail SELALU di kolom BLOB langsung,
+    lihat docstring init_live_chat_db())."""
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT gambar_thumb_data, gambar_thumb_content_type "
+            "FROM live_chat_pesan WHERE id = ? AND tenant_id = ? AND jenis = 'gambar'",
+            (pesan_id, tenant_id),
+        ).fetchone()
+    if row is None or row["gambar_thumb_data"] is None:
+        return None, None
+    return bytes(row["gambar_thumb_data"]), row["gambar_thumb_content_type"]
 
 
 def hapus_kedaluwarsa() -> dict:
