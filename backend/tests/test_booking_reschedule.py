@@ -46,7 +46,7 @@ def _buat_booking(tenant_id, metode_pembayaran="qris", nominal=100000, hari_offs
 
 def test_reschedule_ubah_tanggal_jam_tetap_terverifikasi(single_tenant, monkeypatch):
     tenant_id = single_tenant["tenant_id"]
-    monkeypatch.setattr("booking_db.whatsapp_service.kirim_whatsapp", lambda *a, **kw: True)
+    monkeypatch.setattr("booking_db.whatsapp_service.kirim_whatsapp_dengan_id", lambda *a, **kw: (True, None))
     booking, barber_id, service_id = _buat_booking(tenant_id)
     booking_db.verifikasi_pembayaran(booking["id"], oleh="admin1")
 
@@ -61,7 +61,7 @@ def test_reschedule_ubah_tanggal_jam_tetap_terverifikasi(single_tenant, monkeypa
 
 def test_reschedule_ganti_service_harga_berubah_status_tetap_terverifikasi(single_tenant, monkeypatch):
     tenant_id = single_tenant["tenant_id"]
-    monkeypatch.setattr("booking_db.whatsapp_service.kirim_whatsapp", lambda *a, **kw: True)
+    monkeypatch.setattr("booking_db.whatsapp_service.kirim_whatsapp_dengan_id", lambda *a, **kw: (True, None))
     booking, barber_id, _ = _buat_booking(tenant_id, nominal=100000)
     booking_db.verifikasi_pembayaran(booking["id"], oleh="admin1")
     service_mahal_id = db.add_service(f"Service Mahal T{tenant_id}", 250000, tenant_id=tenant_id)
@@ -75,7 +75,7 @@ def test_reschedule_ganti_service_harga_berubah_status_tetap_terverifikasi(singl
 
 def test_reschedule_ganti_barber(single_tenant, monkeypatch):
     tenant_id = single_tenant["tenant_id"]
-    monkeypatch.setattr("booking_db.whatsapp_service.kirim_whatsapp", lambda *a, **kw: True)
+    monkeypatch.setattr("booking_db.whatsapp_service.kirim_whatsapp_dengan_id", lambda *a, **kw: (True, None))
     booking, barber_lama_id, service_id = _buat_booking(tenant_id)
     booking_db.verifikasi_pembayaran(booking["id"], oleh="admin1")
     barber_baru_id = db.add_barber(f"Barber Baru T{tenant_id}", tenant_id=tenant_id)
@@ -88,7 +88,7 @@ def test_reschedule_ganti_barber(single_tenant, monkeypatch):
 
 def test_reschedule_slot_bentrok_dengan_booking_lain_ditolak(single_tenant, monkeypatch):
     tenant_id = single_tenant["tenant_id"]
-    monkeypatch.setattr("booking_db.whatsapp_service.kirim_whatsapp", lambda *a, **kw: True)
+    monkeypatch.setattr("booking_db.whatsapp_service.kirim_whatsapp_dengan_id", lambda *a, **kw: (True, None))
     barber_id, service_id = _siapkan_barber_dan_service(tenant_id)
     booking_a, _, _ = _buat_booking(tenant_id, barber_id=barber_id, service_id=service_id, hari_offset=5)
     booking_db.verifikasi_pembayaran(booking_a["id"], oleh="admin1")
@@ -111,7 +111,7 @@ def test_reschedule_ke_slot_sendiri_tidak_dianggap_bentrok(single_tenant, monkey
     tanggal/jam/barber tidak berubah) TIDAK BOLEH ditolak gara-gara booking
     itu "bentrok" dengan dirinya sendiri."""
     tenant_id = single_tenant["tenant_id"]
-    monkeypatch.setattr("booking_db.whatsapp_service.kirim_whatsapp", lambda *a, **kw: True)
+    monkeypatch.setattr("booking_db.whatsapp_service.kirim_whatsapp_dengan_id", lambda *a, **kw: (True, None))
     booking, barber_id, service_id = _buat_booking(tenant_id)
     booking_db.verifikasi_pembayaran(booking["id"], oleh="admin1")
 
@@ -145,7 +145,7 @@ def test_reschedule_booking_dibatalkan_ditolak(single_tenant):
 
 def test_reschedule_service_kosong_ditolak(single_tenant, monkeypatch):
     tenant_id = single_tenant["tenant_id"]
-    monkeypatch.setattr("booking_db.whatsapp_service.kirim_whatsapp", lambda *a, **kw: True)
+    monkeypatch.setattr("booking_db.whatsapp_service.kirim_whatsapp_dengan_id", lambda *a, **kw: (True, None))
     booking, _, _ = _buat_booking(tenant_id)
     booking_db.verifikasi_pembayaran(booking["id"], oleh="admin1")
 
@@ -161,7 +161,7 @@ def test_reschedule_service_kosong_ditolak(single_tenant, monkeypatch):
 def test_endpoint_reschedule_sukses(single_tenant, monkeypatch):
     client, headers = single_tenant["client"], single_tenant["headers"]
     tenant_id = single_tenant["tenant_id"]
-    monkeypatch.setattr("booking_db.whatsapp_service.kirim_whatsapp", lambda *a, **kw: True)
+    monkeypatch.setattr("booking_db.whatsapp_service.kirim_whatsapp_dengan_id", lambda *a, **kw: (True, None))
     booking, barber_id, service_id = _buat_booking(tenant_id)
     client.post(f"/api/booking/{booking['id']}/verifikasi", headers=headers)
 
@@ -185,7 +185,7 @@ def test_endpoint_reschedule_metode_gateway_ditolak_422(single_tenant):
 def test_endpoint_reschedule_slot_bentrok_422(single_tenant, monkeypatch):
     client, headers = single_tenant["client"], single_tenant["headers"]
     tenant_id = single_tenant["tenant_id"]
-    monkeypatch.setattr("booking_db.whatsapp_service.kirim_whatsapp", lambda *a, **kw: True)
+    monkeypatch.setattr("booking_db.whatsapp_service.kirim_whatsapp_dengan_id", lambda *a, **kw: (True, None))
     barber_id, service_id = _siapkan_barber_dan_service(tenant_id)
     booking_a, _, _ = _buat_booking(tenant_id, barber_id=barber_id, service_id=service_id, hari_offset=6)
     client.post(f"/api/booking/{booking_a['id']}/verifikasi", headers=headers)

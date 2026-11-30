@@ -1162,7 +1162,8 @@ def _kirim_notifikasi_wa_booking(booking: dict, jenis: str):
         except Exception as e:
             logger.error("Link status booking #%s GAGAL dibentuk: %s: %s", booking.get("id"), type(e).__name__, e)
         pesan = whatsapp_templates.render(jenis, booking, nama_toko, template_text, link_status=link_status)
-        terkirim = whatsapp_service.kirim_whatsapp(booking["customer_whatsapp"], pesan, tenant_id=tenant_id)
+        terkirim, baileys_msg_id = whatsapp_service.kirim_whatsapp_dengan_id(
+            booking["customer_whatsapp"], pesan, tenant_id=tenant_id)
         # BUGFIX (laporan Owner: "pesan WA yang dikirim dari toko ke
         # customer tidak muncul di Live Chat, yang muncul hanya chat dari
         # customer"): notifikasi booking otomatis ini SELALU lewat jalur
@@ -1177,10 +1178,25 @@ def _kirim_notifikasi_wa_booking(booking: dict, jenis: str):
         # WAJIB disamakan dengan format yang dikirim webhook Fonnte (lihat
         # docstring fungsi itu) -- tanpa ini, nomor yang sama bisa kebentuk
         # jadi 2 "kontak" berbeda (satu dari sini, satu dari webhook).
+        #
+        # BUGFIX LANJUTAN (laporan Owner: notifikasi booking tercatat 2-3x
+        # di Live Chat untuk tenant provider Baileys, padahal WhatsApp ASLI
+        # cuma menerima SATU pesan): SEBELUMNYA baris ini disimpan TANPA
+        # baileys_msg_id (kirim_whatsapp() lama cuma mengembalikan bool) --
+        # kalau providernya Baileys, pesan yang BARU SAJA dikirim di sini
+        # SELALU ikut "ter-echo" balik lewat socket Baileys sendiri (sock
+        # melihat SEMUA pesan keluar, lihat baileys-service/index.js::
+        # messages.upsert) dan dilaporkan ULANG ke routers/live_chat_baileys.
+        # py::lapor_pesan() -- TANPA ID yang cocok, event echo itu tidak
+        # bisa dikenali "sudah tercatat", jadi SELALU disimpan LAGI jadi
+        # baris KEDUA (celah desain, pasti terjadi, bukan cuma race). Dengan
+        # baileys_msg_id disertakan DI SINI, event echo yang menyusul akan
+        # match lewat baileys_msg_id_sudah_tersimpan() dan dilewati.
         if terkirim:
             try:
                 live_chat_db.simpan_pesan_teks_keluar(
-                    tenant_id, whatsapp_service.normalisasi_nomor_wa(booking["customer_whatsapp"]), pesan)
+                    tenant_id, whatsapp_service.normalisasi_nomor_wa(booking["customer_whatsapp"]), pesan,
+                    baileys_msg_id)
             except Exception as e:
                 logger.error("Gagal menyimpan notifikasi booking #%s ke Live Chat: %s: %s",
                              booking.get("id"), type(e).__name__, e)
@@ -1749,14 +1765,23 @@ def batalkan_booking(booking_id: int):
     booking = get_booking(booking_id)
     if booking is None:
         raise ValueError("Booking tidak ditemukan.")
-    # FITUR Notifikasi WhatsApp Otomatis Booking: cek status SEBELUM update
-    # supaya panggilan berulang (klik dobel Admin, retry webhook Faspay
-    # lewat _terapkan_status() di booking_gateway_webhook.py) TIDAK kirim
-    # pesan pembatalan berkali-kali -- idempoten, pola sama seperti guard
-    # transaksi_setelah["status_pembayaran"] != status_baru di sana.
-    sudah_dibatalkan = booking["status_booking"] == "dibatalkan"
+    # FITUR Notifikasi WhatsApp Otomatis Booking + BUGFIX (audit "susuri
+    # menyeluruh" -- notifikasi WA ke customer bisa dobel saat retry
+    # webhook): SEBELUMNYA baca status DULU lalu UPDATE adalah DUA langkah
+    # terpisah (check-then-act) -- sama seperti celah yang diperbaiki di
+    # verifikasi_pembayaran() (lihat docstring-nya) -- klik dobel Admin ATAU
+    # retry webhook Faspay (_terapkan_status() di booking_gateway_webhook.py,
+    # BENAR berjalan thread terpisah paralel lewat run_in_threadpool) untuk
+    # booking yang SAMA bisa SAMA-SAMA membaca "belum dibatalkan" sebelum
+    # salah satu menulis -> KEDUANYA mengirim pesan pembatalan. UPDATE
+    # sekarang bersyarat `AND status_booking != 'dibatalkan'` (CAS) --
+    # cur.rowcount (menang_klaim) menentukan SIAPA yang benar-benar
+    # melakukan transisi ini, BUKAN hasil baca sebelumnya.
     with get_conn() as conn:
-        conn.execute("UPDATE bookings SET status_booking = 'dibatalkan' WHERE id = ?", (booking_id,))
+        cur = conn.execute(
+            "UPDATE bookings SET status_booking = 'dibatalkan' WHERE id = ? AND status_booking != 'dibatalkan'",
+            (booking_id,))
+        menang_klaim = cur.rowcount > 0
     # BUGFIX (laporan Owner: "customer polling terus menerus walau admin
     # sudah membatalkan booking-nya"): titik ini SEBELUMNYA hanya mengubah
     # bookings.status_booking -- transaksi Payment Gateway (snap_payment_
@@ -1781,7 +1806,7 @@ def batalkan_booking(booking_id: int):
     # dipanggil dari sini akan jadi rekursi tak berujung). update_status()
     # sendiri sudah idempoten & TIDAK men-cascade apa pun, aman dipanggil
     # berkali-kali/dari jalur mana pun.
-    if not sudah_dibatalkan:
+    if menang_klaim:
         transaksi_gateway = snap_payment_db.get_transaksi_terkini_untuk_booking(booking_id)
         if transaksi_gateway is not None and transaksi_gateway["status"] in (
             snap_payment_db.STATUS_CREATED, snap_payment_db.STATUS_PENDING,
@@ -1793,7 +1818,7 @@ def batalkan_booking(booking_id: int):
     # baris ini karena status_booking sudah bukan 'aktif' lagi).
     if booking["status_pembayaran"] == "terverifikasi":
         rekap_gabungan_db.rebuild_transaksi_pos_booking_barber_hari(booking["tenant_id"], booking["barber_id"], booking["tanggal"])
-    if not sudah_dibatalkan:
+    if menang_klaim:
         _jalankan_di_belakang(_kirim_notifikasi_wa_booking, get_booking(booking_id), "pembatalan")
 
 
@@ -1962,23 +1987,32 @@ def verifikasi_pembayaran(booking_id: int, oleh: str = None):
     'terverifikasi' -- klik dobel/retry webhook tidak menimpa catatan
     pertama ini.
 
-    Guard idempoten (sama seperti batalkan_booking() di bawah)."""
+    Guard idempoten ATOMIK (audit "susuri menyeluruh" -- notifikasi WA ke
+    customer bisa dobel saat retry webhook): SEBELUMNYA baca
+    status_pembayaran lalu UPDATE adalah DUA langkah terpisah (check-then-
+    act) -- dua notifikasi webhook Faspay untuk booking yang SAMA, nyaris
+    bersamaan (Faspay resmi mendokumentasikan retry, diproses lewat
+    run_in_threadpool di routers/booking_gateway_webhook.py sehingga BENAR
+    thread terpisah paralel, BUKAN cuma teori), bisa SAMA-SAMA membaca
+    "belum terverifikasi" SEBELUM salah satu sempat menulis -> KEDUANYA
+    lolos & mengirim WA "konfirmasi_pembayaran" ke customer. Sekarang UPDATE
+    bersyarat `AND status_pembayaran != 'terverifikasi'` (CAS, pola SAMA
+    booking_gateway_db.update_status()) -- cur.rowcount menentukan SIAPA
+    yang benar-benar melakukan transisi ini (menang_klaim), BUKAN hasil baca
+    sebelumnya -- HANYA pemenang klaim yang mengirim WA."""
     booking = get_booking(booking_id)
     if booking is None:
         raise ValueError("Booking tidak ditemukan.")
     if booking["status_booking"] != "aktif":
         raise ValueError("Booking ini sudah dibatalkan.")
-    sudah_terverifikasi = booking["status_pembayaran"] == "terverifikasi"
+    now = datetime.now().isoformat(timespec="seconds")
     with get_conn() as conn:
-        if sudah_terverifikasi:
-            conn.execute("UPDATE bookings SET status_pembayaran = 'terverifikasi' WHERE id = ?", (booking_id,))
-        else:
-            now = datetime.now().isoformat(timespec="seconds")
-            conn.execute(
-                "UPDATE bookings SET status_pembayaran = 'terverifikasi', pembayaran_diterima_at = ?, "
-                "pembayaran_diterima_oleh = ? WHERE id = ?",
-                (now, (oleh or "").strip() or None, booking_id),
-            )
+        cur = conn.execute(
+            "UPDATE bookings SET status_pembayaran = 'terverifikasi', pembayaran_diterima_at = ?, "
+            "pembayaran_diterima_oleh = ? WHERE id = ? AND status_pembayaran != 'terverifikasi'",
+            (now, (oleh or "").strip() or None, booking_id),
+        )
+        menang_klaim = cur.rowcount > 0
     # REVISI Upload Manual Transaksi Hari Ini -> Rekap (PERMINTAAN Owner):
     # panggilan rebuild_transaksi_pos_booking_barber_hari() yang SEBELUMNYA
     # ada di sini (dipicu SETIAP kali booking ini terverifikasi, termasuk
@@ -1989,7 +2023,7 @@ def verifikasi_pembayaran(booking_id: int, oleh: str = None):
     # ::upload_transaksi_hari_ini(). Booking ini TETAP langsung tampil di
     # tab itu (pos_db.get_transaksi_hari_ini() baca langsung dari bookings,
     # tidak bergantung pada rebuild ini).
-    if not sudah_terverifikasi:
+    if menang_klaim:
         _jalankan_di_belakang(_kirim_notifikasi_wa_booking, get_booking(booking_id), "konfirmasi_pembayaran")
 
 
@@ -2021,24 +2055,27 @@ def terima_booking(booking_id: int, oleh: str = None):
        customer sudah bayar duluan, pesan "silakan bayar" sudah tidak
        relevan lagi (SESUAI SPEK).
 
-    Idempoten (guard SAMA seperti verifikasi_pembayaran()/batalkan_booking()
-    di atas/bawah): klik dobel/berulang TIDAK menimpa verifikasi_booking_at/
-    oleh yang sudah tercatat, TIDAK kirim WA lagi."""
+    Idempoten ATOMIK (guard SAMA seperti verifikasi_pembayaran()/
+    batalkan_booking() di atas/bawah -- lihat docstring verifikasi_pembayaran()
+    untuk alasan lengkap kenapa check-then-act lama diganti CAS): klik
+    dobel/berulang TIDAK menimpa verifikasi_booking_at/oleh yang sudah
+    tercatat, TIDAK kirim WA lagi -- bahkan kalau dua panggilan untuk
+    booking yang SAMA nyaris bersamaan."""
     booking = get_booking(booking_id)
     if booking is None:
         raise ValueError("Booking tidak ditemukan.")
     if booking["status_booking"] != "aktif":
         raise ValueError("Booking ini sudah dibatalkan.")
-    sudah_diverifikasi = booking.get("verifikasi_booking_at") is not None
-    if not sudah_diverifikasi:
-        now = datetime.now().isoformat(timespec="seconds")
-        with get_conn() as conn:
-            conn.execute(
-                "UPDATE bookings SET verifikasi_booking_at = ?, verifikasi_booking_oleh = ? WHERE id = ?",
-                (now, (oleh or "").strip() or None, booking_id),
-            )
-        if booking["metode_pembayaran"] == "qris" and booking["status_pembayaran"] != "terverifikasi":
-            _jalankan_di_belakang(_kirim_notifikasi_wa_booking, get_booking(booking_id), "reminder_qris")
+    now = datetime.now().isoformat(timespec="seconds")
+    with get_conn() as conn:
+        cur = conn.execute(
+            "UPDATE bookings SET verifikasi_booking_at = ?, verifikasi_booking_oleh = ? "
+            "WHERE id = ? AND verifikasi_booking_at IS NULL",
+            (now, (oleh or "").strip() or None, booking_id),
+        )
+        menang_klaim = cur.rowcount > 0
+    if menang_klaim and booking["metode_pembayaran"] == "qris" and booking["status_pembayaran"] != "terverifikasi":
+        _jalankan_di_belakang(_kirim_notifikasi_wa_booking, get_booking(booking_id), "reminder_qris")
 
 
 def reschedule_booking(booking_id: int, tenant_id: int = None, barber_id: int = None, tanggal: str = None,

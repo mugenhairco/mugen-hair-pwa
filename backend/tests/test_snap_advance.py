@@ -266,8 +266,8 @@ def test_cascade_booking_idempoten_webhook_dobel_hanya_satu_efek_bisnis(single_t
     transaksi = snap_payment_db.buat_transaksi("BOOKING", tenant_id, booking["total_harga"], booking_id=booking["id"])
 
     panggilan_wa = []
-    monkeypatch.setattr("booking_db.whatsapp_service.kirim_whatsapp",
-                         lambda *a, **kw: panggilan_wa.append(1) or True)
+    monkeypatch.setattr("booking_db.whatsapp_service.kirim_whatsapp_dengan_id",
+                         lambda *a, **kw: (panggilan_wa.append(1) or True, None))
 
     for _ in range(5):
         snap_webhook.terapkan_status_transaksi(snap_payment_db.get_transaksi(transaksi["id"]), "PAID", sumber="webhook")

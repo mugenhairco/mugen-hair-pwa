@@ -23,6 +23,8 @@ import booking_db
 import booking_gateway_db
 import booking_gateway_webhook
 import database as db
+import live_chat_baileys_db
+import live_chat_db
 import payment_gateway_db
 import subscription_db
 import tenant_db
@@ -206,11 +208,17 @@ def test_set_templates_jenis_tidak_dikenal_ditolak(single_tenant):
 # ---------------------------------------------------------------------------
 
 def _pasang_penangkap_wa(monkeypatch):
+    """BUGFIX (notifikasi booking tercatat dobel di Live Chat untuk provider
+    Baileys): booking_db.py sekarang memanggil kirim_whatsapp_dengan_id()
+    (BUKAN kirim_whatsapp() lagi) supaya baileys_msg_id ikut tercatat ke
+    Live Chat -- monkeypatch target & bentuk return (tuple) disesuaikan,
+    TIDAK ada perubahan pada apa yang diuji (tetap menangkap nomor/pesan/
+    tenant_id yang sama persis)."""
     panggilan = []
     def _tangkap(nomor, pesan, tenant_id=None):
         panggilan.append({"nomor": nomor, "pesan": pesan, "tenant_id": tenant_id})
-        return True
-    monkeypatch.setattr("booking_db.whatsapp_service.kirim_whatsapp", _tangkap)
+        return True, None
+    monkeypatch.setattr("booking_db.whatsapp_service.kirim_whatsapp_dengan_id", _tangkap)
     return panggilan
 
 
@@ -408,6 +416,30 @@ def test_webhook_faspay_sukses_memicu_notifikasi_yang_sama(single_tenant, monkey
 
     assert len(panggilan) == 1
     assert "terima & verifikasi" in panggilan[0]["pesan"]
+
+
+def test_notifikasi_booking_provider_baileys_sertakan_baileys_msg_id_ke_live_chat(single_tenant, monkeypatch):
+    """BUGFIX (laporan Owner: notifikasi booking otomatis tercatat 2-3x di
+    Live Chat untuk tenant provider Baileys, padahal WhatsApp ASLI cuma
+    menerima SATU pesan): baris yang dicatat ke live_chat_pesan di sini
+    WAJIB menyertakan baileys_msg_id yang SAMA dengan yang "sungguhan"
+    dikirim -- supaya event echo pesan keluar yang nanti dilaporkan balik
+    oleh baileys-service bisa dikenali lewat baileys_msg_id_sudah_tersimpan()
+    dan TIDAK dicatat ulang jadi baris kedua/ketiga."""
+    tenant_id = single_tenant["tenant_id"]
+    _beri_fitur_whatsapp_reminder(tenant_id)
+    _patch_sekarang(monkeypatch, 12, 0)  # dalam jam operasional -- "gateway" tidak kirim apa pun saat buat_booking()
+    whatsapp_service.set_provider(whatsapp_service.PROVIDER_BAILEYS, tenant_id=tenant_id)
+    monkeypatch.setattr(live_chat_baileys_db, "kirim_terpasang", lambda tid: True)
+    import baileys_client
+    monkeypatch.setattr(baileys_client, "kirim_pesan_lewat_baileys", lambda *a, **kw: "baileys-msg-id-booking-1")
+
+    booking = _buat_booking(tenant_id, "gateway")  # metode selain qris -- tidak ada pesan reminder duluan
+    booking_db.verifikasi_pembayaran(booking["id"])
+
+    assert live_chat_db.baileys_msg_id_sudah_tersimpan("baileys-msg-id-booking-1") is True
+    thread = live_chat_db.list_pesan_thread(tenant_id, whatsapp_service.normalisasi_nomor_wa(booking["customer_whatsapp"]))
+    assert len(thread) == 1  # SATU baris saja, bukan dobel
 
 
 # ---------------------------------------------------------------------------
