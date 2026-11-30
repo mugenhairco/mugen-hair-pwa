@@ -65,20 +65,29 @@ const sockets = new Map();
 // Python COBA LAGI endpoint /kirim di bawah kalau koneksi putus atau dapat
 // 502/503 -- itu AMAN selama proses ini belum sempat memanggil
 // sock.sendMessage() sama sekali (container masih "bangun" dari tidur,
-// lihat baileys_client.py). TAPI kalau koneksi JUSTRU putus SETELAH
-// sock.sendMessage() asli berhasil terkirim ke WhatsApp tapi SEBELUM
-// respons HTTP sempat balik ke Python (restart container, jaringan Render
-// antar-service yang putus-putus) -- percobaan ulang itu memanggil
-// endpoint ini LAGI dengan isi pesan yang SAMA, tanpa ada yang mencegah
-// sock.sendMessage() dipanggil ulang -> pesan terkirim DUA KALI (sampai 8x
-// mengikuti PERCOBAAN_MAKS) ke customer sungguhan. idempotency_key dibuat
-// SEKALI oleh baileys_client.py sebelum percobaan pertama (SAMA persis di
-// semua percobaan ulang) -- cache singkat ini memastikan key yang sudah
-// PERNAH berhasil terkirim tidak pernah memicu sendMessage() lagi, cukup
-// kembalikan hasil yang sudah ada. Kegagalan TIDAK di-cache (lihat
-// pemakaiannya di bawah) -- retry pada kegagalan asli (nomor tidak valid,
-// dst) harus tetap bisa dicoba ulang seperti sebelumnya.
-const _pesanTerkirimCache = new Map(); // idempotency_key -> { body, waktu }
+// lihat baileys_client.py).
+//
+// REVISI (laporan Owner: MASIH mengirim dobel walau revisi pertama --
+// idempotency_key + cache HANYA diisi SETELAH sendMessage() selesai --
+// sudah dicoba): revisi pertama itu punya race condition -- jeda antar
+// percobaan ulang (JEDA_RETRY_DETIK=3 detik di baileys_client.py) bisa
+// LEBIH PENDEK dari waktu sendMessage() yang PERTAMA masih berjalan
+// (jaringan lambat/WhatsApp lambat merespons) -- percobaan KEDUA tiba
+// SAAT cache masih kosong (percobaan pertama belum selesai sama sekali),
+// jadi tetap memanggil sendMessage() lagi SECARA BERSAMAAN. Dengan
+// PERCOBAAN_MAKS=8 x jeda 3 detik, ini bisa menumpuk banyak sendMessage()
+// paralel untuk SATU balasan yang sama.
+//
+// Diperbaiki jadi pola "singleflight": begitu idempotency_key BARU
+// diterima, Promise sendMessage()-nya LANGSUNG disimpan ke cache SEBELUM
+// di-await -- percobaan ulang dengan key yang SAMA yang tiba SELAGI
+// percobaan pertama masih berjalan akan ikut menunggu (await) Promise
+// YANG SAMA itu, bukan memanggil sendMessage() baru. Hasil SUKSES tetap
+// disimpan beberapa menit (TTL) untuk percobaan ulang yang tiba SETELAH
+// selesai (skenario asli revisi pertama). Kegagalan asli dihapus dari
+// cache segera (lihat pemakaiannya di bawah) -- retry pada kegagalan
+// nyata (nomor tidak valid, dst) tetap bisa dicoba ulang dari awal.
+const _pesanTerkirimCache = new Map(); // idempotency_key -> { promise, waktu }
 const _PESAN_CACHE_TTL_MS = 5 * 60 * 1000;
 setInterval(() => {
   const batas = Date.now() - _PESAN_CACHE_TTL_MS;
@@ -330,16 +339,26 @@ app.post("/tenant/:tenantId/kirim", async (req, res) => {
   if (!nomor_wa || !pesan) {
     return res.status(422).json({ ok: false, error: "nomor_wa dan pesan wajib diisi." });
   }
-  if (idempotency_key && _pesanTerkirimCache.has(idempotency_key)) {
-    return res.json(_pesanTerkirimCache.get(idempotency_key).body);
+
+  // Singleflight: entry.promise DISIMPAN SEBELUM di-await (lihat BUGFIX di
+  // atas) -- percobaan ulang dengan key yang SAMA, baik yang tiba SELAGI
+  // promise ini masih berjalan MAUPUN setelah selesai (masih dalam TTL),
+  // ikut `await` PROMISE YANG SAMA ini, TIDAK memanggil sendMessage() baru.
+  let entry = idempotency_key ? _pesanTerkirimCache.get(idempotency_key) : null;
+  if (!entry) {
+    entry = { promise: sock.sendMessage(`${nomor_wa}@s.whatsapp.net`, { text: pesan }), waktu: Date.now() };
+    if (idempotency_key) _pesanTerkirimCache.set(idempotency_key, entry);
   }
   try {
-    const hasil = await sock.sendMessage(`${nomor_wa}@s.whatsapp.net`, { text: pesan });
-    const body = { ok: true, baileys_msg_id: hasil.key.id };
-    if (idempotency_key) _pesanTerkirimCache.set(idempotency_key, { body, waktu: Date.now() });
-    res.json(body);
+    const hasil = await entry.promise;
+    entry.waktu = Date.now(); // refresh TTL sejak SELESAI, bukan sejak mulai
+    res.json({ ok: true, baileys_msg_id: hasil.key.id });
   } catch (e) {
     console.error(`[tenant ${tenantId}] gagal kirim:`, e);
+    // Kegagalan asli TIDAK boleh tetap di cache -- retry berikutnya (kalau
+    // memang masih ada percobaan sisa) harus mulai dari awal lagi, bukan
+    // ikut menunggu promise yang SUDAH TAHU gagal.
+    if (idempotency_key) _pesanTerkirimCache.delete(idempotency_key);
     res.status(502).json({ ok: false, error: String(e.message || e) });
   }
 });
