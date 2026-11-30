@@ -35,7 +35,6 @@ bawah TETAP ada di sini sebagai wrapper tipis supaya routers/live_chat.py
 import base64
 import logging
 import os
-import threading
 
 import requests
 from fastapi import APIRouter, Depends, Header, HTTPException
@@ -73,16 +72,6 @@ def kirim_pesan_lewat_baileys(tenant_id: int, nomor_wa: str, pesan: str) -> str:
 # authed_router -- dipanggil frontend (pages/live_chat.js)
 # ---------------------------------------------------------------------------
 
-def _ping_bangun_baileys_latar():
-    """Best-effort, TIDAK PERNAH melempar/mengganggu respons ambil_status()
-    (dipanggil di thread terpisah, lihat di bawah) -- paling buruk service
-    masih/tetap tidur dan Owner perlu klik lagi, bukan error yang terlihat."""
-    try:
-        requests.get(f"{baileys_client.BAILEYS_SERVICE_URL}/health", timeout=baileys_client.TIMEOUT_DETIK)
-    except Exception:
-        pass
-
-
 @authed_router.get("/status")
 def ambil_status(user: dict = Depends(require_permission("izin_live_chat_lihat"))):
     # BUGFIX (lihat catatan panjang di baileys_client.py soal TIMEOUT_DETIK/
@@ -90,16 +79,17 @@ def ambil_status(user: dict = Depends(require_permission("izin_live_chat_lihat")
     # (pages/live_chat.js::_renderKartuBaileys()) memanggil endpoint ini
     # SETIAP ~3 DETIK selama halaman Live Chat terbuka -- dipakai SEKALIAN
     # untuk memancing baileys-service tetap bangun (atau membangunkannya
-    # kalau sedang tidur) di thread terpisah, TIDAK menunggu hasilnya
-    # (status yang dibalas ke frontend tetap dari database, instan, tidak
-    # ikut tertahan nunggu Render selesai cold start). Efeknya: selama
-    # Owner membuka halaman Live Chat, service PRAKTIS tidak akan pernah
+    # kalau sedang tidur) di thread terpisah (baileys_client.py::
+    # pancing_bangun_di_latar(), lihat docstring fungsi itu kenapa
+    # dipindah ke modul top-level), TIDAK menunggu hasilnya (status yang
+    # dibalas ke frontend tetap dari database, instan, tidak ikut
+    # tertahan nunggu Render selesai cold start). Efeknya: selama Owner
+    # membuka halaman Live Chat, service PRAKTIS tidak akan pernah
     # tertidur (dipancing tiap 3 detik, jauh di bawah ambang tidur Render
     # ~15 menit) -- kalau memang sedang tidur (baru dibuka lagi setelah
     # lama), percobaan bangun ini sudah berjalan DULUAN di background
     # sebelum Owner sempat klik kirim sama sekali.
-    if baileys_client.BAILEYS_SERVICE_URL:
-        threading.Thread(target=_ping_bangun_baileys_latar, daemon=True).start()
+    baileys_client.pancing_bangun_di_latar()
     return live_chat_baileys_db.get_status(user["tenant_id"])
 
 
