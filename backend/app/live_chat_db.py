@@ -22,11 +22,15 @@ Tabel baru murni milik modul ini -- init_live_chat_db() dipanggil dari
 main.py on_startup() jalur SQLite. Jalur PostgreSQL: tabel yang SAMA
 dibuat di postgres_schema.py."""
 
+import logging
+import threading
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 import r2_storage
 from database import get_conn
+
+logger = logging.getLogger("mugen.live_chat")
 
 # BUGFIX (laporan Owner: jam pesan di Live Chat ikut jam server, bukan jam
 # lokal Indonesia): SEBELUMNYA modul ini pakai datetime.now() polos (naive,
@@ -182,6 +186,29 @@ def baileys_msg_id_sudah_tersimpan(baileys_msg_id: str) -> bool:
     return row is not None
 
 
+def _batas_dibaca_gabungan(conn, tenant_id: int, nomor_wa: str) -> str | None:
+    """Batas waktu "sudah dibaca/dibalas" untuk SATU kontak -- diekstrak
+    dari list_kontak() (badan PERSIS sama, cuma dipindah) supaya dipakai
+    ulang oleh hapus_gambar_sudah_dibaca() di bawah. Gabungan PALING BARU
+    antara batas_balasan (MAX waktu pesan 'keluar' -- dibalas lewat Rivoir
+    ATAU diketik manual dari HP toko) dan batas_dibaca (live_chat_kontak_
+    meta.dibaca_hingga_waktu -- "sudah dibaca" lewat linked-device WhatsApp
+    LAIN, lihat tandai_dibaca_wa_asli()). None kalau BELUM PERNAH ada
+    balasan 'keluar' MAUPUN event "sudah dibaca" sama sekali di thread ini
+    -- caller menafsirkan None sebagai "semua pesan masuk masih belum
+    dibaca"."""
+    batas_balasan = conn.execute(
+        "SELECT MAX(waktu) AS w FROM live_chat_pesan WHERE tenant_id = ? AND nomor_wa = ? AND arah = 'keluar'",
+        (tenant_id, nomor_wa),
+    ).fetchone()["w"]
+    meta = conn.execute(
+        "SELECT dibaca_hingga_waktu FROM live_chat_kontak_meta WHERE tenant_id = ? AND nomor_wa = ?",
+        (tenant_id, nomor_wa),
+    ).fetchone()
+    batas_dibaca = meta["dibaca_hingga_waktu"] if meta else None
+    return max(filter(None, [batas_balasan, batas_dibaca]), default=None)
+
+
 def list_kontak(tenant_id: int) -> list:
     """Satu baris per nomor_wa unik, diurutkan dari pesan TERBARU -- preview
     pesan terakhir (teks apa adanya, atau label "📷 Gambar" untuk jenis
@@ -227,16 +254,11 @@ def list_kontak(tenant_id: int) -> list:
         ).fetchall()
         hasil = []
         for r in rows:
-            batas_balasan = conn.execute(
-                "SELECT MAX(waktu) AS w FROM live_chat_pesan WHERE tenant_id = ? AND nomor_wa = ? AND arah = 'keluar'",
-                (tenant_id, r["nomor_wa"]),
-            ).fetchone()["w"]
+            batas_gabungan = _batas_dibaca_gabungan(conn, tenant_id, r["nomor_wa"])
             meta = conn.execute(
-                "SELECT penting, dibaca_hingga_waktu FROM live_chat_kontak_meta WHERE tenant_id = ? AND nomor_wa = ?",
+                "SELECT penting FROM live_chat_kontak_meta WHERE tenant_id = ? AND nomor_wa = ?",
                 (tenant_id, r["nomor_wa"]),
             ).fetchone()
-            batas_dibaca = meta["dibaca_hingga_waktu"] if meta else None
-            batas_gabungan = max(filter(None, [batas_balasan, batas_dibaca]), default=None)
             if batas_gabungan:
                 belum_dibuka = conn.execute(
                     "SELECT COUNT(*) AS n FROM live_chat_pesan "
@@ -385,3 +407,82 @@ def hapus_kedaluwarsa() -> dict:
         ).fetchone()["n"]
         conn.execute("DELETE FROM live_chat_pesan WHERE waktu < ?", (batas,))
     return {"pesan_dihapus": jumlah, "gambar_r2_dihapus": len(baris_gambar), "batas_cutoff": batas}
+
+
+# ---------------------------------------------------------------------------
+# FITUR BARU Auto-Hapus Pesan Gambar Berdasarkan Status Dibaca (PERMINTAAN
+# Owner): TAMBAHAN di atas hapus_kedaluwarsa() (retensi bulanan, TIDAK
+# diubah) -- khusus pesan jenis='gambar', dihapus begitu sudah DIBACA
+# (lihat _batas_dibaca_gabungan() di atas), TIDAK peduli umurnya, TANPA
+# menunggu jadwal bulanan. Gambar yang BELUM dibaca dipertahankan selama
+# apa pun -- diperiksa ULANG otomatis tiap hari lewat scan ulang (TIDAK
+# perlu tabel antrean: baris yang belum memenuhi syarat hari ini otomatis
+# "tertunda" untuk diperiksa lagi besok, sampai akhirnya dibaca).
+# ---------------------------------------------------------------------------
+
+def hapus_gambar_sudah_dibaca() -> dict:
+    """Hapus PERMANEN (termasuk file R2) seluruh pesan jenis='gambar' yang
+    sudah memenuhi syarat "dibaca" (lihat _batas_dibaca_gabungan()) untuk
+    kontaknya masing-masing. Kontak yang BELUM PERNAH dibalas/ditandai
+    dibaca sama sekali (_batas_dibaca_gabungan() == None) DILEWATI --
+    SEMUA gambar di kontak itu masih dianggap belum dibaca, dipertahankan.
+    Idempotent secara alami: dipanggil berkali-kali tanpa ada gambar baru
+    yang memenuhi syarat di antaranya, panggilan berikutnya tidak
+    menemukan apa pun untuk dihapus (tidak ada risiko hapus dobel)."""
+    gambar_dihapus = 0
+    gambar_r2_dihapus = 0
+    with get_conn() as conn:
+        kontak = conn.execute(
+            "SELECT DISTINCT tenant_id, nomor_wa FROM live_chat_pesan WHERE jenis = 'gambar'"
+        ).fetchall()
+        for k in kontak:
+            tenant_id, nomor_wa = k["tenant_id"], k["nomor_wa"]
+            batas = _batas_dibaca_gabungan(conn, tenant_id, nomor_wa)
+            if not batas:
+                continue  # belum pernah dibalas/ditandai dibaca -- pertahankan semua
+            baris_gambar = conn.execute(
+                "SELECT gambar_r2_key FROM live_chat_pesan "
+                "WHERE tenant_id = ? AND nomor_wa = ? AND jenis = 'gambar' AND waktu <= ? AND gambar_r2_key IS NOT NULL",
+                (tenant_id, nomor_wa, batas),
+            ).fetchall()
+            for b in baris_gambar:
+                r2_storage.delete(b["gambar_r2_key"])
+            gambar_r2_dihapus += len(baris_gambar)
+            cur = conn.execute(
+                "DELETE FROM live_chat_pesan WHERE tenant_id = ? AND nomor_wa = ? AND jenis = 'gambar' AND waktu <= ?",
+                (tenant_id, nomor_wa, batas),
+            )
+            gambar_dihapus += cur.rowcount
+    return {"gambar_dihapus": gambar_dihapus, "gambar_r2_dihapus": gambar_r2_dihapus, "kontak_diperiksa": len(kontak)}
+
+
+_tanggal_terakhir_dicek_gambar: str | None = None
+_lock_cek_gambar = threading.Lock()
+
+
+def cek_dan_jalankan_hapus_gambar_jika_hari_berganti():
+    """Dipanggil SETIAP request API (lihat main.py::_log_dan_no_store()) --
+    HARUS murah di jalur UMUM: kalau tanggal WIB hari ini SAMA dengan
+    terakhir kali dicek, cukup satu perbandingan string, TIDAK sentuh DB
+    sama sekali. Begitu tanggal berubah (hari berganti ATAU proses baru
+    boot), jalankan hapus_gambar_sudah_dibaca() SEKALI di thread terpisah
+    (pola _jalankan_di_belakang() di booking_db.py) -- TIDAK menunda
+    respons request yang memicunya. Lock di sini HANYA membungkus
+    cek+tandai tanggal (singkat) -- proses hapus sendiri berjalan di luar
+    lock; race TERBURUK (dua request nyaris bersamaan tepat saat hari
+    berganti) cuma menjalankan hapus_gambar_sudah_dibaca() dua kali, BUKAN
+    menghapus dobel (fungsi itu sendiri sudah idempotent)."""
+    global _tanggal_terakhir_dicek_gambar
+    hari_ini = _sekarang_wib().strftime("%Y-%m-%d")
+    with _lock_cek_gambar:
+        if hari_ini == _tanggal_terakhir_dicek_gambar:
+            return
+        _tanggal_terakhir_dicek_gambar = hari_ini
+
+    def _jalankan():
+        try:
+            hasil = hapus_gambar_sudah_dibaca()
+            logger.info("Auto-hapus gambar Live Chat (sudah dibaca): %s", hasil)
+        except Exception as e:
+            logger.error("Auto-hapus gambar Live Chat GAGAL: %s: %s", type(e).__name__, e)
+    threading.Thread(target=_jalankan, daemon=True).start()
