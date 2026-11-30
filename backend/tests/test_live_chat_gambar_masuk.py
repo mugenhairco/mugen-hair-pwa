@@ -8,6 +8,7 @@ bukan gambar), dan endpoint GET /gambar/{id}/thumbnail (200/404) + endpoint
 LAMA GET /gambar/{id} TETAP tidak terpengaruh."""
 
 import io
+import os
 
 import pytest
 from PIL import Image
@@ -19,6 +20,18 @@ def _buat_gambar_test(lebar=400, tinggi=300, warna=(200, 50, 50)) -> bytes:
     img = Image.new("RGB", (lebar, tinggi), color=warna)
     buf = io.BytesIO()
     img.save(buf, format="JPEG", quality=90)
+    return buf.getvalue()
+
+
+def _buat_gambar_noise(lebar, tinggi) -> bytes:
+    """Gambar noise ACAK (bukan warna polos) -- JPEG encode BURUK (high
+    entropy, tidak bisa dikompres efektif) supaya ukuran filenya realistis
+    besar, cukup untuk memicu loop penurunan quality di
+    _kompres_gambar_penuh() saat diuji."""
+    data = os.urandom(lebar * tinggi * 3)
+    img = Image.frombytes("RGB", (lebar, tinggi), data)
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=95)
     return buf.getvalue()
 
 
@@ -36,6 +49,42 @@ def test_buat_thumbnail_gambar_hasil_webp_dan_dimensi_dibatasi():
 
 def test_buat_thumbnail_gambar_konten_rusak_return_none():
     assert live_chat_db._buat_thumbnail_gambar(b"bukan gambar sama sekali") is None
+
+
+def test_kompres_gambar_penuh_gambar_kecil_tidak_diproses():
+    konten = _buat_gambar_test(400, 300)  # jauh di bawah 1600px & 500KB
+    assert live_chat_db._kompres_gambar_penuh(konten, "jpg") is None
+
+
+def test_kompres_gambar_penuh_dimensi_besar_dibatasi():
+    konten = _buat_gambar_noise(2000, 1500)
+    hasil = live_chat_db._kompres_gambar_penuh(konten, "jpg")
+    assert hasil is not None
+    img = Image.open(io.BytesIO(hasil))
+    assert img.width <= 1600
+    assert img.height <= 1600
+    assert len(hasil) < len(konten)
+
+
+def test_kompres_gambar_penuh_konten_rusak_return_none():
+    assert live_chat_db._kompres_gambar_penuh(b"bukan gambar sama sekali", "jpg") is None
+
+
+def test_kompres_gambar_penuh_ekstensi_tidak_dikenal_return_none():
+    konten = _buat_gambar_noise(2000, 1500)
+    assert live_chat_db._kompres_gambar_penuh(konten, "gif") is None
+
+
+def test_simpan_pesan_gambar_masuk_gambar_besar_otomatis_dikompres(single_tenant):
+    tenant_id = single_tenant["tenant_id"]
+    konten_asli = _buat_gambar_noise(2000, 1500)
+    pesan_id = live_chat_db.simpan_pesan_gambar_masuk(tenant_id, "081234567890", "Budi", "foto.jpg", konten_asli)
+
+    data_tersimpan, _ = live_chat_db.get_gambar(tenant_id, pesan_id)
+    assert len(data_tersimpan) < len(konten_asli)
+    img = Image.open(io.BytesIO(data_tersimpan))
+    assert img.width <= 1600
+    assert img.height <= 1600
 
 
 def test_simpan_pesan_gambar_masuk_punya_thumbnail_dan_gambar_penuh(single_tenant):

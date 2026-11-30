@@ -195,12 +195,69 @@ def _buat_thumbnail_gambar(konten: bytes) -> bytes | None:
         return None
 
 
+# PERMINTAAN Owner (lanjutan fitur Dukungan Gambar Masuk): gambar PENUH
+# (bukan thumbnail -- lihat _THUMB_* di atas, target beda) yang disimpan
+# ke R2/BLOB JUGA dikompres, supaya ukuran file tidak sebesar hasil kirim
+# WhatsApp apa adanya. Dimensi dibatasi generos (jauh di atas resolusi
+# layar HP mana pun) supaya detail tidak hilang terlihat.
+_GAMBAR_PENUH_MAKS_DIMENSI_PX = 1600
+_GAMBAR_PENUH_TARGET_MAKS_BYTES = 500 * 1024  # ~500KB
+_GAMBAR_PENUH_KUALITAS_BERTAHAP = (85, 70, 55, 40)
+
+
+def _kompres_gambar_penuh(konten: bytes, ext: str) -> bytes | None:
+    """Pola PERSIS booking_db.py::_perkecil_foto_barber() (dimensi+quality
+    bertahap, format dipertahankan sesuai ekstensi asli -- BEDA dari
+    _buat_thumbnail_gambar() yang selalu WebP). "Sekitar 500KB" best-effort
+    -- gambar yang memang sangat detail/kompleks bisa saja tetap sedikit
+    di atas itu di quality terendah yang dicoba, BUKAN gagal keras. Return
+    None kalau gambar sudah di bawah target (tidak perlu diproses ulang),
+    hasil proses TIDAK lebih kecil dari aslinya (jarang, tapi jaga-jaga),
+    ekstensi tidak dikenal, ATAU proses gagal (file aneh/corrupt) --
+    pemanggil (simpan_pesan_gambar_masuk()) fallback ke bytes asli di
+    SEMUA kasus None, TIDAK PERNAH membatalkan penyimpanan."""
+    try:
+        img = ImageOps.exif_transpose(Image.open(io.BytesIO(konten)))
+        if (img.width <= _GAMBAR_PENUH_MAKS_DIMENSI_PX and img.height <= _GAMBAR_PENUH_MAKS_DIMENSI_PX
+                and len(konten) <= _GAMBAR_PENUH_TARGET_MAKS_BYTES):
+            return None
+        img.thumbnail((_GAMBAR_PENUH_MAKS_DIMENSI_PX, _GAMBAR_PENUH_MAKS_DIMENSI_PX), Image.Resampling.LANCZOS)
+        hasil = None
+        if ext in ("jpg", "jpeg"):
+            if img.mode not in ("RGB", "L"):
+                img = img.convert("RGB")
+            for kualitas in _GAMBAR_PENUH_KUALITAS_BERTAHAP:
+                buf = io.BytesIO()
+                img.save(buf, format="JPEG", quality=kualitas, optimize=True)
+                hasil = buf.getvalue()
+                if len(hasil) <= _GAMBAR_PENUH_TARGET_MAKS_BYTES:
+                    break
+        elif ext == "webp":
+            for kualitas in _GAMBAR_PENUH_KUALITAS_BERTAHAP:
+                buf = io.BytesIO()
+                img.save(buf, format="WEBP", quality=kualitas)
+                hasil = buf.getvalue()
+                if len(hasil) <= _GAMBAR_PENUH_TARGET_MAKS_BYTES:
+                    break
+        elif ext == "png":
+            buf = io.BytesIO()
+            img.save(buf, format="PNG", optimize=True)
+            hasil = buf.getvalue()
+        else:
+            return None
+        return hasil if hasil and len(hasil) < len(konten) else None
+    except Exception:
+        logger.warning("Gagal mengompres gambar penuh Live Chat, pesan tetap disimpan dengan ukuran asli.", exc_info=True)
+        return None
+
+
 def simpan_pesan_gambar_masuk(tenant_id: int, nomor_wa: str, nama_kontak: str,
                                filename_asli: str, konten: bytes) -> int:
     nama_file, content_type = r2_storage.validasi_dan_beri_nama(
         filename_asli, konten, GAMBAR_EXT_KE_CONTENT_TYPE, "gambar",
         maks_ukuran_bytes=MAKS_UKURAN_GAMBAR_BYTES)
     thumb_data = _buat_thumbnail_gambar(konten)
+    konten = _kompres_gambar_penuh(konten, nama_file.rsplit(".", 1)[-1].lower()) or konten
     if r2_storage.IS_ENABLED:
         r2_key = r2_storage.upload("live-chat", nama_file, konten, content_type)
         data_kolom = None
