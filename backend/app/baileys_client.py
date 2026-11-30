@@ -23,6 +23,7 @@ harus SEGERA terjadi, bukan menunggu sidecar yang mungkin sedang tertidur
 
 import os
 import time
+import uuid
 
 import requests
 
@@ -84,8 +85,22 @@ def kirim_pesan_lewat_baileys(tenant_id: int, nomor_wa: str, pesan: str, *,
     whatsapp_service.py: fallback ke Fonnte)."""
     if not BAILEYS_SERVICE_URL:
         raise RuntimeError("BAILEYS_SERVICE_URL belum dikonfigurasi.")
+    # BUGFIX (laporan Owner: Live Chat mengirim pesan ke customer ASLI
+    # berkali-kali): request_baileys_retry() di bawah bisa COBA LAGI
+    # permintaan ini sampai beberapa kali kalau koneksi ke baileys-service
+    # putus -- aman kalau putus SEBELUM service itu memproses permintaan
+    # sama sekali, TAPI kalau putus JUSTRU SETELAH pesan asli berhasil
+    # terkirim ke WhatsApp (sebelum respons HTTP-nya sempat balik ke sini),
+    # percobaan ulang tanpa idempotency_key akan memicu kirim ulang pesan
+    # yang SAMA ke WhatsApp sungguhan. Dibuat SEKALI di sini (SAMA di semua
+    # percobaan ulang, karena dict `json=` ini tidak dibentuk ulang per
+    # percobaan di dalam request_baileys_retry) -- baileys-service men-cache
+    # key ini supaya permintaan yang sudah pernah berhasil tidak pernah
+    # memicu sock.sendMessage() lagi (lihat index.js::_pesanTerkirimCache).
+    idempotency_key = uuid.uuid4().hex
     resp = request_baileys_retry(
-        "POST", f"/tenant/{tenant_id}/kirim", json={"nomor_wa": nomor_wa, "pesan": pesan},
+        "POST", f"/tenant/{tenant_id}/kirim",
+        json={"nomor_wa": nomor_wa, "pesan": pesan, "idempotency_key": idempotency_key},
         percobaan_maks=percobaan_maks, jeda_retry_detik=jeda_retry_detik, timeout_detik=timeout_detik)
     resp.raise_for_status()
     hasil = resp.json()

@@ -60,6 +60,33 @@ const PORT = process.env.PORT || 3000;
 // auth_state tersimpan, jadi tidak perlu scan QR ulang.
 const sockets = new Map();
 
+// BUGFIX (laporan Owner: Live Chat mengirim pesan ke customer ASLI
+// berkali-kali untuk satu balasan yang sama): baileys_client.py di backend
+// Python COBA LAGI endpoint /kirim di bawah kalau koneksi putus atau dapat
+// 502/503 -- itu AMAN selama proses ini belum sempat memanggil
+// sock.sendMessage() sama sekali (container masih "bangun" dari tidur,
+// lihat baileys_client.py). TAPI kalau koneksi JUSTRU putus SETELAH
+// sock.sendMessage() asli berhasil terkirim ke WhatsApp tapi SEBELUM
+// respons HTTP sempat balik ke Python (restart container, jaringan Render
+// antar-service yang putus-putus) -- percobaan ulang itu memanggil
+// endpoint ini LAGI dengan isi pesan yang SAMA, tanpa ada yang mencegah
+// sock.sendMessage() dipanggil ulang -> pesan terkirim DUA KALI (sampai 8x
+// mengikuti PERCOBAAN_MAKS) ke customer sungguhan. idempotency_key dibuat
+// SEKALI oleh baileys_client.py sebelum percobaan pertama (SAMA persis di
+// semua percobaan ulang) -- cache singkat ini memastikan key yang sudah
+// PERNAH berhasil terkirim tidak pernah memicu sendMessage() lagi, cukup
+// kembalikan hasil yang sudah ada. Kegagalan TIDAK di-cache (lihat
+// pemakaiannya di bawah) -- retry pada kegagalan asli (nomor tidak valid,
+// dst) harus tetap bisa dicoba ulang seperti sebelumnya.
+const _pesanTerkirimCache = new Map(); // idempotency_key -> { body, waktu }
+const _PESAN_CACHE_TTL_MS = 5 * 60 * 1000;
+setInterval(() => {
+  const batas = Date.now() - _PESAN_CACHE_TTL_MS;
+  for (const [key, v] of _pesanTerkirimCache) {
+    if (v.waktu < batas) _pesanTerkirimCache.delete(key);
+  }
+}, 60 * 1000);
+
 // BUGFIX (laporan Owner: nomor WhatsApp yang tampil di Live Chat kadang
 // tidak sesuai/salah, satu customer bisa "terpecah" jadi 2 nomor_wa
 // berbeda): SEBELUMNYA fungsi ini cuma `jid.split("@")[0]" -- JID WhatsApp
@@ -299,13 +326,18 @@ app.post("/tenant/:tenantId/kirim", async (req, res) => {
   if (!sock) {
     return res.status(409).json({ ok: false, error: "Belum tersambung ke WhatsApp." });
   }
-  const { nomor_wa, pesan } = req.body || {};
+  const { nomor_wa, pesan, idempotency_key } = req.body || {};
   if (!nomor_wa || !pesan) {
     return res.status(422).json({ ok: false, error: "nomor_wa dan pesan wajib diisi." });
   }
+  if (idempotency_key && _pesanTerkirimCache.has(idempotency_key)) {
+    return res.json(_pesanTerkirimCache.get(idempotency_key).body);
+  }
   try {
     const hasil = await sock.sendMessage(`${nomor_wa}@s.whatsapp.net`, { text: pesan });
-    res.json({ ok: true, baileys_msg_id: hasil.key.id });
+    const body = { ok: true, baileys_msg_id: hasil.key.id };
+    if (idempotency_key) _pesanTerkirimCache.set(idempotency_key, { body, waktu: Date.now() });
+    res.json(body);
   } catch (e) {
     console.error(`[tenant ${tenantId}] gagal kirim:`, e);
     res.status(502).json({ ok: false, error: String(e.message || e) });
