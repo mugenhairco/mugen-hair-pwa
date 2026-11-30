@@ -28,3 +28,79 @@ untuk lihat stack trace & frekuensi error nyata, bukan cuma menebak dari baca
 kode atau menunggu Owner menyalin pesan error manual. Berguna juga untuk
 verifikasi pasif: setelah fitur baru live, cek apakah ada error baru muncul
 di project itu yang berkaitan.
+
+## CODE MODIFICATION & DEBUGGING RULES
+
+### 1. Jangan Membaca Seluruh Codebase dari Awal
+
+Setiap kali melakukan perbaikan, perubahan fitur, penambahan fitur, debugging, atau menangani bug dan error:
+
+* DILARANG membaca atau menganalisis seluruh codebase dari awal tanpa alasan teknis yang jelas.
+* Jangan melakukan full project scan untuk pekerjaan yang hanya menyangkut bagian tertentu.
+* Jangan membaca file yang tidak memiliki hubungan langsung dengan pekerjaan.
+* Jangan mengulang analisis file yang sebelumnya sudah dipahami dan masih relevan.
+
+### 2. Gunakan Targeted Code Analysis
+
+Sebelum melakukan perubahan:
+
+1. Identifikasi lokasi kode yang berkaitan dengan masalah atau permintaan.
+2. Telusuri hanya file, komponen, function, API endpoint, database query, atau konfigurasi yang berhubungan.
+3. Periksa dependency dan alur kode yang benar-benar terdampak.
+4. Pahami hubungan antara kode terkait sebelum melakukan perubahan.
+5. Jika sudah menemukan penyebab masalah, langsung fokus pada bagian tersebut.
+
+### 3. Pertahankan Kode yang Tidak Berkaitan
+
+* Jangan mengubah kode di luar ruang lingkup pekerjaan.
+* Jangan melakukan refactoring besar jika tidak diminta.
+* Jangan mengubah struktur atau arsitektur aplikasi tanpa kebutuhan teknis yang jelas.
+* Jangan menghapus fitur yang sudah berjalan dengan baik.
+* Pertahankan kompatibilitas dengan fitur lain yang sudah ada.
+* Hindari perubahan yang berpotensi menimbulkan bug baru.
+
+### 4. Debugging dan Error Handling
+
+Ketika menemukan bug atau error:
+
+1. Identifikasi error berdasarkan pesan, stack trace, log, dan lokasi kejadian.
+2. Telusuri sumber error secara spesifik.
+3. Periksa kode yang menjadi penyebab langsung dan dependency yang relevan.
+4. Jangan melakukan pemeriksaan seluruh aplikasi jika sumber masalah sudah dapat dipersempit.
+5. Perbaiki akar masalah (root cause), bukan hanya menyembunyikan gejalanya.
+6. Jangan mengubah bagian lain yang tidak berkaitan dengan error tersebut.
+
+### 5. Testing Setelah Perubahan
+
+Setelah melakukan perubahan:
+
+* Jalankan test yang berkaitan dengan kode yang diubah.
+* Periksa kemungkinan dampak terhadap fungsi yang memiliki hubungan langsung.
+* Pastikan tidak ada error baru akibat perubahan.
+* Jangan menjalankan full test suite jika tidak diperlukan, kecuali perubahan memiliki dampak luas atau membutuhkan verifikasi menyeluruh.
+
+### 6. Pengecualian
+
+Pemeriksaan lintas modul atau seluruh codebase hanya diperbolehkan apabila:
+
+* Masalah terbukti melibatkan banyak modul.
+* Terjadi konflik dependency antarbagian.
+* Perubahan menyangkut arsitektur atau struktur utama aplikasi.
+* Diperlukan untuk menemukan root cause yang tidak dapat diidentifikasi melalui pemeriksaan terarah.
+
+Jika perlu memperluas pemeriksaan, lakukan secara bertahap berdasarkan bukti teknis, bukan langsung membaca seluruh project.
+
+### 7. Prinsip Utama
+
+WORK SMART, NOT SCAN EVERYTHING.
+
+Fokus pada kode yang relevan, pahami alur yang terdampak, lakukan perubahan sekecil mungkin, dan pastikan hasilnya benar.
+
+Prioritaskan:
+
+* Minimal code changes.
+* Targeted file inspection.
+* Root cause analysis.
+* No unrelated modifications.
+* Preserve existing functionality.
+* Efficient token and context usage.
