@@ -41,6 +41,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile
 from pydantic import BaseModel
 
+import baileys_client
 import billing_limits
 import booking_db
 import booking_gateway_db
@@ -210,7 +211,21 @@ def public_pengaturan(tenant_id: int = Depends(resolve_tenant_publik_aktif)):
     SEMUA paket tanpa kecuali, jadi tidak masuk akal ditawarkan sebagai
     checkbox opsional per paket (beda dari WhatsApp Reminder/Export Excel
     dkk yang MEMANG opsional). Lihat billing_db.py::_FITUR_DEFAULT untuk
-    audit lengkapnya -- kode "qris" DIHAPUS TOTAL dari katalog fitur."""
+    audit lengkapnya -- kode "qris" DIHAPUS TOTAL dari katalog fitur.
+
+    PERMINTAAN Owner (baileys-service sering tertidur -- Render free-tier --
+    begitu customer akhirnya booking & perlu notifikasi WA dikirim): endpoint
+    ini adalah panggilan BOOTSTRAP SATU-SATUNYA yang PASTI terpanggil setiap
+    kali halaman /book dibuka SIAPA PUN (dari link di bio Instagram, dsb),
+    jadi titik paling pas untuk SEKALIAN memancing baileys-service bangun di
+    latar belakang (lihat baileys_client.py::pancing_bangun_di_latar(),
+    dipindah dari routers/live_chat_baileys.py supaya bisa dipakai di sini
+    juga) -- TIDAK menunggu hasilnya, TIDAK menunda respons endpoint ini
+    sedikit pun. Dipanggil SEBELUM gerbang fitur booking_online di bawah
+    (bukan sesudah) -- tenant yang kebetulan belum/tidak punya fitur booking
+    online TETAP bisa memakai Baileys untuk Live Chat, jadi pancingan ini
+    tidak perlu ikut digerbang fitur yang sama sekali berbeda."""
+    baileys_client.pancing_bangun_di_latar()
     if not feature_access.tenant_has_feature(tenant_id, "booking_online"):
         return {"booking_online": False}
     # PERMINTAAN OWNER (lihat booking_db.py::batalkan_booking_gateway_kedaluwarsa()):
