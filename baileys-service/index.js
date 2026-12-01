@@ -403,6 +403,49 @@ app.listen(PORT, () => {
   console.log(`baileys-service (GOWA) jalan di port ${PORT}`);
 });
 
+// DIAGNOSTIK SEMENTARA (branch claude/diag-gowa-registry-test, JANGAN merge):
+// self-test otomatis saat boot -- TIDAK butuh curl dari luar sama sekali,
+// semua panggilan GOWA lewat loopback yang SUDAH terbukti bisa diakses dari
+// index.js produksi, hasilnya ditulis ke console.log (dibaca lewat Render
+// list_logs). Device_id tetap ("diag1") supaya percobaan BERIKUTNYA
+// (restart container) murni mengecek APAKAH device yang SAMA masih
+// dikenali GOWA, bukan membuat device baru lagi.
+(async () => {
+  await new Promise((r) => setTimeout(r, 4000)); // beri waktu GOWA selesai listen
+  const tag = "[DIAG-SELFTEST]";
+  try {
+    console.log(tag, "GET /devices (list) di awal boot:", JSON.stringify(await _gowaFetch("/devices")));
+  } catch (e) {
+    console.log(tag, "GET /devices (list) gagal:", e.message);
+  }
+  try {
+    console.log(tag, "GET / (root, cek versi/info):", JSON.stringify(await _gowaFetch("/")));
+  } catch (e) {
+    console.log(tag, "GET / gagal:", e.message);
+  }
+  try {
+    console.log(tag, "GET /app/info:", JSON.stringify(await _gowaFetch("/app/info")));
+  } catch (e) {
+    console.log(tag, "GET /app/info gagal:", e.message);
+  }
+  try {
+    await _pastikanDeviceAda("diag1");
+    console.log(tag, "_pastikanDeviceAda('diag1') SUKSES (device_id GOWA: tenant_diag1)");
+  } catch (e) {
+    console.log(tag, "_pastikanDeviceAda('diag1') GAGAL:", e.message);
+  }
+  try {
+    console.log(tag, "GET /devices/tenant_diag1 setelah dibuat:", JSON.stringify(await _gowaFetch("/devices/tenant_diag1")));
+  } catch (e) {
+    console.log(tag, "GET /devices/tenant_diag1 gagal:", e.message);
+  }
+  try {
+    console.log(tag, "GET /devices (list) di akhir boot:", JSON.stringify(await _gowaFetch("/devices")));
+  } catch (e) {
+    console.log(tag, "GET /devices (list) akhir gagal:", e.message);
+  }
+})();
+
 // BUGFIX (laporan Owner, tetap relevan lintas migrasi: setelah
 // baileys-service di-deploy ulang, kirim & terima pesan error "tidak bisa
 // terhubung"): device yang sudah login TIDAK PERLU scan QR ulang -- sesi
