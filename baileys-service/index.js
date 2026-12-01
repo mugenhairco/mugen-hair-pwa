@@ -91,6 +91,32 @@ function _nomorDariJid(jid) {
   return (jid || "").split("@")[0].split(":")[0];
 }
 
+// BUGFIX (laporan Owner: balas ke kontak yang sudah migrasi ke identitas
+// privat "@lid" WhatsApp macet loading terus -- tidak pernah terkirim):
+// _nomorDariJid() di atas cuma menyimpan ANGKA MENTAH dari JID apa pun
+// bentuknya ("@lid" atau "@s.whatsapp.net" sama-sama dibuang sufiksnya),
+// sementara kode kirim pesan SELALU menyambung ulang jadi
+// "<nomor>@s.whatsapp.net" -- benar untuk nomor HP biasa, TAPI SALAH untuk
+// kontak ber-ID "@lid" (sufiksnya harus "@lid", bukan "@s.whatsapp.net").
+// whatsmeow-node TIDAK mengekspos info itu di event pesan masuk (lihat
+// catatan di _teruskanPesan()), TAPI `isOnWhatsApp()` -- dipakai di SINI,
+// saat KIRIM, bukan saat terima -- mengembalikan JID KANONIK yang memang
+// disediakan resmi oleh library untuk kasus persis ini. Nomor HP biasa
+// akan lolos cek ini (isIn: true) dan JID-nya dipakai apa adanya. String
+// yang BUKAN nomor HP valid (ditolak isOnWhatsApp) cuma mungkin satu hal
+// di Live Chat: angka mentah "@lid" yang tersimpan sebagai nomor_wa --
+// fallback ke situ.
+async function _resolveJidTujuan(client, nomorWa) {
+  try {
+    const hasil = await client.isOnWhatsApp([nomorWa]);
+    const r = hasil && hasil[0];
+    if (r && r.isIn && r.jid) return r.jid;
+  } catch (e) {
+    // abaikan, lanjut ke fallback di bawah
+  }
+  return `${nomorWa}@lid`;
+}
+
 // Migrasi ke whatsmeow-node, lihat catatan arsitektur di atas file ini:
 // tiap tenant dapat database Postgres SENDIRI (bukan skema/tabel bersama),
 // dibuat on-demand kalau belum ada. Idempotent -- aman dipanggil ulang
@@ -285,7 +311,10 @@ app.post("/tenant/:tenantId/kirim", async (req, res) => {
   // TIDAK memanggil sendMessage() baru.
   let entry = idempotency_key ? _pesanTerkirimCache.get(idempotency_key) : null;
   if (!entry) {
-    entry = { promise: client.sendMessage(`${nomor_wa}@s.whatsapp.net`, { conversation: pesan }), waktu: Date.now() };
+    entry = {
+      promise: _resolveJidTujuan(client, nomor_wa).then((jidTujuan) => client.sendMessage(jidTujuan, { conversation: pesan })),
+      waktu: Date.now(),
+    };
     if (idempotency_key) _pesanTerkirimCache.set(idempotency_key, entry);
   }
   try {
