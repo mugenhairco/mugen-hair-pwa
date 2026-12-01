@@ -8,6 +8,7 @@ const crypto = require("crypto");
 const PORT = process.env.PORT || 3000;
 const GOWA_BASE = "http://127.0.0.1:3001";
 const WEBHOOK_SECRET = process.env.DIAG_WEBHOOK_SECRET || "diag-secret-sementara";
+const GOWA_AUTH = "Basic " + Buffer.from(`internal:${WEBHOOK_SECRET}`).toString("base64");
 
 const app = express();
 
@@ -16,6 +17,7 @@ function deviceId(tenantId) {
 }
 
 async function gowaFetch(path, opts = {}) {
+  opts.headers = { Authorization: GOWA_AUTH, ...(opts.headers || {}) };
   const r = await fetch(`${GOWA_BASE}${path}`, opts);
   const text = await r.text();
   let json;
@@ -66,7 +68,7 @@ app.all("/diag/connect/:tenantId", async (req, res) => {
 app.get("/diag/qr/:tenantId", async (req, res) => {
   try {
     const info = await gowaFetch(`/devices/${deviceId(req.params.tenantId)}/login`);
-    const qrResp = await fetch(info.results.qr_link);
+    const qrResp = await fetch(info.results.qr_link, { headers: { Authorization: GOWA_AUTH } });
     const buf = Buffer.from(await qrResp.arrayBuffer());
     res.set("Content-Type", "image/png");
     res.send(buf);
@@ -103,7 +105,7 @@ app.post("/diag/send/:tenantId", express.json(), async (req, res) => {
 app.get("/diag/download/:tenantId/:messageId", async (req, res) => {
   try {
     const r = await fetch(`${GOWA_BASE}/message/${req.params.messageId}/download`, {
-      headers: { "X-Device-Id": deviceId(req.params.tenantId) },
+      headers: { "X-Device-Id": deviceId(req.params.tenantId), Authorization: GOWA_AUTH },
     });
     const contentType = r.headers.get("content-type");
     const buf = Buffer.from(await r.arrayBuffer());
