@@ -87,12 +87,14 @@ app.get("/diag/status/:tenantId", async (req, res) => {
   }
 });
 
-app.post("/diag/send/:tenantId", express.json(), async (req, res) => {
+app.all("/diag/send/:tenantId", express.json(), async (req, res) => {
+  const phone = req.body.phone || req.query.phone;
+  const message = req.body.message || req.query.message;
   try {
     const result = await gowaFetch("/send/message", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Device-Id": deviceId(req.params.tenantId) },
-      body: JSON.stringify({ phone: req.body.phone, message: req.body.message }),
+      body: JSON.stringify({ phone, message }),
     });
     console.log("[DIAG] send result:", JSON.stringify(result));
     res.json(result);
