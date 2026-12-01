@@ -121,6 +121,27 @@ app.get("/diag/download/:tenantId/:messageId", async (req, res) => {
   }
 });
 
+// Pola alternatif: payload webhook kasih path statis langsung (mis.
+// "statics/media/xxx.jfif"), sama persis pola qr_link yang sudah terbukti
+// jalan -- coba ambil lewat situ, BUKAN lewat /message/:id/download yang
+// ternyata salah rute (balas validasi "phone" dari endpoint send-message).
+app.get("/diag/staticfetch", async (req, res) => {
+  const p = req.query.path;
+  if (!p) return res.status(400).send("?path= wajib diisi");
+  try {
+    const r = await fetch(`${GOWA_BASE}/${p}`, { headers: { Authorization: GOWA_AUTH } });
+    const contentType = r.headers.get("content-type");
+    const buf = Buffer.from(await r.arrayBuffer());
+    const preview = buf.slice(0, 60).toString("utf8").replace(/[^\x20-\x7e]/g, ".");
+    console.log(`[DIAG] staticfetch path=${p} status=${r.status} content-type=${contentType} len=${buf.length} preview=${preview}`);
+    res.set("Content-Type", contentType || "application/octet-stream");
+    res.send(buf);
+  } catch (e) {
+    console.log("[DIAG] staticfetch error:", e.message);
+    res.status(502).send(e.message);
+  }
+});
+
 // Webhook penerima dari GOWA -- verifikasi HMAC-SHA256 atas RAW body
 // (express.raw(), bukan express.json(), supaya bytes persis sama dengan
 // yang ditandatangani GOWA sebelum di-parse).
