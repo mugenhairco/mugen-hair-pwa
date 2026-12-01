@@ -149,7 +149,16 @@ async function mulaiSocket(tenantId) {
   const sock = makeWASocket({
     version,
     auth: state,
-    browser: Browsers.ubuntu("Rivoir Live Chat"),
+    // BUGFIX (laporan Owner: QR sama sekali tidak pernah muncul, log
+    // menunjukkan kode 405 sebelum WhatsApp sempat mengeluarkan QR --
+    // dipastikan lewat pencarian laporan serupa dari pengguna Baileys
+    // lain: identitas "Browsers.ubuntu" (platform WEB) sejak awal 2026
+    // mulai ditolak WhatsApp untuk pairing perangkat BARU, BUKAN masalah
+    // kode Rivoir sendiri). Eksperimen: ganti ke identitas macOS --
+    // BELUM ADA konfirmasi resmi ini pasti memperbaiki dari pembuat
+    // Baileys, murni percobaan berisiko rendah sambil menunggu rilis
+    // resmi yang menangani ini.
+    browser: Browsers.macOS("Rivoir Live Chat"),
     printQRInTerminal: false,
     logger: _logBaileys,
   });
