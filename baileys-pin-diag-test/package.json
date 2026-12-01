@@ -1,0 +1,11 @@
+{
+  "name": "diag-baileys-pin-test",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "@whiskeysockets/baileys": "^7.0.0-rc14",
+    "express": "^4.19.2",
+    "pino": "^9.14.0"
+  },
+  "engines": { "node": ">=20" }
+}
