@@ -381,6 +381,24 @@ async function _teruskanPesan(tenantId, payload) {
     .catch((e) => console.error(`[tenant ${tenantId}] gagal lapor pesan:`, e.message));
 }
 
+// DIAGNOSTIK SEMENTARA (branch claude/diag-gowa-registry-test, JANGAN merge ke
+// cabang lain) -- proxy mentah ke GOWA supaya bisa diperiksa langsung dari
+// luar lewat curl, dijaga header rahasia supaya tidak terbuka untuk umum.
+app.all("/debug/gowa/*", express.json(), async (req, res) => {
+  if (req.headers["x-debug-secret"] !== WEBHOOK_SECRET) return res.status(403).json({ ok: false });
+  const path = req.path.replace(/^\/debug\/gowa/, "");
+  try {
+    const json = await _gowaFetch(path, {
+      method: req.method,
+      headers: { "Content-Type": "application/json" },
+      body: ["GET", "HEAD"].includes(req.method) ? undefined : JSON.stringify(req.body || {}),
+    });
+    res.json(json);
+  } catch (e) {
+    res.status(e.status || 500).json({ ok: false, error: e.message });
+  }
+});
+
 app.listen(PORT, () => {
   console.log(`baileys-service (GOWA) jalan di port ${PORT}`);
 });
