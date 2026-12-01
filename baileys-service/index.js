@@ -60,6 +60,29 @@ const PORT = process.env.PORT || 3000;
 // auth_state tersimpan, jadi tidak perlu scan QR ulang.
 const sockets = new Map();
 
+// BUGFIX (laporan Owner: Live Chat tidak bisa konek, klik "Hubungkan" tidak
+// memunculkan QR -- ditemukan lewat log Render & query langsung ke tabel
+// live_chat_baileys_sesi, lihat percakapan): auto-reconnect di
+// connection.update (close) di bawah SEBELUMNYA retry 5 detik SELAMANYA
+// tanpa batas untuk SEMUA alasan putus selain loggedOut (401) -- termasuk
+// alasan "unavailableService" (503, WhatsApp menolak reconnect sementara,
+// pola SAMA seperti DisconnectReason.unavailableService resmi di Baileys).
+// Kalau sesi tersimpan sudah TIDAK diterima lagi oleh WhatsApp (ditolak
+// terus-menerus, bukan cuma putus jaringan sesaat), loop ini TIDAK PERNAH
+// menyerah -- socket baru selalu ada di Map hampir sepanjang waktu (tiap
+// 5 detik), jadi klik manual "Hubungkan" Owner cuma "numpang" ke percobaan
+// otomatis yang sudah pasti gagal lagi, QR TIDAK PERNAH sempat diminta
+// ulang. Diperbaiki: batasi percobaan OTOMATIS (jeda bertahap, menyerah
+// setelah beberapa kali gagal berturut-turut) -- setelah menyerah, socket
+// TIDAK ada lagi di Map sama sekali, jadi klik "Hubungkan" manual
+// berikutnya PASTI memulai percobaan baru yang bersih (lihat
+// docstring live_chat_baileys_db.py::hapus_sesi() soal cara memaksa QR
+// baru kalau kredensial lama sudah benar-benar tidak valid).
+const _percobaanReconnect = new Map(); // tenantId -> jumlah gagal berturut-turut
+const _MAKS_RECONNECT_OTOMATIS = 5;
+const _JEDA_DASAR_MS = 5000;
+const _JEDA_MAKS_MS = 60000;
+
 // BUGFIX (laporan Owner: Live Chat mengirim pesan ke customer ASLI
 // berkali-kali untuk satu balasan yang sama): baileys_client.py di backend
 // Python COBA LAGI endpoint /kirim di bawah kalau koneksi putus atau dapat
@@ -141,6 +164,7 @@ async function mulaiSocket(tenantId) {
         await backend.laporStatus(tenantId, "menunggu_scan", { qr_data: qr });
       }
       if (connection === "open") {
+        _percobaanReconnect.delete(tenantId); // sambung berhasil -- hitungan gagal berturut-turut reset
         const nomor = _nomorDariJid(sock.user && sock.user.id);
         await backend.laporStatus(tenantId, "tersambung", { nomor_tersambung: nomor });
       }
@@ -152,9 +176,23 @@ async function mulaiSocket(tenantId) {
         // Logout EKSPLISIT (tombol "Putuskan", lihat /tenant/:id/putuskan di
         // bawah) -- JANGAN coba sambung ulang otomatis. Sebab lain (jaringan
         // putus sebentar, dst) -- coba sambung ulang, auth_state tersimpan
-        // dipakai lagi, TIDAK perlu scan QR ulang.
-        if (kodeAlasan !== DisconnectReason.loggedOut) {
-          setTimeout(() => { mulaiSocket(tenantId).catch(() => {}); }, 5000);
+        // dipakai lagi, TIDAK perlu scan QR ulang -- TAPI dibatasi (lihat
+        // BUGFIX di deklarasi _percobaanReconnect di atas): menyerah setelah
+        // beberapa kali gagal berturut-turut, jeda antar percobaan makin
+        // panjang (bukan tetap 5 detik selamanya) supaya tidak terus-menerus
+        // menghajar WhatsApp kalau sesi memang sudah ditolak.
+        if (kodeAlasan === DisconnectReason.loggedOut) {
+          _percobaanReconnect.delete(tenantId);
+        } else {
+          const percobaan = (_percobaanReconnect.get(tenantId) || 0) + 1;
+          _percobaanReconnect.set(tenantId, percobaan);
+          if (percobaan <= _MAKS_RECONNECT_OTOMATIS) {
+            const jeda = Math.min(_JEDA_DASAR_MS * (2 ** (percobaan - 1)), _JEDA_MAKS_MS);
+            setTimeout(() => { mulaiSocket(tenantId).catch(() => {}); }, jeda);
+          } else {
+            console.error(`[tenant ${tenantId}] menyerah reconnect otomatis setelah ${percobaan} percobaan `
+              + `berturut-turut gagal (kode terakhir: ${kodeAlasan}) -- perlu klik "Hubungkan" manual lagi.`);
+          }
         }
       }
     } catch (e) {
