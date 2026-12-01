@@ -49,6 +49,12 @@ const backend = require("./backend-client");
 const PORT = process.env.PORT || 3000;
 const GOWA_BASE = "http://127.0.0.1:3001";
 const WEBHOOK_SECRET = process.env.BAILEYS_INTERNAL_SECRET || "";
+// BUGFIX (dibuktikan lewat uji coba nyata branch diagnostik claude/diag-
+// gowa-test): GOWA tetap mewajibkan Basic Auth walau bind-nya loopback
+// (dokumentasi resminya menyiratkan sebaliknya) -- kredensial ini TIDAK
+// PERNAH keluar container (start.sh set APP_BASIC_AUTH dengan nilai yang
+// sama, GOWA sendiri tidak pernah diekspos ke $PORT publik).
+const GOWA_AUTH = "Basic " + Buffer.from(`internal:${WEBHOOK_SECRET}`).toString("base64");
 
 function _deviceId(tenantId) {
   return `tenant_${tenantId}`;
@@ -68,6 +74,7 @@ function _nomorDariJid(jid) {
 }
 
 async function _gowaFetch(path, opts = {}) {
+  opts.headers = { Authorization: GOWA_AUTH, ...(opts.headers || {}) };
   const r = await fetch(`${GOWA_BASE}${path}`, opts);
   const text = await r.text();
   let json;
@@ -113,7 +120,7 @@ async function mulaiClient(tenantId) {
   const id = _deviceId(tenantId);
 
   const login = await _gowaFetch(`/devices/${id}/login`);
-  const qrResp = await fetch(login.results.qr_link);
+  const qrResp = await fetch(login.results.qr_link, { headers: { Authorization: GOWA_AUTH } });
   const qrBuffer = Buffer.from(await qrResp.arrayBuffer());
   await backend
     .laporStatus(tenantId, "menunggu_scan", { qr_image_base64: qrBuffer.toString("base64") })
@@ -274,7 +281,7 @@ async function _teruskanPesan(tenantId, payload) {
   if (payload.image) {
     try {
       const r = await fetch(`${GOWA_BASE}/message/${payload.id}/download`, {
-        headers: { "X-Device-Id": _deviceId(tenantId) },
+        headers: { "X-Device-Id": _deviceId(tenantId), Authorization: GOWA_AUTH },
       });
       if (!r.ok) throw new Error(`download HTTP ${r.status}`);
       const mimetype = r.headers.get("content-type") || "image/jpeg";
