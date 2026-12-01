@@ -34,7 +34,7 @@ async function gowaFetch(path, opts = {}) {
 
 app.get("/health", (req, res) => res.json({ ok: true }));
 
-app.post("/diag/connect/:tenantId", async (req, res) => {
+app.all("/diag/connect/:tenantId", async (req, res) => {
   const id = deviceId(req.params.tenantId);
   const webhookUrl = `http://127.0.0.1:${PORT}/webhook/gowa`;
   let createResult = null;
