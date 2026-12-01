@@ -171,11 +171,29 @@ async function mulaiClient(tenantId) {
     });
   });
 
-  const { jid } = await client.init();
-  if (!jid) {
-    await client.getQRChannel();
+  // BUGFIX (laporan Owner: setelah 1x percobaan /connect gagal -- mis. env
+  // var WA_STORE_BASE_URL salah/izin database kurang -- klik "Hubungkan"
+  // berikutnya TIDAK PERNAH memunculkan QR lagi): client SUDAH disimpan ke
+  // `clients` Map di atas (SEBELUM init/getQRChannel/connect) supaya event
+  // listener bisa dipasang lebih dulu -- tapi kalau salah satu dari 3
+  // panggilan di bawah gagal, client yang RUSAK itu tetap tersangkut di
+  // Map selamanya: percobaan /connect berikutnya langsung `return
+  // clients.get(tenantId)` di baris paling atas fungsi ini TANPA pernah
+  // mencoba init()/connect() ulang -- QR tidak akan pernah diminta lagi
+  // sampai proses di-restart manual. Lepas dari Map + matikan proses Go
+  // kalau salah satu gagal, supaya percobaan berikutnya benar-benar mulai
+  // bersih dari awal lagi.
+  try {
+    const { jid } = await client.init();
+    if (!jid) {
+      await client.getQRChannel();
+    }
+    await client.connect();
+  } catch (e) {
+    clients.delete(tenantId);
+    try { client.close(); } catch (e2) { /* abaikan */ }
+    throw e;
   }
-  await client.connect();
 
   return client;
 }
