@@ -110,14 +110,25 @@ function _webhookUrlSendiri() {
 // tindih (mis. Owner klik "Hubungkan" 2x karena request pertama lambat
 // bangun dari tidur paket free Render). Cek dulu device-nya ADA atau
 // TIDAK (GET, tidak memicu panic) -- POST HANYA kalau benar-benar belum
-// ada (404).
+// ada.
+//
+// BUGFIX LANJUTAN (dibuktikan lewat log produksi nyata putaran
+// berikutnya): device yang BELUM ADA ternyata dibalas GOWA dengan HTTP
+// 500 (BUKAN 404 seperti dugaan awal dari OpenAPI spec resminya),
+// pesannya "device not found" -- GOWA PANIC lagi untuk kasus ini
+// (konsisten dengan panic di kasus "already exists" di atas, tampaknya
+// endpoint GET /devices/:id pada versi GOWA ini memang panic untuk
+// device_id yang tidak dikenal, bukan balas 404 bersih). Deteksi "belum
+// ada" dari ISI PESAN error ("not found"), bukan dari kode status HTTP,
+// supaya pengecekan ini TIDAK ikut rapuh kalau GOWA mengubah kode status
+// di versi mendatang tapi pesannya tetap sama.
 async function _pastikanDeviceAda(tenantId) {
   const id = _deviceId(tenantId);
   try {
     await _gowaFetch(`/devices/${id}`);
     return; // sudah ada, tidak perlu POST lagi
   } catch (e) {
-    if (e.status !== 404) throw e; // error lain (mis. GOWA belum siap) -- jangan dipaksa lanjut
+    if (!/not found/i.test(e.message)) throw e; // error lain (mis. GOWA belum siap) -- jangan dipaksa lanjut
   }
   await _gowaFetch("/devices", {
     method: "POST",
