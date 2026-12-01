@@ -100,27 +100,60 @@ function _webhookUrlSendiri() {
   return `http://127.0.0.1:${PORT}/webhook/gowa`;
 }
 
-// Idempotent -- aman dipanggil berulang untuk tenant yang sama (device
-// yang sudah ada diabaikan errornya, lanjut saja ke langkah berikutnya).
+// BUGFIX (dibuktikan lewat log produksi nyata: "Panic recovered in
+// middleware: device tenant_4 already exists" + "QR context canceled
+// while sending QR path"): GOWA PANIC (bukan sekadar balas error biasa)
+// kalau POST /devices dipanggil untuk device_id yang SUDAH ada --
+// sebelumnya fungsi ini asal POST lalu menelan errornya, cukup aman kalau
+// cuma dipanggil sekali, TAPI jadi pemicu panic + merusak proses
+// login/QR yang SEDANG berjalan kalau ada 2 percobaan /connect tumpang
+// tindih (mis. Owner klik "Hubungkan" 2x karena request pertama lambat
+// bangun dari tidur paket free Render). Cek dulu device-nya ADA atau
+// TIDAK (GET, tidak memicu panic) -- POST HANYA kalau benar-benar belum
+// ada (404).
 async function _pastikanDeviceAda(tenantId) {
+  const id = _deviceId(tenantId);
   try {
-    await _gowaFetch("/devices", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        device_id: _deviceId(tenantId),
-        webhook_url: _webhookUrlSendiri(),
-        webhook_secret: WEBHOOK_SECRET,
-        webhook_events: "message,device.logged_out",
-      }),
-    });
+    await _gowaFetch(`/devices/${id}`);
+    return; // sudah ada, tidak perlu POST lagi
   } catch (e) {
-    // Device_id sudah terdaftar dari sesi sebelumnya (persisten di DB_URI
-    // GOWA) -- bukan error sungguhan, lanjut saja ke login/reconnect.
+    if (e.status !== 404) throw e; // error lain (mis. GOWA belum siap) -- jangan dipaksa lanjut
   }
+  await _gowaFetch("/devices", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      device_id: id,
+      webhook_url: _webhookUrlSendiri(),
+      webhook_secret: WEBHOOK_SECRET,
+      webhook_events: "message,device.logged_out",
+    }),
+  });
 }
 
+// BUGFIX (sama root cause dengan di atas): kalau Owner klik "Hubungkan"
+// lagi SEBELUM percobaan sebelumnya selesai (mis. menunggu GOWA bangun
+// dari tidur ~50 detik), /tenant/:id/connect akan dipanggil backend 2x
+// nyaris bersamaan untuk tenant yang SAMA -- tanpa guard ini, keduanya
+// sama-sama coba ensure-device + login + ambil QR sendiri-sendiri,
+// saling menyela proses GOWA yang satu sama lain (QR context ter-cancel).
+// Map ini menyimpan promise percobaan yang SEDANG berjalan per tenant --
+// percobaan susulan untuk tenant yang sama cukup numpang ke promise yang
+// sama, tidak memulai proses baru.
+const _connectSedangBerjalan = new Map(); // tenantId -> Promise
+
 async function mulaiClient(tenantId) {
+  if (_connectSedangBerjalan.has(tenantId)) {
+    return _connectSedangBerjalan.get(tenantId);
+  }
+  const promise = _mulaiClientSekaliJalan(tenantId).finally(() => {
+    _connectSedangBerjalan.delete(tenantId);
+  });
+  _connectSedangBerjalan.set(tenantId, promise);
+  return promise;
+}
+
+async function _mulaiClientSekaliJalan(tenantId) {
   await _pastikanDeviceAda(tenantId);
   const id = _deviceId(tenantId);
 
