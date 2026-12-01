@@ -1,78 +1,168 @@
-// index.js — FITUR Live Chat via WhatsApp Web sendiri (engine whatsmeow-node)
+// index.js — FITUR Live Chat via WhatsApp Web sendiri (engine GOWA)
 // =============================================================================
 // Lihat docstring backend/app/live_chat_baileys_db.py untuk latar belakang &
 // arsitektur lengkap (kenapa service terpisah ini ada, kenapa berdampingan
-// dengan Fonnte bukan ganti total). Ringkasan:
+// dengan Fonnte bukan ganti total).
 //
-// - Multi-tenant SEJAK AWAL (konsisten pola seluruh codebase Rivoir): SATU
-//   proses Node.js ini memegang BANYAK client whatsmeow-node sekaligus, satu
-//   per tenant_id yang sedang aktif/tersambung (lihat `clients` Map di bawah).
-// - Endpoint yang diekspos di sini (dipanggil backend Python, lihat
-//   routers/live_chat_baileys.py): POST /tenant/:tenantId/connect, kirim,
-//   putuskan.
+// MIGRASI DARI WHATSMEOW-NODE KE GOWA (keputusan Owner, lihat percakapan):
+// whatsmeow-node (binding Node pihak ketiga) berhasil jalan normal, TAPI
+// kontak ber-ID privasi "@lid" WhatsApp tetap pecah jadi 2 nomor & gagal
+// kirim (kena rate-limit WhatsApp sendiri pada query internal "usync") --
+// dikonfirmasi lewat pembacaan langsung source code: wrapper Node-nya TIDAK
+// meneruskan field SenderAlt/RecipientAlt yang sebenarnya SUDAH ada di
+// library Go whatsmeow. GOWA (go-whatsapp-web-multidevice) adalah REST
+// server RESMI dari project whatsmeow itu sendiri -- diuji coba nyata di
+// Render: device-add + QR + status "connected" semua berhasil, RAM ~26-31MB
+// (lebih ringan dari whatsmeow-node ~37-52MB), DAN webhook-nya eksplisit
+// mengekspos `from_lid`/`chat_lid` + sudah meresolve `from` ke nomor asli
+// kalau LID store-nya tahu -- inilah perbaikan utama yang dicari.
 //
-// MIGRASI DARI BAILEYS KE WHATSMEOW-NODE (keputusan Owner, lihat percakapan):
-// Baileys (`@whiskeysockets/baileys@7.0.0-rc14`) dipastikan ditolak WhatsApp
-// dengan kode 405 "Connection Failure" di SETIAP percobaan pairing baru --
-// dikonfirmasi lewat proses eliminasi menyeluruh (sesi baru, region server
-// berbeda, identitas browser berbeda, semua gagal identik) DAN laporan
-// independen pengguna Baileys lain dengan gejala sama persis sejak awal
-// 2026 -- akar masalah di LIBRARY itu sendiri, bukan kode Rivoir. Owner
-// memilih migrasi ke `@whatsmeow-node/whatsmeow-node` (binding tipis ke
-// binary Go `whatsmeow`, via subprocess IPC) setelah uji coba NYATA (bukan
-// cuma baca dokumentasi) membuktikan: berhasil mencapai event `qr` dalam <1
-// detik boot, RAM total proses (Node+Go gabungan) cuma ~37-52MB (dibanding
-// WAHA+GOWS yang walau juga berhasil, makan ~466MB dari limit 512MB Render
-// free tier -- terlalu mepet untuk multi-tenant).
+// PERUBAHAN ARSITEKTUR PENTING (konsekuensi teknis, BUKAN pilihan bebas):
+// GOWA BUKAN library yang di-embed seperti whatsmeow-node -- dia REST
+// server Go yang jalan SENDIRI di proses terpisah (lihat start.sh: binary
+// `/app/whatsapp rest` dijalankan di background, bind ke 127.0.0.1:3001,
+// TIDAK PERNAH diekspos keluar container -- aman TANPA Basic Auth karena
+// memang tidak bisa diakses dari luar). File ini (proses Node, bind ke
+// $PORT -- INILAH yang Render expose keluar) jadi HTTP BRIDGE murni:
+// memanggil REST API GOWA lewat loopback, dan menerima webhook balik dari
+// GOWA di endpoint /webhook/gowa. Kontrak HTTP ke backend Python
+// (/tenant/:id/*) TIDAK BERUBAH SAMA SEKALI dari migrasi sebelumnya.
 //
-// PERUBAHAN ARSITEKTUR PENTING (konsekuensi teknis migrasi, BUKAN pilihan
-// bebas): whatsmeow-node TIDAK punya API pluggable storage seperti
-// `useDbAuthState` versi Baileys (titip sesi ke backend Python lewat HTTP,
-// lihat auth-state.js versi LAMA, SUDAH DIHAPUS) -- opsi `store` cuma
-// terima path SQLite lokal (hilang tiap redeploy, disk Render ephemeral)
-// ATAU connection string Postgres MENTAH (dibaca-tulis LANGSUNG oleh proses
-// Go-nya). Supaya sesi tetap aman lintas redeploy TANPA bergantung pada
-// disk lokal, tiap tenant diberi DATABASE Postgres TERPISAH (bukan
-// skema/tabel bersama) di project Neon yang sama, dibuat on-demand
-// (`_pastikanDatabaseTenantAda()` di bawah) -- 1 database = 1 device,
-// menghindari ambiguitas "device mana yang dipilih kalau satu store
-// Postgres berisi banyak device" yang TIDAK didokumentasikan whatsmeow-
-// node. Env var baru: WA_STORE_BASE_URL (connection string dasar, TANPA
-// nama database tenant -- lihat render.yaml).
+// GOWA mengurus SEMUA device/tenant dalam SATU database Postgres (`DB_URI`,
+// diisi dari WA_STORE_BASE_URL di start.sh) -- TIDAK ADA LAGI 1 database
+// per tenant seperti whatsmeow-node (GOWA sendiri yang bikin tabelnya saat
+// boot, tenant dibedakan lewat device_id = "tenant_<tenantId>"). `pg`
+// dependency di Node DIHAPUS TOTAL -- tidak ada yang menggantikannya.
 //
-// REGRESI YANG DITERIMA OWNER (lihat percakapan): fitur "Sinkronisasi
-// Status Belum Dibaca" (listener `chats.update`/`unreadCount` versi
-// Baileys) TIDAK ADA PADANANNYA di whatsmeow-node -- dokumentasi resminya
-// eksplisit bilang event app-state sync (mute/pin/archive/dibaca-di-
-// device-lain) belum diteruskan. TIDAK ada pengganti di versi ini,
-// endpoint backend `POST /api/internal/baileys/dibaca/{tenant_id}`
-// dibiarkan ada tapi SENGAJA tidak pernah dipanggil dari sini lagi.
+// REGRESI YANG TETAP DITERIMA (sudah diterima Owner sejak whatsmeow-node,
+// TIDAK dicoba direstorasi di migrasi ini): fitur "Sinkronisasi Status
+// Belum Dibaca" -- webhook events GOWA tidak mendokumentasikan event
+// "chat ditandai dibaca di device lain" (cuma message.ack untuk status
+// pesan TERKIRIM). Endpoint backend POST /api/internal/baileys/dibaca/
+// {tenant_id} dibiarkan ada tapi SENGAJA tidak pernah dipanggil dari sini.
 
 const express = require("express");
-const { createClient } = require("@whatsmeow-node/whatsmeow-node");
-const { Client: PgClient } = require("pg");
-const fs = require("fs");
+const crypto = require("crypto");
 
 const backend = require("./backend-client");
 
 const PORT = process.env.PORT || 3000;
-const WA_STORE_BASE_URL = process.env.WA_STORE_BASE_URL || "";
+const GOWA_BASE = "http://127.0.0.1:3001";
+const WEBHOOK_SECRET = process.env.BAILEYS_INTERNAL_SECRET || "";
+// BUGFIX (dibuktikan lewat uji coba nyata branch diagnostik claude/diag-
+// gowa-test): GOWA tetap mewajibkan Basic Auth walau bind-nya loopback
+// (dokumentasi resminya menyiratkan sebaliknya) -- kredensial ini TIDAK
+// PERNAH keluar container (start.sh set APP_BASIC_AUTH dengan nilai yang
+// sama, GOWA sendiri tidak pernah diekspos ke $PORT publik).
+const GOWA_AUTH = "Basic " + Buffer.from(`internal:${WEBHOOK_SECRET}`).toString("base64");
 
-// tenant_id (number) -> WhatsmeowClient aktif. Satu-satunya "sumber
-// kebenaran" soal tenant mana yang sedang tersambung di PROSES ini --
-// status TERSIMPAN (live_chat_baileys_sesi.status di backend Python) bisa
-// saja mengatakan 'tersambung' dari sesi sebelumnya walau proses ini baru
-// saja restart (Map ini kosong lagi) -- mulaiClient() dipanggil ulang
-// otomatis saat boot (lihat bagian bawah file) MEMAKAI sesi Postgres
-// tersimpan, jadi tidak perlu scan QR ulang.
-const clients = new Map();
+function _deviceId(tenantId) {
+  return `tenant_${tenantId}`;
+}
+
+// BUGFIX (dibuktikan lewat uji coba nyata branch diagnostik claude/diag-
+// gowa-test): payload webhook GOWA ternyata TERBALIK dari asumsi awal --
+// field top-level `device_id` berisi JID WhatsApp NYATA device itu (mis.
+// "6282371348008@s.whatsapp.net"), BUKAN device_id yang kita set sendiri.
+// Device_id kita ("tenant_<tenantId>") justru ada di field `session_id`.
+function _tenantIdDariSessionId(sessionId) {
+  const n = Number((sessionId || "").replace(/^tenant_/, ""));
+  return Number.isFinite(n) ? n : null;
+}
+
+// BUGFIX (laporan Owner, era Baileys/whatsmeow-node: nomor WhatsApp yang
+// tampil di Live Chat kadang tidak sesuai -- JID bisa menyertakan sufiks
+// ":<device>" sebelum "@"): sama persis fallback yang sudah terbukti aman
+// di 2 migrasi sebelumnya.
+function _nomorDariJid(jid) {
+  return (jid || "").split("@")[0].split(":")[0];
+}
+
+async function _gowaFetch(path, opts = {}) {
+  opts.headers = { Authorization: GOWA_AUTH, ...(opts.headers || {}) };
+  const r = await fetch(`${GOWA_BASE}${path}`, opts);
+  const text = await r.text();
+  let json;
+  try {
+    json = JSON.parse(text);
+  } catch (e) {
+    json = { _raw: text };
+  }
+  if (!r.ok) {
+    const err = new Error(`GOWA ${path} HTTP ${r.status}: ${text}`);
+    err.status = r.status;
+    throw err;
+  }
+  return json;
+}
+
+function _webhookUrlSendiri() {
+  return `http://127.0.0.1:${PORT}/webhook/gowa`;
+}
+
+// Idempotent -- aman dipanggil berulang untuk tenant yang sama (device
+// yang sudah ada diabaikan errornya, lanjut saja ke langkah berikutnya).
+async function _pastikanDeviceAda(tenantId) {
+  try {
+    await _gowaFetch("/devices", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        device_id: _deviceId(tenantId),
+        webhook_url: _webhookUrlSendiri(),
+        webhook_secret: WEBHOOK_SECRET,
+        webhook_events: "message,device.logged_out",
+      }),
+    });
+  } catch (e) {
+    // Device_id sudah terdaftar dari sesi sebelumnya (persisten di DB_URI
+    // GOWA) -- bukan error sungguhan, lanjut saja ke login/reconnect.
+  }
+}
+
+async function mulaiClient(tenantId) {
+  await _pastikanDeviceAda(tenantId);
+  const id = _deviceId(tenantId);
+
+  const login = await _gowaFetch(`/devices/${id}/login`);
+  const qrResp = await fetch(login.results.qr_link, { headers: { Authorization: GOWA_AUTH } });
+  const qrBuffer = Buffer.from(await qrResp.arrayBuffer());
+  await backend
+    .laporStatus(tenantId, "menunggu_scan", { qr_image_base64: qrBuffer.toString("base64") })
+    .catch((e) => console.error(`[tenant ${tenantId}] gagal lapor status:`, e.message));
+
+  _pollSampaiTersambung(tenantId);
+}
+
+// GOWA tidak punya event/webhook khusus "berhasil login setelah scan QR" --
+// poll GET /devices/:id sampai state berubah "connected" (dibuktikan lewat
+// uji coba nyata branch diagnostik claude/diag-gowa-test: field `state`
+// bernilai disconnected/connecting/connected).
+async function _pollSampaiTersambung(tenantId, percobaan = 0) {
+  const PERCOBAAN_MAKS = 60; // ~2 menit (interval 2 detik)
+  if (percobaan > PERCOBAAN_MAKS) return;
+  try {
+    const info = await _gowaFetch(`/devices/${_deviceId(tenantId)}`);
+    const state = info && info.results && info.results.state;
+    if (state === "connected") {
+      const jid = info.results.jid || "";
+      await backend
+        .laporStatus(tenantId, "tersambung", { nomor_tersambung: _nomorDariJid(jid) })
+        .catch((e) => console.error(`[tenant ${tenantId}] gagal lapor status:`, e.message));
+      return;
+    }
+  } catch (e) {
+    // GOWA belum siap/device belum ada -- coba lagi.
+  }
+  setTimeout(() => _pollSampaiTersambung(tenantId, percobaan + 1), 2000);
+}
 
 // BUGFIX (laporan Owner: Live Chat mengirim pesan ke customer ASLI
 // berkali-kali untuk satu balasan yang sama, era Baileys): baileys_client.py
-// di backend Python COBA LAGI endpoint /kirim di bawah kalau koneksi putus
-// atau dapat 502/503. Pola singleflight ini TETAP DIPERTAHANKAN APA ADANYA
-// di migrasi whatsmeow-node -- masalah & solusinya sama sekali tidak
-// berubah cuma karena ganti engine WhatsApp di baliknya.
+// di backend Python COBA LAGI endpoint /kirim kalau koneksi putus atau
+// dapat 502/503. Pola singleflight ini TETAP DIPERTAHANKAN APA ADANYA di
+// migrasi GOWA -- masalah & solusinya sama sekali tidak berubah cuma
+// karena ganti engine WhatsApp di baliknya.
 const _pesanTerkirimCache = new Map(); // idempotency_key -> { promise, waktu }
 const _PESAN_CACHE_TTL_MS = 5 * 60 * 1000;
 setInterval(() => {
@@ -82,218 +172,46 @@ setInterval(() => {
   }
 }, 60 * 1000);
 
-// BUGFIX (laporan Owner, era Baileys: nomor WhatsApp yang tampil di Live
-// Chat kadang tidak sesuai -- JID bisa menyertakan sufiks ":<device>"
-// sebelum "@"): whatsmeow-node tidak menyediakan helper jidDecode seperti
-// Baileys, jadi parsing manual ini (SUDAH jadi fallback yang terbukti aman
-// di versi Baileys) sekarang jadi SATU-SATUNYA cara, bukan lagi fallback.
-function _nomorDariJid(jid) {
-  return (jid || "").split("@")[0].split(":")[0];
-}
-
-// Migrasi ke whatsmeow-node, lihat catatan arsitektur di atas file ini:
-// tiap tenant dapat database Postgres SENDIRI (bukan skema/tabel bersama),
-// dibuat on-demand kalau belum ada. Idempotent -- aman dipanggil ulang
-// untuk tenant yang SAMA (dibuktikan lewat uji coba nyata sebelum migrasi
-// ini diterapkan, lihat percakapan).
-async function _pastikanDatabaseTenantAda(tenantId) {
-  const dbName = `wa_tenant_${tenantId}`; // tenantId selalu Number (lihat pemanggil), aman dari injeksi SQL
-  const admin = new PgClient({ connectionString: WA_STORE_BASE_URL });
-  await admin.connect();
-  try {
-    const { rows } = await admin.query("SELECT 1 FROM pg_database WHERE datname = $1", [dbName]);
-    if (rows.length === 0) {
-      await admin.query(`CREATE DATABASE "${dbName}"`);
-    }
-  } finally {
-    await admin.end();
-  }
-  return dbName;
-}
-
-function _storeUrlTenant(dbName) {
-  const u = new URL(WA_STORE_BASE_URL);
-  u.pathname = `/${dbName}`;
-  return u.toString();
-}
-
-async function mulaiClient(tenantId) {
-  if (clients.has(tenantId)) return clients.get(tenantId);
-
-  const dbName = await _pastikanDatabaseTenantAda(tenantId);
-  const client = createClient({ store: _storeUrlTenant(dbName) });
-  clients.set(tenantId, client);
-
-  client.on("qr", ({ code }) => {
-    backend.laporStatus(tenantId, "menunggu_scan", { qr_data: code })
-      .catch((e) => console.error(`[tenant ${tenantId}] gagal lapor status:`, e.message));
-  });
-
-  client.on("connected", ({ jid }) => {
-    const nomor = _nomorDariJid(jid);
-    backend.laporStatus(tenantId, "tersambung", { nomor_tersambung: nomor })
-      .catch((e) => console.error(`[tenant ${tenantId}] gagal lapor status:`, e.message));
-  });
-
-  client.on("disconnected", () => {
-    // Auto-reconnect SUDAH bawaan whatsmeow-node selama proses Go-nya hidup
-    // ("Auto-reconnect is always enabled", dokumentasi resmi) -- TIDAK perlu
-    // backoff manual seperti versi Baileys. Client TETAP di Map, hanya
-    // status ditandai terputus untuk UI.
-    backend.laporStatus(tenantId, "terputus").catch(() => {});
-  });
-
-  client.on("logged_out", () => {
-    // Sesi dicabut permanen (tombol "Putuskan" DARI HP/device lain, atau
-    // logout eksplisit) -- whatsmeow-node TIDAK coba sambung ulang untuk
-    // kasus ini, harus scan QR baru. Lepas dari Map + matikan proses Go.
-    clients.delete(tenantId);
-    try { client.close(); } catch (e) { /* abaikan */ }
-    backend.laporStatus(tenantId, "terputus").catch(() => {});
-  });
-
-  client.on("exit", ({ code }) => {
-    // Proses Go subprocess keluar sendiri (crash) -- beda dari
-    // "disconnected" biasa (yang auto-reconnect internal). Lepas dari Map
-    // supaya percobaan /connect berikutnya (manual atau boot ulang) mulai
-    // bersih, bukan numpang ke client yang sudah mati.
-    clients.delete(tenantId);
-    console.error(`[tenant ${tenantId}] proses Go keluar, kode ${code}`);
-  });
-
-  client.on("error", (e) => {
-    console.error(`[tenant ${tenantId}] error whatsmeow-node:`, e && e.message);
-  });
-
-  client.on("message", (ev) => {
-    _teruskanPesan(tenantId, ev, client).catch((e) => {
-      console.error(`[tenant ${tenantId}] gagal teruskan pesan:`, e.message);
-    });
-  });
-
-  // BUGFIX (laporan Owner: setelah 1x percobaan /connect gagal -- mis. env
-  // var WA_STORE_BASE_URL salah/izin database kurang -- klik "Hubungkan"
-  // berikutnya TIDAK PERNAH memunculkan QR lagi): client SUDAH disimpan ke
-  // `clients` Map di atas (SEBELUM init/getQRChannel/connect) supaya event
-  // listener bisa dipasang lebih dulu -- tapi kalau salah satu dari 3
-  // panggilan di bawah gagal, client yang RUSAK itu tetap tersangkut di
-  // Map selamanya: percobaan /connect berikutnya langsung `return
-  // clients.get(tenantId)` di baris paling atas fungsi ini TANPA pernah
-  // mencoba init()/connect() ulang -- QR tidak akan pernah diminta lagi
-  // sampai proses di-restart manual. Lepas dari Map + matikan proses Go
-  // kalau salah satu gagal, supaya percobaan berikutnya benar-benar mulai
-  // bersih dari awal lagi.
-  try {
-    const { jid } = await client.init();
-    if (!jid) {
-      await client.getQRChannel();
-    }
-    await client.connect();
-  } catch (e) {
-    clients.delete(tenantId);
-    try { client.close(); } catch (e2) { /* abaikan */ }
-    throw e;
-  }
-
-  return client;
-}
-
-async function _teruskanPesan(tenantId, { info, message }, client) {
-  if (!info || !message || info.isGroup) return; // Live Chat khusus chat pribadi, bukan grup
-
-  const nomorWa = _nomorDariJid(info.chat);
-  const arah = info.isFromMe ? "keluar" : "masuk";
-
-  // FITUR Dukungan Gambar Masuk (sudah ada di era Baileys, dipertahankan
-  // apa adanya -- cuma cara unduh bytes-nya yang beda, `downloadAny()`
-  // whatsmeow-node mengembalikan PATH file temp, bukan Buffer langsung
-  // seperti `downloadMediaMessage()` Baileys).
-  if (message.imageMessage) {
-    try {
-      const filePath = await client.downloadAny(message);
-      const buffer = fs.readFileSync(filePath);
-      fs.unlink(filePath, () => {}); // file temp, bersihkan setelah dibaca (best-effort)
-      console.log(`[tenant ${tenantId}] pesan gambar ${arah} dari/ke ${nomorWa} (${buffer.length} bytes)`);
-      await backend.laporPesan(tenantId, {
-        arah,
-        nomor_wa: nomorWa,
-        nama_kontak: null,
-        jenis: "gambar",
-        gambar_base64: buffer.toString("base64"),
-        gambar_mimetype: message.imageMessage.mimetype || "image/jpeg",
-        isi_teks: message.imageMessage.caption || null,
-        baileys_msg_id: info.id,
-        waktu_wa_epoch: info.timestamp || null,
-      });
-    } catch (e) {
-      console.error(`[tenant ${tenantId}] gagal unduh/lapor pesan gambar:`, e.message);
-    }
-    return;
-  }
-
-  const teks = message.conversation || (message.extendedTextMessage && message.extendedTextMessage.text);
-  if (!teks) return;
-
-  console.log(`[tenant ${tenantId}] pesan ${arah} dari/ke ${nomorWa}: "${teks.slice(0, 50)}"`);
-
-  try {
-    await backend.laporPesan(tenantId, {
-      arah,
-      nomor_wa: nomorWa,
-      // PERMINTAAN Owner (era Baileys, tidak berubah): tampilkan nomor HP
-      // sebagai identitas kontak, BUKAN nama profil WhatsApp.
-      nama_kontak: null,
-      isi_teks: teks,
-      baileys_msg_id: info.id,
-      waktu_wa_epoch: info.timestamp || null,
-    });
-  } catch (e) {
-    console.error(`[tenant ${tenantId}] gagal lapor pesan:`, e.message);
-  }
-}
-
 const app = express();
-app.use(express.json());
 
 app.get("/health", (req, res) => res.json({ ok: true }));
 
-app.post("/tenant/:tenantId/connect", async (req, res) => {
+app.post("/tenant/:tenantId/connect", express.json(), async (req, res) => {
   const tenantId = Number(req.params.tenantId);
   try {
     await mulaiClient(tenantId);
     res.json({ ok: true });
   } catch (e) {
-    console.error(`[tenant ${tenantId}] gagal connect:`, e);
+    console.error(`[tenant ${tenantId}] gagal connect:`, e.message);
     res.status(500).json({ ok: false, error: String(e.message || e) });
   }
 });
 
-app.post("/tenant/:tenantId/kirim", async (req, res) => {
+app.post("/tenant/:tenantId/kirim", express.json(), async (req, res) => {
   const tenantId = Number(req.params.tenantId);
-  const client = clients.get(tenantId);
-  if (!client) {
-    return res.status(409).json({ ok: false, error: "Belum tersambung ke WhatsApp." });
-  }
   const { nomor_wa, pesan, idempotency_key } = req.body || {};
   if (!nomor_wa || !pesan) {
     return res.status(422).json({ ok: false, error: "nomor_wa dan pesan wajib diisi." });
   }
 
-  // Singleflight (TIDAK BERUBAH dari era Baileys, lihat deklarasi
-  // _pesanTerkirimCache di atas): entry.promise DISIMPAN SEBELUM di-await --
-  // percobaan ulang dengan key yang SAMA ikut `await` PROMISE YANG SAMA ini,
-  // TIDAK memanggil sendMessage() baru.
   let entry = idempotency_key ? _pesanTerkirimCache.get(idempotency_key) : null;
   if (!entry) {
-    entry = { promise: client.sendMessage(`${nomor_wa}@s.whatsapp.net`, { conversation: pesan }), waktu: Date.now() };
+    entry = {
+      promise: _gowaFetch("/send/message", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Device-Id": _deviceId(tenantId) },
+        body: JSON.stringify({ phone: `${nomor_wa}@s.whatsapp.net`, message: pesan }),
+      }),
+      waktu: Date.now(),
+    };
     if (idempotency_key) _pesanTerkirimCache.set(idempotency_key, entry);
   }
   try {
     const hasil = await entry.promise;
     entry.waktu = Date.now(); // refresh TTL sejak SELESAI, bukan sejak mulai
-    res.json({ ok: true, baileys_msg_id: hasil.id });
+    res.json({ ok: true, baileys_msg_id: hasil.results && hasil.results.message_id });
   } catch (e) {
-    console.error(`[tenant ${tenantId}] gagal kirim:`, e);
+    console.error(`[tenant ${tenantId}] gagal kirim:`, e.message);
     if (idempotency_key) _pesanTerkirimCache.delete(idempotency_key);
     res.status(502).json({ ok: false, error: String(e.message || e) });
   }
@@ -301,26 +219,128 @@ app.post("/tenant/:tenantId/kirim", async (req, res) => {
 
 app.post("/tenant/:tenantId/putuskan", async (req, res) => {
   const tenantId = Number(req.params.tenantId);
-  const client = clients.get(tenantId);
-  if (client) {
-    try { await client.logout(); } catch (e) { /* abaikan -- tetap lanjut bersihkan */ }
-    try { client.close(); } catch (e) { /* abaikan */ }
-    clients.delete(tenantId);
+  try {
+    await _gowaFetch(`/devices/${_deviceId(tenantId)}/logout`, { method: "POST" });
+  } catch (e) {
+    // Best-effort -- tetap balas ok ke backend walau device sudah mati/
+    // tidak ditemukan, sama pola kode lama.
   }
   res.json({ ok: true });
 });
 
-app.listen(PORT, () => {
-  console.log(`baileys-service (whatsmeow-node) jalan di port ${PORT}`);
+// Webhook masuk dari GOWA -- WAJIB express.raw() (bukan express.json())
+// supaya bytes mentah body persis sama dengan yang ditandatangani GOWA
+// sebelum di-parse (lihat docs/webhook-payload.md GOWA).
+app.post("/webhook/gowa", express.raw({ type: "*/*", limit: "20mb" }), async (req, res) => {
+  const sigHeader = req.headers["x-hub-signature-256"] || "";
+  const expected = "sha256=" + crypto.createHmac("sha256", WEBHOOK_SECRET).update(req.body).digest("hex");
+  let valid = false;
+  try {
+    valid = sigHeader.length === expected.length && crypto.timingSafeEqual(Buffer.from(sigHeader), Buffer.from(expected));
+  } catch (e) {
+    valid = false;
+  }
+  if (!valid) {
+    console.error("[webhook] signature tidak valid, ditolak.");
+    return res.status(403).json({ ok: false });
+  }
+
+  let body;
+  try {
+    body = JSON.parse(req.body.toString("utf8"));
+  } catch (e) {
+    return res.status(400).json({ ok: false });
+  }
+  res.json({ ok: true }); // balas cepat, proses async di bawah
+
+  const tenantId = _tenantIdDariSessionId(body.session_id);
+  if (tenantId === null) return;
+
+  if (body.event === "device.logged_out") {
+    await backend.laporStatus(tenantId, "terputus").catch(() => {});
+    return;
+  }
+
+  if (body.event !== "message") return;
+  const payload = body.payload || {};
+  if (!payload.chat_id || payload.chat_id.endsWith("@g.us")) return; // Live Chat khusus chat pribadi, bukan grup
+
+  try {
+    await _teruskanPesan(tenantId, payload);
+  } catch (e) {
+    console.error(`[tenant ${tenantId}] gagal teruskan pesan:`, e.message);
+  }
 });
 
-// BUGFIX (laporan Owner era Baileys, tetap relevan: setelah baileys-service
-// di-deploy ulang, kirim & terima pesan error "tidak bisa terhubung"):
-// `clients` Map di atas HANYA hidup di memori proses ini -- tiap kali proses
-// restart (redeploy, crash, dst) Map-nya kosong lagi, padahal sesi tiap
-// tenant tersimpan AMAN di database Postgres masing-masing. Dipanggil
-// SEKALI saat proses baru boot -- whatsmeow-node otomatis memuat sesi yang
-// sudah ada dari database tenant itu, TIDAK PERLU scan QR ulang.
+async function _teruskanPesan(tenantId, payload) {
+  const nomorWa = _nomorDariJid(payload.chat_id);
+  const arah = payload.is_from_me ? "keluar" : "masuk";
+  // payload.timestamp dari GOWA berupa string RFC3339 (BEDA dari
+  // whatsmeow-node yang sudah epoch number) -- WAJIB dikonversi di sini.
+  const waktuEpoch = payload.timestamp ? Math.floor(new Date(payload.timestamp).getTime() / 1000) : null;
+
+  // BUGFIX (dibuktikan lewat uji coba nyata branch diagnostik claude/diag-
+  // gowa-test): `GET /message/:id/download` TERNYATA salah rute (balas
+  // validasi punya endpoint send-message, bukan download) -- payload.image
+  // di webhook sendiri SUDAH berupa path statis mentah (string, mis.
+  // "statics/media/xxx.jfif"), persis pola qr_link yang terbukti jalan --
+  // diambil LANGSUNG lewat path itu, bukan lewat endpoint /message/.
+  if (payload.image) {
+    try {
+      const r = await fetch(`${GOWA_BASE}/${payload.image}`, {
+        headers: { Authorization: GOWA_AUTH },
+      });
+      if (!r.ok) throw new Error(`download HTTP ${r.status}`);
+      const mimetype = (payload.media_info && payload.media_info.mime_type) || r.headers.get("content-type") || "image/jpeg";
+      const buffer = Buffer.from(await r.arrayBuffer());
+      console.log(`[tenant ${tenantId}] pesan gambar ${arah} dari/ke ${nomorWa} (${buffer.length} bytes)`);
+      await backend.laporPesan(tenantId, {
+        arah,
+        nomor_wa: nomorWa,
+        nama_kontak: null,
+        jenis: "gambar",
+        gambar_base64: buffer.toString("base64"),
+        gambar_mimetype: mimetype,
+        isi_teks: payload.caption || null,
+        baileys_msg_id: payload.id,
+        waktu_wa_epoch: waktuEpoch,
+      });
+    } catch (e) {
+      console.error(`[tenant ${tenantId}] gagal unduh/lapor pesan gambar:`, e.message);
+    }
+    return;
+  }
+
+  const teks = payload.body;
+  if (!teks) return;
+
+  console.log(`[tenant ${tenantId}] pesan ${arah} dari/ke ${nomorWa}: "${teks.slice(0, 50)}"`);
+  await backend
+    .laporPesan(tenantId, {
+      arah,
+      nomor_wa: nomorWa,
+      // PERMINTAAN Owner (tidak berubah lintas migrasi): tampilkan nomor
+      // HP sebagai identitas kontak, BUKAN nama profil WhatsApp.
+      nama_kontak: null,
+      isi_teks: teks,
+      baileys_msg_id: payload.id,
+      waktu_wa_epoch: waktuEpoch,
+    })
+    .catch((e) => console.error(`[tenant ${tenantId}] gagal lapor pesan:`, e.message));
+}
+
+app.listen(PORT, () => {
+  console.log(`baileys-service (GOWA) jalan di port ${PORT}`);
+});
+
+// BUGFIX (laporan Owner, tetap relevan lintas migrasi: setelah
+// baileys-service di-deploy ulang, kirim & terima pesan error "tidak bisa
+// terhubung"): device yang sudah login TIDAK PERLU scan QR ulang -- sesi
+// tersimpan aman di DB_URI Postgres GOWA. Dipanggil SEKALI saat proses
+// baru boot: reconnect (best-effort, device sudah ada dari sesi
+// sebelumnya) + re-assert webhook URL/secret (jaga-jaga kalau container
+// Node restart tapi GOWA-nya reuse state lama), BUKAN memanggil
+// mulaiClient() penuh (itu akan minta QR baru).
 async function _ambilTenantTersambungRetry() {
   const PERCOBAAN_MAKS = 8;
   const JEDA_MS = 15000;
@@ -347,8 +367,26 @@ async function _ambilTenantTersambungRetry() {
   }
   for (const tenantId of tenantIds) {
     console.log(`[tenant ${tenantId}] menyambung ulang otomatis setelah restart...`);
-    mulaiClient(tenantId).catch((e) => {
-      console.error(`[tenant ${tenantId}] gagal menyambung ulang otomatis:`, e.message);
-    });
+    (async () => {
+      const id = _deviceId(tenantId);
+      try {
+        await _gowaFetch(`/devices/${id}/reconnect`, { method: "POST" });
+      } catch (e) {
+        // best-effort
+      }
+      try {
+        await _gowaFetch(`/devices/${id}/webhook`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            webhook_url: _webhookUrlSendiri(),
+            webhook_secret: WEBHOOK_SECRET,
+            webhook_events: "message,device.logged_out",
+          }),
+        });
+      } catch (e) {
+        console.error(`[tenant ${tenantId}] gagal re-assert webhook saat boot:`, e.message);
+      }
+    })().catch((e) => console.error(`[tenant ${tenantId}] gagal menyambung ulang otomatis:`, e.message));
   }
 })();

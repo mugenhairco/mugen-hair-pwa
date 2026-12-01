@@ -224,20 +224,22 @@ services:
 
   # =====================================================================
   # BAILEYS SERVICE — FITUR Live Chat via WhatsApp Web sendiri, Render Web
-  # Service (BUKAN Static Site -- proses Node.js yang harus terus menyala,
-  # lihat docstring baileys-service/index.js untuk arsitektur lengkap).
-  # OPSIONAL & berdampingan dengan backend Fonnte yang sudah ada -- tenant
-  # yang belum mengisi/menyalakan ini TIDAK terpengaruh sama sekali. Nama
-  # service/folder TETAP "baileys" walau engine-nya sudah migrasi ke
-  # whatsmeow-node (lihat docstring index.js) -- mengganti nama berarti
-  # service Render baru, di luar cakupan migrasi ini.
+  # Service Docker (BUKAN Static Site, BUKAN runtime node biasa lagi --
+  # dua proses dalam SATU container: binary GOWA di loopback + Node.js
+  # index.js yang Render expose, lihat docstring baileys-service/index.js
+  # untuk arsitektur lengkap). OPSIONAL & berdampingan dengan backend
+  # Fonnte yang sudah ada -- tenant yang belum mengisi/menyalakan ini
+  # TIDAK terpengaruh sama sekali. Nama service/folder TETAP "baileys"
+  # walau engine-nya sudah migrasi ke GOWA (lihat docstring index.js) --
+  # mengganti nama berarti service Render baru, di luar cakupan migrasi
+  # ini.
   # =====================================================================
   - type: web
     name: mugen-hair-baileys
-    runtime: node
+    runtime: docker
     rootDir: baileys-service
-    buildCommand: npm install
-    startCommand: node index.js
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
     healthCheckPath: /health
     autoDeployTrigger: commit
     # PENTING: paket free Render TIDAK cocok untuk service ini -- koneksi
@@ -258,28 +260,31 @@ services:
       # service backend DI ATAS -- shared secret, pola SAMA PERSIS
       # CRON_REMINDER_SECRET/X-Cron-Secret yang sudah dipakai routers/
       # cron_reminder.py. Salah satu beda isi -> SEMUA permintaan ditolak
-      # 403 di kedua arah.
+      # 403 di kedua arah. DIPAKAI DUA KALI di migrasi GOWA ini: (a) shared
+      # secret ke backend Python seperti sebelumnya, (b) webhook_secret
+      # untuk GOWA menandatangani webhook yang dikirim BALIK ke index.js
+      # sendiri (lihat start.sh/index.js) -- aman dipakai dua kali karena
+      # keduanya TETAP di dalam container/proses yang sama-sama dipercaya.
       - key: BAILEYS_INTERNAL_SECRET
         sync: false
-      # BARU (migrasi engine Baileys -> whatsmeow-node, lihat docstring
-      # index.js): connection string Postgres DASAR -- TANPA nama database
-      # tenant di path-nya, mis. "postgresql://user:pass@host/neondb" --
-      # dipakai whatsmeow-node untuk (a) membuat 1 database Postgres BARU
-      # per tenant secara otomatis saat tenant itu pertama kali connect
-      # (format nama "wa_tenant_<tenant_id>"), (b) jadi template koneksi
-      # tenant itu sendiri (ganti nama database di path-nya). WAJIB diisi,
-      # tanpa ini SEMUA percobaan /connect akan gagal.
+      # BERUBAH MAKNA sejak migrasi whatsmeow-node -> GOWA (lihat docstring
+      # index.js): dulu "base URL tanpa nama database" (whatsmeow-node
+      # bikin 1 database Postgres BARU per tenant secara otomatis).
+      # SEKARANG jadi connection string LANGSUNG ke SATU database Postgres
+      # KHUSUS (DB_URI GOWA, lihat start.sh) -- GOWA sendiri yang mengurus
+      # SEMUA tenant/device dalam database itu (tabel dibuat otomatis saat
+      # boot, tenant dibedakan lewat device_id "tenant_<tenant_id>", BUKAN
+      # lagi 1 database per tenant). Database ini (mis. "wa_gowa") HARUS
+      # SUDAH ADA di Neon SEBELUM deploy -- GOWA membuat TABEL-nya sendiri,
+      # tapi TIDAK membuat DATABASE-nya. Database "wa_tenant_<id>" lama
+      # (sisa era whatsmeow-node) jadi tidak terpakai lagi -- aman
+      # dibiarkan menganggur, pembersihan opsional.
       #
       # REKOMENDASI KEAMANAN (BELUM WAJIB, pertimbangkan sebelum mengisi):
-      # pakai ROLE Postgres BARU yang HANYA berhak CREATEDB + akses penuh
-      # ke database "wa_tenant_*", BUKAN role utama backend Python
-      # (yang berhak ke SEMUA tabel Rivoir) -- supaya service Node ini,
-      # yang sekarang untuk pertama kalinya memegang connection string
-      # Postgres langsung, tidak otomatis juga bisa membaca/mengubah data
-      # transaksi/booking/dst kalau sampai bocor. Buat role itu di Neon
-      # (CREATE ROLE ... CREATEDB; lalu GRANT akses ke database wa_tenant_*
-      # yang relevan) SEBELUM mengisi env var ini kalau mau pakai role
-      # terbatas -- kalau tidak, pakai saja connection string yang sama
-      # dengan backend Python (lebih sederhana, kurang aman).
+      # pakai ROLE Postgres BARU yang HANYA punya akses penuh ke database
+      # ini saja, BUKAN role utama backend Python (yang berhak ke SEMUA
+      # tabel Rivoir) -- supaya service Node ini, yang memegang connection
+      # string Postgres langsung, tidak otomatis juga bisa membaca/
+      # mengubah data transaksi/booking/dst kalau sampai bocor.
       - key: WA_STORE_BASE_URL
         sync: false

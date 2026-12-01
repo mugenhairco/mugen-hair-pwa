@@ -131,7 +131,15 @@ def ambil_qr_png(user: dict = Depends(require_permission("izin_live_chat_lihat")
     from fastapi.responses import Response
 
     status = live_chat_baileys_db.get_status(user["tenant_id"])
-    if status["status"] != live_chat_baileys_db.STATUS_MENUNGGU_SCAN or not status["qr_data"]:
+    if status["status"] != live_chat_baileys_db.STATUS_MENUNGGU_SCAN:
+        raise HTTPException(status_code=404, detail="Tidak ada kode QR aktif saat ini.")
+    # Engine GOWA (lihat docstring index.js) ngasih PNG yang sudah dirender
+    # sendiri -- balas APA ADANYA, jangan di-render ulang. Jalur qrcode.make()
+    # di bawah TETAP ada untuk engine lama (whatsmeow-node) yang cuma ngasih
+    # string mentah -- dua jalur ini TIDAK PERNAH aktif bersamaan.
+    if status["qr_image_base64"]:
+        return Response(content=base64.b64decode(status["qr_image_base64"]), media_type="image/png")
+    if not status["qr_data"]:
         raise HTTPException(status_code=404, detail="Tidak ada kode QR aktif saat ini.")
     img = qrcode.make(status["qr_data"])
     buf = io.BytesIO()
@@ -150,6 +158,9 @@ class SesiBody(BaseModel):
 class StatusBody(BaseModel):
     status: str
     qr_data: str | None = None
+    # BARU (migrasi engine Baileys -> GOWA): PNG QR base64 apa adanya --
+    # lihat komentar panjang di postgres_schema.py & live_chat_baileys_db.py.
+    qr_image_base64: str | None = None
     nomor_tersambung: str | None = None
 
 
@@ -212,8 +223,8 @@ def simpan_sesi(tenant_id: int, body: SesiBody, x_baileys_secret: str | None = H
 @internal_router.post("/status/{tenant_id}")
 def lapor_status(tenant_id: int, body: StatusBody, x_baileys_secret: str | None = Header(default=None)):
     _wajib_secret_internal(x_baileys_secret)
-    if body.status == live_chat_baileys_db.STATUS_MENUNGGU_SCAN and body.qr_data:
-        live_chat_baileys_db.set_qr(tenant_id, body.qr_data)
+    if body.status == live_chat_baileys_db.STATUS_MENUNGGU_SCAN and (body.qr_data or body.qr_image_base64):
+        live_chat_baileys_db.set_qr(tenant_id, qr_data=body.qr_data, qr_image_base64=body.qr_image_base64)
     elif body.status == live_chat_baileys_db.STATUS_TERSAMBUNG:
         live_chat_baileys_db.set_tersambung(tenant_id, body.nomor_tersambung or "")
     elif body.status == live_chat_baileys_db.STATUS_TERPUTUS:

@@ -1826,6 +1826,15 @@ CREATE TABLE IF NOT EXISTS live_chat_baileys_sesi (
     updated_at        TEXT NOT NULL
 );
 
+-- Migrasi engine Baileys -> GOWA (go-whatsapp-web-multidevice): GOWA tidak
+-- memberi string QR mentah seperti Baileys/whatsmeow-node (cuma URL ke PNG
+-- yang sudah di-render GOWA sendiri) -- qr_image_base64 menampung PNG itu
+-- APA ADANYA (base64), qr.png (routers/live_chat_baileys.py::ambil_qr_png())
+-- membalasnya langsung kalau kolom ini terisi, fallback ke qrcode.make(qr_data)
+-- lama kalau tidak (kompatibilitas mundur, bukan berarti dua engine aktif
+-- bersamaan).
+ALTER TABLE live_chat_baileys_sesi ADD COLUMN IF NOT EXISTS qr_image_base64 TEXT;
+
 -- Kolom baru di live_chat_pesan: ID pesan dari Baileys (hanya terisi untuk
 -- pesan yang lewat jalur Baileys, baik dikirim dari Rivoir maupun manual
 -- dari HP toko) -- dipakai mekanisme dedup supaya pesan yang dikirim lewat

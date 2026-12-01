@@ -66,6 +66,15 @@ def init_live_chat_baileys_db():
         if "baileys_msg_id" not in kolom:
             conn.execute("ALTER TABLE live_chat_pesan ADD COLUMN baileys_msg_id TEXT")
 
+        # Migrasi engine Baileys -> GOWA (lihat komentar panjang di
+        # postgres_schema.py) -- qr_image_base64 menampung PNG QR dari GOWA
+        # (base64 apa adanya), BEDA dari qr_data (string mentah, dirender
+        # jadi gambar sendiri oleh qrcode.make() -- jalur whatsmeow-node
+        # lama, dibiarkan ada untuk kompatibilitas mundur).
+        kolom_sesi = [r["name"] for r in conn.execute("PRAGMA table_info(live_chat_baileys_sesi)").fetchall()]
+        if "qr_image_base64" not in kolom_sesi:
+            conn.execute("ALTER TABLE live_chat_baileys_sesi ADD COLUMN qr_image_base64 TEXT")
+
 
 def _upsert(tenant_id: int, **kolom):
     """Helper internal -- INSERT baris baru (status default) kalau tenant
@@ -93,12 +102,17 @@ def get_status(tenant_id: int) -> dict:
     (routers/live_chat_baileys.py) tidak perlu cek None secara terpisah."""
     with get_conn() as conn:
         row = conn.execute(
-            "SELECT status, qr_data, nomor_tersambung FROM live_chat_baileys_sesi WHERE tenant_id = ?",
+            "SELECT status, qr_data, qr_image_base64, nomor_tersambung FROM live_chat_baileys_sesi WHERE tenant_id = ?",
             (tenant_id,),
         ).fetchone()
     if row is None:
-        return {"status": STATUS_BELUM_TERHUBUNG, "qr_data": None, "nomor_tersambung": None}
-    return {"status": row["status"], "qr_data": row["qr_data"], "nomor_tersambung": row["nomor_tersambung"]}
+        return {"status": STATUS_BELUM_TERHUBUNG, "qr_data": None, "qr_image_base64": None, "nomor_tersambung": None}
+    return {
+        "status": row["status"],
+        "qr_data": row["qr_data"],
+        "qr_image_base64": row["qr_image_base64"],
+        "nomor_tersambung": row["nomor_tersambung"],
+    }
 
 
 def kirim_terpasang(tenant_id: int) -> bool:
@@ -109,16 +123,21 @@ def kirim_terpasang(tenant_id: int) -> bool:
     return get_status(tenant_id)["status"] == STATUS_TERSAMBUNG
 
 
-def set_qr(tenant_id: int, qr_data: str):
-    _upsert(tenant_id, status=STATUS_MENUNGGU_SCAN, qr_data=qr_data)
+def set_qr(tenant_id: int, qr_data: str | None = None, qr_image_base64: str | None = None):
+    """qr_data (string mentah, jalur whatsmeow-node lama) dan qr_image_base64
+    (PNG base64 apa adanya, jalur GOWA -- lihat komentar postgres_schema.py)
+    SALING LEPAS -- engine yang sedang aktif cuma mengisi salah satu, yang
+    lain tetap None. Keduanya diterima di sini supaya pemanggil tidak perlu
+    tahu engine mana yang aktif."""
+    _upsert(tenant_id, status=STATUS_MENUNGGU_SCAN, qr_data=qr_data, qr_image_base64=qr_image_base64)
 
 
 def set_tersambung(tenant_id: int, nomor_tersambung: str):
-    _upsert(tenant_id, status=STATUS_TERSAMBUNG, qr_data=None, nomor_tersambung=nomor_tersambung)
+    _upsert(tenant_id, status=STATUS_TERSAMBUNG, qr_data=None, qr_image_base64=None, nomor_tersambung=nomor_tersambung)
 
 
 def set_terputus(tenant_id: int):
-    _upsert(tenant_id, status=STATUS_TERPUTUS, qr_data=None)
+    _upsert(tenant_id, status=STATUS_TERPUTUS, qr_data=None, qr_image_base64=None)
 
 
 def get_auth_state(tenant_id: int) -> str | None:

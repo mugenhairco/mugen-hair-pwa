@@ -2,15 +2,10 @@
   "name": "baileys-service",
   "version": "1.0.0",
   "private": true,
-  "description": "FITUR Live Chat via WhatsApp Web sendiri (engine whatsmeow-node, migrasi dari Baileys) -- lihat docstring backend/app/live_chat_baileys_db.py untuk arsitektur lengkap. Service terpisah dari backend Python, dideploy sebagai Web Service Render ketiga (rootDir: baileys-service).",
+  "description": "FITUR Live Chat via WhatsApp Web sendiri (engine GOWA/go-whatsapp-web-multidevice, migrasi dari whatsmeow-node) -- lihat docstring index.js untuk arsitektur lengkap. Service terpisah dari backend Python, dideploy sebagai Web Service Docker Render ketiga (rootDir: baileys-service).",
   "main": "index.js",
-  "scripts": {
-    "start": "node index.js"
-  },
   "dependencies": {
-    "@whatsmeow-node/whatsmeow-node": "^0.8.0",
-    "express": "^4.19.2",
-    "pg": "^8.13.0"
+    "express": "^4.19.2"
   },
   "engines": {
     "node": ">=20"
