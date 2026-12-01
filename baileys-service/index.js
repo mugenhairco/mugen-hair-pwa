@@ -179,17 +179,25 @@ async function _mulaiClientSekaliJalan(tenantId) {
 }
 
 // GOWA tidak punya event/webhook khusus "berhasil login setelah scan QR" --
-// poll GET /devices/:id sampai state berubah "connected" (dibuktikan lewat
-// uji coba nyata branch diagnostik claude/diag-gowa-test: field `state`
-// bernilai disconnected/connecting/connected).
+// poll GET /devices/:id sampai benar-benar berpasangan.
+//
+// BUGFIX (dibuktikan lewat log + data produksi nyata: status "tersambung"
+// langsung tertulis ~1 detik setelah device dibuat, nomor_tersambung
+// kosong): `state` berubah jadi "connected" begitu GOWA selesai membuka
+// koneksi websocket ke server WhatsApp -- yaitu SAAT QR SEDANG
+// DITAMPILKAN, BUKAN setelah di-scan dan benar-benar berpasangan dengan
+// nomor. Field `jid` HANYA terisi setelah pairing SUNGGUHAN selesai
+// (dikonfirmasi dari field ini kosong "" pada laporan status palsu tadi)
+// -- jadikan jid TERISI sebagai syarat WAJIB kedua, bukan cuma
+// state === "connected" sendirian.
 async function _pollSampaiTersambung(tenantId, percobaan = 0) {
   const PERCOBAAN_MAKS = 60; // ~2 menit (interval 2 detik)
   if (percobaan > PERCOBAAN_MAKS) return;
   try {
     const info = await _gowaFetch(`/devices/${_deviceId(tenantId)}`);
     const state = info && info.results && info.results.state;
-    if (state === "connected") {
-      const jid = info.results.jid || "";
+    const jid = (info && info.results && info.results.jid) || "";
+    if (state === "connected" && jid) {
       await backend
         .laporStatus(tenantId, "tersambung", { nomor_tersambung: _nomorDariJid(jid) })
         .catch((e) => console.error(`[tenant ${tenantId}] gagal lapor status:`, e.message));
