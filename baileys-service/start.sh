@@ -1,0 +1,13 @@
+#!/bin/sh
+# Jalankan binary GOWA di loopback (TIDAK PERNAH diekspos keluar container
+# -- aman tanpa APP_BASIC_AUTH, lihat docstring index.js), lalu jalankan
+# Node.js index.js sebagai proses utama ($PORT, inilah yang Render expose).
+set -e
+export APP_HOST=127.0.0.1
+export APP_PORT=3001
+export WHATSAPP_WEBHOOK="http://127.0.0.1:${PORT:-3000}/webhook/gowa"
+export WHATSAPP_WEBHOOK_SECRET="${BAILEYS_INTERNAL_SECRET}"
+export WHATSAPP_WEBHOOK_EVENTS="message,device.logged_out"
+export DB_URI="${WA_STORE_BASE_URL}"
+/app/whatsapp rest &
+exec node index.js
