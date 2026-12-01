@@ -60,8 +60,13 @@ function _deviceId(tenantId) {
   return `tenant_${tenantId}`;
 }
 
-function _tenantIdDariDeviceId(deviceId) {
-  const n = Number((deviceId || "").replace(/^tenant_/, ""));
+// BUGFIX (dibuktikan lewat uji coba nyata branch diagnostik claude/diag-
+// gowa-test): payload webhook GOWA ternyata TERBALIK dari asumsi awal --
+// field top-level `device_id` berisi JID WhatsApp NYATA device itu (mis.
+// "6282371348008@s.whatsapp.net"), BUKAN device_id yang kita set sendiri.
+// Device_id kita ("tenant_<tenantId>") justru ada di field `session_id`.
+function _tenantIdDariSessionId(sessionId) {
+  const n = Number((sessionId || "").replace(/^tenant_/, ""));
   return Number.isFinite(n) ? n : null;
 }
 
@@ -248,7 +253,7 @@ app.post("/webhook/gowa", express.raw({ type: "*/*", limit: "20mb" }), async (re
   }
   res.json({ ok: true }); // balas cepat, proses async di bawah
 
-  const tenantId = _tenantIdDariDeviceId(body.device_id);
+  const tenantId = _tenantIdDariSessionId(body.session_id);
   if (tenantId === null) return;
 
   if (body.event === "device.logged_out") {
@@ -274,17 +279,19 @@ async function _teruskanPesan(tenantId, payload) {
   // whatsmeow-node yang sudah epoch number) -- WAJIB dikonversi di sini.
   const waktuEpoch = payload.timestamp ? Math.floor(new Date(payload.timestamp).getTime() / 1000) : null;
 
-  // CATATAN: field `image` di payload webhook GOWA belum terverifikasi
-  // 100% lewat dokumentasi (riset web sempat kena potongan dokumen) --
-  // DIVERIFIKASI NYATA lewat branch diagnostik claude/diag-gowa-test
-  // sebelum kode ini dianggap final, lihat log [DIAG] webhook payload.
+  // BUGFIX (dibuktikan lewat uji coba nyata branch diagnostik claude/diag-
+  // gowa-test): `GET /message/:id/download` TERNYATA salah rute (balas
+  // validasi punya endpoint send-message, bukan download) -- payload.image
+  // di webhook sendiri SUDAH berupa path statis mentah (string, mis.
+  // "statics/media/xxx.jfif"), persis pola qr_link yang terbukti jalan --
+  // diambil LANGSUNG lewat path itu, bukan lewat endpoint /message/.
   if (payload.image) {
     try {
-      const r = await fetch(`${GOWA_BASE}/message/${payload.id}/download`, {
-        headers: { "X-Device-Id": _deviceId(tenantId), Authorization: GOWA_AUTH },
+      const r = await fetch(`${GOWA_BASE}/${payload.image}`, {
+        headers: { Authorization: GOWA_AUTH },
       });
       if (!r.ok) throw new Error(`download HTTP ${r.status}`);
-      const mimetype = r.headers.get("content-type") || "image/jpeg";
+      const mimetype = (payload.media_info && payload.media_info.mime_type) || r.headers.get("content-type") || "image/jpeg";
       const buffer = Buffer.from(await r.arrayBuffer());
       console.log(`[tenant ${tenantId}] pesan gambar ${arah} dari/ke ${nomorWa} (${buffer.length} bytes)`);
       await backend.laporPesan(tenantId, {
@@ -294,7 +301,7 @@ async function _teruskanPesan(tenantId, payload) {
         jenis: "gambar",
         gambar_base64: buffer.toString("base64"),
         gambar_mimetype: mimetype,
-        isi_teks: (payload.image && payload.image.caption) || null,
+        isi_teks: payload.caption || null,
         baileys_msg_id: payload.id,
         waktu_wa_epoch: waktuEpoch,
       });
