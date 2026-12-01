@@ -22,20 +22,13 @@ async function ambilTenantTersambung() {
   return data.tenant_id; // array of number
 }
 
-async function ambilSesi(tenantId) {
-  const r = await fetch(`${BACKEND_URL}/api/internal/baileys/sesi/${tenantId}`, { headers: _headers() });
-  if (!r.ok) throw new Error(`ambilSesi gagal (HTTP ${r.status})`);
-  return r.json(); // { auth_state: string|null }
-}
-
-async function simpanSesi(tenantId, authStateJson) {
-  const r = await fetch(`${BACKEND_URL}/api/internal/baileys/sesi/${tenantId}`, {
-    method: "PUT",
-    headers: _headers(),
-    body: JSON.stringify({ auth_state: authStateJson }),
-  });
-  if (!r.ok) throw new Error(`simpanSesi gagal (HTTP ${r.status})`);
-}
+// ambilSesi()/simpanSesi() (blob JSON auth_state Baileys) DIHAPUS -- sejak
+// migrasi ke whatsmeow-node, sesi login disimpan LANGSUNG oleh proses Go
+// whatsmeow-node ke database Postgres per-tenant (lihat index.js), bukan
+// dititipkan ke backend Python lewat HTTP lagi. Endpoint backend-nya
+// (GET/PUT /api/internal/baileys/sesi/{tenant_id}) dibiarkan ada di
+// routers/live_chat_baileys.py (tidak dihapus), cuma tidak dipanggil lagi
+// dari sini.
 
 async function laporStatus(tenantId, status, extra = {}) {
   const r = await fetch(`${BACKEND_URL}/api/internal/baileys/status/${tenantId}`, {
@@ -67,4 +60,4 @@ async function laporDibaca(tenantId, nomorWa) {
   if (!r.ok) throw new Error(`laporDibaca gagal (HTTP ${r.status})`);
 }
 
-module.exports = { ambilTenantTersambung, ambilSesi, simpanSesi, laporStatus, laporPesan, laporDibaca };
+module.exports = { ambilTenantTersambung, laporStatus, laporPesan, laporDibaca };
