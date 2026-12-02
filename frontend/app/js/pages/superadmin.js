@@ -639,9 +639,21 @@ const PageSuperadmin = (() => {
     subsManagerCard.appendChild(subsManagerBody);
 
     // REVISI UI/UX Premium: skeleton menggantikan teks "Memuat...".
+    // BUGFIX (scroll melompat ke atas setelah aksi Simpan Package/Status/
+    // Trial/Reset Subscription -- fungsi ini memanggil dirinya sendiri
+    // lagi di akhir tiap aksi itu): skeleton HANYA dipasang kalau panel
+    // ini BENAR-BENAR masih kosong (pemuatan pertama/ganti tenant) --
+    // pemanggilan ulang (recursive call setelah aksi berhasil) membiarkan
+    // konten LAMA tetap tampil penuh sampai data baru siap, baru ditukar
+    // sekaligus (synchronous) di bawah -- mencegah tinggi panel menyusut
+    // sesaat lalu browser mengklem scroll turun, pola sama persis
+    // refreshInto() di ui.js.
     async function renderSubscriptionManager(tenant) {
-      subsManagerBody.innerHTML = "";
-      subsManagerBody.appendChild(MugenUI.skeleton("card", { lines: 3 }));
+      const sudahAdaIsi = subsManagerBody.children.length > 0;
+      if (!sudahAdaIsi) {
+        subsManagerBody.innerHTML = "";
+        subsManagerBody.appendChild(MugenUI.skeleton("card", { lines: 3 }));
+      }
       let sub;
       try {
         sub = await MugenApi.get(`/api/superadmin/subscriptions/${tenant.id}`);
@@ -2075,15 +2087,24 @@ const PageSuperadmin = (() => {
         return params.toString();
       }
 
+      // REVISI UI/UX: summaryBody/perTenantBody/listBody disegarkan dari
+      // SATU fetch yang sama -- skeleton HANYA ditampilkan saat belum ada
+      // isi sebelumnya (pemuatan pertama), refresh berikutnya (filter
+      // diterapkan ulang) membiarkan baris lama tetap tampil sampai data
+      // baru SIAP, pola sama refreshInto() di ui.js, mencegah scroll
+      // melompat ke atas.
       async function load() {
         selTenant.innerHTML = "";
         selTenant.appendChild(MugenUI.el("option", { value: "" }, "Semua Toko"));
         for (const t of tenantList) selTenant.appendChild(MugenUI.el("option", { value: String(t.id) }, t.nama_barbershop));
 
-        summaryBody.innerHTML = "";
-        summaryBody.appendChild(MugenUI.skeleton("card", { lines: 2 }));
-        listBody.innerHTML = "";
-        listBody.appendChild(MugenUI.skeleton("table", { cols: 8, rows: 4 }));
+        const sudahAdaIsi = listBody.children.length > 0;
+        if (!sudahAdaIsi) {
+          summaryBody.innerHTML = "";
+          summaryBody.appendChild(MugenUI.skeleton("card", { lines: 2 }));
+          listBody.innerHTML = "";
+          listBody.appendChild(MugenUI.skeleton("table", { cols: 8, rows: 4 }));
+        }
         try {
           const hasil = await MugenApi.get(`/api/superadmin/transactions?${queryString()}`);
           const { transactions, summary } = hasil;
@@ -2322,8 +2343,7 @@ const PageSuperadmin = (() => {
       stlSelTenant.appendChild(MugenUI.el("option", { value: "" }, "Semua Toko"));
       for (const t of tenantList) stlSelTenant.appendChild(MugenUI.el("option", { value: String(t.id) }, t.nama_barbershop));
 
-      stlListBody.innerHTML = "";
-      stlListBody.appendChild(MugenUI.skeleton("table", { cols: 7, rows: 4 }));
+      await MugenUI.refreshInto(stlListBody, async () => {
       try {
         const params = new URLSearchParams();
         if (stlSelTenant.value) params.set("tenant_id", stlSelTenant.value);
@@ -2331,8 +2351,7 @@ const PageSuperadmin = (() => {
         if (stlInputMulai.value) params.set("tanggal_mulai", stlInputMulai.value);
         if (stlInputSelesai.value) params.set("tanggal_selesai", stlInputSelesai.value);
         const data = await MugenApi.get(`/api/superadmin/settlement-faspay?${params.toString()}`);
-        stlListBody.innerHTML = "";
-        stlListBody.appendChild(MugenUI.buildTable(
+        return MugenUI.buildTable(
           [
             { key: "tenant_nama", label: "Tenant (Terminal)" },
             { key: "tanggal", label: "Tanggal", format: MugenUI.formatTanggal },
@@ -2354,11 +2373,11 @@ const PageSuperadmin = (() => {
           ],
           data,
           { emptyText: "Belum ada settlement diajukan tenant mana pun." },
-        ));
+        );
       } catch (e) {
-        stlListBody.innerHTML = "";
-        stlListBody.appendChild(MugenUI.errorState(e.message));
+        return MugenUI.errorState(e.message);
       }
+      }, { skeleton: { kind: "table", cols: 7, rows: 4 } });
     }
     stlBtnFilter.addEventListener("click", muatSettlement);
 
@@ -2376,12 +2395,10 @@ const PageSuperadmin = (() => {
     auditCard.appendChild(auditBody);
 
     async function loadAuditLog() {
-      auditBody.innerHTML = "";
-      auditBody.appendChild(MugenUI.skeleton("table", { cols: 5, rows: 4 }));
+      await MugenUI.refreshInto(auditBody, async () => {
       try {
         const log = await MugenApi.get("/api/superadmin/audit-log");
-        auditBody.innerHTML = "";
-        auditBody.appendChild(MugenUI.buildTable(
+        return MugenUI.buildTable(
           [
             { key: "waktu", label: "Waktu", format: formatWaktu },
             { key: "superadmin_username", label: "Super Admin" },
@@ -2391,11 +2408,11 @@ const PageSuperadmin = (() => {
           ],
           log,
           { emptyText: "Belum ada aksi tercatat." },
-        ));
+        );
       } catch (e) {
-        auditBody.innerHTML = "";
-        auditBody.appendChild(MugenUI.errorState(e.message));
+        return MugenUI.errorState(e.message);
       }
+      }, { skeleton: { kind: "table", cols: 5, rows: 4 } });
     }
 
     // ---------------------------------------------------------------
@@ -2450,12 +2467,10 @@ const PageSuperadmin = (() => {
     salesCard.appendChild(kodeReferralBody);
 
     async function loadKodeReferral() {
-      kodeReferralBody.innerHTML = "";
-      kodeReferralBody.appendChild(MugenUI.skeleton("table", { cols: 6, rows: 3 }));
+      await MugenUI.refreshInto(kodeReferralBody, async () => {
       try {
         const daftar = await MugenApi.get("/api/superadmin/sales/kode-referral");
-        kodeReferralBody.innerHTML = "";
-        kodeReferralBody.appendChild(MugenUI.buildTable(
+        return MugenUI.buildTable(
           [
             { key: "kode", label: "Kode" },
             { key: "nama_sales", label: "Nama Sales" },
@@ -2529,11 +2544,11 @@ const PageSuperadmin = (() => {
           ],
           daftar,
           { emptyText: "Belum ada sales yang direkrut." },
-        ));
+        );
       } catch (e) {
-        kodeReferralBody.innerHTML = "";
-        kodeReferralBody.appendChild(MugenUI.errorState(e.message));
+        return MugenUI.errorState(e.message);
       }
+      }, { skeleton: { kind: "table", cols: 6, rows: 3 } });
     }
 
     // --- Transaksi Lisensi Lifetime (Beli Putus) ---
@@ -2698,12 +2713,10 @@ const PageSuperadmin = (() => {
     });
 
     async function loadLifetimeList() {
-      lifetimeListBody.innerHTML = "";
-      lifetimeListBody.appendChild(MugenUI.skeleton("table", { cols: 7, rows: 3 }));
+      await MugenUI.refreshInto(lifetimeListBody, async () => {
       try {
         const daftar = await MugenApi.get("/api/superadmin/sales/lifetime");
-        lifetimeListBody.innerHTML = "";
-        lifetimeListBody.appendChild(MugenUI.buildTable(
+        return MugenUI.buildTable(
           [
             { key: "nama_tenant", label: "Tenant" },
             { key: "package_kode", label: "Paket", format: (v) => LABEL_PACKAGE_SALES[v] || v },
@@ -2780,11 +2793,11 @@ const PageSuperadmin = (() => {
           ],
           daftar,
           { emptyText: "Belum ada transaksi Lifetime." },
-        ));
+        );
       } catch (e) {
-        lifetimeListBody.innerHTML = "";
-        lifetimeListBody.appendChild(MugenUI.errorState(e.message));
+        return MugenUI.errorState(e.message);
       }
+      }, { skeleton: { kind: "table", cols: 7, rows: 3 } });
     }
 
     // --- Komisi lintas sales ---
@@ -2793,12 +2806,10 @@ const PageSuperadmin = (() => {
     salesKomisiCard.appendChild(salesKomisiBody);
 
     async function loadSalesKomisi() {
-      salesKomisiBody.innerHTML = "";
-      salesKomisiBody.appendChild(MugenUI.skeleton("table", { cols: 7, rows: 3 }));
+      await MugenUI.refreshInto(salesKomisiBody, async () => {
       try {
         const daftar = await MugenApi.get("/api/superadmin/sales/komisi");
-        salesKomisiBody.innerHTML = "";
-        salesKomisiBody.appendChild(MugenUI.buildTable(
+        return MugenUI.buildTable(
           [
             { key: "nama_sales", label: "Sales" },
             { key: "nama_tenant", label: "Tenant" },
@@ -2843,11 +2854,11 @@ const PageSuperadmin = (() => {
           ],
           daftar,
           { emptyText: "Belum ada komisi tercatat." },
-        ));
+        );
       } catch (e) {
-        salesKomisiBody.innerHTML = "";
-        salesKomisiBody.appendChild(MugenUI.errorState(e.message));
+        return MugenUI.errorState(e.message);
       }
+      }, { skeleton: { kind: "table", cols: 7, rows: 3 } });
     }
 
     await loadTenantList();
