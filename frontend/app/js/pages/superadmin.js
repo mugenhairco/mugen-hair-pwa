@@ -737,13 +737,14 @@ const PageSuperadmin = (() => {
       const paymentListBody = MugenUI.el("div");
       subsManagerBody.appendChild(paymentListBody);
 
+      // REVISI UI/UX: refreshInto() (cegah lompat scroll saat Tandai Lunas/
+      // Catat Pembayaran Baru memicu refresh daftar ini) menggantikan
+      // innerHTML="" manual.
       async function loadPayments() {
-        paymentListBody.innerHTML = "";
-        paymentListBody.appendChild(MugenUI.skeleton("table", { cols: 5, rows: 3 }));
+        await MugenUI.refreshInto(paymentListBody, async () => {
         try {
           const payments = await MugenApi.get(`/api/superadmin/subscriptions/${tenant.id}/payments`);
-          paymentListBody.innerHTML = "";
-          paymentListBody.appendChild(MugenUI.buildTable(
+          return MugenUI.buildTable(
             [
               { key: "provider", label: "Provider" },
               { key: "virtual_account_number", label: "No. VA" },
@@ -769,11 +770,11 @@ const PageSuperadmin = (() => {
             ],
             payments,
             { emptyText: "Belum ada catatan pembayaran." },
-          ));
+          );
         } catch (e) {
-          paymentListBody.innerHTML = "";
-          paymentListBody.appendChild(MugenUI.errorState(e.message));
+          return MugenUI.errorState(e.message);
         }
+        }, { skeleton: { kind: "table", cols: 5, rows: 3 } });
       }
 
       const inputProvider = MugenUI.el("input", { type: "text", placeholder: "Provider (mis. BCA, Mandiri)" });
@@ -814,18 +815,20 @@ const PageSuperadmin = (() => {
 
       const METODE_LABEL_PS = { qris: "QRIS (Foto Manual)", gateway: "Payment Gateway", cash: "Cash (Bayar di Toko)" };
 
+      // REVISI UI/UX: refreshInto() (cegah lompat scroll saat Simpan Payment
+      // Settings/Upload-Hapus Foto QRIS memicu refresh panel ini) --
+      // seluruh konten dibangun ke `wrapper` (bukan langsung ke
+      // paymentSettingsBody) supaya baris lama tetap tampil sampai data
+      // baru SIAP, konsisten pola refreshInto() di ui.js.
       async function loadPaymentSettings() {
-        paymentSettingsBody.innerHTML = "";
-        paymentSettingsBody.appendChild(MugenUI.skeleton("card", { lines: 3 }));
+        await MugenUI.refreshInto(paymentSettingsBody, async () => {
         let ps;
         try {
           ps = await MugenApi.get(`/api/superadmin/tenants/${tenant.id}/payment-settings`);
         } catch (e) {
-          paymentSettingsBody.innerHTML = "";
-          paymentSettingsBody.appendChild(MugenUI.errorState(e.detail && e.detail.detail ? e.detail.detail : e.message));
-          return;
+          return MugenUI.errorState(e.detail && e.detail.detail ? e.detail.detail : e.message);
         }
-        paymentSettingsBody.innerHTML = "";
+        const wrapper = MugenUI.el("div");
 
         const checkboxes = {};
         const metodeBox = MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;gap:16px;" });
@@ -835,7 +838,7 @@ const PageSuperadmin = (() => {
           checkboxes[m] = cb;
           metodeBox.appendChild(MugenUI.el("label", { style: "display:flex;align-items:center;gap:6px;" }, [cb, METODE_LABEL_PS[m]]));
         }
-        paymentSettingsBody.appendChild(MugenUI.el("div", {}, [MugenUI.el("label", {}, "Metode Aktif"), metodeBox]));
+        wrapper.appendChild(MugenUI.el("div", {}, [MugenUI.el("label", {}, "Metode Aktif"), metodeBox]));
 
         // PERMINTAAN Owner: Cash untuk Point of Sale (kasir walk-in) adalah
         // toggle TERPISAH dari "Cash (Bayar di Toko)" milik Booking publik
@@ -846,12 +849,12 @@ const PageSuperadmin = (() => {
         // atas).
         const cbPosCash = MugenUI.el("input", { type: "checkbox" });
         cbPosCash.checked = !!ps.pos_cash_aktif;
-        paymentSettingsBody.appendChild(MugenUI.el("div", { style: "margin-top:10px;" }, [
+        wrapper.appendChild(MugenUI.el("div", { style: "margin-top:10px;" }, [
           MugenUI.el("label", { style: "display:flex;align-items:center;gap:6px;" }, [cbPosCash, "Cash untuk Point of Sale (terpisah dari Booking di atas)"]),
         ]));
 
         const inputMerchantNama = MugenUI.el("input", { type: "text", value: ps.qris_merchant_nama || "", placeholder: "Nama merchant di QRIS" });
-        paymentSettingsBody.appendChild(MugenUI.el("div", { style: "margin-top:12px;" }, [
+        wrapper.appendChild(MugenUI.el("div", { style: "margin-top:12px;" }, [
           MugenUI.el("label", {}, "Nama Merchant QRIS"), inputMerchantNama,
         ]));
 
@@ -860,16 +863,16 @@ const PageSuperadmin = (() => {
           const inpLabel = MugenUI.el("input", { type: "text", value: ps.metode_nama[m] || "" });
           const inpInstruksi = MugenUI.el("textarea", { rows: "2" }, ps.metode_instruksi[m] || "");
           labelInputs[m] = inpLabel; instruksiInputs[m] = inpInstruksi;
-          paymentSettingsBody.appendChild(MugenUI.el("div", { style: "margin-top:12px;" }, [
+          wrapper.appendChild(MugenUI.el("div", { style: "margin-top:12px;" }, [
             MugenUI.el("label", {}, `Label "${METODE_LABEL_PS[m]}"`), inpLabel,
             MugenUI.el("label", { style: "margin-top:6px;" }, "Instruksi"), inpInstruksi,
           ]));
         }
 
         const errSimpanPs = MugenUI.el("div", { class: "login-error" });
-        paymentSettingsBody.appendChild(errSimpanPs);
+        wrapper.appendChild(errSimpanPs);
         const btnSimpanPs = MugenUI.el("button", { type: "button", class: "btn-primary", style: "margin-top:12px;" }, "Simpan Payment Settings");
-        paymentSettingsBody.appendChild(btnSimpanPs);
+        wrapper.appendChild(btnSimpanPs);
         btnSimpanPs.addEventListener("click", async () => {
           errSimpanPs.textContent = "";
           try {
@@ -886,15 +889,15 @@ const PageSuperadmin = (() => {
         });
 
         // --- Foto QRIS (slot tunggal per tenant, pola sama seperti logo) ---
-        paymentSettingsBody.appendChild(MugenUI.el("div", { style: "margin-top:20px;padding-top:12px;border-top:1px solid var(--border);" }, [
+        wrapper.appendChild(MugenUI.el("div", { style: "margin-top:20px;padding-top:12px;border-top:1px solid var(--border);" }, [
           MugenUI.el("label", {}, "Foto QRIS"),
         ]));
         if (ps.qris_url) {
-          paymentSettingsBody.appendChild(MugenUI.el("img", {
+          wrapper.appendChild(MugenUI.el("img", {
             src: MUGEN_API_BASE + ps.qris_url, style: "max-width:220px;display:block;margin-top:8px;border-radius:8px;",
           }));
           const btnHapusQris = MugenUI.el("button", { type: "button", style: "margin-top:8px;" }, "Hapus Foto QRIS");
-          paymentSettingsBody.appendChild(btnHapusQris);
+          wrapper.appendChild(btnHapusQris);
           btnHapusQris.addEventListener("click", async () => {
             if (!(await MugenUI.confirmModal({ message: "Hapus foto QRIS tenant ini?", danger: true }))) return;
             try {
@@ -904,14 +907,14 @@ const PageSuperadmin = (() => {
             } catch (e) { MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error"); }
           });
         } else {
-          paymentSettingsBody.appendChild(MugenUI.el("div", { class: "subtitle" }, "Belum ada foto QRIS untuk tenant ini."));
+          wrapper.appendChild(MugenUI.el("div", { class: "subtitle" }, "Belum ada foto QRIS untuk tenant ini."));
         }
         const inputFileQris = MugenUI.el("input", { type: "file", accept: "image/png,image/jpeg,image/webp", style: "margin-top:10px;display:block;" });
         const btnUploadQris = MugenUI.el("button", { type: "button", style: "margin-top:8px;" }, "Upload Foto QRIS");
         const errQris = MugenUI.el("div", { class: "login-error" });
-        paymentSettingsBody.appendChild(inputFileQris);
-        paymentSettingsBody.appendChild(btnUploadQris);
-        paymentSettingsBody.appendChild(errQris);
+        wrapper.appendChild(inputFileQris);
+        wrapper.appendChild(btnUploadQris);
+        wrapper.appendChild(errQris);
         btnUploadQris.addEventListener("click", async () => {
           errQris.textContent = "";
           if (!inputFileQris.files[0]) { errQris.textContent = "Pilih file foto QRIS terlebih dahulu."; return; }
@@ -922,6 +925,8 @@ const PageSuperadmin = (() => {
             loadAuditLog(); loadPaymentSettings();
           } catch (e) { errQris.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message; }
         });
+        return wrapper;
+        }, { skeleton: { kind: "card", lines: 3 } });
       }
 
       await loadPaymentSettings();
@@ -1040,12 +1045,10 @@ const PageSuperadmin = (() => {
     let _katalogFiturCache = [];
 
     async function loadBillingPackages() {
-      billingPackagesListBody.innerHTML = "";
-      billingPackagesListBody.appendChild(MugenUI.skeleton("table", { cols: 6, rows: 3 }));
+      await MugenUI.refreshInto(billingPackagesListBody, async () => {
       try {
         const paket = await MugenApi.get("/api/superadmin/billing/packages");
-        billingPackagesListBody.innerHTML = "";
-        billingPackagesListBody.appendChild(MugenUI.buildTable(
+        return MugenUI.buildTable(
           [
             { key: "nama", label: "Nama" },
             { key: "kode", label: "Kode" },
@@ -1063,16 +1066,19 @@ const PageSuperadmin = (() => {
           ],
           paket,
           { emptyText: "Belum ada paket." },
-        ));
+        );
       } catch (e) {
-        billingPackagesListBody.innerHTML = "";
-        billingPackagesListBody.appendChild(MugenUI.errorState(e.message));
+        return MugenUI.errorState(e.message);
       }
+      }, { skeleton: { kind: "table", cols: 6, rows: 3 } });
     }
 
+    // REVISI UI/UX: refreshInto() (cegah lompat scroll saat Simpan Paket
+    // memicu refresh panel ini) -- seluruh konten dibangun ke `wrapper`
+    // (bukan langsung ke billingPackageEditBody) supaya form lama tetap
+    // tampil sampai data baru SIAP.
     async function renderBillingPackageEdit(paket) {
-      billingPackageEditBody.innerHTML = "";
-      billingPackageEditBody.appendChild(MugenUI.skeleton("card", { lines: 3 }));
+      await MugenUI.refreshInto(billingPackageEditBody, async () => {
       let fiturTertandai, permissionTree, paketPermissions;
       try {
         [_katalogFiturCache, fiturTertandai, permissionTree, paketPermissions] = await Promise.all([
@@ -1082,14 +1088,12 @@ const PageSuperadmin = (() => {
           MugenApi.get(`/api/superadmin/billing/packages/${paket.id}/permissions`),
         ]);
       } catch (e) {
-        billingPackageEditBody.innerHTML = "";
-        billingPackageEditBody.appendChild(MugenUI.errorState(e.message));
-        return;
+        return MugenUI.errorState(e.message);
       }
       const idFiturTertandai = new Set(fiturTertandai.map((f) => f.id));
 
-      billingPackageEditBody.innerHTML = "";
-      billingPackageEditBody.appendChild(MugenUI.el("h3", {}, `Edit Paket: ${paket.nama} (${paket.kode})`));
+      const wrapper = MugenUI.el("div");
+      wrapper.appendChild(MugenUI.el("h3", {}, `Edit Paket: ${paket.nama} (${paket.kode})`));
 
       const inputNama = MugenUI.el("input", { type: "text", value: paket.nama });
       const inputHarga = MugenUI.el("input", { type: "number", min: "0", placeholder: "—", value: MugenUI.nilaiTampilAngka(paket.harga) });
@@ -1107,19 +1111,19 @@ const PageSuperadmin = (() => {
         value: paket.harga_lifetime !== null && paket.harga_lifetime !== undefined ? String(paket.harga_lifetime) : "",
       });
 
-      billingPackageEditBody.appendChild(MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;gap:16px;" }, [
+      wrapper.appendChild(MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;gap:16px;" }, [
         MugenUI.el("div", {}, [MugenUI.el("label", {}, "Nama"), inputNama]),
         MugenUI.el("div", {}, [MugenUI.el("label", {}, "Harga (Rp)"), inputHarga]),
         MugenUI.el("div", {}, [MugenUI.el("label", {}, "Durasi (hari)"), inputDurasi]),
         MugenUI.el("div", {}, [MugenUI.el("label", {}, "Urutan"), inputUrutan]),
         MugenUI.el("div", {}, [MugenUI.el("label", {}, "Harga Lifetime (Rp)"), inputHargaLifetime]),
       ]));
-      billingPackageEditBody.appendChild(MugenUI.el("label", { style: "margin-top:10px;display:flex;align-items:center;gap:6px;" }, [inputAktif, "Aktif (tampil di katalog Owner)"]));
-      billingPackageEditBody.appendChild(MugenUI.el("label", {}, "Deskripsi"));
-      billingPackageEditBody.appendChild(inputDeskripsi);
+      wrapper.appendChild(MugenUI.el("label", { style: "margin-top:10px;display:flex;align-items:center;gap:6px;" }, [inputAktif, "Aktif (tampil di katalog Owner)"]));
+      wrapper.appendChild(MugenUI.el("label", {}, "Deskripsi"));
+      wrapper.appendChild(inputDeskripsi);
 
       // --- Limit pemakaian ---
-      billingPackageEditBody.appendChild(MugenUI.el("h3", { style: "margin-top:16px;" }, "Limit Pemakaian (kosongkan = tidak dibatasi)"));
+      wrapper.appendChild(MugenUI.el("h3", { style: "margin-top:16px;" }, "Limit Pemakaian (kosongkan = tidak dibatasi)"));
       const LIMIT_FIELDS = [
         ["max_barber", "Maks. Barber"], ["max_user", "Maks. User"], ["max_layanan", "Maks. Layanan"],
         ["max_booking", "Maks. Booking/bulan"], ["max_cabang", "Maks. Cabang"],
@@ -1132,10 +1136,10 @@ const PageSuperadmin = (() => {
         inputLimit[key] = input;
         limitRow.appendChild(MugenUI.el("div", {}, [MugenUI.el("label", {}, label), input]));
       }
-      billingPackageEditBody.appendChild(limitRow);
+      wrapper.appendChild(limitRow);
 
       // --- Fitur checkbox ---
-      billingPackageEditBody.appendChild(MugenUI.el("h3", { style: "margin-top:16px;" }, "Fitur Paket Ini"));
+      wrapper.appendChild(MugenUI.el("h3", { style: "margin-top:16px;" }, "Fitur Paket Ini"));
       const fiturWrap = MugenUI.el("div", { style: "display:flex;flex-wrap:wrap;gap:12px;margin-bottom:8px;" });
       const checkboxFitur = [];
       if (!_katalogFiturCache.length) {
@@ -1148,23 +1152,23 @@ const PageSuperadmin = (() => {
         checkboxFitur.push(cb);
         fiturWrap.appendChild(MugenUI.el("label", { style: "display:flex;align-items:center;gap:6px;" }, [cb, f.nama]));
       }
-      billingPackageEditBody.appendChild(fiturWrap);
+      wrapper.appendChild(fiturWrap);
 
       // --- Package Permission Tree (Work #2, diminta Owner): POHON MENU
       // YANG SAMA PERSIS dipakai Role Owner tenant, menentukan menu/tab/
       // sub-item APA SAJA yang tersedia SAMA SEKALI untuk tenant paket ini
       // -- BATAS LUAR, di LUAR (sebelum) checklist Role di dalam tenant. ---
-      billingPackageEditBody.appendChild(MugenUI.el("h3", { style: "margin-top:16px;" }, "Menu & Fitur (Package Permission Tree)"));
-      billingPackageEditBody.appendChild(MugenUI.el("div", { class: "subtitle" },
+      wrapper.appendChild(MugenUI.el("h3", { style: "margin-top:16px;" }, "Menu & Fitur (Package Permission Tree)"));
+      wrapper.appendChild(MugenUI.el("div", { class: "subtitle" },
         "Centang menu/tab/sub-item yang TERSEDIA untuk tenant paket ini -- Role staff di dalam satu tenant hanya bisa memakai apa yang sudah dicentang di sini."));
       const permTreeContainer = MugenUI.el("div", { class: "perm-tree" });
-      billingPackageEditBody.appendChild(permTreeContainer);
+      wrapper.appendChild(permTreeContainer);
       const permCheckboxes = buildPermissionTreeUI(permTreeContainer, permissionTree, paketPermissions);
 
       const errEdit = MugenUI.el("div", { class: "login-error" });
       const btnSimpan = MugenUI.el("button", { class: "btn-primary" }, "Simpan Paket");
-      billingPackageEditBody.appendChild(errEdit);
-      billingPackageEditBody.appendChild(MugenUI.el("div", { style: "margin-top:12px;" }, btnSimpan));
+      wrapper.appendChild(errEdit);
+      wrapper.appendChild(MugenUI.el("div", { style: "margin-top:12px;" }, btnSimpan));
 
       btnSimpan.addEventListener("click", async () => {
         errEdit.textContent = "";
@@ -1206,6 +1210,8 @@ const PageSuperadmin = (() => {
           errEdit.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message;
         }
       });
+      return wrapper;
+      }, { skeleton: { kind: "card", lines: 3 } });
     }
 
     // ---------------------------------------------------------------
@@ -1224,12 +1230,10 @@ const PageSuperadmin = (() => {
     billingFeaturesCard.appendChild(billingFeaturesListBody);
 
     async function loadBillingFeatures() {
-      billingFeaturesListBody.innerHTML = "";
-      billingFeaturesListBody.appendChild(MugenUI.skeleton("table", { cols: 4, rows: 3 }));
+      await MugenUI.refreshInto(billingFeaturesListBody, async () => {
       try {
         const fitur = await MugenApi.get("/api/superadmin/billing/features");
-        billingFeaturesListBody.innerHTML = "";
-        billingFeaturesListBody.appendChild(MugenUI.buildTable(
+        return MugenUI.buildTable(
           [
             { key: "nama", label: "Nama" },
             { key: "kode", label: "Kode" },
@@ -1264,11 +1268,11 @@ const PageSuperadmin = (() => {
           ],
           fitur,
           { emptyText: "Belum ada fitur di katalog." },
-        ));
+        );
       } catch (e) {
-        billingFeaturesListBody.innerHTML = "";
-        billingFeaturesListBody.appendChild(MugenUI.errorState(e.message));
+        return MugenUI.errorState(e.message);
       }
+      }, { skeleton: { kind: "table", cols: 4, rows: 3 } });
     }
 
     // ---------------------------------------------------------------
@@ -1279,12 +1283,10 @@ const PageSuperadmin = (() => {
     billingInvoicesCard.appendChild(billingInvoicesBody);
 
     async function loadBillingInvoices() {
-      billingInvoicesBody.innerHTML = "";
-      billingInvoicesBody.appendChild(MugenUI.skeleton("table", { cols: 7, rows: 4 }));
+      await MugenUI.refreshInto(billingInvoicesBody, async () => {
       try {
         const invoices = await MugenApi.get("/api/superadmin/billing/invoices");
-        billingInvoicesBody.innerHTML = "";
-        billingInvoicesBody.appendChild(MugenUI.buildTable(
+        return MugenUI.buildTable(
           [
             { key: "nomor_invoice", label: "No. Invoice" },
             { key: "nama_barbershop", label: "Toko", format: (v, i) => v || i.tenant_slug || "-" },
@@ -1296,11 +1298,11 @@ const PageSuperadmin = (() => {
           ],
           invoices,
           { emptyText: "Belum ada invoice." },
-        ));
+        );
       } catch (e) {
-        billingInvoicesBody.innerHTML = "";
-        billingInvoicesBody.appendChild(MugenUI.errorState(e.message));
+        return MugenUI.errorState(e.message);
       }
+      }, { skeleton: { kind: "table", cols: 7, rows: 4 } });
     }
 
     // ---------------------------------------------------------------
@@ -1402,12 +1404,10 @@ const PageSuperadmin = (() => {
     landingFaqCard.appendChild(landingFaqListBody);
 
     async function loadLandingFaq() {
-      landingFaqListBody.innerHTML = "";
-      landingFaqListBody.appendChild(MugenUI.skeleton("table", { cols: 3, rows: 3 }));
+      await MugenUI.refreshInto(landingFaqListBody, async () => {
       try {
         const list = await MugenApi.get("/api/superadmin/landing/faq");
-        landingFaqListBody.innerHTML = "";
-        landingFaqListBody.appendChild(MugenUI.buildTable(
+        return MugenUI.buildTable(
           [
             { key: "pertanyaan", label: "Pertanyaan" },
             { key: "jawaban", label: "Jawaban" },
@@ -1440,11 +1440,11 @@ const PageSuperadmin = (() => {
           ],
           list,
           { emptyText: "Belum ada FAQ." },
-        ));
+        );
       } catch (e) {
-        landingFaqListBody.innerHTML = "";
-        landingFaqListBody.appendChild(MugenUI.errorState(e.message));
+        return MugenUI.errorState(e.message);
       }
+      }, { skeleton: { kind: "table", cols: 3, rows: 3 } });
     }
 
     const inputFaqPertanyaan = MugenUI.el("input", { type: "text", placeholder: "Pertanyaan" });
