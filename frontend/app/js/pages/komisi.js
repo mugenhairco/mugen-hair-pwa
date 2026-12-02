@@ -428,19 +428,23 @@ const PageKomisi = (() => {
         }
       }
 
-      listBody.innerHTML = "";
-      listBody.appendChild(MugenUI.skeleton("table", { cols: 5, rows: 3 }));
-      try {
-        const data = await MugenApi.get(url);
-        const rows = Array.isArray(data) ? data : [];
-        _simpanKeCache("penyesuaian", MugenState.getUser().id, url, rows);
-        MugenState.tandaiHalamanBersih("komisi");
-        listBody.innerHTML = "";
-        listBody.appendChild(tabelPenyesuaianAdmin(rows));
-      } catch (e) {
-        listBody.innerHTML = "";
-        listBody.appendChild(MugenUI.errorState(e.detail && e.detail.detail ? e.detail.detail : e.message));
-      }
+      // BUGFIX (posisi scroll berpindah ke atas setelah Edit/Hapus
+      // penyesuaian): refreshInto() (lihat ui.js) menggantikan pola
+      // innerHTML=""+skeleton manual -- pola lama mengosongkan listBody
+      // SEBELUM fetch selesai, membuat tinggi kontainer menyusut drastis
+      // sesaat sehingga browser meng-klem scrollTop turun dan tidak pernah
+      // pulih begitu data asli kembali.
+      await MugenUI.refreshInto(listBody, async () => {
+        try {
+          const data = await MugenApi.get(url);
+          const rows = Array.isArray(data) ? data : [];
+          _simpanKeCache("penyesuaian", MugenState.getUser().id, url, rows);
+          MugenState.tandaiHalamanBersih("komisi");
+          return tabelPenyesuaianAdmin(rows);
+        } catch (e) {
+          return MugenUI.errorState(e.detail && e.detail.detail ? e.detail.detail : e.message);
+        }
+      }, { skeleton: { kind: "table", cols: 5, rows: 3 } });
     }
 
     filBarber.addEventListener("change", () => loadList());

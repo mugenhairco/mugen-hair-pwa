@@ -185,7 +185,15 @@ const PageDashboardOwner = (() => {
       const totalValue = MugenUI.el("span", { class: "gp-total-value" }, "Rp 0");
       const totalLabel = MugenUI.el("span", { class: "gp-total-label" }, "");
       section.appendChild(MugenUI.el("div", { class: "gp-total-row" }, [totalValue, totalLabel]));
-      const chartWrap = MugenUI.el("div", { class: "gp-chart-wrap" });
+      // BUGFIX (posisi scroll reset ke atas setelah refresh): chartWrap
+      // SEKARANG polos, murni titik pasang untuk MugenUI.refreshInto() di
+      // muatGp() di bawah -- gambar() tidak lagi memutasi chartWrap
+      // langsung, tapi MEMBANGUN node baru (kelas "gp-chart-wrap" pindah
+      // ke situ, supaya CSS position:relative-nya tetap kena elemen yang
+      // benar) lalu di-return. Lihat catatan lengkap di bangunKontenBulanan()
+      // (pages/rekap.js) untuk alasan penuh kenapa pola lama (kosongkan+
+      // skeleton SEBELUM await fetch) bikin scroll ter-reset.
+      const chartWrap = MugenUI.el("div");
       section.appendChild(chartWrap);
 
       function gambar(data, hari) {
@@ -216,7 +224,8 @@ const PageDashboardOwner = (() => {
           .map((p, i) => `<circle class="gp-dot" style="animation-delay:${1 + i * 0.03}s" cx="${p.x}" cy="${p.y}" r="3.2" fill="#ffffff" stroke="#7C5CFC" stroke-width="2"></circle>`)
           .join("");
 
-        chartWrap.innerHTML = `
+        const wrap = MugenUI.el("div", { class: "gp-chart-wrap" });
+        wrap.innerHTML = `
           <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" class="gp-svg">
             <defs>
               <linearGradient id="gpAreaGrad" x1="0" y1="0" x2="0" y2="1">
@@ -242,15 +251,14 @@ const PageDashboardOwner = (() => {
           </svg>
         `;
 
-        const svg = chartWrap.querySelector(".gp-svg");
-        const guide = chartWrap.querySelector(".gp-guide-line");
-        const catcher = chartWrap.querySelector(".gp-hover-catcher");
+        const svg = wrap.querySelector(".gp-svg");
+        const guide = wrap.querySelector(".gp-guide-line");
+        const catcher = wrap.querySelector(".gp-hover-catcher");
         const tooltip = MugenUI.el("div", { class: "gp-tooltip" }, [
           MugenUI.el("div", { class: "gp-tt-date" }),
           MugenUI.el("div", { class: "gp-tt-val" }),
         ]);
-        chartWrap.style.position = "relative";
-        chartWrap.appendChild(tooltip);
+        wrap.appendChild(tooltip);
 
         function tampilkanDi(clientX) {
           const rect = svg.getBoundingClientRect();
@@ -262,7 +270,7 @@ const PageDashboardOwner = (() => {
           }
           const px = (nearest.x / W) * rect.width + rect.left;
           const py = (nearest.y / H) * rect.height + rect.top;
-          const wrapRect = chartWrap.getBoundingClientRect();
+          const wrapRect = wrap.getBoundingClientRect();
           tooltip.style.left = (px - wrapRect.left) + "px";
           tooltip.style.top = (py - wrapRect.top) + "px";
           tooltip.querySelector(".gp-tt-date").textContent = `${formatTanggalPendekGp(nearest.tanggal)} ${nearest.tanggal.slice(0, 4)}`;

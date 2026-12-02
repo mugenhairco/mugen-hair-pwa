@@ -168,8 +168,24 @@ const PageRiwayatTransaksi = (() => {
 
     async function muatDaftar() {
       const urutanSaya = ++urutanTerkini;
-      listBody.innerHTML = "";
-      listBody.appendChild(MugenUI.skeleton("table", { cols: 6, rows: 4 }));
+      // BUGFIX (posisi scroll berpindah ke atas setelah Detail/Filter): dulu
+      // listBody.innerHTML="" dipanggil LANGSUNG sebelum fetch selesai --
+      // konten lama (tabel panjang) diganti skeleton pendek sesaat, membuat
+      // tinggi kontainer menyusut drastis sehingga browser meng-klem
+      // scrollTop turun dan tidak pernah pulih begitu data asli kembali.
+      // Sekarang konten lama DIBIARKAN (skeleton HANYA untuk pemuatan
+      // pertama kali, container masih kosong) sampai data baru benar-benar
+      // siap, lalu ditukar SEKALI JALAN (innerHTML=""+appendChild tanpa
+      // jeda async di antaranya, tidak sempat ter-paint kosong) -- pola
+      // sama seperti MugenUI.refreshInto() di ui.js, ditulis manual di sini
+      // karena fungsi ini juga perlu penjagaan request basi (urutanTerkini)
+      // yang tidak didukung refreshInto().
+      const sudahAdaIsi = listBody.children.length > 0;
+      if (sudahAdaIsi) {
+        listBody.classList.add("mugen-refresh-fade-out");
+      } else {
+        listBody.appendChild(MugenUI.skeleton("table", { cols: 6, rows: 4 }));
+      }
       try {
         const params = new URLSearchParams();
         if (inputMulai.value) params.set("tanggal_mulai", inputMulai.value);
@@ -177,8 +193,7 @@ const PageRiwayatTransaksi = (() => {
         if (selStatus.value) params.set("status_pembayaran", selStatus.value);
         const data = await MugenApi.get(`/api/booking/transactions?${params.toString()}`);
         if (urutanSaya !== urutanTerkini) return; // respons basi, biarkan panggilan terbaru yang merender
-        listBody.innerHTML = "";
-        listBody.appendChild(MugenUI.buildTable(
+        const tabel = MugenUI.buildTable(
           [
             { key: "nomor_transaksi", label: "No. Transaksi" },
             { key: "created_at", label: "Tanggal", format: waktuLengkap },
@@ -211,7 +226,12 @@ const PageRiwayatTransaksi = (() => {
           ],
           data,
           { emptyText: "Belum ada transaksi Payment Gateway." },
-        ));
+        );
+        listBody.innerHTML = "";
+        listBody.appendChild(tabel);
+        listBody.classList.remove("mugen-refresh-fade-out");
+        listBody.classList.add("mugen-refresh-fade-in");
+        setTimeout(() => listBody.classList.remove("mugen-refresh-fade-in"), 220);
       } catch (e) {
         if (urutanSaya !== urutanTerkini) return; // respons basi, jangan timpa hasil yang lebih baru
         listBody.innerHTML = "";

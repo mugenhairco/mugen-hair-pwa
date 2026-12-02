@@ -1805,9 +1805,16 @@ const PageBooking = (() => {
     let selectedTanggal = null;
 
     // REVISI UI/UX Premium: skeleton menggantikan teks "Memuat...".
+    // BUGFIX (posisi scroll berpindah ke atas saat ganti filter Barber):
+    // skeleton HANYA ditampilkan pemuatan PERTAMA kali (calBox masih
+    // kosong) -- reload berikutnya (ganti filter Barber, navigasi bulan)
+    // membiarkan grid LAMA tetap tampil sampai data baru siap, baru
+    // diganti sekali jalan lewat renderGrid() (synchronous, tidak pernah
+    // ada momen calBox kosong/menyusut di antaranya yang bisa membuat
+    // browser mengklem scrollTop kontainer `.content` turun).
     async function load() {
-      calBox.innerHTML = "";
-      calBox.appendChild(MugenUI.skeleton("card", { lines: 4 }));
+      const sudahAdaIsi = calBox.children.length > 0;
+      if (!sudahAdaIsi) calBox.appendChild(MugenUI.skeleton("card", { lines: 4 }));
       try {
         const qs = new URLSearchParams({ tahun: String(shown.getFullYear()), bulan: String(shown.getMonth() + 1) });
         if (selBarber.value) qs.set("barber_id", selBarber.value);
@@ -1945,40 +1952,48 @@ const PageBooking = (() => {
     const liburListBody = MugenUI.el("div");
     liburListCard.appendChild(liburListBody);
 
-    // REVISI UI/UX Premium: skeleton menggantikan teks "Memuat...".
+    // REVISI UI/UX Premium: refreshInto() (skeleton tabel + crossfade)
+    // menggantikan pola innerHTML="";...innerHTML="" manual -- lihat
+    // catatan di ui.js. BUGFIX (posisi scroll berpindah ke atas setelah
+    // Hapus libur toko): pola lama membersihkan liburListBody ke KOSONG
+    // sebelum fetch selesai, bikin tinggi kontainer `.content` menyusut
+    // sesaat lalu melebar lagi -- browser mengklem scrollTop turun di
+    // momen menyusut itu dan tidak pernah memulihkannya sendiri.
+    // refreshInto() membiarkan baris lama tetap tampil sampai data baru
+    // benar-benar siap, baru menukarnya sekali jalan (synchronous).
     async function loadLiburToko() {
-      liburListBody.innerHTML = "";
-      liburListBody.appendChild(MugenUI.skeleton("table", { cols: 3, rows: 3 }));
-      try {
-        const data = await MugenApi.get("/api/booking/toko-libur", { useCache: true });
-        liburListBody.innerHTML = "";
-        if (data.__offline) liburListBody.appendChild(MugenUI.offlineBanner(data.__cachedAt));
-        liburListBody.appendChild(MugenUI.buildTable(
-          [
-            { key: "tanggal", label: "Tanggal", format: MugenUI.formatTanggal },
-            { key: "keterangan", label: "Keterangan", format: (v) => v || "-" },
-            {
-              key: "aksi", label: "Aksi", format: (_, r) => {
-                const btn = MugenUI.el("button", { class: "btn-danger" }, "Hapus");
-                btn.addEventListener("click", async () => {
-                  if (!(await MugenUI.confirmModal({ message: `Hapus libur toko ${r.tanggal}?`, danger: true }))) return;
-                  try {
-                    await MugenUI.withButtonLoading(btn, () => MugenApi.del(`/api/booking/toko-libur/${r.id}`));
-                    MugenUI.toast("Libur toko dihapus.", "success");
-                    loadLiburToko();
-                  } catch (e) { MugenUI.toast(e.message, "error"); }
-                });
-                return btn;
+      await MugenUI.refreshInto(liburListBody, async () => {
+        try {
+          const data = await MugenApi.get("/api/booking/toko-libur", { useCache: true });
+          const tabel = MugenUI.buildTable(
+            [
+              { key: "tanggal", label: "Tanggal", format: MugenUI.formatTanggal },
+              { key: "keterangan", label: "Keterangan", format: (v) => v || "-" },
+              {
+                key: "aksi", label: "Aksi", format: (_, r) => {
+                  const btn = MugenUI.el("button", { class: "btn-danger" }, "Hapus");
+                  btn.addEventListener("click", async () => {
+                    if (!(await MugenUI.confirmModal({ message: `Hapus libur toko ${r.tanggal}?`, danger: true }))) return;
+                    try {
+                      await MugenUI.withButtonLoading(btn, () => MugenApi.del(`/api/booking/toko-libur/${r.id}`));
+                      MugenUI.toast("Libur toko dihapus.", "success");
+                      loadLiburToko();
+                    } catch (e) { MugenUI.toast(e.message, "error"); }
+                  });
+                  return btn;
+                },
               },
-            },
-          ],
-          Array.isArray(data) ? data : [],
-          { emptyText: "Belum ada libur toko yang dijadwalkan." },
-        ));
-      } catch (e) {
-        liburListBody.innerHTML = "";
-        liburListBody.appendChild(MugenUI.errorState(e.message));
-      }
+            ],
+            Array.isArray(data) ? data : [],
+            { emptyText: "Belum ada libur toko yang dijadwalkan." },
+          );
+          return data.__offline
+            ? MugenUI.el("div", {}, [MugenUI.offlineBanner(data.__cachedAt), tabel])
+            : tabel;
+        } catch (e) {
+          return MugenUI.errorState(e.message);
+        }
+      }, { skeleton: { kind: "table", cols: 3, rows: 3 } });
     }
 
     btnTambahLibur.addEventListener("click", async () => {
@@ -2157,45 +2172,49 @@ const PageBooking = (() => {
     listCard.appendChild(listBody);
     btnHapusSemua.style.display = "none";
 
-    // REVISI UI/UX Premium: skeleton menggantikan teks "Memuat...".
+    // REVISI UI/UX Premium: refreshInto() (skeleton tabel + crossfade)
+    // menggantikan pola innerHTML="";...innerHTML="" manual -- lihat
+    // catatan di ui.js. BUGFIX (posisi scroll berpindah ke atas setelah
+    // Hapus/Hapus Semua slot ditutup): lihat catatan panjang di
+    // loadLiburToko() di atas -- pola SAMA PERSIS.
     async function loadList() {
-      listBody.innerHTML = "";
-      listBody.appendChild(MugenUI.skeleton("table", { cols: 5, rows: 3 }));
       const today = new Date();
-      try {
-        const data = await MugenApi.get(`/api/booking/closed-slot?tahun=${today.getFullYear()}&bulan=${today.getMonth() + 1}`, { useCache: true });
-        listBody.innerHTML = "";
-        btnHapusSemua.style.display = Array.isArray(data) && data.length ? "" : "none";
-        if (data.__offline) listBody.appendChild(MugenUI.offlineBanner(data.__cachedAt));
-        listBody.appendChild(MugenUI.buildTable(
-          [
-            { key: "tanggal", label: "Tanggal", format: MugenUI.formatTanggal },
-            { key: "nama_barber", label: "Barber" },
-            { key: "jam_mulai", label: "Jam", format: (_, r) => `${r.jam_mulai}-${r.jam_selesai}` },
-            { key: "keterangan", label: "Keterangan", format: (v) => v || "-" },
-            {
-              key: "aksi", label: "Aksi", format: (_, r) => {
-                const btn = MugenUI.el("button", { class: "btn-danger" }, "Hapus");
-                btn.addEventListener("click", async () => {
-                  if (!(await MugenUI.confirmModal({ message: `Hapus tutup slot ${r.tanggal} ${r.jam_mulai}-${r.jam_selesai}?`, danger: true }))) return;
-                  try {
-                    await MugenUI.withButtonLoading(btn, () => MugenApi.del(`/api/booking/closed-slot/${r.id}`));
-                    MugenUI.toast("Slot dibuka kembali.", "success");
-                    loadList();
-                  } catch (e) { MugenUI.toast(e.message, "error"); }
-                });
-                return btn;
+      await MugenUI.refreshInto(listBody, async () => {
+        try {
+          const data = await MugenApi.get(`/api/booking/closed-slot?tahun=${today.getFullYear()}&bulan=${today.getMonth() + 1}`, { useCache: true });
+          btnHapusSemua.style.display = Array.isArray(data) && data.length ? "" : "none";
+          const tabel = MugenUI.buildTable(
+            [
+              { key: "tanggal", label: "Tanggal", format: MugenUI.formatTanggal },
+              { key: "nama_barber", label: "Barber" },
+              { key: "jam_mulai", label: "Jam", format: (_, r) => `${r.jam_mulai}-${r.jam_selesai}` },
+              { key: "keterangan", label: "Keterangan", format: (v) => v || "-" },
+              {
+                key: "aksi", label: "Aksi", format: (_, r) => {
+                  const btn = MugenUI.el("button", { class: "btn-danger" }, "Hapus");
+                  btn.addEventListener("click", async () => {
+                    if (!(await MugenUI.confirmModal({ message: `Hapus tutup slot ${r.tanggal} ${r.jam_mulai}-${r.jam_selesai}?`, danger: true }))) return;
+                    try {
+                      await MugenUI.withButtonLoading(btn, () => MugenApi.del(`/api/booking/closed-slot/${r.id}`));
+                      MugenUI.toast("Slot dibuka kembali.", "success");
+                      loadList();
+                    } catch (e) { MugenUI.toast(e.message, "error"); }
+                  });
+                  return btn;
+                },
               },
-            },
-          ],
-          Array.isArray(data) ? data : [],
-          { emptyText: "Belum ada slot yang ditutup bulan ini." },
-        ));
-      } catch (e) {
-        listBody.innerHTML = "";
-        listBody.appendChild(MugenUI.errorState(e.message));
-        btnHapusSemua.style.display = "none";
-      }
+            ],
+            Array.isArray(data) ? data : [],
+            { emptyText: "Belum ada slot yang ditutup bulan ini." },
+          );
+          return data.__offline
+            ? MugenUI.el("div", {}, [MugenUI.offlineBanner(data.__cachedAt), tabel])
+            : tabel;
+        } catch (e) {
+          btnHapusSemua.style.display = "none";
+          return MugenUI.errorState(e.message);
+        }
+      }, { skeleton: { kind: "table", cols: 5, rows: 3 } });
     }
 
     btnHapusSemua.addEventListener("click", async () => {

@@ -358,9 +358,15 @@ const PageInputData = (() => {
       const mcListBody = MugenUI.el("div");
       mcListCard.appendChild(mcListBody);
 
-      function renderDenganDataMc(rows) {
-        mcListBody.innerHTML = "";
-        mcListBody.appendChild(MugenUI.buildTable(
+      // BUGFIX (posisi scroll reset ke atas setelah refresh): MEMBANGUN
+      // node baru lalu di-return (BUKAN memutasi mcListBody langsung) --
+      // lihat catatan lengkap di bangunKontenBulanan() (pages/rekap.js)
+      // untuk alasannya (konten yang menyusut drastis ke skeleton sebelum
+      // fetch selesai bikin browser mengklem scrollTop turun dan tidak
+      // pernah pulih walau data penuh sudah kembali).
+      function bangunKontenMc(rows) {
+        const wrap = MugenUI.el("div");
+        wrap.appendChild(MugenUI.buildTable(
           [
             { key: "jam", label: "Jam" },
             {
@@ -397,6 +403,7 @@ const PageInputData = (() => {
           ],
           rows,
         ));
+        return wrap;
       }
 
       async function loadMcList(opts = {}) {
@@ -408,22 +415,26 @@ const PageInputData = (() => {
         if (opts.bisaDariCache && !MugenState.halamanPerluRefresh("input_data")) {
           const cached = _ambilDariCache("mc_list", MugenState.getUser().id, url);
           if (cached) {
-            renderDenganDataMc(cached);
+            mcListBody.innerHTML = "";
+            mcListBody.appendChild(bangunKontenMc(cached));
             return;
           }
         }
 
-        mcListBody.innerHTML = "";
-        mcListBody.appendChild(MugenUI.skeleton("table", { cols: 7, rows: 4 }));
-        try {
-          const rows = await MugenApi.get(url);
-          _simpanKeCache("mc_list", MugenState.getUser().id, url, rows);
-          MugenState.tandaiHalamanBersih("input_data");
-          renderDenganDataMc(rows);
-        } catch (e) {
-          mcListBody.innerHTML = "";
-          mcListBody.appendChild(MugenUI.errorState(e.message));
-        }
+        // REVISI UI/UX Premium: refreshInto() (skeleton tabel + crossfade,
+        // TANPA mengosongkan mcListBody sebelum fetch selesai -- lihat
+        // catatan bangunKontenMc() di atas) menggantikan pola lama
+        // innerHTML=""+skeleton manual SEBELUM await.
+        await MugenUI.refreshInto(mcListBody, async () => {
+          try {
+            const rows = await MugenApi.get(url);
+            _simpanKeCache("mc_list", MugenState.getUser().id, url, rows);
+            MugenState.tandaiHalamanBersih("input_data");
+            return bangunKontenMc(rows);
+          } catch (e) {
+            return MugenUI.errorState(e.message);
+          }
+        }, { skeleton: { kind: "table", cols: 7, rows: 4 } });
       }
 
       resetMcForm();
@@ -602,10 +613,13 @@ const PageInputData = (() => {
       const nbListBody = MugenUI.el("div");
       nbListCard.appendChild(nbListBody);
 
-      function renderDenganDataNb(rows) {
-        nbListBody.innerHTML = "";
+      // BUGFIX (posisi scroll reset ke atas setelah refresh): MEMBANGUN
+      // node baru lalu di-return (BUKAN memutasi nbListBody langsung) --
+      // lihat catatan lengkap di bangunKontenBulanan() (pages/rekap.js).
+      function bangunKontenNb(rows) {
+        const wrap = MugenUI.el("div");
         const daftar = Array.isArray(rows) ? rows : rows.data || [];
-        nbListBody.appendChild(MugenUI.buildTable(
+        wrap.appendChild(MugenUI.buildTable(
           [
             { key: "tanggal_mulai", label: "Periode", format: (v, r) => `${MugenUI.formatTanggal(r.tanggal_mulai)} s/d ${MugenUI.formatTanggal(r.tanggal_selesai)}` },
             { key: "nama_barber", label: "Nama" },
@@ -632,6 +646,7 @@ const PageInputData = (() => {
           ],
           daftar,
         ));
+        return wrap;
       }
 
       async function loadNbList(opts = {}) {
@@ -643,24 +658,27 @@ const PageInputData = (() => {
         if (opts.bisaDariCache && !MugenState.halamanPerluRefresh("input_data")) {
           const cached = _ambilDariCache("non_barber", MugenState.getUser().id, url);
           if (cached) {
-            renderDenganDataNb(cached);
+            nbListBody.innerHTML = "";
+            nbListBody.appendChild(bangunKontenNb(cached));
             return;
           }
         }
 
-        nbListBody.innerHTML = "";
-        nbListBody.appendChild(MugenUI.skeleton("table", { cols: 11, rows: 4 }));
-        try {
-          const rows = await MugenApi.get(url, { useCache: true });
-          if (!rows.__offline) {
-            _simpanKeCache("non_barber", MugenState.getUser().id, url, rows);
-            MugenState.tandaiHalamanBersih("input_data");
+        // REVISI UI/UX Premium: refreshInto() (skeleton tabel + crossfade,
+        // TANPA mengosongkan nbListBody sebelum fetch selesai) menggantikan
+        // pola lama innerHTML=""+skeleton manual SEBELUM await.
+        await MugenUI.refreshInto(nbListBody, async () => {
+          try {
+            const rows = await MugenApi.get(url, { useCache: true });
+            if (!rows.__offline) {
+              _simpanKeCache("non_barber", MugenState.getUser().id, url, rows);
+              MugenState.tandaiHalamanBersih("input_data");
+            }
+            return bangunKontenNb(rows);
+          } catch (e) {
+            return MugenUI.errorState(e.message);
           }
-          renderDenganDataNb(rows);
-        } catch (e) {
-          nbListBody.innerHTML = "";
-          nbListBody.appendChild(MugenUI.errorState(e.message));
-        }
+        }, { skeleton: { kind: "table", cols: 11, rows: 4 } });
       }
 
       resetNbForm();
