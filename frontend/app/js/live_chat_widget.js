@@ -490,6 +490,20 @@ const MugenLiveChatWidget = (() => {
     });
   }
 
+  // Dipanggil app.js saat boot kalau URL membawa parameter `live_chat_nomor`
+  // (lihat routers/live_chat_baileys.py -- notifikasi push Live Chat yang
+  // diklik saat app TERTUTUP dibuka fresh ke URL ini lewat service-worker.js
+  // notificationclick). BEDA dari suntikPesanMasuk() di atas yang menyuntik
+  // app yang SUDAH terbuka -- ini membuka widget LANGSUNG ke percakapan yang
+  // diklik pada app yang BARU dibuka, bukan cuma ke halaman utama.
+  function bukaKontak(nomor) {
+    if (!nomor || !_bolehTampil()) return;
+    _bangunDomSekali();
+    _dom.style.display = "";
+    _nomorAktif = nomor;
+    _bukaPanel();
+  }
+
   // Dipanggil app.js saat push "live_chat_masuk" diterima -- TANPA SYARAT
   // hash yang sedang terbuka (BEDA dari PageLiveChat.suntikPesanMasuk() yang
   // lama, itu hanya reaktif kalau #/live-chat sedang terbuka -- widget ini
@@ -504,7 +518,7 @@ const MugenLiveChatWidget = (() => {
     }
   }
 
-  return { init, refreshBadge, suntikPesanMasuk };
+  return { init, refreshBadge, suntikPesanMasuk, bukaKontak };
 })();
 
 // PERBAIKAN PERFORMA: modul ini dimuat NON-lazy lewat <script> biasa di

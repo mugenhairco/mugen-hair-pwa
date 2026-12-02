@@ -35,6 +35,7 @@ bawah TETAP ada di sini sebagai wrapper tipis supaya routers/live_chat.py
 import base64
 import logging
 import os
+from urllib.parse import quote
 
 import requests
 from fastapi import APIRouter, Depends, Header, HTTPException
@@ -265,6 +266,17 @@ def lapor_pesan(tenant_id: int, body: PesanBody, x_baileys_secret: str | None = 
     arah='masuk')."""
     _wajib_secret_internal(x_baileys_secret)
 
+    def _url_notif(nomor_wa: str) -> str:
+        # PERMINTAAN Owner ("arahkan ke chat yang diklik"): bawa nomor_wa
+        # lewat query string (BUKAN bagian dari hash route -- router.js tidak
+        # pernah membacanya, jadi aman dari ambiguitas parsing route) supaya
+        # app.js bisa langsung membuka thread ini di widget Live Chat begitu
+        # app dibuka fresh dari notifikasi (lihat app.js/live_chat_widget.js
+        # ::bukaKontak()). Base "/app/" WAJIB absolut -- lihat BUGFIX besar
+        # di service-worker.js::notificationclick, url relatif ("#/live-chat"
+        # polos) pernah ter-resolve ke "/app/service-worker.js" itu sendiri.
+        return f"/app/?live_chat_nomor={quote(nomor_wa)}#/live-chat"
+
     if body.jenis == "gambar":
         if body.arah != "masuk" or not body.gambar_base64:
             return {"ok": True, "disimpan": False}
@@ -273,8 +285,8 @@ def lapor_pesan(tenant_id: int, body: PesanBody, x_baileys_secret: str | None = 
         live_chat_db.simpan_pesan_gambar_masuk(
             tenant_id, body.nomor_wa, body.nama_kontak, f"whatsapp-image.{ext}", konten)
         push_service.kirim_ke_role(
-            tenant_id, ["admin", "staff"], f"Live Chat -- {body.nama_kontak or body.nomor_wa}",
-            "📷 Gambar", url="#/live-chat", jenis="live_chat_masuk",
+            tenant_id, ["admin", "staff"], body.nama_kontak or body.nomor_wa,
+            "📷 Gambar", url=_url_notif(body.nomor_wa), jenis="live_chat_masuk",
             data={"nomor_wa": body.nomor_wa, "nama_kontak": body.nama_kontak, "jenis": "gambar", "isi_teks": None},
         )
         return {"ok": True, "disimpan": True}
@@ -299,17 +311,20 @@ def lapor_pesan(tenant_id: int, body: PesanBody, x_baileys_secret: str | None = 
         push_service.kirim_ke_role(
             tenant_id, ["admin", "staff"], "Live Chat",
             f"Pesan terkirim ke {body.nomor_wa} dari HP toko",
-            url="#/live-chat", jenis="live_chat_masuk",
+            url=_url_notif(body.nomor_wa), jenis="live_chat_masuk",
             data={"nomor_wa": body.nomor_wa, "nama_kontak": None, "jenis": "teks", "isi_teks": body.isi_teks},
         )
         return {"ok": True, "disimpan": True}
 
-    # arah == 'masuk' -- selalu simpan & picu notifikasi push "Live Chat -- {nama}".
+    # arah == 'masuk' -- selalu simpan & picu notifikasi push identitas pengirim
+    # (nama kontak kalau ada, nomor HP kalau tidak -- PERMINTAAN Owner: jangan
+    # ada embel-embel "Live Chat --", identitas pengirim saja sebagai judul,
+    # persis gaya aplikasi pesan modern).
     live_chat_db.simpan_pesan_teks_masuk(tenant_id, body.nomor_wa, body.nama_kontak, body.isi_teks, body.waktu_wa_epoch)
     preview = body.isi_teks if len(body.isi_teks) <= 80 else body.isi_teks[:77] + "..."
     push_service.kirim_ke_role(
-        tenant_id, ["admin", "staff"], f"Live Chat -- {body.nama_kontak or body.nomor_wa}",
-        preview, url="#/live-chat", jenis="live_chat_masuk",
+        tenant_id, ["admin", "staff"], body.nama_kontak or body.nomor_wa,
+        preview, url=_url_notif(body.nomor_wa), jenis="live_chat_masuk",
         data={"nomor_wa": body.nomor_wa, "nama_kontak": body.nama_kontak, "jenis": "teks", "isi_teks": body.isi_teks},
     )
     return {"ok": True, "disimpan": True}
