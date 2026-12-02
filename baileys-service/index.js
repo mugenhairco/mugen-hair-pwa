@@ -253,6 +253,7 @@ async function _pollSampaiTersambung(tenantId, percobaan = 0) {
       await backend
         .laporStatus(tenantId, "tersambung", { nomor_tersambung: _nomorDariJid(jid) })
         .catch((e) => console.error(`[tenant ${tenantId}] gagal lapor status:`, e.message));
+      _sinkronKontak(tenantId); // fire-and-forget, lihat docstring fungsinya
       return;
     }
   } catch (e) {
@@ -487,6 +488,55 @@ async function _ambilTenantTersambungRetry() {
   throw errorTerakhir;
 }
 
+// FITUR BARU Nama Kontak Live Chat (PERMINTAAN Owner): ambil daftar
+// kontak tersimpan di HP toko (address book, lewat GOWA GET /user/my/
+// contacts -- BUKAN nama profil WA yang customer set sendiri, GOWA
+// sendiri memprioritaskan nama address book itu persis seperti yang
+// ditampilkan WhatsApp Web biasa) lalu kirim ke backend untuk disimpan.
+// Best-effort TOTAL -- dipanggil "fire and forget" (tidak pernah
+// menunda/menggagalkan alur sambung/pesan yang memanggilnya), gagal di
+// sini cukup dicatat di log.
+async function _sinkronKontak(tenantId) {
+  try {
+    const hasil = await _gowaFetch("/user/my/contacts", {
+      headers: { "X-Device-Id": _idDeviceSaatIni(tenantId) },
+    });
+    const daftar = (hasil.results && hasil.results.data) || [];
+    const kontak = daftar
+      .filter((k) => k && k.name && !String(k.jid || "").endsWith("@g.us"))
+      .map((k) => ({ nomor_wa: _nomorDariJid(k.jid), nama: k.name }))
+      .filter((k) => k.nomor_wa);
+    if (!kontak.length) return;
+    await backend.kirimKontak(tenantId, kontak);
+    console.log(`[tenant ${tenantId}] sinkron ${kontak.length} nama kontak ke Live Chat.`);
+  } catch (e) {
+    console.error(`[tenant ${tenantId}] gagal sinkron kontak:`, e.message);
+  }
+}
+
+// Sinkron ulang berkala (PERMINTAAN Owner: kontak BARU yang ditambahkan
+// toko setelah sinkron pertama tetap ikut ter-update, tanpa perlu
+// restart service) -- setiap 6 jam, untuk SEMUA tenant yang sedang
+// tersambung. Dipasang sebagai interval top-level (bukan per-tenant
+// setTimeout) supaya tidak menumpuk timer kalau sebuah tenant
+// connect/disconnect berkali-kali.
+const _JEDA_SINKRON_KONTAK_MS = 6 * 60 * 60 * 1000;
+setInterval(() => {
+  (async () => {
+    let tenants;
+    try {
+      tenants = await backend.ambilTenantTersambung();
+    } catch (e) {
+      console.error("Gagal ambil daftar tenant untuk sinkron kontak berkala:", e.message);
+      return;
+    }
+    if (!Array.isArray(tenants)) return;
+    for (const { tenant_id: tenantId } of tenants) {
+      await _sinkronKontak(tenantId);
+    }
+  })().catch((e) => console.error("Sinkron kontak berkala gagal:", e.message));
+}, _JEDA_SINKRON_KONTAK_MS);
+
 async function _assertWebhookDiBoot(tenantId, idGowa) {
   try {
     await _gowaFetch(`/devices/${idGowa}/webhook`, {
@@ -538,6 +588,7 @@ async function _cariUlangDeviceLewatNomor(nomorTersambung) {
       try {
         await _gowaFetch(`/devices/${idKonvensi}/reconnect`, { method: "POST" });
         await _assertWebhookDiBoot(tenantId, idKonvensi);
+        _sinkronKontak(tenantId); // fire-and-forget, lihat docstring fungsinya
         return; // registry kebetulan tidak hilang -- device_id konvensi masih berlaku
       } catch (e) {
         if (!/not found/i.test(e.message)) {
@@ -564,6 +615,7 @@ async function _cariUlangDeviceLewatNomor(nomorTersambung) {
         _pasangRemapDevice(tenantId, ditemukan.id);
         console.log(`[tenant ${tenantId}] sesi lama ditemukan ulang, device_id GOWA sekarang: ${ditemukan.id}`);
         await _assertWebhookDiBoot(tenantId, ditemukan.id);
+        _sinkronKontak(tenantId); // fire-and-forget, lihat docstring fungsinya
         // Status TIDAK diubah -- tenant ini MEMANG masih tersambung, cuma
         // alamat device_id-nya berubah, bukan putus (tidak perlu QR baru).
       } catch (e) {

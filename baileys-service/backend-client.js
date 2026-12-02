@@ -76,4 +76,21 @@ async function laporDibaca(tenantId, nomorWa) {
   if (!r.ok) throw new Error(`laporDibaca gagal (HTTP ${r.status})`);
 }
 
-module.exports = { ambilTenantTersambung, laporStatus, laporPesan, laporDibaca };
+// FITUR BARU Nama Kontak Live Chat (PERMINTAAN Owner: "nama kontak yang
+// sudah tersimpan di WA toko tampil di Live Chat") -- dipanggil index.js
+// setelah device tersambung (scan QR baru MAUPUN reconnect boot) dan
+// berkala sesudahnya (lihat _sinkronKontak() di index.js), mengirim
+// daftar {nomor_wa, nama} hasil GET /user/my/contacts GOWA (address book
+// yang tersimpan di HP toko, BUKAN nama profil WA yang customer set
+// sendiri). Best-effort -- kegagalan di sini TIDAK PERNAH boleh
+// mengganggu alur sambung/pesan utama, lihat pemanggilnya.
+async function kirimKontak(tenantId, kontak) {
+  const r = await fetch(`${BACKEND_URL}/api/internal/baileys/kontak/${tenantId}`, {
+    method: "POST",
+    headers: _headers(),
+    body: JSON.stringify({ kontak }),
+  });
+  if (!r.ok) throw new Error(`kirimKontak gagal (HTTP ${r.status})`);
+}
+
+module.exports = { ambilTenantTersambung, laporStatus, laporPesan, laporDibaca, kirimKontak };

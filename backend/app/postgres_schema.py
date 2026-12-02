@@ -1863,6 +1863,10 @@ CREATE TABLE IF NOT EXISTS live_chat_kontak_meta (
 -- Rivoir, PERMINTAAN Owner) -- lihat docstring live_chat_db.py::
 -- tandai_dibaca_wa_asli()/list_kontak().
 ALTER TABLE live_chat_kontak_meta ADD COLUMN IF NOT EXISTS dibaca_hingga_waktu TEXT;
+-- FITUR BARU Nama Kontak Live Chat (PERMINTAAN Owner: "nama kontak yang
+-- sudah tersimpan di WA toko tampil di Live Chat") -- lihat docstring
+-- live_chat_db.py::simpan_nama_kontak_massal()/list_kontak().
+ALTER TABLE live_chat_kontak_meta ADD COLUMN IF NOT EXISTS nama_kontak TEXT;
 """
 
 

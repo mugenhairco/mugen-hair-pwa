@@ -168,6 +168,15 @@ class DibacaBody(BaseModel):
     nomor_wa: str
 
 
+class KontakItemBody(BaseModel):
+    nomor_wa: str
+    nama: str
+
+
+class KontakBody(BaseModel):
+    kontak: list[KontakItemBody]
+
+
 class PesanBody(BaseModel):
     arah: str  # 'masuk' / 'keluar'
     nomor_wa: str
@@ -318,4 +327,17 @@ def lapor_pesan(tenant_id: int, body: PesanBody, x_baileys_secret: str | None = 
 def lapor_dibaca(tenant_id: int, body: DibacaBody, x_baileys_secret: str | None = Header(default=None)):
     _wajib_secret_internal(x_baileys_secret)
     live_chat_db.tandai_dibaca_wa_asli(tenant_id, body.nomor_wa)
+    return {"ok": True}
+
+
+@internal_router.post("/kontak/{tenant_id}")
+def lapor_kontak(tenant_id: int, body: KontakBody, x_baileys_secret: str | None = Header(default=None)):
+    """FITUR BARU Nama Kontak Live Chat (PERMINTAAN Owner: "nama kontak
+    yang sudah tersimpan di WA toko tampil di Live Chat") -- dipanggil
+    baileys-service (index.js::_sinkronKontak()) setelah device tersambung
+    dan berkala sesudahnya, membawa daftar {nomor_wa, nama} hasil GET
+    /user/my/contacts GOWA (address book HP toko). Lihat docstring
+    live_chat_db.py::simpan_nama_kontak_massal()."""
+    _wajib_secret_internal(x_baileys_secret)
+    live_chat_db.simpan_nama_kontak_massal(tenant_id, [item.model_dump() for item in body.kontak])
     return {"ok": True}
