@@ -381,20 +381,32 @@ const PageProduk = (() => {
         }
       }
 
-      // REVISI UI/UX Premium: skeleton menggantikan teks "Memuat...".
-      produkListBody.innerHTML = "";
-      produkListBody.appendChild(MugenUI.skeleton("table", { cols: 5, rows: 4 }));
-      try {
-        const data = await MugenApi.get(url, { useCache: true });
-        if (!data.__offline) {
-          _simpanKeCache("daftar", MugenState.getUser().id, url, data);
-          MugenState.tandaiHalamanBersih("produk");
+      // BUGFIX (posisi scroll berpindah ke atas setelah Simpan/Hapus/Edit):
+      // refreshInto() (lihat ui.js) menggantikan pola innerHTML=""+skeleton
+      // manual di atas -- pola lama mengosongkan produkListBody SEBELUM
+      // fetch selesai, membuat tinggi kontainer menyusut drastis sesaat
+      // (skeleton jauh lebih pendek dari tabel asli) sehingga browser
+      // meng-klem scrollTop turun: begitu data asli kembali, posisi scroll
+      // TIDAK ikut pulih. refreshInto() menunda pengosongan DOM sampai data
+      // baru benar-benar siap, jadi tinggi kontainer tidak pernah menyusut
+      // di tengah proses.
+      await MugenUI.refreshInto(produkListBody, async () => {
+        try {
+          const data = await MugenApi.get(url, { useCache: true });
+          if (!data.__offline) {
+            _simpanKeCache("daftar", MugenState.getUser().id, url, data);
+            MugenState.tandaiHalamanBersih("produk");
+          }
+          produkList = Array.isArray(data) ? data : [];
+          renderTabelProduk();
+          const wrap = MugenUI.el("div");
+          if (data.__offline) wrap.appendChild(MugenUI.offlineBanner(data.__cachedAt));
+          wrap.appendChild(produkTableBox);
+          return wrap;
+        } catch (e) {
+          return MugenUI.errorState(e.message);
         }
-        renderDenganDataProduk(data);
-      } catch (e) {
-        produkListBody.innerHTML = "";
-        produkListBody.appendChild(MugenUI.errorState(e.message));
-      }
+      }, { skeleton: { kind: "table", cols: 5, rows: 4 } });
     }
 
     // ---------------------------------------------------------------
@@ -602,11 +614,17 @@ const PageProduk = (() => {
       })();
     }
 
+    // BUGFIX (posisi scroll berpindah ke atas setelah Koreksi/Hapus): dulu
+    // memanipulasi riwayatBody LANGSUNG (innerHTML="" lalu appendChild) --
+    // sekarang MEMBANGUN dan MENGEMBALIKAN node-nya saja, pemanggil yang
+    // memutuskan cara menukarnya ke riwayatBody (lihat loadRiwayat() di
+    // bawah, dipakai refreshInto() supaya tinggi kontainer tidak sempat
+    // menyusut di tengah proses fetch).
     function renderDenganDataRiwayat(data) {
-      riwayatBody.innerHTML = "";
-      if (data.__offline) riwayatBody.appendChild(MugenUI.offlineBanner(data.__cachedAt));
+      const wrap = MugenUI.el("div");
+      if (data.__offline) wrap.appendChild(MugenUI.offlineBanner(data.__cachedAt));
       const rows = Array.isArray(data) ? data : [];
-      riwayatBody.appendChild(MugenUI.buildTable(
+      wrap.appendChild(MugenUI.buildTable(
           [
             { key: "tanggal", label: "Tanggal", format: MugenUI.formatTanggal },
             { key: "nama_produk", label: "Produk" },
@@ -663,6 +681,7 @@ const PageProduk = (() => {
           rows,
           { emptyText: "Belum ada riwayat mutasi." },
         ));
+      return wrap;
     }
 
     async function loadRiwayat(opts = {}) {
@@ -676,25 +695,30 @@ const PageProduk = (() => {
       if (opts.bisaDariCache && !MugenState.halamanPerluRefresh("produk")) {
         const cached = _ambilDariCache("riwayat", MugenState.getUser().id, url);
         if (cached) {
-          renderDenganDataRiwayat(cached);
+          riwayatBody.innerHTML = "";
+          riwayatBody.appendChild(renderDenganDataRiwayat(cached));
           return;
         }
       }
 
-      // REVISI UI/UX Premium: skeleton menggantikan teks "Memuat...".
-      riwayatBody.innerHTML = "";
-      riwayatBody.appendChild(MugenUI.skeleton("table", { cols: 6, rows: 4 }));
-      try {
-        const data = await MugenApi.get(url, { useCache: true });
-        if (!data.__offline) {
-          _simpanKeCache("riwayat", MugenState.getUser().id, url, data);
-          MugenState.tandaiHalamanBersih("produk");
+      // BUGFIX (posisi scroll berpindah ke atas setelah Koreksi/Hapus):
+      // refreshInto() (lihat ui.js) menggantikan pola innerHTML=""+skeleton
+      // manual -- pola lama mengosongkan riwayatBody SEBELUM fetch selesai,
+      // membuat tinggi kontainer menyusut drastis sesaat sehingga browser
+      // meng-klem scrollTop turun dan tidak pernah pulih begitu data asli
+      // kembali.
+      await MugenUI.refreshInto(riwayatBody, async () => {
+        try {
+          const data = await MugenApi.get(url, { useCache: true });
+          if (!data.__offline) {
+            _simpanKeCache("riwayat", MugenState.getUser().id, url, data);
+            MugenState.tandaiHalamanBersih("produk");
+          }
+          return renderDenganDataRiwayat(data);
+        } catch (e) {
+          return MugenUI.errorState(e.message);
         }
-        renderDenganDataRiwayat(data);
-      } catch (e) {
-        riwayatBody.innerHTML = "";
-        riwayatBody.appendChild(MugenUI.errorState(e.message));
-      }
+      }, { skeleton: { kind: "table", cols: 6, rows: 4 } });
     }
 
     // REVISI UI/UX Premium (Contextual Loading): tanpa overlay layar penuh

@@ -347,21 +347,22 @@ const PageSuperadmin = (() => {
     const listBody = MugenUI.el("div");
     listCard.appendChild(listBody);
 
-    // REVISI UI/UX Premium: skeleton menggantikan teks "Memuat...".
+    // REVISI UI/UX Premium: refreshInto() (skeleton tabel + crossfade,
+    // TIDAK menghapus baris lama sebelum data baru siap -- mencegah posisi
+    // scroll melompat ke atas saat refresh dipicu aksi seperti Aktifkan/
+    // Nonaktifkan/Ubah Slug/Hapus) menggantikan pola innerHTML="" manual.
     async function loadTenantList() {
-      listBody.innerHTML = "";
-      listBody.appendChild(MugenUI.skeleton("table", { cols: 7, rows: 4 }));
-      try {
-        const [tenants, subs] = await Promise.all([
-          MugenApi.get("/api/superadmin/tenants"),
-          MugenApi.get("/api/superadmin/subscriptions"),
-        ]);
-        const subsByTenantId = {};
-        for (const s of subs) subsByTenantId[s.tenant_id] = s;
-        tenantList = tenants.map((t) => ({ ...t, subscription: subsByTenantId[t.id] || null }));
-        renderDashboardSummary();
-        listBody.innerHTML = "";
-        listBody.appendChild(MugenUI.buildTable(
+      await MugenUI.refreshInto(listBody, async () => {
+        try {
+          const [tenants, subs] = await Promise.all([
+            MugenApi.get("/api/superadmin/tenants"),
+            MugenApi.get("/api/superadmin/subscriptions"),
+          ]);
+          const subsByTenantId = {};
+          for (const s of subs) subsByTenantId[s.tenant_id] = s;
+          tenantList = tenants.map((t) => ({ ...t, subscription: subsByTenantId[t.id] || null }));
+          renderDashboardSummary();
+          return MugenUI.buildTable(
           [
             { key: "nama_barbershop", label: "Nama Barbershop" },
             { key: "slug", label: "Slug" },
@@ -537,11 +538,11 @@ const PageSuperadmin = (() => {
           ],
           tenantList,
           { emptyText: "Belum ada toko." },
-        ));
-      } catch (e) {
-        listBody.innerHTML = "";
-        listBody.appendChild(MugenUI.errorState(e.message));
-      }
+          );
+        } catch (e) {
+          return MugenUI.errorState(e.message);
+        }
+      }, { skeleton: { kind: "table", cols: 7, rows: 4 } });
     }
 
     // ---------------------------------------------------------------
