@@ -1246,7 +1246,7 @@ const PageBookPublic = (() => {
     const pesanServerLambatTimer = setTimeout(() => {
       body.appendChild(MugenUI.el("div", {
         style: "text-align:center;color:var(--text-dim);font-size:13px;margin-top:12px;padding:0 16px;",
-      }, "Server mengalami lambat loading di luar jam operasional. Mohon tunggu sebentar…"));
+      }, "Loading lebih lambat di luar jam operasional. Mohon tunggu sebentar hingga server kembali normal."));
     }, 3000);
 
     // ---- state ----
