@@ -393,6 +393,32 @@ app.listen(PORT, () => {
 // sebelumnya) + re-assert webhook URL/secret (jaga-jaga kalau container
 // Node restart tapi GOWA-nya reuse state lama), BUKAN memanggil
 // mulaiClient() penuh (itu akan minta QR baru).
+//
+// KETERBATASAN GOWA v9.11.0 yang SUDAH DIBUKTIKAN lewat investigasi nyata
+// (branch diagnostik terpisah, BUKAN dugaan): pemetaan device_id custom
+// kita ("tenant_<id>") TIDAK PERNAH disimpan GOWA ke mana pun yang
+// persisten (dicek langsung isi Postgres-nya -- cuma ada tabel
+// whatsmeow_* bawaan library, dikunci oleh JID asli, TIDAK ADA tabel
+// "registry" device_id sama sekali). Akibatnya /reconnect di atas SELALU
+// gagal "not found" setiap kali container ini restart, APAPUN sebabnya
+// (bukan cuma bangun dari tidur) -- device_id lama hilang total, sesi
+// WhatsApp lama jadi orphan (GOWA auto-connect-kan sendiri secara
+// internal, TAPI tidak bisa diakses lagi lewat device_id kita). Owner
+// SUDAH DIBERITAHU & MEMILIH menerima ini (Opsi A: terima keterbatasan,
+// operasikan dengan ekspektasi "tiap restart = scan QR ulang manual") --
+// TIDAK ada rencana memperbaiki akar masalah ini di kode Node, karena
+// akar masalahnya ada di GOWA sendiri, bukan di sini.
+//
+// Satu hal yang TETAP kita perbaiki (bukan coba "sembuhkan" limitasi di
+// atas, cuma jujurkan statusnya): SEBELUM fix ini, kalau /reconnect gagal
+// "not found", status di database backend TETAP 'tersambung' (nilai lama
+// dari sebelum restart) -- Owner lihat "Tersambung" di Live Chat padahal
+// kirim pesan pasti gagal diam-diam (404 device not found), BARU ketahuan
+// setelah pesan ke customer gagal terkirim. Begitu device_id dikonfirmasi
+// hilang (pesan error mengandung "not found", pola deteksi SAMA PERSIS
+// _pastikanDeviceAda di atas), langsung lapor 'terputus' ke backend --
+// Owner lihat status SEBENARNYA dan tahu harus klik "Hubungkan" (bikin
+// device_id baru + QR baru) TANPA perlu nunggu kiriman pesan gagal dulu.
 async function _ambilTenantTersambungRetry() {
   const PERCOBAAN_MAKS = 8;
   const JEDA_MS = 15000;
@@ -424,7 +450,14 @@ async function _ambilTenantTersambungRetry() {
       try {
         await _gowaFetch(`/devices/${id}/reconnect`, { method: "POST" });
       } catch (e) {
-        // best-effort
+        if (/not found/i.test(e.message)) {
+          // Device_id lama dikonfirmasi hilang (lihat catatan panjang di
+          // atas) -- jujurkan status ke Owner, jangan lanjut coba
+          // re-assert webhook (device memang tidak ada, pasti gagal juga).
+          await backend.laporStatus(tenantId, "terputus").catch(() => {});
+          return;
+        }
+        // Error lain (mis. GOWA belum selesai boot) -- best-effort, diamkan.
       }
       try {
         await _gowaFetch(`/devices/${id}/webhook`, {
