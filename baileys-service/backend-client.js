@@ -19,7 +19,11 @@ async function ambilTenantTersambung() {
   const r = await fetch(`${BACKEND_URL}/api/internal/baileys/tersambung`, { headers: _headers() });
   if (!r.ok) throw new Error(`ambilTenantTersambung gagal (HTTP ${r.status})`);
   const data = await r.json();
-  return data.tenant_id; // array of number
+  // REVISI (engine GOWA): dulu cuma array tenant_id polos -- sekarang ikut
+  // nomor_tersambung per tenant (lihat docstring live_chat_baileys_db.py::
+  // list_tenant_tersambung()), dipakai index.js mencari ulang device GOWA
+  // yang benar lewat GET /devices kalau device_id custom hilang restart.
+  return data.tenant; // array of {tenant_id, nomor_tersambung}
 }
 
 // ambilSesi()/simpanSesi() (blob JSON auth_state Baileys) DIHAPUS -- sejak

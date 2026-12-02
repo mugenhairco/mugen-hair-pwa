@@ -202,9 +202,12 @@ def list_tersambung(x_baileys_secret: str | None = Header(default=None)):
     """Dipanggil index.js SEKALI saat proses baileys-service baru boot --
     lihat docstring live_chat_baileys_db.list_tenant_tersambung() untuk
     kenapa ini perlu (socket aktif cuma hidup di memori proses Node.js,
-    hilang tiap restart/redeploy walau auth_state tersimpan aman)."""
+    hilang tiap restart/redeploy walau auth_state tersimpan aman), dan
+    kenapa `nomor_tersambung` ikut dikembalikan (dipakai index.js mencari
+    ulang device GOWA yang benar lewat GET /devices kalau device_id
+    custom hilang setelah restart)."""
     _wajib_secret_internal(x_baileys_secret)
-    return {"tenant_id": live_chat_baileys_db.list_tenant_tersambung()}
+    return {"tenant": live_chat_baileys_db.list_tenant_tersambung()}
 
 
 @internal_router.get("/sesi/{tenant_id}")

@@ -60,12 +60,60 @@ function _deviceId(tenantId) {
   return `tenant_${tenantId}`;
 }
 
+// SOLUSI B (investigasi nyata baca source Go GOWA, repo aldinokemal/
+// go-whatsapp-web-multidevice -- BUKAN dugaan): device_id custom kita
+// ("tenant_<id>") disimpan GOWA cuma di file SQLite lokal yang hardcode
+// (`src/config/settings.go`: `ChatStorageURI = "file:storages/
+// chatstorage.db"`, TIDAK ADA env var/flag untuk override -- sudah grep
+// SELURUH source, tidak ketemu) -- hilang TOTAL tiap container restart,
+// beda dari sesi WhatsApp asli (whatsmeow, lewat DB_URI kita ke Postgres,
+// SUDAH persisten terbukti). TAPI dari `device_manager.go::
+// LoadExistingDevices()`: begitu boot, GOWA tetap me-resume sesi lama itu
+// dari Postgres (fungsi whatsmeow `GetAllDevices()`) dan mendaftarkannya
+// ke struktur device yang SAMA yang dibaca `GET /devices` -- cuma dengan
+// ID = JID aslinya (`instance.ID()`, dikonfirmasi jadi nilai `session_id`
+// webhook juga, lihat `event_device.go:118`), BUKAN "tenant_<id>" lagi
+// (karena tidak ada slot registry "tenant_<id>" untuk dicocokkan -- slot
+// itu yang hilang, bukan sesinya). Jadi sesi lama TETAP HIDUP & BISA
+// dipakai lagi, device_id-nya saja yang berubah -- `_deviceIdTenant`/
+// `_tenantDeviceId` di bawah menyimpan pemetaan BARU ini di memori
+// (ditemukan ulang tiap boot lewat `GET /devices`, lihat boot-time
+// reconnect di bagian bawah file), dipakai menggantikan `_deviceId()`
+// polos di semua operasi SETELAH koneksi awal (kirim pesan, putuskan,
+// routing webhook masuk) supaya TIDAK perlu scan QR ulang padahal
+// sesinya sendiri masih valid.
+const _deviceIdTenant = new Map(); // tenantId -> device_id GOWA yang SEDANG berlaku
+const _tenantDeviceId = new Map(); // device_id GOWA -> tenantId (kebalikannya, untuk webhook masuk)
+
+function _idDeviceSaatIni(tenantId) {
+  return _deviceIdTenant.get(tenantId) || _deviceId(tenantId);
+}
+
+function _pasangRemapDevice(tenantId, idGowaAsli) {
+  _lepasRemapDevice(tenantId);
+  _deviceIdTenant.set(tenantId, idGowaAsli);
+  _tenantDeviceId.set(idGowaAsli, tenantId);
+}
+
+function _lepasRemapDevice(tenantId) {
+  const idLama = _deviceIdTenant.get(tenantId);
+  if (idLama) _tenantDeviceId.delete(idLama);
+  _deviceIdTenant.delete(tenantId);
+}
+
 // BUGFIX (dibuktikan lewat uji coba nyata branch diagnostik claude/diag-
 // gowa-test): payload webhook GOWA ternyata TERBALIK dari asumsi awal --
 // field top-level `device_id` berisi JID WhatsApp NYATA device itu (mis.
 // "6282371348008@s.whatsapp.net"), BUKAN device_id yang kita set sendiri.
 // Device_id kita ("tenant_<tenantId>") justru ada di field `session_id`.
+//
+// REVISI (Solusi B, lihat catatan `_deviceIdTenant` di atas): setelah
+// device_id di-remap pasca-restart, `session_id` webhook berisi ID GOWA
+// yang BARU (JID asli), bukan lagi "tenant_<id>" -- cek pemetaan balik
+// dulu SEBELUM fallback ke pola "tenant_" lama (yang tetap berlaku untuk
+// device yang baru connect/belum pernah di-remap).
 function _tenantIdDariSessionId(sessionId) {
+  if (_tenantDeviceId.has(sessionId)) return _tenantDeviceId.get(sessionId);
   const n = Number((sessionId || "").replace(/^tenant_/, ""));
   return Number.isFinite(n) ? n : null;
 }
@@ -165,6 +213,10 @@ async function mulaiClient(tenantId) {
 }
 
 async function _mulaiClientSekaliJalan(tenantId) {
+  // Pairing BARU dari nol (klik "Hubungkan") -- lepas remap lama kalau ada
+  // (lihat catatan _deviceIdTenant di atas), device_id konvensi "tenant_
+  // <id>" dipakai lagi mulai dari sini.
+  _lepasRemapDevice(tenantId);
   await _pastikanDeviceAda(tenantId);
   const id = _deviceId(tenantId);
 
@@ -249,9 +301,12 @@ app.post("/tenant/:tenantId/kirim", express.json(), async (req, res) => {
   let entry = idempotency_key ? _pesanTerkirimCache.get(idempotency_key) : null;
   if (!entry) {
     entry = {
+      // Solusi B: pakai ID GOWA yang SEDANG berlaku (hasil remap pasca-restart
+      // kalau ada), bukan konvensi "tenant_<id>" mentah -- lihat catatan
+      // _deviceIdTenant di atas.
       promise: _gowaFetch("/send/message", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-Device-Id": _deviceId(tenantId) },
+        headers: { "Content-Type": "application/json", "X-Device-Id": _idDeviceSaatIni(tenantId) },
         body: JSON.stringify({ phone: `${nomor_wa}@s.whatsapp.net`, message: pesan }),
       }),
       waktu: Date.now(),
@@ -272,11 +327,12 @@ app.post("/tenant/:tenantId/kirim", express.json(), async (req, res) => {
 app.post("/tenant/:tenantId/putuskan", async (req, res) => {
   const tenantId = Number(req.params.tenantId);
   try {
-    await _gowaFetch(`/devices/${_deviceId(tenantId)}/logout`, { method: "POST" });
+    await _gowaFetch(`/devices/${_idDeviceSaatIni(tenantId)}/logout`, { method: "POST" });
   } catch (e) {
     // Best-effort -- tetap balas ok ke backend walau device sudah mati/
     // tidak ditemukan, sama pola kode lama.
   }
+  _lepasRemapDevice(tenantId); // slate bersih -- connect berikutnya pakai device_id konvensi lagi
   res.json({ ok: true });
 });
 
@@ -309,6 +365,7 @@ app.post("/webhook/gowa", express.raw({ type: "*/*", limit: "20mb" }), async (re
   if (tenantId === null) return;
 
   if (body.event === "device.logged_out") {
+    _lepasRemapDevice(tenantId); // device benar2 dicabut -- bersihkan remap, jangan nyangkut di memori
     await backend.laporStatus(tenantId, "terputus").catch(() => {});
     return;
   }
@@ -389,36 +446,31 @@ app.listen(PORT, () => {
 // baileys-service di-deploy ulang, kirim & terima pesan error "tidak bisa
 // terhubung"): device yang sudah login TIDAK PERLU scan QR ulang -- sesi
 // tersimpan aman di DB_URI Postgres GOWA. Dipanggil SEKALI saat proses
-// baru boot: reconnect (best-effort, device sudah ada dari sesi
-// sebelumnya) + re-assert webhook URL/secret (jaga-jaga kalau container
-// Node restart tapi GOWA-nya reuse state lama), BUKAN memanggil
-// mulaiClient() penuh (itu akan minta QR baru).
+// baru boot untuk tiap tenant yang sebelumnya 'tersambung'.
 //
-// KETERBATASAN GOWA v9.11.0 yang SUDAH DIBUKTIKAN lewat investigasi nyata
-// (branch diagnostik terpisah, BUKAN dugaan): pemetaan device_id custom
-// kita ("tenant_<id>") TIDAK PERNAH disimpan GOWA ke mana pun yang
-// persisten (dicek langsung isi Postgres-nya -- cuma ada tabel
-// whatsmeow_* bawaan library, dikunci oleh JID asli, TIDAK ADA tabel
-// "registry" device_id sama sekali). Akibatnya /reconnect di atas SELALU
-// gagal "not found" setiap kali container ini restart, APAPUN sebabnya
-// (bukan cuma bangun dari tidur) -- device_id lama hilang total, sesi
-// WhatsApp lama jadi orphan (GOWA auto-connect-kan sendiri secara
-// internal, TAPI tidak bisa diakses lagi lewat device_id kita). Owner
-// SUDAH DIBERITAHU & MEMILIH menerima ini (Opsi A: terima keterbatasan,
-// operasikan dengan ekspektasi "tiap restart = scan QR ulang manual") --
-// TIDAK ada rencana memperbaiki akar masalah ini di kode Node, karena
-// akar masalahnya ada di GOWA sendiri, bukan di sini.
-//
-// Satu hal yang TETAP kita perbaiki (bukan coba "sembuhkan" limitasi di
-// atas, cuma jujurkan statusnya): SEBELUM fix ini, kalau /reconnect gagal
-// "not found", status di database backend TETAP 'tersambung' (nilai lama
-// dari sebelum restart) -- Owner lihat "Tersambung" di Live Chat padahal
-// kirim pesan pasti gagal diam-diam (404 device not found), BARU ketahuan
-// setelah pesan ke customer gagal terkirim. Begitu device_id dikonfirmasi
-// hilang (pesan error mengandung "not found", pola deteksi SAMA PERSIS
-// _pastikanDeviceAda di atas), langsung lapor 'terputus' ke backend --
-// Owner lihat status SEBENARNYA dan tahu harus klik "Hubungkan" (bikin
-// device_id baru + QR baru) TANPA perlu nunggu kiriman pesan gagal dulu.
+// SOLUSI B (investigasi nyata baca source Go GOWA -- lihat catatan
+// panjang di _deviceIdTenant/device manager di atas file ini): device_id
+// custom kita ("tenant_<id>") SELALU hilang tiap restart (registry-nya
+// cuma SQLite lokal, hardcode, tidak ada cara arahkan ke Postgres) --
+// tapi sesi WhatsApp aslinya (whatsmeow, lewat DB_URI kita ke Postgres)
+// TETAP auto-reconnect sendiri oleh GOWA, cuma dengan ID BARU (JID asli,
+// BUKAN "tenant_<id>" lagi). Jadi alur boot sekarang:
+//   1. Coba /reconnect dengan ID konvensi dulu (jaga-jaga kalau registry
+//      KEBETULAN tidak hilang, mis. proses Node restart tapi container
+//      GOWA-nya tidak) -- kalau sukses, selesai.
+//   2. Kalau gagal "not found": cari ulang device yang BENAR lewat
+//      GET /devices, cocokkan nomor HP-nya dengan `nomor_tersambung` yang
+//      SUDAH tersimpan di backend kita -- kalau ketemu, pasang remap
+//      (_pasangRemapDevice) dan pakai ID itu untuk SEMUA operasi
+//      berikutnya (kirim pesan, webhook masuk, dst, lihat _idDeviceSaatIni/
+//      _tenantIdDariSessionId). TIDAK scan QR baru, TIDAK buat device
+//      baru -- device yang GOWA buat otomatis itu DIPAKAI, bukan diganti.
+//   3. Kalau TIDAK ketemu sama sekali di GET /devices (sesi memang benar2
+//      sudah tidak ada di GOWA, bukan cuma device_id-nya yang hilang) --
+//      BARU lapor 'terputus' ke backend, supaya Owner tahu harus klik
+//      "Hubungkan" (scan QR baru benar-benar diperlukan di kasus ini).
+// Re-assert webhook URL/secret dilakukan di kedua kasus sukses (1 & 2),
+// jaga-jaga webhook lama tidak terbawa restart.
 async function _ambilTenantTersambungRetry() {
   const PERCOBAAN_MAKS = 8;
   const JEDA_MS = 15000;
@@ -435,42 +487,78 @@ async function _ambilTenantTersambungRetry() {
   throw errorTerakhir;
 }
 
-(async () => {
-  let tenantIds;
+async function _assertWebhookDiBoot(tenantId, idGowa) {
   try {
-    tenantIds = await _ambilTenantTersambungRetry();
+    await _gowaFetch(`/devices/${idGowa}/webhook`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        webhook_url: _webhookUrlSendiri(),
+        webhook_secret: WEBHOOK_SECRET,
+        webhook_events: "message,device.logged_out",
+      }),
+    });
+  } catch (e) {
+    console.error(`[tenant ${tenantId}] gagal re-assert webhook saat boot:`, e.message);
+  }
+}
+
+// Cari device di GET /devices yang nomornya cocok dengan nomor yang SUDAH
+// tersambung sebelumnya -- id device yang dibuat GOWA otomatis dari sesi
+// whatsmeow lama berupa JID asli (mis. "6282371348008@s.whatsapp.net"),
+// _nomorDariJid() menormalkannya jadi nomor polos untuk dibandingkan.
+async function _cariUlangDeviceLewatNomor(nomorTersambung) {
+  const daftar = await _gowaFetch("/devices");
+  const semua = (daftar && daftar.results) || [];
+  const nomorDicari = _nomorDariJid(nomorTersambung);
+  return semua.find((d) => _nomorDariJid(d && d.id) === nomorDicari) || null;
+}
+
+(async () => {
+  let tenants;
+  try {
+    tenants = await _ambilTenantTersambungRetry();
   } catch (e) {
     console.error("Gagal ambil daftar tenant tersambung saat boot, menyerah:", e.message);
     return;
   }
-  for (const tenantId of tenantIds) {
+  for (const { tenant_id: tenantId, nomor_tersambung: nomorTersambung } of tenants) {
     console.log(`[tenant ${tenantId}] menyambung ulang otomatis setelah restart...`);
     (async () => {
-      const id = _deviceId(tenantId);
+      const idKonvensi = _deviceId(tenantId);
       try {
-        await _gowaFetch(`/devices/${id}/reconnect`, { method: "POST" });
+        await _gowaFetch(`/devices/${idKonvensi}/reconnect`, { method: "POST" });
+        await _assertWebhookDiBoot(tenantId, idKonvensi);
+        return; // registry kebetulan tidak hilang -- device_id konvensi masih berlaku
       } catch (e) {
-        if (/not found/i.test(e.message)) {
-          // Device_id lama dikonfirmasi hilang (lihat catatan panjang di
-          // atas) -- jujurkan status ke Owner, jangan lanjut coba
-          // re-assert webhook (device memang tidak ada, pasti gagal juga).
+        if (!/not found/i.test(e.message)) {
+          console.error(`[tenant ${tenantId}] gagal reconnect (bukan 'device not found', dibiarkan):`, e.message);
+          return; // error lain (mis. GOWA belum selesai boot) -- best-effort, jangan simpulkan terputus
+        }
+      }
+
+      // Device_id konvensi dikonfirmasi hilang (lihat catatan panjang di
+      // atas) -- cari ulang sesi lama lewat nomor HP-nya, JANGAN langsung
+      // anggap terputus (poin 4 plan Owner: beda "alamat berubah" vs
+      // "benar-benar dicabut").
+      if (!nomorTersambung) {
+        await backend.laporStatus(tenantId, "terputus").catch(() => {});
+        return;
+      }
+      try {
+        const ditemukan = await _cariUlangDeviceLewatNomor(nomorTersambung);
+        if (!ditemukan) {
+          console.log(`[tenant ${tenantId}] sesi lama (${nomorTersambung}) tidak ditemukan di GET /devices -- benar-benar terputus.`);
           await backend.laporStatus(tenantId, "terputus").catch(() => {});
           return;
         }
-        // Error lain (mis. GOWA belum selesai boot) -- best-effort, diamkan.
-      }
-      try {
-        await _gowaFetch(`/devices/${id}/webhook`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            webhook_url: _webhookUrlSendiri(),
-            webhook_secret: WEBHOOK_SECRET,
-            webhook_events: "message,device.logged_out",
-          }),
-        });
+        _pasangRemapDevice(tenantId, ditemukan.id);
+        console.log(`[tenant ${tenantId}] sesi lama ditemukan ulang, device_id GOWA sekarang: ${ditemukan.id}`);
+        await _assertWebhookDiBoot(tenantId, ditemukan.id);
+        // Status TIDAK diubah -- tenant ini MEMANG masih tersambung, cuma
+        // alamat device_id-nya berubah, bukan putus (tidak perlu QR baru).
       } catch (e) {
-        console.error(`[tenant ${tenantId}] gagal re-assert webhook saat boot:`, e.message);
+        console.error(`[tenant ${tenantId}] gagal cari ulang device lewat GET /devices:`, e.message);
       }
     })().catch((e) => console.error(`[tenant ${tenantId}] gagal menyambung ulang otomatis:`, e.message));
   }

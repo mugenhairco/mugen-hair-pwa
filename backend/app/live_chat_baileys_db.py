@@ -155,7 +155,7 @@ def set_auth_state(tenant_id: int, auth_state_json: str):
     _upsert(tenant_id, auth_state=auth_state_json)
 
 
-def list_tenant_tersambung() -> list[int]:
+def list_tenant_tersambung() -> list[dict]:
     """BUGFIX (laporan Owner: setelah baileys-service di-deploy ulang, kirim
     & terima pesan error "tidak bisa terhubung"): proses Node.js baileys-
     service memegang socket Baileys AKTIF cuma di memori (`sockets` Map di
@@ -166,12 +166,24 @@ def list_tenant_tersambung() -> list[int]:
     diam saja sampai Owner (atau siapa pun) kebetulan membuka halaman Live
     Chat dan klik "Hubungkan" lagi. Dipakai index.js SAAT BOOT untuk
     menyambung ulang semua tenant 'tersambung' secara otomatis, pakai
-    auth_state yang sudah ada -- TIDAK perlu scan QR ulang."""
+    auth_state yang sudah ada -- TIDAK perlu scan QR ulang.
+
+    REVISI (engine GOWA -- investigasi nyata baca source Go GOWA, bukan
+    dugaan): `device_id` custom kita ("tenant_<id>") disimpan GOWA di
+    file SQLite lokal (`storages/chatstorage.db`, hardcode, tidak ada
+    cara arahkan ke Postgres) -- hilang TOTAL tiap container restart,
+    BEDA dari sesi WhatsApp asli (whatsmeow, lewat DB_URI kita ke
+    Postgres, SUDAH persisten). Akibatnya begitu restart, GOWA tetap
+    auto-connect sesi lama TAPI dengan ID = JID asli (BUKAN device_id
+    kita lagi) -- index.js perlu `nomor_tersambung` di sini untuk bisa
+    mencari ulang device yang BENAR via GET /devices (cocokkan nomor),
+    makanya sekarang ikut dikembalikan per tenant (bukan cuma tenant_id
+    polos seperti sebelumnya)."""
     with get_conn() as conn:
         rows = conn.execute(
-            "SELECT tenant_id FROM live_chat_baileys_sesi WHERE status = ?", (STATUS_TERSAMBUNG,)
+            "SELECT tenant_id, nomor_tersambung FROM live_chat_baileys_sesi WHERE status = ?", (STATUS_TERSAMBUNG,)
         ).fetchall()
-    return [r["tenant_id"] for r in rows]
+    return [{"tenant_id": r["tenant_id"], "nomor_tersambung": r["nomor_tersambung"]} for r in rows]
 
 
 def hapus_sesi(tenant_id: int):
