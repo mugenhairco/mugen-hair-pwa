@@ -522,6 +522,15 @@ async function _cariUlangDeviceLewatNomor(nomorTersambung) {
     console.error("Gagal ambil daftar tenant tersambung saat boot, menyerah:", e.message);
     return;
   }
+  // BUGFIX (CRASH nyata di produksi: "TypeError: tenants is not iterable"
+  // -- backend-client.js SEKARANG sudah melempar error eksplisit kalau
+  // bentuknya salah (ditangkap try/catch di atas), TAPI jaga-jaga dobel di
+  // sini juga -- for...of di bawah TIDAK PERNAH boleh menjatuhkan seluruh
+  // proses Node cuma karena bentuk respons tidak terduga).
+  if (!Array.isArray(tenants)) {
+    console.error("Gagal ambil daftar tenant tersambung saat boot: bentuk respons bukan array, dibatalkan.");
+    return;
+  }
   for (const { tenant_id: tenantId, nomor_tersambung: nomorTersambung } of tenants) {
     console.log(`[tenant ${tenantId}] menyambung ulang otomatis setelah restart...`);
     (async () => {

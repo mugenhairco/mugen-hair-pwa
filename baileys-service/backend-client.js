@@ -23,6 +23,18 @@ async function ambilTenantTersambung() {
   // nomor_tersambung per tenant (lihat docstring live_chat_baileys_db.py::
   // list_tenant_tersambung()), dipakai index.js mencari ulang device GOWA
   // yang benar lewat GET /devices kalau device_id custom hilang restart.
+  //
+  // BUGFIX (terjadi nyata di produksi: Node CRASH total "tenants is not
+  // iterable" saat index.js sempat redeploy lebih dulu dari backend --
+  // backend LAMA masih balas bentuk `{tenant_id: [...]}`, `data.tenant`
+  // jadi undefined, dan pemanggilnya langsung `for...of` tanpa cek):
+  // validasi bentuknya DI SINI -- kalau tidak sesuai array, lempar error
+  // eksplisit supaya ditangkap _ambilTenantTersambungRetry() (coba lagi
+  // dengan jeda, SAMA seperti gagal HTTP biasa), bukan diam-diam balas
+  // undefined yang bikin pemanggil crash.
+  if (!Array.isArray(data.tenant)) {
+    throw new Error("ambilTenantTersambung: bentuk respons backend tidak sesuai (data.tenant bukan array)");
+  }
   return data.tenant; // array of {tenant_id, nomor_tersambung}
 }
 
