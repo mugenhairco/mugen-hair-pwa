@@ -138,6 +138,17 @@ def init_live_chat_db():
         kolom_meta = [r["name"] for r in conn.execute("PRAGMA table_info(live_chat_kontak_meta)").fetchall()]
         if "dibaca_hingga_waktu" not in kolom_meta:
             conn.execute("ALTER TABLE live_chat_kontak_meta ADD COLUMN dibaca_hingga_waktu TEXT")
+        # FITUR BARU Nama Kontak Live Chat (PERMINTAAN Owner: "nama kontak
+        # yang sudah tersimpan di WA toko tampil di Live Chat") -- nama
+        # address book yang disinkron baileys-service dari GOWA (GET
+        # /user/my/contacts, lihat docstring simpan_nama_kontak_massal()
+        # di bawah). DISENGAJA di tabel meta ini (properti KONTAK, bukan
+        # properti satu pesan) -- bukan kolom live_chat_pesan.nama_kontak
+        # yang sudah ada (itu tetap dibiarkan apa adanya, diam-diam selalu
+        # kosong sejak migrasi GOWA, lihat list_kontak() untuk bagaimana
+        # keduanya digabung).
+        if "nama_kontak" not in kolom_meta:
+            conn.execute("ALTER TABLE live_chat_kontak_meta ADD COLUMN nama_kontak TEXT")
 
 
 # ---------------------------------------------------------------------------
@@ -374,7 +385,7 @@ def list_kontak(tenant_id: int) -> list:
         for r in rows:
             batas_gabungan = _batas_dibaca_gabungan(conn, tenant_id, r["nomor_wa"])
             meta = conn.execute(
-                "SELECT penting FROM live_chat_kontak_meta WHERE tenant_id = ? AND nomor_wa = ?",
+                "SELECT penting, nama_kontak FROM live_chat_kontak_meta WHERE tenant_id = ? AND nomor_wa = ?",
                 (tenant_id, r["nomor_wa"]),
             ).fetchone()
             if batas_gabungan:
@@ -393,7 +404,13 @@ def list_kontak(tenant_id: int) -> list:
                 ).fetchone()["n"]
             hasil.append({
                 "nomor_wa": r["nomor_wa"],
-                "nama_kontak": r["nama_kontak"],
+                # FITUR BARU Nama Kontak Live Chat (PERMINTAAN Owner): utamakan
+                # nama address book HP toko (live_chat_kontak_meta.nama_kontak,
+                # hasil sinkronisasi GOWA -- lihat simpan_nama_kontak_massal())
+                # atas nama per-pesan lama (live_chat_pesan.nama_kontak, SELALU
+                # kosong sejak migrasi GOWA, dibiarkan ada untuk kompatibilitas
+                # mundur kalau suatu saat terisi lagi dari sumber lain).
+                "nama_kontak": (meta["nama_kontak"] if meta and meta["nama_kontak"] else r["nama_kontak"]),
                 "preview": "📷 Gambar" if r["jenis"] == "gambar" else (r["isi_teks"] or ""),
                 "waktu_terakhir": r["waktu"],
                 "belum_dibuka": belum_dibuka,
@@ -427,6 +444,28 @@ def set_penting(tenant_id: int, nomor_wa: str, penting: bool):
             "ON CONFLICT(tenant_id, nomor_wa) DO UPDATE SET penting = excluded.penting",
             (tenant_id, nomor_wa, int(penting)),
         )
+
+
+def simpan_nama_kontak_massal(tenant_id: int, daftar: list[dict]):
+    """FITUR BARU Nama Kontak Live Chat (PERMINTAAN Owner) -- upsert
+    {nomor_wa, nama} hasil sinkronisasi baileys-service dari address book
+    HP toko (lihat docstring kolom nama_kontak di init_live_chat_db()).
+    Dipanggil BERKALA (bukan cuma sekali, lihat index.js::_sinkronKontak())
+    -- SELALU timpa dengan nilai terbaru (bukan cuma isi kalau masih
+    kosong), supaya penggantian nama di HP toko ikut terlihat di Live
+    Chat tanpa intervensi manual apa pun. Baris meta dibuat kalau belum
+    ada (pola upsert SAMA PERSIS set_penting() di atas)."""
+    with get_conn() as conn:
+        for item in daftar:
+            nomor_wa = (item.get("nomor_wa") or "").strip()
+            nama = (item.get("nama") or "").strip()
+            if not nomor_wa or not nama:
+                continue
+            conn.execute(
+                "INSERT INTO live_chat_kontak_meta (tenant_id, nomor_wa, penting, nama_kontak) VALUES (?, ?, 0, ?) "
+                "ON CONFLICT(tenant_id, nomor_wa) DO UPDATE SET nama_kontak = excluded.nama_kontak",
+                (tenant_id, nomor_wa, nama),
+            )
 
 
 def hapus_percakapan(tenant_id: int, nomor_wa: str) -> int:
