@@ -289,18 +289,22 @@ const PageDashboardOwner = (() => {
         catcher.addEventListener("touchstart", (e) => { tampilkanDi(e.touches[0].clientX); e.preventDefault(); }, { passive: false });
         catcher.addEventListener("touchmove", (e) => { tampilkanDi(e.touches[0].clientX); e.preventDefault(); }, { passive: false });
         catcher.addEventListener("touchend", sembunyikanGp);
+        return wrap;
       }
 
+      // REVISI UI/UX Premium: refreshInto() (skeleton + crossfade, TANPA
+      // mengosongkan chartWrap sebelum fetch selesai -- lihat catatan di
+      // deklarasi chartWrap di atas) menggantikan pola lama innerHTML=""+
+      // skeleton manual SEBELUM await.
       async function muatGp(hari) {
-        chartWrap.innerHTML = "";
-        chartWrap.appendChild(MugenUI.skeleton("card", { lines: 2 }));
-        try {
-          const data = await MugenApi.get(`/api/dashboard/owner/pendapatan-harian?hari=${hari}`, { useCache: true });
-          gambar(data, hari);
-        } catch (e) {
-          chartWrap.innerHTML = "";
-          chartWrap.appendChild(MugenUI.errorState(e.message));
-        }
+        await MugenUI.refreshInto(chartWrap, async () => {
+          try {
+            const data = await MugenApi.get(`/api/dashboard/owner/pendapatan-harian?hari=${hari}`, { useCache: true });
+            return gambar(data, hari);
+          } catch (e) {
+            return MugenUI.errorState(e.message);
+          }
+        }, { skeleton: { kind: "card", lines: 2 } });
       }
 
       btn7.addEventListener("click", () => {
