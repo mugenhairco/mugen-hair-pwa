@@ -1236,6 +1236,19 @@ const PageBookPublic = (() => {
     page.appendChild(bodyViewport);
     body.appendChild(MugenUI.skeleton("card", { lines: 3 })); // skeleton selagi barbers/services/pengaturan dimuat
 
+    // PERMINTAAN Owner: backend (Render free-tier) bisa "tidur" di luar jam
+    // operasional -- request pertama ke endpoint /pengaturan di bawah jadi
+    // yang membangunkannya (cold start, puluhan detik). Kalau lewat batas
+    // waktu ini TANPA pesan apa pun, customer bisa mengira halaman error/
+    // nge-hang. Pesan HANYA muncul kalau memang lambat (timer dibatalkan di
+    // bawah begitu respons pertama datang) -- loading normal (backend sudah
+    // bangun) tidak pernah menampilkannya sama sekali.
+    const pesanServerLambatTimer = setTimeout(() => {
+      body.appendChild(MugenUI.el("div", {
+        style: "text-align:center;color:var(--text-dim);font-size:13px;margin-top:12px;padding:0 16px;",
+      }, "Loading lebih lambat di luar jam operasional. Mohon tunggu sebentar hingga server kembali normal."));
+    }, 3000);
+
     // ---- state ----
     let step = 1;
     const TOTAL_STEP = 6; // Choose Barber, Choose Service, Select Date, Select Time, Your Details, Payment
@@ -1272,10 +1285,12 @@ const PageBookPublic = (() => {
         MugenBrand.refresh(),
       ]);
     } catch (e) {
+      clearTimeout(pesanServerLambatTimer);
       body.innerHTML = ""; // buang skeleton sebelum tampilkan error
       body.appendChild(errorStateRetry("Failed to load the booking form: " + e.message, () => { root.innerHTML = ""; renderWizard(root); }));
       return;
     }
+    clearTimeout(pesanServerLambatTimer);
 
     // Feature Gating "booking_online": paket tenant ini tidak menyertakan
     // fitur ini -- endpoint /pengaturan sengaja membalas payload PENDEK
