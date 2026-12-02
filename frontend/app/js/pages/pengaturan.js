@@ -524,18 +524,22 @@ const PagePengaturan = (() => {
             return;
           }
         }
-        tierListBody.innerHTML = "";
-        tierListBody.appendChild(MugenUI.skeleton("table", { cols: 3, rows: 3 }));
-        try {
-          const tiers = await MugenApi.get("/api/pengaturan/bonus-tiers");
-          _simpanKeCache("bonus_tiers", MugenState.getUser().id, tiers);
-          MugenState.tandaiHalamanBersih("pengaturan");
-          tierListBody.innerHTML = "";
-          tierListBody.appendChild(tabelTiers(tiers));
-        } catch (e) {
-          tierListBody.innerHTML = "";
-          tierListBody.appendChild(MugenUI.errorState(e.message));
-        }
+        // BUGFIX (posisi scroll berpindah ke atas setelah Simpan/Hapus
+        // tier bonus): refreshInto() membiarkan tabel LAMA tetap tampil
+        // sampai data baru siap, baru menukarnya sekali jalan (synchronous)
+        // -- menggantikan pola innerHTML="" ganda yang sempat membuat
+        // kontainer `.content` menyusut sesaat lalu melebar lagi, bikin
+        // browser mengklem scrollTop turun tanpa pernah pulih sendiri.
+        await MugenUI.refreshInto(tierListBody, async () => {
+          try {
+            const tiers = await MugenApi.get("/api/pengaturan/bonus-tiers");
+            _simpanKeCache("bonus_tiers", MugenState.getUser().id, tiers);
+            MugenState.tandaiHalamanBersih("pengaturan");
+            return tabelTiers(tiers);
+          } catch (e) {
+            return MugenUI.errorState(e.message);
+          }
+        }, { skeleton: { kind: "table", cols: 3, rows: 3 } });
       }
 
       btnTierSimpan.addEventListener("click", async () => {
@@ -1157,19 +1161,20 @@ const PagePengaturan = (() => {
             return;
           }
         }
-        listBody.innerHTML = "";
-        listBody.appendChild(MugenUI.skeleton("table", { cols: 8, rows: 4 }));
-        try {
-          const rows = await MugenApi.get("/api/pengaturan/barber");
-          rows.sort((a, b) => (a.urutan || 0) - (b.urutan || 0) || a.nama.localeCompare(b.nama));
-          _simpanKeCache("barber", MugenState.getUser().id, rows);
-          MugenState.tandaiHalamanBersih("pengaturan");
-          listBody.innerHTML = "";
-          listBody.appendChild(tabelKaryawan(rows));
-        } catch (e) {
-          listBody.innerHTML = "";
-          listBody.appendChild(MugenUI.errorState(e.message));
-        }
+        // BUGFIX (posisi scroll berpindah ke atas setelah Simpan/Hapus/
+        // Ubah Urutan karyawan): refreshInto() -- lihat catatan panjang
+        // di loadTiers() di atas, pola SAMA PERSIS.
+        await MugenUI.refreshInto(listBody, async () => {
+          try {
+            const rows = await MugenApi.get("/api/pengaturan/barber");
+            rows.sort((a, b) => (a.urutan || 0) - (b.urutan || 0) || a.nama.localeCompare(b.nama));
+            _simpanKeCache("barber", MugenState.getUser().id, rows);
+            MugenState.tandaiHalamanBersih("pengaturan");
+            return tabelKaryawan(rows);
+          } catch (e) {
+            return MugenUI.errorState(e.message);
+          }
+        }, { skeleton: { kind: "table", cols: 8, rows: 4 } });
       }
       loadList(opts);
     }
@@ -1370,19 +1375,20 @@ const PagePengaturan = (() => {
             return;
           }
         }
-        listBody.innerHTML = "";
-        listBody.appendChild(MugenUI.skeleton("table", { cols: 7, rows: 4 }));
-        try {
-          const rows = await MugenApi.get("/api/pengaturan/service");
-          rows.sort((a, b) => (a.urutan || 0) - (b.urutan || 0) || a.nama.localeCompare(b.nama));
-          _simpanKeCache("layanan", MugenState.getUser().id, rows);
-          MugenState.tandaiHalamanBersih("pengaturan");
-          listBody.innerHTML = "";
-          listBody.appendChild(tabelLayanan(rows));
-        } catch (e) {
-          listBody.innerHTML = "";
-          listBody.appendChild(MugenUI.errorState(e.message));
-        }
+        // BUGFIX (posisi scroll berpindah ke atas setelah Simpan/Hapus/
+        // Ubah Urutan layanan): refreshInto() -- lihat catatan panjang
+        // di loadTiers() di atas, pola SAMA PERSIS.
+        await MugenUI.refreshInto(listBody, async () => {
+          try {
+            const rows = await MugenApi.get("/api/pengaturan/service");
+            rows.sort((a, b) => (a.urutan || 0) - (b.urutan || 0) || a.nama.localeCompare(b.nama));
+            _simpanKeCache("layanan", MugenState.getUser().id, rows);
+            MugenState.tandaiHalamanBersih("pengaturan");
+            return tabelLayanan(rows);
+          } catch (e) {
+            return MugenUI.errorState(e.message);
+          }
+        }, { skeleton: { kind: "table", cols: 7, rows: 4 } });
       }
       loadList(opts);
     }
@@ -1690,18 +1696,19 @@ const PagePengaturan = (() => {
             return;
           }
         }
-        listBody.innerHTML = "";
-        listBody.appendChild(MugenUI.skeleton("table", { cols: 4, rows: 4 }));
-        try {
-          const rows = await MugenApi.get("/api/pengaturan/user");
-          _simpanKeCache("user_list", MugenState.getUser().id, rows);
-          MugenState.tandaiHalamanBersih("pengaturan");
-          listBody.innerHTML = "";
-          listBody.appendChild(tabelUser(rows));
-        } catch (e) {
-          listBody.innerHTML = "";
-          listBody.appendChild(MugenUI.errorState(e.message));
-        }
+        // BUGFIX (posisi scroll berpindah ke atas setelah Simpan/Hapus
+        // user): refreshInto() -- lihat catatan panjang di loadTiers()
+        // di atas, pola SAMA PERSIS.
+        await MugenUI.refreshInto(listBody, async () => {
+          try {
+            const rows = await MugenApi.get("/api/pengaturan/user");
+            _simpanKeCache("user_list", MugenState.getUser().id, rows);
+            MugenState.tandaiHalamanBersih("pengaturan");
+            return tabelUser(rows);
+          } catch (e) {
+            return MugenUI.errorState(e.message);
+          }
+        }, { skeleton: { kind: "table", cols: 4, rows: 4 } });
       }
       loadList(opts);
     }
@@ -1978,20 +1985,20 @@ const PagePengaturan = (() => {
             return;
           }
         }
-        listBody.innerHTML = "";
-        listBody.appendChild(MugenUI.skeleton("table", { cols: 2, rows: 2 }));
-        let roles;
-        try {
-          roles = await MugenApi.get("/api/pengaturan/user-roles");
-        } catch (e) {
-          listBody.innerHTML = "";
-          listBody.appendChild(MugenUI.errorState(e.message));
-          return;
-        }
-        _simpanKeCache("hak_akses_roles", MugenState.getUser().id, roles);
-        MugenState.tandaiHalamanBersih("pengaturan");
-        listBody.innerHTML = "";
-        listBody.appendChild(tabelRoles(roles));
+        // BUGFIX (posisi scroll berpindah ke atas setelah Simpan/Hapus
+        // role): refreshInto() -- lihat catatan panjang di loadTiers()
+        // di atas, pola SAMA PERSIS.
+        await MugenUI.refreshInto(listBody, async () => {
+          let roles;
+          try {
+            roles = await MugenApi.get("/api/pengaturan/user-roles");
+          } catch (e) {
+            return MugenUI.errorState(e.message);
+          }
+          _simpanKeCache("hak_akses_roles", MugenState.getUser().id, roles);
+          MugenState.tandaiHalamanBersih("pengaturan");
+          return tabelRoles(roles);
+        }, { skeleton: { kind: "table", cols: 2, rows: 2 } });
       }
 
       const inputNama = MugenUI.el("input", { type: "text", placeholder: "Nama Role (mis. Staff, Kasir)" });

@@ -199,14 +199,18 @@ const PageIzinCuti = (() => {
     const listBody = MugenUI.el("div");
     listCard.appendChild(listBody);
 
+    // BUGFIX (posisi scroll berpindah ke atas setelah Edit/Hapus/Ajukan):
+    // refreshInto() (lihat ui.js) menggantikan pola innerHTML=""+skeleton
+    // manual -- pola lama mengosongkan listBody SEBELUM fetch selesai,
+    // membuat tinggi kontainer menyusut drastis sesaat sehingga browser
+    // meng-klem scrollTop turun dan tidak pernah pulih begitu data asli
+    // kembali.
     async function loadList() {
-      listBody.innerHTML = "";
-      listBody.appendChild(MugenUI.skeleton("table", { cols: 6, rows: 3 }));
-      try {
-        const data = await MugenApi.get("/api/izin-cuti");
-        const rows = Array.isArray(data) ? data : [];
-        listBody.innerHTML = "";
-        listBody.appendChild(MugenUI.buildTable(
+      await MugenUI.refreshInto(listBody, async () => {
+        try {
+          const data = await MugenApi.get("/api/izin-cuti");
+          const rows = Array.isArray(data) ? data : [];
+          return MugenUI.buildTable(
           [
             { key: "jenis", label: "Jenis", format: labelJenis },
             { key: "tanggal_mulai", label: "Mulai", format: MugenUI.formatTanggal },
@@ -239,11 +243,11 @@ const PageIzinCuti = (() => {
           ],
           rows,
           { emptyText: "Belum ada pengajuan Izin/Cuti." },
-        ));
-      } catch (e) {
-        listBody.innerHTML = "";
-        listBody.appendChild(MugenUI.errorState(e.detail && e.detail.detail ? e.detail.detail : e.message));
-      }
+          );
+        } catch (e) {
+          return MugenUI.errorState(e.detail && e.detail.detail ? e.detail.detail : e.message);
+        }
+      }, { skeleton: { kind: "table", cols: 6, rows: 3 } });
     }
 
     resetForm();

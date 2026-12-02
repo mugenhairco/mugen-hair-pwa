@@ -101,20 +101,25 @@ const PageAbsenMandiri = (() => {
     card.appendChild(body);
 
     async function muat() {
-      body.innerHTML = "";
-      body.appendChild(MugenUI.skeleton("card", { lines: 3 }));
+      // REVISI UI/UX Premium (fix posisi scroll): refreshInto() (skeleton +
+      // crossfade, TANPA mengosongkan container SEBELUM fetch selesai)
+      // menggantikan pola innerHTML="";...skeleton manual -- muat() ini
+      // dipanggil ulang tiap Check In/Out berhasil (lihat bawah), dan pola
+      // lama membuat tinggi halaman sempat menyusut drastis selagi
+      // menunggu respons, yang membuat browser mengklem posisi scroll ke
+      // atas dan tidak pernah pulih walau konten penuh kembali. Lihat
+      // catatan di ui.js::refreshInto().
+      await MugenUI.refreshInto(body, async () => {
       let data;
       try {
         data = await MugenApi.get(`/api/public/absen-mandiri/status/${karyawan.id}`);
       } catch (e) {
-        body.innerHTML = "";
-        body.appendChild(MugenUI.errorState(pesanError(e)));
-        return;
+        return MugenUI.errorState(pesanError(e));
       }
-      body.innerHTML = "";
+      const hasil = MugenUI.el("div");
       const log = data.log, status = data.status;
 
-      body.appendChild(MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;gap:24px;margin-bottom:16px;" }, [
+      hasil.appendChild(MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;gap:24px;margin-bottom:16px;" }, [
         MugenUI.el("div", {}, [MugenUI.el("div", { class: "subtitle" }, "Jam Check In"), MugenUI.el("div", {}, jamDariIso(log && log.check_in_at))]),
         MugenUI.el("div", {}, [MugenUI.el("div", { class: "subtitle" }, "Jam Check Out"), MugenUI.el("div", {}, jamDariIso(log && log.check_out_at))]),
       ]));
@@ -123,12 +128,12 @@ const PageAbsenMandiri = (() => {
       const sudahCheckOut = !!(log && log.check_out_at);
 
       if (sudahCheckIn && sudahCheckOut) {
-        body.appendChild(MugenUI.el("div", { class: "subtitle" }, "Anda sudah Check In & Check Out hari ini. Sampai jumpa besok!"));
-        return;
+        hasil.appendChild(MugenUI.el("div", { class: "subtitle" }, "Anda sudah Check In & Check Out hari ini. Sampai jumpa besok!"));
+        return hasil;
       }
 
       const btn = MugenUI.el("button", { class: "btn-primary" }, sudahCheckIn ? "Check Out" : "Check In");
-      body.appendChild(MugenUI.el("div", {}, btn));
+      hasil.appendChild(MugenUI.el("div", {}, btn));
 
       btn.addEventListener("click", async () => {
         const jenis = sudahCheckIn ? "check-out" : "check-in";
@@ -153,6 +158,8 @@ const PageAbsenMandiri = (() => {
           MugenUI.infoModal({ title: "Gagal", body: MugenUI.el("p", {}, pesanError(e)) });
         }
       });
+      return hasil;
+      }, { skeleton: { kind: "card", lines: 3 } });
     }
     muat();
   }

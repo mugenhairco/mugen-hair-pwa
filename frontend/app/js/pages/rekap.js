@@ -1660,11 +1660,20 @@ const PageRekap = (() => {
       body.appendChild(filterCard);
       body.appendChild(tableWrap);
 
-      function renderDenganData(data) {
-        tableWrap.innerHTML = "";
-        if (data.__offline) tableWrap.appendChild(MugenUI.offlineBanner(data.__cachedAt));
+      // BUGFIX (posisi scroll reset ke atas setelah refresh): dulu fungsi
+      // ini langsung memutasi tableWrap yang SUDAH ada (dipanggil setelah
+      // tableWrap sempat dikosongkan+diisi skeleton SEBELUM await fetch --
+      // konten menyusut drastis saat skeleton tampil, browser mengklem
+      // scrollTop turun, lalu tidak pernah pulih walau data asli yang
+      // lebih tinggi sudah kembali). Sekarang MEMBANGUN node baru lalu
+      // di-return (BUKAN memutasi tableWrap langsung) -- load() di bawah
+      // yang memutuskan kapan node ini dipasang (lewat MugenUI.refreshInto()
+      // untuk jalur network, atau langsung untuk jalur cache instan).
+      function bangunKontenBulanan(data) {
+        const wrap = MugenUI.el("div");
+        if (data.__offline) wrap.appendChild(MugenUI.offlineBanner(data.__cachedAt));
         const rows = Array.isArray(data) ? data : [];
-        tableWrap.appendChild(MugenUI.buildTable(
+        wrap.appendChild(MugenUI.buildTable(
           [
             { key: "nama_barber", label: "Barber" },
             { key: "jumlah_service", label: "Jml Service" },
@@ -1686,6 +1695,7 @@ const PageRekap = (() => {
           ],
           rows,
         ));
+        return wrap;
       }
 
       async function load(opts = {}) {
@@ -1698,7 +1708,8 @@ const PageRekap = (() => {
         if (opts.bisaDariCache && !MugenState.halamanPerluRefresh("rekap")) {
           const cached = _ambilDariCache("bulanan", MugenState.getUser().id, url);
           if (cached) {
-            renderDenganData(cached);
+            tableWrap.innerHTML = "";
+            tableWrap.appendChild(bangunKontenBulanan(cached));
             return;
           }
         }
@@ -1711,20 +1722,22 @@ const PageRekap = (() => {
         // deklarasinya di render()) -- tidak ada penundaan sama sekali.
         await _transaksiLoadSelesai;
 
-        // REVISI UI/UX Premium: skeleton (bentuk tabel) menggantikan teks "Memuat..."
-        tableWrap.innerHTML = "";
-        tableWrap.appendChild(MugenUI.skeleton("table", { cols: 11, rows: 4 }));
-        try {
-          const data = await MugenApi.get(url, { useCache: true });
-          if (!data.__offline) {
-            _simpanKeCache("bulanan", MugenState.getUser().id, url, data);
-            MugenState.tandaiHalamanBersih("rekap");
+        // REVISI UI/UX Premium: refreshInto() (skeleton tabel + crossfade,
+        // TANPA mengosongkan tableWrap sebelum fetch selesai -- lihat
+        // catatan bangunKontenBulanan() di atas) menggantikan pola lama
+        // innerHTML=""+skeleton manual SEBELUM await.
+        await MugenUI.refreshInto(tableWrap, async () => {
+          try {
+            const data = await MugenApi.get(url, { useCache: true });
+            if (!data.__offline) {
+              _simpanKeCache("bulanan", MugenState.getUser().id, url, data);
+              MugenState.tandaiHalamanBersih("rekap");
+            }
+            return bangunKontenBulanan(data);
+          } catch (e) {
+            return MugenUI.errorState(e.message);
           }
-          renderDenganData(data);
-        } catch (e) {
-          tableWrap.innerHTML = "";
-          tableWrap.appendChild(MugenUI.errorState(e.message));
-        }
+        }, { skeleton: { kind: "table", cols: 11, rows: 4 } });
       }
       // REVISI UI/UX Premium (Contextual Loading): tanpa overlay layar penuh
       // -- skeleton di dalam tableWrap sendiri (di atas) sudah jadi feedback yang cukup.
@@ -1745,19 +1758,27 @@ const PageRekap = (() => {
           filename: MugenUI.namaFileAman(`Rekap Pengeluaran ${MugenUI.namaBulan(Number(selBulan.value))} ${selTahun.value}.pdf`),
         };
       }, { iconOnly: true }));
-      const totalBox = MugenUI.el("div", { class: "card" });
-      const tableWrap = MugenUI.el("div");
+      // BUGFIX (posisi scroll reset ke atas setelah refresh): totalBox +
+      // tableWrap DIGABUNG jadi satu listWrap tunggal -- supaya satu-
+      // satunya kontainer ini bisa dipasangkan ke MugenUI.refreshInto()
+      // (butuh SATU container, bukan dua terpisah). bangunKontenPengeluaran()
+      // MEMBANGUN node baru lalu di-return (BUKAN memutasi totalBox/
+      // tableWrap lama langsung) -- lihat catatan sama persis di
+      // bangunKontenBulanan() (renderBulanan() di atas) untuk alasan
+      // lengkapnya (konten yang menyusut drastis sebelum fetch selesai
+      // bikin browser mengklem scrollTop turun dan tidak pernah pulih).
+      const listWrap = MugenUI.el("div");
       body.appendChild(filterCard);
-      body.appendChild(totalBox);
-      body.appendChild(tableWrap);
+      body.appendChild(listWrap);
 
-      function renderDenganData(data) {
-        tableWrap.innerHTML = "";
-        totalBox.innerHTML = "";
-        if (data.__offline) tableWrap.appendChild(MugenUI.offlineBanner(data.__cachedAt));
+      function bangunKontenPengeluaran(data) {
+        const wrap = MugenUI.el("div");
+        if (data.__offline) wrap.appendChild(MugenUI.offlineBanner(data.__cachedAt));
+        const totalBox = MugenUI.el("div", { class: "card" });
         totalBox.appendChild(MugenUI.el("h2", {}, "Total Pengeluaran Bulan Ini"));
         totalBox.appendChild(MugenUI.el("div", { class: "big-number" }, MugenUI.formatRupiah(data.total)));
-        tableWrap.appendChild(MugenUI.buildTable(
+        wrap.appendChild(totalBox);
+        wrap.appendChild(MugenUI.buildTable(
           [
             { key: "tanggal", label: "Tanggal", format: MugenUI.formatTanggal },
             { key: "kategori", label: "Kategori", format: (v) => v || "-" },
@@ -1767,6 +1788,7 @@ const PageRekap = (() => {
           ],
           data.daftar,
         ));
+        return wrap;
       }
 
       async function load(opts = {}) {
@@ -1778,7 +1800,8 @@ const PageRekap = (() => {
         if (opts.bisaDariCache && !MugenState.halamanPerluRefresh("rekap")) {
           const cached = _ambilDariCache("pengeluaran", MugenState.getUser().id, url);
           if (cached) {
-            renderDenganData(cached);
+            listWrap.innerHTML = "";
+            listWrap.appendChild(bangunKontenPengeluaran(cached));
             return;
           }
         }
@@ -1787,20 +1810,21 @@ const PageRekap = (() => {
         // di load() renderBulanan() di atas -- pola SAMA PERSIS.
         await _transaksiLoadSelesai;
 
-        // REVISI UI/UX Premium: skeleton (bentuk tabel) menggantikan teks "Memuat..."
-        tableWrap.innerHTML = "";
-        tableWrap.appendChild(MugenUI.skeleton("table", { cols: 5, rows: 4 }));
-        try {
-          const data = await MugenApi.get(url, { useCache: true });
-          if (!data.__offline) {
-            _simpanKeCache("pengeluaran", MugenState.getUser().id, url, data);
-            MugenState.tandaiHalamanBersih("rekap");
+        // REVISI UI/UX Premium: refreshInto() (skeleton tabel + crossfade,
+        // TANPA mengosongkan listWrap sebelum fetch selesai) menggantikan
+        // pola lama innerHTML=""+skeleton manual SEBELUM await.
+        await MugenUI.refreshInto(listWrap, async () => {
+          try {
+            const data = await MugenApi.get(url, { useCache: true });
+            if (!data.__offline) {
+              _simpanKeCache("pengeluaran", MugenState.getUser().id, url, data);
+              MugenState.tandaiHalamanBersih("rekap");
+            }
+            return bangunKontenPengeluaran(data);
+          } catch (e) {
+            return MugenUI.errorState(e.message);
           }
-          renderDenganData(data);
-        } catch (e) {
-          tableWrap.innerHTML = "";
-          tableWrap.appendChild(MugenUI.errorState(e.message));
-        }
+        }, { skeleton: { kind: "table", cols: 5, rows: 4 } });
       }
       // REVISI UI/UX Premium (Contextual Loading): tanpa overlay layar penuh
       // -- skeleton di dalam tableWrap sendiri (di atas) sudah jadi feedback yang cukup.

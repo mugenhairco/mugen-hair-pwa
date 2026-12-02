@@ -103,63 +103,70 @@ const PageSettlementFaspay = (() => {
     async function muatPreview() {
       const tanggal = inputTanggal.value;
       if (!tanggal) return;
-      previewBody.innerHTML = "";
-      previewBody.appendChild(MugenUI.skeleton("table", { cols: 6, rows: 3 }));
-      try {
-        const sudahAda = (await MugenApi.get(`/api/settlement-faspay?tanggal_mulai=${tanggal}&tanggal_selesai=${tanggal}`))
-          .some((s) => s.tanggal === tanggal);
-        const ringkas = await MugenApi.get(`/api/settlement-faspay/preview?tanggal=${tanggal}`);
-        previewBody.innerHTML = "";
+      // REVISI UI/UX Premium (fix posisi scroll): refreshInto() (skeleton
+      // tabel + crossfade, TANPA mengosongkan container SEBELUM fetch
+      // selesai) menggantikan pola innerHTML="";...skeleton manual yang
+      // sebelumnya membuat tinggi halaman sempat menyusut drastis selagi
+      // menunggu respons -- itu yang membuat browser mengklem posisi
+      // scroll ke atas, lalu tidak pernah pulih walau konten penuh
+      // kembali. Lihat catatan di ui.js::refreshInto().
+      await MugenUI.refreshInto(previewBody, async () => {
+        try {
+          const sudahAda = (await MugenApi.get(`/api/settlement-faspay?tanggal_mulai=${tanggal}&tanggal_selesai=${tanggal}`))
+            .some((s) => s.tanggal === tanggal);
+          const ringkas = await MugenApi.get(`/api/settlement-faspay/preview?tanggal=${tanggal}`);
 
-        const ringkasanRow = MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;gap:16px;margin-bottom:12px;" }, [
-          MugenUI.el("div", {}, [MugenUI.el("div", { class: "subtitle" }, "Jumlah Transaksi"), MugenUI.el("div", { style: "font-weight:700;" }, String(ringkas.jumlah_transaksi))]),
-          MugenUI.el("div", {}, [MugenUI.el("div", { class: "subtitle" }, "Total Nominal"), MugenUI.el("div", { style: "font-weight:700;" }, MugenUI.formatRupiah(ringkas.total_nominal))]),
-          MugenUI.el("div", {}, [MugenUI.el("div", { class: "subtitle" }, "Match"), MugenUI.el("div", { style: "font-weight:700;" }, String(ringkas.jumlah_match))]),
-          MugenUI.el("div", {}, [MugenUI.el("div", { class: "subtitle" }, "Warning"), MugenUI.el("div", { style: "font-weight:700;" }, String(ringkas.jumlah_warning))]),
-          MugenUI.el("div", {}, [MugenUI.el("div", { class: "subtitle" }, "Status"), statusBadge(ringkas.status_rekonsiliasi)]),
-        ]);
-        previewBody.appendChild(ringkasanRow);
-        previewBody.appendChild(MugenUI.buildTable(
-          [
-            { key: "order_id", label: "Order ID" },
-            { key: "payment_method", label: "Metode", format: (v) => (v || "-").toUpperCase() },
-            { key: "nominal", label: "Nominal", format: MugenUI.formatRupiah },
-            { key: "status_pembayaran", label: "Status" },
-            { key: "timestamp_transaksi", label: "Waktu", format: waktuLengkap },
-            { key: "match_status", label: "Real-time", format: (v) => MATCH_LABEL[v] || v },
-          ],
-          ringkas.items,
-          { emptyText: "Belum ada transaksi Faspay pada tanggal ini." },
-        ));
+          const hasil = MugenUI.el("div");
+          const ringkasanRow = MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;gap:16px;margin-bottom:12px;" }, [
+            MugenUI.el("div", {}, [MugenUI.el("div", { class: "subtitle" }, "Jumlah Transaksi"), MugenUI.el("div", { style: "font-weight:700;" }, String(ringkas.jumlah_transaksi))]),
+            MugenUI.el("div", {}, [MugenUI.el("div", { class: "subtitle" }, "Total Nominal"), MugenUI.el("div", { style: "font-weight:700;" }, MugenUI.formatRupiah(ringkas.total_nominal))]),
+            MugenUI.el("div", {}, [MugenUI.el("div", { class: "subtitle" }, "Match"), MugenUI.el("div", { style: "font-weight:700;" }, String(ringkas.jumlah_match))]),
+            MugenUI.el("div", {}, [MugenUI.el("div", { class: "subtitle" }, "Warning"), MugenUI.el("div", { style: "font-weight:700;" }, String(ringkas.jumlah_warning))]),
+            MugenUI.el("div", {}, [MugenUI.el("div", { class: "subtitle" }, "Status"), statusBadge(ringkas.status_rekonsiliasi)]),
+          ]);
+          hasil.appendChild(ringkasanRow);
+          hasil.appendChild(MugenUI.buildTable(
+            [
+              { key: "order_id", label: "Order ID" },
+              { key: "payment_method", label: "Metode", format: (v) => (v || "-").toUpperCase() },
+              { key: "nominal", label: "Nominal", format: MugenUI.formatRupiah },
+              { key: "status_pembayaran", label: "Status" },
+              { key: "timestamp_transaksi", label: "Waktu", format: waktuLengkap },
+              { key: "match_status", label: "Real-time", format: (v) => MATCH_LABEL[v] || v },
+            ],
+            ringkas.items,
+            { emptyText: "Belum ada transaksi Faspay pada tanggal ini." },
+          ));
 
-        if (!bolehSubmit) return;
-        if (sudahAda) {
-          previewBody.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-top:12px;" },
-            "Settlement untuk tanggal ini sudah pernah diajukan -- lihat Riwayat Settlement di bawah."));
-          return;
-        }
-        const btnSubmit = MugenUI.el("button", { class: "btn-primary", style: "margin-top:12px;" }, "Submit Settlement");
-        btnSubmit.addEventListener("click", async () => {
-          const ok = await MugenUI.confirmModal({
-            title: "Submit Settlement Faspay",
-            message: `Kirim closing ${ringkas.jumlah_transaksi} transaksi (${MugenUI.formatRupiah(ringkas.total_nominal)}) untuk tanggal ${MugenUI.formatTanggal(tanggal)}? Setelah disubmit, settlement TIDAK BISA diubah lagi.`,
-            confirmText: "Ya, Submit",
-          });
-          if (!ok) return;
-          try {
-            await MugenUI.withButtonLoading(btnSubmit, () => MugenApi.post(`/api/settlement-faspay?tanggal=${tanggal}`));
-            MugenUI.toast("Settlement Faspay berhasil disubmit.", "success", { force: true });
-            await muatPreview();
-            await muatRiwayat();
-          } catch (e) {
-            MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
+          if (!bolehSubmit) return hasil;
+          if (sudahAda) {
+            hasil.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-top:12px;" },
+              "Settlement untuk tanggal ini sudah pernah diajukan -- lihat Riwayat Settlement di bawah."));
+            return hasil;
           }
-        });
-        previewBody.appendChild(btnSubmit);
-      } catch (e) {
-        previewBody.innerHTML = "";
-        previewBody.appendChild(MugenUI.errorState(e.message));
-      }
+          const btnSubmit = MugenUI.el("button", { class: "btn-primary", style: "margin-top:12px;" }, "Submit Settlement");
+          btnSubmit.addEventListener("click", async () => {
+            const ok = await MugenUI.confirmModal({
+              title: "Submit Settlement Faspay",
+              message: `Kirim closing ${ringkas.jumlah_transaksi} transaksi (${MugenUI.formatRupiah(ringkas.total_nominal)}) untuk tanggal ${MugenUI.formatTanggal(tanggal)}? Setelah disubmit, settlement TIDAK BISA diubah lagi.`,
+              confirmText: "Ya, Submit",
+            });
+            if (!ok) return;
+            try {
+              await MugenUI.withButtonLoading(btnSubmit, () => MugenApi.post(`/api/settlement-faspay?tanggal=${tanggal}`));
+              MugenUI.toast("Settlement Faspay berhasil disubmit.", "success", { force: true });
+              await muatPreview();
+              await muatRiwayat();
+            } catch (e) {
+              MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
+            }
+          });
+          hasil.appendChild(btnSubmit);
+          return hasil;
+        } catch (e) {
+          return MugenUI.errorState(e.message);
+        }
+      }, { skeleton: { kind: "table", cols: 6, rows: 3 } });
     }
     btnMuat.addEventListener("click", muatPreview);
 
@@ -168,40 +175,41 @@ const PageSettlementFaspay = (() => {
     historyCard.appendChild(historyBody);
 
     async function muatRiwayat() {
-      historyBody.innerHTML = "";
-      historyBody.appendChild(MugenUI.skeleton("table", { cols: 6, rows: 3 }));
-      try {
-        const data = await MugenApi.get("/api/settlement-faspay");
-        historyBody.innerHTML = "";
-        historyBody.appendChild(MugenUI.buildTable(
-          [
-            { key: "tanggal", label: "Tanggal", format: MugenUI.formatTanggal },
-            { key: "dibuat_oleh_nama", label: "Diajukan Oleh" },
-            { key: "jumlah_transaksi", label: "Jumlah Transaksi" },
-            { key: "total_nominal", label: "Total Nominal", format: MugenUI.formatRupiah },
-            { key: "status_rekonsiliasi", label: "Status", format: statusBadge },
-            {
-              key: "aksi", label: "Aksi", format: (_, s) => {
-                const btn = MugenUI.el("button", {}, "Detail");
-                btn.addEventListener("click", async () => {
-                  try {
-                    const detail = await MugenUI.withButtonLoading(btn, () => MugenApi.get(`/api/settlement-faspay/${s.id}`));
-                    bukaDetailSettlement(detail);
-                  } catch (e) {
-                    MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
-                  }
-                });
-                return btn;
+      // REVISI UI/UX Premium (fix posisi scroll): lihat catatan di
+      // muatPreview() di atas -- refreshInto() menggantikan pola
+      // innerHTML="";...skeleton manual.
+      await MugenUI.refreshInto(historyBody, async () => {
+        try {
+          const data = await MugenApi.get("/api/settlement-faspay");
+          return MugenUI.buildTable(
+            [
+              { key: "tanggal", label: "Tanggal", format: MugenUI.formatTanggal },
+              { key: "dibuat_oleh_nama", label: "Diajukan Oleh" },
+              { key: "jumlah_transaksi", label: "Jumlah Transaksi" },
+              { key: "total_nominal", label: "Total Nominal", format: MugenUI.formatRupiah },
+              { key: "status_rekonsiliasi", label: "Status", format: statusBadge },
+              {
+                key: "aksi", label: "Aksi", format: (_, s) => {
+                  const btn = MugenUI.el("button", {}, "Detail");
+                  btn.addEventListener("click", async () => {
+                    try {
+                      const detail = await MugenUI.withButtonLoading(btn, () => MugenApi.get(`/api/settlement-faspay/${s.id}`));
+                      bukaDetailSettlement(detail);
+                    } catch (e) {
+                      MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
+                    }
+                  });
+                  return btn;
+                },
               },
-            },
-          ],
-          data,
-          { emptyText: "Belum ada settlement diajukan." },
-        ));
-      } catch (e) {
-        historyBody.innerHTML = "";
-        historyBody.appendChild(MugenUI.errorState(e.message));
-      }
+            ],
+            data,
+            { emptyText: "Belum ada settlement diajukan." },
+          );
+        } catch (e) {
+          return MugenUI.errorState(e.message);
+        }
+      }, { skeleton: { kind: "table", cols: 6, rows: 3 } });
     }
 
     await muatPreview();

@@ -436,20 +436,25 @@ const PageAbsensi = (() => {
     card.appendChild(body);
 
     async function load() {
-      body.innerHTML = "";
-      body.appendChild(MugenUI.skeleton("card", { lines: 4 }));
+      // REVISI UI/UX Premium (fix posisi scroll): refreshInto() (skeleton +
+      // crossfade, TANPA mengosongkan container SEBELUM fetch selesai)
+      // menggantikan pola innerHTML="";...skeleton manual -- pola lama itu
+      // membuat tinggi halaman sempat menyusut drastis selagi menunggu
+      // respons /api/attendance/today (dipanggil ulang tiap Check In/Out),
+      // yang membuat browser mengklem posisi scroll ke atas dan tidak
+      // pernah pulih walau konten penuh kembali. Lihat catatan di
+      // ui.js::refreshInto().
+      await MugenUI.refreshInto(body, async () => {
       let data;
       try {
         data = await MugenApi.get("/api/attendance/today");
       } catch (e) {
-        body.innerHTML = "";
-        body.appendChild(MugenUI.errorState(e.detail && e.detail.detail ? e.detail.detail : e.message));
-        return;
+        return MugenUI.errorState(e.detail && e.detail.detail ? e.detail.detail : e.message);
       }
-      body.innerHTML = "";
+      const hasil = MugenUI.el("div");
       const log = data.log, status = data.status;
 
-      body.appendChild(MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;gap:24px;margin-bottom:16px;align-items:center;" }, [
+      hasil.appendChild(MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;gap:24px;margin-bottom:16px;align-items:center;" }, [
         statusIlustrasi(status),
         infoItem("Status Hari Ini", badgeStatus({ status, check_in_status: log && log.check_in_status })),
         infoItem("Jam Check In", jamDariIso(log && log.check_in_at)),
@@ -458,13 +463,13 @@ const PageAbsensi = (() => {
 
       const lokasiInfo = MugenUI.el("div", { class: "subtitle", style: "margin-bottom:10px;" },
         "Lokasi Saat Ini & Jarak dari toko akan diambil otomatis saat Anda menekan tombol Check In/Check Out.");
-      body.appendChild(lokasiInfo);
+      hasil.appendChild(lokasiInfo);
 
       if (status === "tidak_check_in") {
-        body.appendChild(MugenUI.el("div", { class: "login-error", style: "margin-bottom:10px;" },
+        hasil.appendChild(MugenUI.el("div", { class: "login-error", style: "margin-bottom:10px;" },
           "Anda tidak Check In hari ini."));
       } else if (status === "tidak_check_out") {
-        body.appendChild(MugenUI.el("div", { class: "login-error", style: "margin-bottom:10px;" },
+        hasil.appendChild(MugenUI.el("div", { class: "login-error", style: "margin-bottom:10px;" },
           "Anda tidak Check Out hari ini."));
       }
 
@@ -472,7 +477,7 @@ const PageAbsensi = (() => {
       const btnCheckOut = MugenUI.el("button", { class: "btn-primary" }, "Check Out");
       btnCheckIn.disabled = !!(log && log.check_in_at);
       btnCheckOut.disabled = !(log && log.check_in_at) || !!(log && log.check_out_at);
-      body.appendChild(MugenUI.el("div", { class: "row", style: "flex:none;gap:10px;" }, [btnCheckIn, btnCheckOut]));
+      hasil.appendChild(MugenUI.el("div", { class: "row", style: "flex:none;gap:10px;" }, [btnCheckIn, btnCheckOut]));
 
       // REVISI UI/UX Absensi Barber (feedback Owner): modal konfirmasi
       // (box tengah layar, MugenUI.confirmModal() -- SUDAH ADA & dipakai
@@ -545,6 +550,8 @@ const PageAbsensi = (() => {
       btnCheckOut.addEventListener("click", () => lakukanAksi(btnCheckOut, "/api/attendance/check-out", "Check Out berhasil.", {
         title: "Konfirmasi Check Out", message: "Anda akan Check Out sekarang menggunakan lokasi perangkat ini. Lanjutkan?", confirmText: "Check Out",
       }));
+      return hasil;
+      }, { skeleton: { kind: "card", lines: 4 } });
     }
     load();
 
@@ -1346,48 +1353,60 @@ const PageAbsensi = (() => {
     ];
 
     async function loadDashboard() {
-      dashSummary.innerHTML = "";
-      dashGrid.innerHTML = "";
-      dashGrid.appendChild(MugenUI.skeleton("card", { lines: 1 }));
+      // REVISI UI/UX Premium (fix posisi scroll): refreshInto() menggantikan
+      // pola innerHTML="";...skeleton manual -- lihat catatan di load() di
+      // atas. dashSummary/dashGrid dipakai berulang (dashboard dibuka
+      // ulang, bukan cuma sekali), jadi keduanya rawan kena bug yang sama.
+      // Dikembalikan sebagai DocumentFragment (bukan satu div wrapper)
+      // supaya tidak menambah elemen pembungkus baru yang bisa mengganggu
+      // CSS grid (.grid-cards) atau flex (.ab-dash-summary) yang sudah ada.
       let ringkasan;
       try {
         ringkasan = await MugenApi.get("/api/attendance/dashboard");
       } catch (e) {
-        dashGrid.innerHTML = "";
-        dashGrid.appendChild(MugenUI.errorState(e.detail && e.detail.detail ? e.detail.detail : e.message));
+        dashSummary.innerHTML = "";
+        await MugenUI.refreshInto(dashGrid, async () => MugenUI.errorState(e.detail && e.detail.detail ? e.detail.detail : e.message),
+          { skeleton: { kind: "card", lines: 1 } });
         return;
       }
       const total = ringkasan.total_barber ?? 0;
       const hadir = ringkasan.hadir ?? 0;
       const pct = total > 0 ? Math.round((hadir / total) * 100) : 0;
 
-      dashSummary.appendChild(MugenUI.el("div", { class: "ab-dash-summary-top" }, [
-        MugenUI.el("div", {}, [
-          MugenUI.el("div", { class: "ab-dash-summary-label" }, [
-            document.createTextNode("Absensi"),
-            MugenUI.el("span", { class: "badge badge-success" }, "Hari ini"),
+      await MugenUI.refreshInto(dashSummary, async () => {
+        const frag = document.createDocumentFragment();
+        frag.appendChild(MugenUI.el("div", { class: "ab-dash-summary-top" }, [
+          MugenUI.el("div", {}, [
+            MugenUI.el("div", { class: "ab-dash-summary-label" }, [
+              document.createTextNode("Absensi"),
+              MugenUI.el("span", { class: "badge badge-success" }, "Hari ini"),
+            ]),
+            MugenUI.el("div", { class: "big-number" }, `${hadir} dari ${total}`),
+            MugenUI.el("div", { class: "subtitle" }, "Barber telah hadir"),
           ]),
-          MugenUI.el("div", { class: "big-number" }, `${hadir} dari ${total}`),
-          MugenUI.el("div", { class: "subtitle" }, "Barber telah hadir"),
-        ]),
-        MugenUI.el("div", { class: "page-title-icon icon-chip--accent ab-dash-summary-icon", html: MugenIcons.karyawan }),
-      ]));
-      dashSummary.appendChild(MugenUI.el("div", { class: "ab-dash-progress" }, [
-        MugenUI.el("div", { class: "ab-dash-progress-fill", style: `width:${pct}%;` }),
-      ]));
-
-      dashGrid.innerHTML = "";
-      for (const s of STAT_KARTU_ABSENSI) {
-        const head = MugenUI.el("div", { style: "display:flex;align-items:center;justify-content:space-between;" }, [
-          MugenUI.el("div", { class: `page-title-icon icon-chip--${s.warna}2`, html: s.icon }),
-        ]);
-        if (s.pct) head.appendChild(MugenUI.el("span", { class: "badge badge-success" }, `${pct}%`));
-        dashGrid.appendChild(MugenUI.el("div", { class: `card card--${s.warna}` }, [
-          head,
-          MugenUI.el("div", { class: "big-number", style: `color:${s.warnaTeks};margin-top:10px;` }, String(ringkasan[s.key] ?? 0)),
-          MugenUI.el("div", { style: `color:${s.warnaTeks};font-weight:600;font-size:13px;margin-top:2px;` }, s.label),
+          MugenUI.el("div", { class: "page-title-icon icon-chip--accent ab-dash-summary-icon", html: MugenIcons.karyawan }),
         ]));
-      }
+        frag.appendChild(MugenUI.el("div", { class: "ab-dash-progress" }, [
+          MugenUI.el("div", { class: "ab-dash-progress-fill", style: `width:${pct}%;` }),
+        ]));
+        return frag;
+      });
+
+      await MugenUI.refreshInto(dashGrid, async () => {
+        const frag = document.createDocumentFragment();
+        for (const s of STAT_KARTU_ABSENSI) {
+          const head = MugenUI.el("div", { style: "display:flex;align-items:center;justify-content:space-between;" }, [
+            MugenUI.el("div", { class: `page-title-icon icon-chip--${s.warna}2`, html: s.icon }),
+          ]);
+          if (s.pct) head.appendChild(MugenUI.el("span", { class: "badge badge-success" }, `${pct}%`));
+          frag.appendChild(MugenUI.el("div", { class: `card card--${s.warna}` }, [
+            head,
+            MugenUI.el("div", { class: "big-number", style: `color:${s.warnaTeks};margin-top:10px;` }, String(ringkasan[s.key] ?? 0)),
+            MugenUI.el("div", { style: `color:${s.warnaTeks};font-weight:600;font-size:13px;margin-top:2px;` }, s.label),
+          ]));
+        }
+        return frag;
+      }, { skeleton: { kind: "card", lines: 1 } });
     }
     loadDashboard();
 
