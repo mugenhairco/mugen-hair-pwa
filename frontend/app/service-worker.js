@@ -1820,7 +1820,21 @@
 // push_service.kirim_ke_role, pastikan tepat 1x panggilan per checkout,
 // payload benar) + injeksi DOM frontend lewat Playwright (baris baru
 // tampil seketika tanpa reload/klik apa pun).
-const ASSET_VERSION = "422";
+// v422 -> v423: BUGFIX Notifikasi Live Chat (PERMINTAAN Owner): (1) format
+// judul notifikasi sekarang identitas pengirim saja (nama kontak atau
+// nomor HP), tanpa embel-embel "Live Chat --" (routers/live_chat_baileys.py).
+// (2) Akar masalah "notifikasi diklik malah membuka service-worker.js
+// sebagai teks mentah di iPhone": url relatif ("#/live-chat" polos) yang
+// diteruskan ke clients.openWindow()/WindowClient.navigate() diresolusi
+// relatif terhadap SCRIPT service worker ini sendiri, bukan root app --
+// backend sekarang SELALU mengirim url absolut ("/app/..."), DAN
+// notificationclick di bawah sekarang menormalkan url APA PUN lewat
+// self.registration.scope sebagai jaring pengaman kedua. (3) Notifikasi
+// diklik sekarang membuka thread kontak yang bersangkutan di widget Live
+// Chat mengambang (bukan cuma halaman utama) lewat parameter query
+// `live_chat_nomor` yang dibaca app.js saat boot (lihat live_chat_widget.js
+// ::bukaKontak()).
+const ASSET_VERSION = "423";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
@@ -2066,7 +2080,17 @@ self.addEventListener("push", (event) => {
 // buka tab baru ke url dari payload push di atas.
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const url = (event.notification.data && event.notification.data.url) || "/app/";
+  const rawUrl = (event.notification.data && event.notification.data.url) || "/app/";
+  // BUGFIX (laporan Owner: notifikasi Live Chat diklik dari layar kunci/pusat
+  // notifikasi iPhone malah membuka service-worker.js sebagai teks mentah):
+  // `client.navigate()`/`clients.openWindow()` meresolusi URL RELATIF
+  // terhadap lokasi SCRIPT service worker ini sendiri (mis. "/app/service-
+  // worker.js"), BUKAN terhadap root app -- payload lama sempat mengirim
+  // url berupa fragment polos ("#/live-chat") yang akhirnya menempel ke
+  // "/app/service-worker.js#/live-chat". Resolusi eksplisit lewat scope
+  // registrasi ("/app/") di sini membuatnya aman dari sumber payload mana
+  // pun, bukan cuma payload yang sudah diperbaiki di backend.
+  const url = new URL(rawUrl, self.registration.scope).href;
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
       for (const client of clientList) {

@@ -267,4 +267,17 @@ window.addEventListener("DOMContentLoaded", async () => {
   // FITUR BARU Persistent Floating Live Chat: pola SAMA PERSIS dua modul
   // di atas (app-wide sejak boot, TIDAK terikat ke halaman mana pun).
   MugenLiveChatWidget.init();
+  // BUGFIX Notifikasi Live Chat (PERMINTAAN Owner, "arahkan ke chat yang
+  // diklik"): saat app TERTUTUP dan notifikasi diklik, service-worker.js
+  // membuka URL baru ini membawa parameter `live_chat_nomor` (lihat
+  // routers/live_chat_baileys.py) -- app yang SUDAH terbuka/di background
+  // ditangani lewat push-notifikasi message di atas (suntikPesanMasuk), ini
+  // KHUSUS jalur "app baru dibuka dari notifikasi". Dibersihkan dari address
+  // bar lewat replaceState supaya reload/kembali tidak membuka ulang thread
+  // yang sama berulang-ulang.
+  const _nomorDariNotifikasi = new URLSearchParams(location.search).get("live_chat_nomor");
+  if (_nomorDariNotifikasi) {
+    history.replaceState(null, "", location.pathname + location.hash);
+    MugenLiveChatWidget.bukaKontak(_nomorDariNotifikasi);
+  }
 });
