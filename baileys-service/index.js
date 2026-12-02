@@ -496,7 +496,7 @@ async function _ambilTenantTersambungRetry() {
 // Best-effort TOTAL -- dipanggil "fire and forget" (tidak pernah
 // menunda/menggagalkan alur sambung/pesan yang memanggilnya), gagal di
 // sini cukup dicatat di log.
-async function _sinkronKontak(tenantId) {
+async function _sinkronKontak(tenantId, percobaan = 0) {
   try {
     const hasil = await _gowaFetch("/user/my/contacts", {
       headers: { "X-Device-Id": _idDeviceSaatIni(tenantId) },
@@ -510,6 +510,17 @@ async function _sinkronKontak(tenantId) {
     await backend.kirimKontak(tenantId, kontak);
     console.log(`[tenant ${tenantId}] sinkron ${kontak.length} nama kontak ke Live Chat.`);
   } catch (e) {
+    // BUGFIX (log produksi nyata 2026-12-02): tepat setelah reconnect/
+    // auto-connect saat boot, GOWA kadang belum selesai mendaftarkan device
+    // itu ke registry internalnya -- panggilan /user/my/contacts yang
+    // menyusul langsung bisa kena race "you are not logged in" (401) walau
+    // device SUDAH tersambung (device_id konvensi tetap sama, bukan berarti
+    // benar-benar terputus). Retry beberapa kali dengan jeda singkat khusus
+    // untuk gejala race ini sebelum menyerah.
+    if (/401|not logged in/i.test(e.message) && percobaan < 3) {
+      setTimeout(() => _sinkronKontak(tenantId, percobaan + 1), 5000);
+      return;
+    }
     console.error(`[tenant ${tenantId}] gagal sinkron kontak:`, e.message);
   }
 }
