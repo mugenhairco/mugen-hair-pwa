@@ -497,6 +497,7 @@ async function _ambilTenantTersambungRetry() {
 // menunda/menggagalkan alur sambung/pesan yang memanggilnya), gagal di
 // sini cukup dicatat di log.
 async function _sinkronKontak(tenantId, percobaan = 0) {
+  if (percobaan > 0) console.log(`[tenant ${tenantId}] sinkron kontak: mencoba ulang (percobaan ke-${percobaan + 1})...`);
   try {
     const hasil = await _gowaFetch("/user/my/contacts", {
       headers: { "X-Device-Id": _idDeviceSaatIni(tenantId) },
@@ -506,7 +507,15 @@ async function _sinkronKontak(tenantId, percobaan = 0) {
       .filter((k) => k && k.name && !String(k.jid || "").endsWith("@g.us"))
       .map((k) => ({ nomor_wa: _nomorDariJid(k.jid), nama: k.name }))
       .filter((k) => k.nomor_wa);
-    if (!kontak.length) return;
+    if (!kontak.length) {
+      // DIAGNOSTIK (investigasi produksi 2026-12-02, lihat PR terkait): dulu
+      // diam-diam return tanpa log sama sekali -- tidak bisa dibedakan dari
+      // log saja apakah GOWA memang mengembalikan daftar kontak kosong/tanpa
+      // nama, atau request-nya sendiri tidak pernah sampai. Sengaja dicatat
+      // jumlah mentah dari GOWA supaya kelihatan jelas lain kali.
+      console.log(`[tenant ${tenantId}] sinkron kontak: GOWA balas ${daftar.length} entri, 0 yang punya nama terpakai (tidak ada yang disimpan).`);
+      return;
+    }
     await backend.kirimKontak(tenantId, kontak);
     console.log(`[tenant ${tenantId}] sinkron ${kontak.length} nama kontak ke Live Chat.`);
   } catch (e) {
@@ -518,10 +527,11 @@ async function _sinkronKontak(tenantId, percobaan = 0) {
     // benar-benar terputus). Retry beberapa kali dengan jeda singkat khusus
     // untuk gejala race ini sebelum menyerah.
     if (/401|not logged in/i.test(e.message) && percobaan < 3) {
+      console.warn(`[tenant ${tenantId}] sinkron kontak kena race (percobaan ke-${percobaan + 1}, akan dicoba lagi 5 detik lagi): ${e.message}`);
       setTimeout(() => _sinkronKontak(tenantId, percobaan + 1), 5000);
       return;
     }
-    console.error(`[tenant ${tenantId}] gagal sinkron kontak:`, e.message);
+    console.error(`[tenant ${tenantId}] gagal sinkron kontak (menyerah setelah ${percobaan} percobaan ulang):`, e.message);
   }
 }
 
