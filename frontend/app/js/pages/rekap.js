@@ -1033,6 +1033,26 @@ const PageRekap = (() => {
       // dari tengah).
       let _ringLoadingTransaksi = null;
       let _ringTransaksiSudahPindah = false;
+      // BUGFIX (PERMINTAAN Owner, "data belum full tapi user berpindah
+      // tanggal, saat data full user dipaksa pindah ke tanggal terakhir"):
+      // SEBELUMNYA slideIndex (tanggal pagination yang sedang aktif) murni
+      // variabel LOKAL di dalam renderDenganData(), dihitung ULANG dari nol
+      // (default ke hari ini/terakhir sebelum hari ini) SETIAP kali fungsi
+      // itu dipanggil -- termasuk tiap probe "Muat Satu-Satu" yang menyusul,
+      // DAN setelah Hapus/Koreksi berhasil. Akibatnya navigasi manual user
+      // ke tanggal lain selalu tertimpa begitu renderDenganData() dipanggil
+      // ulang. Dipindah jadi variabel di level renderTransaksi() ini (hidup
+      // lintas pemanggilan renderDenganData()) -- null berarti "belum pernah
+      // dinavigasi manual, pakai default", diisi begitu user navigasi lewat
+      // panah/nomor pagination, dan DIRESET ke null cuma saat filter Bulan/
+      // Tahun benar-benar diganti (lihat listener di bawah) -- konteks
+      // tanggal yang lama memang sudah tidak relevan untuk bulan yang baru
+      // dipilih (jumlah hari beda, "hari ini" jadi acuan beda). Ganti
+      // filter Karyawan SENGAJA TIDAK ikut mereset -- himpunan tanggal
+      // (1..akhir bulan) sama persis terlepas karyawan mana yang dipilih,
+      // jadi tanggal yang sedang dilihat tetap valid & lebih enak
+      // dipertahankan (user cuma ganti "siapa", bukan "tanggal berapa").
+      let _tanggalDipilihUser = null;
       function _taruhRingTransaksiDiHeader(headerRow) {
         if (!_ringLoadingTransaksi) return;
         if (!_ringTransaksiSudahPindah) {
@@ -1302,22 +1322,31 @@ const PageRekap = (() => {
           // PER TANGGAL -- satu "slide" cuma baris-baris SATU tanggal, navigasi
           // pindah ke tanggal lain. Dropdown Bulan/Tahun/Karyawan, Periode PDF,
           // Jenis Laporan TETAP persis seperti sebelumnya (TIDAK diubah) --
-          // cuma cara tabelnya ditampilkan di layar yang berubah. Tanggal
-          // tanpa data sama sekali otomatis tidak pernah jadi slide (backend
-          // hanya mengirim baris yang benar-benar ada, bukan representasi
-          // 1-31 hari kalender).
+          // cuma cara tabelnya ditampilkan di layar yang berubah.
+          //
+          // REVISI (PERMINTAAN Owner, "Penyesuaian Pagination Berdasarkan
+          // Tanggal"): angka pagination SEKARANG merepresentasikan tanggal
+          // KALENDER langsung (1..jumlah hari di bulan yang difilter -- 28,
+          // 29, 30, atau 31 dinamis mengikuti bulan/tahun), BUKAN lagi cuma
+          // nomor urut tanggal yang KEBETULAN punya transaksi -- tanggal
+          // tanpa data sama sekali TETAP jadi slide sendiri (tabelnya kosong
+          // apa adanya), supaya "klik nomor 30" SELALU berarti tanggal 30,
+          // bukan "transaksi ke-30 yang ada datanya". baganTanggal (Map
+          // tanggal -> baris) tetap dipakai untuk pengelompokan isi tiap
+          // slide, HANYA tanggalUnik (daftar SLIDE itu sendiri) yang berubah
+          // jadi daftar hari kalender penuh.
           const baganTanggal = new Map();
           for (const r of rows) {
             if (!baganTanggal.has(r.tanggal)) baganTanggal.set(r.tanggal, []);
             baganTanggal.get(r.tanggal).push(r);
           }
-          // Backend mengirim baris terurut TERBARU dulu (ORDER BY tanggal
-          // DESC) -- dibalik di sini supaya Halaman 1 = tanggal PALING LAMA,
-          // Halaman terakhir = tanggal PALING BARU (PERMINTAAN Owner: "kalau
-          // dimundurin itu tanggal sebelumnya, kalau dimajuin itu tanggal
-          // yang terbaru" -- bukan kebalik). Format "YYYY-MM-DD" ASC = urut
-          // kronologis yang benar lewat sort string biasa.
-          const tanggalUnik = [...baganTanggal.keys()].sort();
+          const _tahunF = Number(selTahun.value), _bulanF = Number(selBulan.value);
+          const _dua = (n) => String(n).padStart(2, "0");
+          const _hariDalamBulan = new Date(_tahunF, _bulanF, 0).getDate();
+          const tanggalUnik = Array.from(
+            { length: _hariDalamBulan },
+            (_, i) => `${_tahunF}-${_dua(_bulanF)}-${_dua(i + 1)}`,
+          );
 
           // REVISI (PERMINTAAN Owner, "posisi loading yg kecil harusnya di
           // sebelah kanan Daftar Transaksi, bukan rata kanan"): h2+ring
@@ -1348,28 +1377,47 @@ const PageRekap = (() => {
           // di atas tabel seperti sebelumnya) -- lihat .rekap-slide-nav.
           tableWrap.appendChild(navRow);
 
-          // PERMINTAAN Owner ("default-nya harusnya tampilkan halaman
-          // pagination yang TERAKHIR, bukan yang pertama"): tanggalUnik
-          // terurut ASC (lama -> baru, lihat komentar di atas).
-          //
-          // BUGFIX (PERMINTAAN Owner, ditemukan setelah fitur Booking
-          // advance ada): "index TERAKHIR" dulu SELALU sama dengan "hari
-          // ini" karena transaksi tidak pernah bertanggal MASA DEPAN --
-          // sekarang booking yang dibayar hari ini untuk layanan tanggal
-          // NANTI bisa membuat baris transaksi bertanggal depan, jadi
-          // "terakhir" bisa jadi tanggal depan itu, BUKAN hari ini. Cari
-          // dulu index hari ini SECARA EKSPLISIT (WIB) -- kalau hari ini
-          // belum punya transaksi sama sekali (wajar, mis. toko belum
-          // buka), mundur ke tanggal TERAKHIR SEBELUM hari ini (BUKAN
-          // tanggal depan manapun) supaya tidak "melompat" ke booking
-          // advance.
-          const _hariIni = MugenUI.isoHariIniWib();
-          let slideIndex = tanggalUnik.indexOf(_hariIni);
-          if (slideIndex === -1) {
-            slideIndex = tanggalUnik.length - 1;
-            while (slideIndex >= 0 && tanggalUnik[slideIndex] > _hariIni) slideIndex -= 1;
+          // BUGFIX (PERMINTAAN Owner, "data belum full tapi user berpindah
+          // tanggal, saat data full user dipaksa pindah ke tanggal
+          // terakhir"): kalau user SUDAH PERNAH navigasi manual (lihat
+          // _tanggalDipilihUser di atas, diisi oleh handler klik di bawah),
+          // pertahankan tanggal itu APA ADANYA, tidak peduli renderDenganData()
+          // dipanggil ulang karena probe "Muat Satu-Satu" lanjut, fetch
+          // satu-bulan-penuh selesai, atau sesudah Hapus/Koreksi -- SELAMA
+          // tanggal itu masih termasuk bulan yang sedang difilter (selalu
+          // benar kecuali Bulan/Tahun baru saja diganti, yang me-reset
+          // variabel ini ke null lewat listener di bawah).
+          let slideIndex;
+          if (_tanggalDipilihUser && tanggalUnik.includes(_tanggalDipilihUser)) {
+            slideIndex = tanggalUnik.indexOf(_tanggalDipilihUser);
+          } else {
+            // PERMINTAAN Owner ("default-nya harusnya tampilkan halaman
+            // pagination yang TERAKHIR, bukan yang pertama"): tanggalUnik
+            // terurut ASC (lama -> baru, lihat komentar di atas).
+            //
+            // BUGFIX (PERMINTAAN Owner, ditemukan setelah fitur Booking
+            // advance ada): "index TERAKHIR" dulu SELALU sama dengan "hari
+            // ini" karena transaksi tidak pernah bertanggal MASA DEPAN --
+            // sekarang booking yang dibayar hari ini untuk layanan tanggal
+            // NANTI bisa membuat baris transaksi bertanggal depan, jadi
+            // "terakhir" bisa jadi tanggal depan itu, BUKAN hari ini. Cari
+            // dulu index hari ini SECARA EKSPLISIT (WIB) -- kalau hari ini
+            // belum ada di bulan yang difilter (bulan lain sedang dilihat),
+            // mundur ke tanggal TERAKHIR SEBELUM hari ini (BUKAN tanggal
+            // depan manapun) supaya tidak "melompat" ke booking advance.
+            const _hariIni = MugenUI.isoHariIniWib();
+            slideIndex = tanggalUnik.indexOf(_hariIni);
+            if (slideIndex === -1) {
+              slideIndex = tanggalUnik.length - 1;
+              while (slideIndex >= 0 && tanggalUnik[slideIndex] > _hariIni) slideIndex -= 1;
+            }
+            slideIndex = Math.max(slideIndex, 0);
           }
-          slideIndex = Math.max(slideIndex, 0);
+          // Simpan posisi yang SEDANG ditampilkan (baik dari navigasi lama
+          // maupun hasil default barusan) supaya pemanggilan renderDenganData()
+          // BERIKUTNYA (probe lanjutan/Hapus/Koreksi) tahu harus mempertahankan
+          // tanggal ini, bukan menghitung ulang default dari nol.
+          _tanggalDipilihUser = tanggalUnik[slideIndex];
 
           // PERMINTAAN Owner ("tombol sebelumnya/berikutnya jadi komponen
           // pagination, ada nomor 1 2 3 4 5 ... sampai nomor terakhir"):
@@ -1434,7 +1482,7 @@ const PageRekap = (() => {
 
             const btnSebelumnya = MugenUI.el("button", { type: "button", class: "rekap-page-arrow", "aria-label": "Tanggal sebelumnya" }, "‹");
             btnSebelumnya.disabled = slideIndex <= 0;
-            btnSebelumnya.addEventListener("click", () => { slideIndex -= 1; renderSlide(); });
+            btnSebelumnya.addEventListener("click", () => { slideIndex -= 1; _tanggalDipilihUser = tanggalUnik[slideIndex]; renderSlide(); });
             pager.appendChild(btnSebelumnya);
 
             for (const p of _daftarHalamanPaginasi(slideIndex, totalHalaman)) {
@@ -1448,13 +1496,13 @@ const PageRekap = (() => {
                 "aria-label": `Tanggal ${MugenUI.namaTanggalIndo(tanggalUnik[p])}`,
                 ...(p === slideIndex ? { "aria-current": "page" } : {}),
               }, String(p + 1));
-              btnNomor.addEventListener("click", () => { slideIndex = p; renderSlide(); });
+              btnNomor.addEventListener("click", () => { slideIndex = p; _tanggalDipilihUser = tanggalUnik[slideIndex]; renderSlide(); });
               pager.appendChild(btnNomor);
             }
 
             const btnBerikutnya = MugenUI.el("button", { type: "button", class: "rekap-page-arrow", "aria-label": "Tanggal berikutnya" }, "›");
             btnBerikutnya.disabled = slideIndex >= totalHalaman - 1;
-            btnBerikutnya.addEventListener("click", () => { slideIndex += 1; renderSlide(); });
+            btnBerikutnya.addEventListener("click", () => { slideIndex += 1; _tanggalDipilihUser = tanggalUnik[slideIndex]; renderSlide(); });
             pager.appendChild(btnBerikutnya);
 
             navRow.appendChild(labelBox);
@@ -1470,7 +1518,11 @@ const PageRekap = (() => {
             barisBawah.appendChild(pager);
             navRow.appendChild(barisBawah);
 
-            slideTableBox.appendChild(MugenUI.buildTable(columns, baganTanggal.get(tanggalAktif)));
+            // Tanggal yang tidak punya transaksi sama sekali TIDAK ADA di
+            // baganTanggal (Map) -- fallback array kosong (tabel kosong
+            // apa adanya, BUKAN error) supaya pagination tetap bisa
+            // berhenti di tanggal mana pun dalam bulan ini.
+            slideTableBox.appendChild(MugenUI.buildTable(columns, baganTanggal.get(tanggalAktif) || []));
           }
           renderSlide();
       }
@@ -1634,8 +1686,8 @@ const PageRekap = (() => {
       }
       // REVISI UI/UX Premium (Contextual Loading): tanpa overlay layar penuh
       // -- skeleton di dalam tableWrap sendiri (di atas) sudah jadi feedback yang cukup.
-      selBulan.addEventListener("change", () => load());
-      selTahun.addEventListener("change", () => load());
+      selBulan.addEventListener("change", () => { _tanggalDipilihUser = null; load(); });
+      selTahun.addEventListener("change", () => { _tanggalDipilihUser = null; load(); });
       if (selBarber) selBarber.addEventListener("change", () => load());
       load({ bisaDariCache: true });
     }
