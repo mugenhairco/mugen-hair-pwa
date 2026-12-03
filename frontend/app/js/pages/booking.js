@@ -1515,8 +1515,12 @@ const PageBooking = (() => {
     // menanganinya sendiri karena ada elemen TAMBAHAN sebelum tabelnya).
     function tampilkanRows(rows) {
       _pindahkanRingBookingJikaPerlu();
-      tableWrap.innerHTML = "";
-      tableWrap.appendChild(renderRows(saringPencarianBooking(rows)));
+      // BUGFIX Scroll Jump (laporan Owner): bangun tabel baru DULU, baru
+      // pasang lewat replaceChildren() -- innerHTML=""+appendChild lama
+      // mengosongkan tableWrap sesaat, memicu browser meng-clamp scrollTop
+      // .content turun/ke atas saat tinggi kontainer sempat menyusut.
+      const tabelBaru = renderRows(saringPencarianBooking(rows));
+      tableWrap.replaceChildren(tabelBaru);
     }
 
     function renderRows(rows) {
@@ -1731,13 +1735,22 @@ const PageBooking = (() => {
         dataPenuhTampil = true;
         _bookingListSedangMuat = false;
         _pindahkanRingBookingJikaPerlu();
-        tableWrap.innerHTML = "";
+        // BUGFIX Scroll Jump (laporan Owner, mis. setelah Hapus booking lalu
+        // load({silent:true}) di sini): innerHTML="" lalu appendChild
+        // bertahap mengosongkan tableWrap SESAAT sebelum tabel baru
+        // terpasang -- tinggi kontainer sempat menyusut drastis, memicu
+        // browser meng-clamp scrollTop .content turun/ke atas. Bangun SEMUA
+        // elemen baru dulu (banner offline + tabel), baru pasang SEKALIGUS
+        // lewat replaceChildren() -- tidak pernah ada keadaan "kosong" di
+        // antaranya.
+        const elemenBaru = [];
         // AUDIT SINKRONISASI: lihat komentar di renderBarberList() di atas.
-        if (data.__offline) tableWrap.appendChild(MugenUI.offlineBanner(data.__cachedAt));
+        if (data.__offline) elemenBaru.push(MugenUI.offlineBanner(data.__cachedAt));
         // PERMINTAAN Owner: "bookingan terbaru itu selalu di atas" -- lihat
         // _urutkanTerbaruDiAtas() di atas.
         const rowsTerurut = _urutkanTerbaruDiAtas(Array.isArray(data) ? data : []);
-        tableWrap.appendChild(renderRows(saringPencarianBooking(rowsTerurut)));
+        elemenBaru.push(renderRows(saringPencarianBooking(rowsTerurut)));
+        tableWrap.replaceChildren(...elemenBaru);
         // Jalur PENUH (otoritatif) selesai -- ring loading (kalau masih
         // ada) capai 100% lalu dilepas (PERMINTAAN Owner, Pola B).
         _selesaikanRingBooking();
