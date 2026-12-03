@@ -203,6 +203,17 @@ if ("serviceWorker" in navigator) {
     // "pos_draft_berubah" di atas, `data.data` membawa pesan tunggal yang
     // baru saja masuk (lihat routers/live_chat.py).
     if (data.jenis === "live_chat_masuk") {
+      // FITUR BARU Suara Notifikasi (PERMINTAAN Owner): bunyi KHUSUS pesan
+      // customer BARU MASUK (arah="masuk", lihat routers/live_chat_baileys.py)
+      // -- BUKAN pesan yang dikirim manual dari HP toko sendiri (arah=
+      // "keluar", sudah tidak ada notifikasi sistemnya juga, lihat push_
+      // service.py::notifikasi_sistem). Berbunyi TANPA SYARAT halaman/widget
+      // Live Chat sedang terbuka atau tidak (lihat live_chat_widget.js::
+      // mainkanSuaraPesanMasuk()).
+      if (data.data && data.data.arah === "masuk" && typeof MugenLiveChatWidget !== "undefined"
+          && typeof MugenLiveChatWidget.mainkanSuaraPesanMasuk === "function") {
+        MugenLiveChatWidget.mainkanSuaraPesanMasuk();
+      }
       if (location.hash.startsWith("#/live-chat") && typeof PageLiveChat !== "undefined"
           && typeof PageLiveChat.suntikPesanMasuk === "function") {
         PageLiveChat.suntikPesanMasuk(data.data);

@@ -1843,7 +1843,16 @@
 // v424 -> v425: PERMINTAAN Owner -- entri sidebar "Live Chat" (nav.js)
 // disembunyikan, widget mengambang pojok kanan bawah sudah cukup. Route
 // #/live-chat sendiri TIDAK dihapus.
-const ASSET_VERSION = "425";
+// v425 -> v426: PERMINTAAN Owner -- bunyi notifikasi KHUSUS (file MP3
+// sendiri, frontend/app/sounds/live_chat_masuk.mp3) untuk pesan Live Chat
+// customer baru MASUK, diputar lewat live_chat_widget.js::
+// mainkanSuaraPesanMasuk() dipicu app.js SETIAP kali push "live_chat_masuk"
+// berarah "masuk" diterima -- berbunyi selama app ini punya minimal satu
+// tab/instance terbuka (TIDAK terikat ke widget/halaman Live Chat sedang
+// dibuka atau tidak). KETERBATASAN PLATFORM: kalau app benar-benar tertutup
+// total, Web Push API tidak punya opsi "sound" sama sekali -- hanya nada
+// notifikasi default sistem HP yang berbunyi.
+const ASSET_VERSION = "426";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
