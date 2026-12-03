@@ -59,6 +59,52 @@ const MugenLiveChatWidget = (() => {
   let _pollTimer = null;
   let _idPesanTerakhir = null;
 
+  // FITUR BARU Suara Notifikasi Pesan Masuk (PERMINTAAN Owner, file nada
+  // disediakan sendiri -- BEDA dari booking_notif.js yang mensintesis nada
+  // via Web Audio karena tidak ada aset berlisensi, di sini sudah ada file
+  // MP3 asli): dipakai app.js SETIAP kali push "live_chat_masuk" berarah
+  // "masuk" (pesan customer BARU, BUKAN pesan yang dikirim manual dari HP
+  // toko sendiri -- lihat routers/live_chat_baileys.py, field `arah` di
+  // payload `data`) -- jalan SELAMA app ini punya minimal satu tab/instance
+  // terbuka (foreground ATAU background), TIDAK terikat sama sekali ke
+  // widget/halaman Live Chat sedang dibuka atau tidak (lihat app.js, listener
+  // push "live_chat_masuk"). KETERBATASAN PLATFORM (tidak bisa diakali dari
+  // kode PWA): kalau app BENAR-BENAR tertutup total (tidak ada tab/instance
+  // sama sekali), suara kustom ini TIDAK bisa diputar -- hanya nada default
+  // sistem HP yang berbunyi (Web Push API tidak punya opsi "sound" sama
+  // sekali, baik iOS maupun Android/Chrome, beda dari aplikasi native).
+  let _audioPesanMasuk = null;
+
+  function _audioPesanMasukEl() {
+    if (!_audioPesanMasuk) {
+      _audioPesanMasuk = new Audio("sounds/live_chat_masuk.mp3");
+      _audioPesanMasuk.preload = "auto";
+    }
+    return _audioPesanMasuk;
+  }
+
+  // Kebijakan autoplay browser modern (termasuk Safari iOS) memblokir audio
+  // SEBELUM ada interaksi user sama sekali -- "pemanasan" sekali di sini
+  // (play+pause instan) melepas kuncinya untuk pemutaran berikutnya yang
+  // dipicu non-interaktif (push masuk saat user sedang di menu lain), pola
+  // SAMA PERSIS booking_notif.js::_unlockAudio().
+  function _unlockAudioPesanMasuk() {
+    const el = _audioPesanMasukEl();
+    el.play().then(() => { el.pause(); el.currentTime = 0; }).catch(() => {});
+  }
+  ["pointerdown", "keydown"].forEach((ev) =>
+    document.addEventListener(ev, _unlockAudioPesanMasuk, { once: true, passive: true }));
+
+  function mainkanSuaraPesanMasuk() {
+    try {
+      const el = _audioPesanMasukEl();
+      el.currentTime = 0;
+      el.play().catch(() => {}); // diam-diam kalau autoplay masih terblokir
+    } catch (e) {
+      // aset tidak termuat/format tidak didukung -- jangan sampai mengganggu alur push lain
+    }
+  }
+
   function _bolehTampil() {
     if (typeof MugenState === "undefined" || !MugenState.isLoggedIn()) return false;
     const user = MugenState.getUser();
@@ -518,7 +564,7 @@ const MugenLiveChatWidget = (() => {
     }
   }
 
-  return { init, refreshBadge, suntikPesanMasuk, bukaKontak };
+  return { init, refreshBadge, suntikPesanMasuk, bukaKontak, mainkanSuaraPesanMasuk };
 })();
 
 // PERBAIKAN PERFORMA: modul ini dimuat NON-lazy lewat <script> biasa di

@@ -302,7 +302,8 @@ def lapor_pesan(tenant_id: int, body: PesanBody, x_baileys_secret: str | None = 
         push_service.kirim_ke_role(
             tenant_id, ["admin", "staff"], f"{identitas}: 📷 Gambar",
             "", url=_url_notif(body.nomor_wa), jenis="live_chat_masuk",
-            data={"nomor_wa": body.nomor_wa, "nama_kontak": body.nama_kontak, "jenis": "gambar", "isi_teks": None},
+            data={"nomor_wa": body.nomor_wa, "nama_kontak": body.nama_kontak, "jenis": "gambar", "isi_teks": None,
+                  "arah": "masuk"},
         )
         return {"ok": True, "disimpan": True}
 
@@ -332,7 +333,8 @@ def lapor_pesan(tenant_id: int, body: PesanBody, x_baileys_secret: str | None = 
             tenant_id, ["admin", "staff"], "Live Chat",
             f"Pesan terkirim ke {body.nomor_wa} dari HP toko",
             url=_url_notif(body.nomor_wa), jenis="live_chat_masuk",
-            data={"nomor_wa": body.nomor_wa, "nama_kontak": None, "jenis": "teks", "isi_teks": body.isi_teks},
+            data={"nomor_wa": body.nomor_wa, "nama_kontak": None, "jenis": "teks", "isi_teks": body.isi_teks,
+                  "arah": "keluar"},
             notifikasi_sistem=False,
         )
         return {"ok": True, "disimpan": True}
@@ -349,7 +351,8 @@ def lapor_pesan(tenant_id: int, body: PesanBody, x_baileys_secret: str | None = 
     push_service.kirim_ke_role(
         tenant_id, ["admin", "staff"], f"{identitas}: {preview}",
         "", url=_url_notif(body.nomor_wa), jenis="live_chat_masuk",
-        data={"nomor_wa": body.nomor_wa, "nama_kontak": body.nama_kontak, "jenis": "teks", "isi_teks": body.isi_teks},
+        data={"nomor_wa": body.nomor_wa, "nama_kontak": body.nama_kontak, "jenis": "teks", "isi_teks": body.isi_teks,
+              "arah": "masuk"},
     )
     return {"ok": True, "disimpan": True}
 

@@ -68,6 +68,7 @@ def test_pesan_masuk_dengan_nama_kontak_tersinkron_judul_pakai_nama(single_tenan
     assert "pushname-salah" not in panggilan["title"]
     assert panggilan["title"].startswith("Andi Saputra: ")  # pemisah ": ", BUKAN "Andi Saputra, "
     assert panggilan["body"] == ""
+    assert panggilan["data"]["arah"] == "masuk"  # FITUR BARU Suara Notifikasi
 
 
 def test_pesan_masuk_tanpa_nama_kontak_tersinkron_judul_nomor_hp(single_tenant, monkeypatch):
@@ -132,6 +133,9 @@ def test_pesan_gambar_masuk_judul_identitas_pengirim_saja(single_tenant, monkeyp
     assert panggilan["url"].startswith("/app/")
     assert "live_chat_nomor=6284444444444" in panggilan["url"]
     assert panggilan["notifikasi_sistem"] is True  # default -- notifikasi TETAP tampil untuk pesan masuk
+    # FITUR BARU Suara Notifikasi: `data.arah` membedakan pesan MASUK (bunyi)
+    # dari KELUAR/HP toko (tidak bunyi) -- lihat app.js, listener push.
+    assert panggilan["data"]["arah"] == "masuk"
 
 
 def test_pesan_keluar_dari_hp_toko_tidak_tampilkan_notifikasi_sistem(single_tenant, monkeypatch):
@@ -152,3 +156,6 @@ def test_pesan_keluar_dari_hp_toko_tidak_tampilkan_notifikasi_sistem(single_tena
     # Relay "suntik diam-diam" TIDAK ikut dimatikan -- cuma banner sistemnya.
     assert panggilan["jenis"] == "live_chat_masuk"
     assert panggilan["data"]["isi_teks"] == "Baik, ditunggu ya."
+    # FITUR BARU Suara Notifikasi: arah="keluar" -- app.js TIDAK memutar suara
+    # untuk pesan yang dikirim manual dari HP toko sendiri.
+    assert panggilan["data"]["arah"] == "keluar"
