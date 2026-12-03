@@ -1873,7 +1873,15 @@
 // loading besar kalau tableWrap benar-benar belum berisi apa pun (tabel
 // lama dipertahankan apa adanya selama ganti filter/reload, ditimpa SEKALI
 // begitu data baru siap).
-const ASSET_VERSION = "429";
+// v429 -> v430: BUGFIX Scroll Jump Booking List lanjutan (pages/booking.js)
+// -- replaceChildren() atomic di tampilkanRows()/load() ternyata belum
+// cukup: kontainer yang sebenarnya discroll BUKAN window, tapi <main
+// id="content"> (overflow-y:auto). Tambah _jagaScrollSaatUbahTabel() --
+// simpan scrollTop kontainer itu sebelum tabel diganti, pulihkan sesudahnya
+// (synchronous) -- dipakai tampilkanRows() dan jalur sukses load(), jadi
+// berlaku konsisten untuk Verifikasi/Batalkan/Reschedule/Hapus/pencarian/
+// suntik diam-diam.
+const ASSET_VERSION = "430";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --

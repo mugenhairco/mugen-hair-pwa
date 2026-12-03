@@ -1510,6 +1510,26 @@ const PageBooking = (() => {
       return rows.filter((r) =>
         (r.customer_nama || "").toLowerCase().includes(q) || (r.customer_whatsapp || "").toLowerCase().includes(q));
     }
+    // BUGFIX Scroll Jump (lanjutan laporan Owner -- replaceChildren()
+    // atomic di tampilkanRows()/load() di bawah SENDIRI belum cukup):
+    // kontainer yang SEBENARNYA discroll BUKAN window, tapi <main
+    // id="content"> yang membungkus SELURUH halaman (lihat style.css::
+    // .content, overflow-y:auto) -- window.scrollY TIDAK PERNAH berubah
+    // di sini sama sekali. Simpan scrollTop kontainer itu SEBELUM tabel
+    // diganti, pulihkan SETELAH DOM selesai diperbarui (synchronous,
+    // TANPA setTimeout -- fnUbah() sudah memasang tabel baru + membuat
+    // layout-nya tersedia begitu baris berikutnya lanjut jalan). Kalau
+    // baris yang dibatalkan/direschedule/dihapus membuat tabel lebih
+    // pendek dari posisi scroll lama, browser otomatis meng-clamp
+    // scrollTop ke posisi MAKSIMUM yang masih valid (area terdekat yang
+    // tersedia) -- bukan melompat balik paksa ke atas/bawah lain.
+    function _jagaScrollSaatUbahTabel(fnUbah) {
+      const scrollEl = tableWrap.closest(".content");
+      const posisiLama = scrollEl ? scrollEl.scrollTop : null;
+      fnUbah();
+      if (scrollEl && posisiLama !== null) scrollEl.scrollTop = posisiLama;
+    }
+
     // Dipakai jalur cepat (10 teratas) & suntik diam-diam -- keduanya TIDAK
     // butuh offline banner (lihat load() di bawah utk jalur penuh, yang
     // menanganinya sendiri karena ada elemen TAMBAHAN sebelum tabelnya).
@@ -1519,8 +1539,14 @@ const PageBooking = (() => {
       // pasang lewat replaceChildren() -- innerHTML=""+appendChild lama
       // mengosongkan tableWrap sesaat, memicu browser meng-clamp scrollTop
       // .content turun/ke atas saat tinggi kontainer sempat menyusut.
-      const tabelBaru = renderRows(saringPencarianBooking(rows));
-      tableWrap.replaceChildren(tabelBaru);
+      // Dibungkus _jagaScrollSaatUbahTabel() (lihat di atas) supaya posisi
+      // scroll kontainer `.content` tetap dipertahankan di SEMUA jalur
+      // yang lewat sini (pencarian, suntik diam-diam, jalur cepat 10
+      // teratas) -- bukan cuma atomic swap-nya saja.
+      _jagaScrollSaatUbahTabel(() => {
+        const tabelBaru = renderRows(saringPencarianBooking(rows));
+        tableWrap.replaceChildren(tabelBaru);
+      });
     }
 
     function renderRows(rows) {
@@ -1743,14 +1769,22 @@ const PageBooking = (() => {
         // elemen baru dulu (banner offline + tabel), baru pasang SEKALIGUS
         // lewat replaceChildren() -- tidak pernah ada keadaan "kosong" di
         // antaranya.
-        const elemenBaru = [];
-        // AUDIT SINKRONISASI: lihat komentar di renderBarberList() di atas.
-        if (data.__offline) elemenBaru.push(MugenUI.offlineBanner(data.__cachedAt));
         // PERMINTAAN Owner: "bookingan terbaru itu selalu di atas" -- lihat
         // _urutkanTerbaruDiAtas() di atas.
         const rowsTerurut = _urutkanTerbaruDiAtas(Array.isArray(data) ? data : []);
-        elemenBaru.push(renderRows(saringPencarianBooking(rowsTerurut)));
-        tableWrap.replaceChildren(...elemenBaru);
+        // Dibungkus _jagaScrollSaatUbahTabel() (lihat definisinya di atas,
+        // dekat tampilkanRows()) supaya posisi scroll `.content` TETAP
+        // dipertahankan walau tabel jadi lebih pendek (mis. baris yang
+        // baru saja dibatalkan/dihapus ikut hilang dari tabel) -- browser
+        // otomatis mengclamp ke posisi terdekat yang masih valid, bukan
+        // melompat balik ke atas seperti laporan Owner.
+        _jagaScrollSaatUbahTabel(() => {
+          const elemenBaru = [];
+          // AUDIT SINKRONISASI: lihat komentar di renderBarberList() di atas.
+          if (data.__offline) elemenBaru.push(MugenUI.offlineBanner(data.__cachedAt));
+          elemenBaru.push(renderRows(saringPencarianBooking(rowsTerurut)));
+          tableWrap.replaceChildren(...elemenBaru);
+        });
         // Jalur PENUH (otoritatif) selesai -- ring loading (kalau masih
         // ada) capai 100% lalu dilepas (PERMINTAAN Owner, Pola B).
         _selesaikanRingBooking();
