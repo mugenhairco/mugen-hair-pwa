@@ -1881,7 +1881,18 @@
 // (synchronous) -- dipakai tampilkanRows() dan jalur sukses load(), jadi
 // berlaku konsisten untuk Verifikasi/Batalkan/Reschedule/Hapus/pencarian/
 // suntik diam-diam.
-const ASSET_VERSION = "430";
+// v430 -> v431: BUGFIX Scroll Jump Booking List lanjutan #2 (pages/
+// booking.js) -- mempertahankan scrollTop NUMERIK saja (v430) belum cukup:
+// kalau baris yang hilang ada DI ATAS area yang sedang dilihat, scrollTop
+// yang sama jadi menunjuk ke baris lain (konten tetap "geser" walau angka
+// scrollTop-nya sendiri tidak berubah). _jagaScrollSaatUbahTabel() sekarang
+// melakukan "scroll anchoring" manual berbasis id booking -- cari baris
+// yang sedang di tepi atas viewport sebelum tabel diganti, lalu setelah
+// tabel baru terpasang cari baris dengan id SAMA dan geser scrollTop supaya
+// baris itu tetap di posisi layar yang sama; kalau baris acuan itu sendiri
+// yang hilang (baru dibatalkan/dihapus), pakai tetangga terdekatnya yang
+// masih ada.
+const ASSET_VERSION = "431";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --

@@ -1510,24 +1510,78 @@ const PageBooking = (() => {
       return rows.filter((r) =>
         (r.customer_nama || "").toLowerCase().includes(q) || (r.customer_whatsapp || "").toLowerCase().includes(q));
     }
-    // BUGFIX Scroll Jump (lanjutan laporan Owner -- replaceChildren()
-    // atomic di tampilkanRows()/load() di bawah SENDIRI belum cukup):
-    // kontainer yang SEBENARNYA discroll BUKAN window, tapi <main
-    // id="content"> yang membungkus SELURUH halaman (lihat style.css::
-    // .content, overflow-y:auto) -- window.scrollY TIDAK PERNAH berubah
-    // di sini sama sekali. Simpan scrollTop kontainer itu SEBELUM tabel
-    // diganti, pulihkan SETELAH DOM selesai diperbarui (synchronous,
-    // TANPA setTimeout -- fnUbah() sudah memasang tabel baru + membuat
-    // layout-nya tersedia begitu baris berikutnya lanjut jalan). Kalau
-    // baris yang dibatalkan/direschedule/dihapus membuat tabel lebih
-    // pendek dari posisi scroll lama, browser otomatis meng-clamp
-    // scrollTop ke posisi MAKSIMUM yang masih valid (area terdekat yang
-    // tersedia) -- bukan melompat balik paksa ke atas/bawah lain.
-    function _jagaScrollSaatUbahTabel(fnUbah) {
+    // BUGFIX Scroll Jump LANJUTAN (laporan Owner: batal/hapus booking
+    // MASIH "geser" walau scrollTop sudah dipertahankan apa adanya) --
+    // mempertahankan scrollTop NUMERIK saja (fix sebelumnya) tidak cukup
+    // kalau baris yang hilang/berpindah urutan ada DI ATAS area yang
+    // sedang dilihat: tinggi konten di atas viewport berubah, scrollTop
+    // yang SAMA jadi menunjuk ke baris yang BERBEDA (pandangan user
+    // "geser" walau angka scrollTop-nya sendiri tidak berubah). Solusi:
+    // "scroll anchoring" manual berbasis id booking -- SEBELUM tabel
+    // diganti, cari <tr> yang sedang tepat di tepi atas viewport, catat
+    // id booking baris itu + jarak pikselnya dari tepi atas viewport.
+    // SETELAH tabel baru terpasang, cari baris dengan id YANG SAMA dan
+    // geser scrollTop supaya baris itu kembali tepat di jarak yang sama
+    // -- hasilnya user TETAP melihat baris yang sama di posisi layar yang
+    // sama, walau baris lain di atas/bawahnya bertambah/berkurang. Kalau
+    // baris acuan itu SENDIRI yang hilang (baru dibatalkan/dihapus), cari
+    // tetangganya (selang-seling maju/mundur dari posisi acuan) sampai
+    // ketemu id yang masih ada di data baru -- itulah "area terdekat yang
+    // masih tersedia" yang diminta Owner. rowsBaru HARUS array hasil
+    // saringPencarianBooking() -- urutannya PERSIS sama dengan urutan
+    // <tr> yang akan terpasang (satu-satu, baris ke-i array = <tr> ke-i).
+    let _rowsTerakhirDirender = [];
+    function _jagaScrollSaatUbahTabel(fnUbah, rowsBaru) {
       const scrollEl = tableWrap.closest(".content");
-      const posisiLama = scrollEl ? scrollEl.scrollTop : null;
+      if (!scrollEl) { fnUbah(); _rowsTerakhirDirender = rowsBaru; return; }
+      const rowsLama = _rowsTerakhirDirender;
+      const scrollTopLama = scrollEl.scrollTop;
+      let idAcuan = null;
+      let jarakDariViewport = 0;
+      if (rowsLama.length > 0) {
+        const trsLama = tableWrap.querySelectorAll("tbody tr");
+        const containerTop = scrollEl.getBoundingClientRect().top;
+        for (let i = 0; i < trsLama.length && i < rowsLama.length; i++) {
+          const rect = trsLama[i].getBoundingClientRect();
+          if (rect.bottom > containerTop) {
+            idAcuan = rowsLama[i].id;
+            jarakDariViewport = rect.top - containerTop;
+            break;
+          }
+        }
+        // Baris acuan sendiri mungkin hilang di data baru -- cari
+        // tetangga terdekat (selang-seling maju/mundur dari posisi
+        // acuan) yang id-nya MASIH ADA di rowsBaru.
+        if (idAcuan != null && !rowsBaru.some((r) => r.id === idAcuan)) {
+          const idxAcuan = rowsLama.findIndex((r) => r.id === idAcuan);
+          let idBaru = null;
+          for (let jarak = 1; jarak <= rowsLama.length && idBaru == null; jarak++) {
+            const kandidatMaju = rowsLama[idxAcuan + jarak];
+            const kandidatMundur = rowsLama[idxAcuan - jarak];
+            if (kandidatMaju && rowsBaru.some((r) => r.id === kandidatMaju.id)) idBaru = kandidatMaju.id;
+            else if (kandidatMundur && rowsBaru.some((r) => r.id === kandidatMundur.id)) idBaru = kandidatMundur.id;
+          }
+          idAcuan = idBaru;
+        }
+      }
+
       fnUbah();
-      if (scrollEl && posisiLama !== null) scrollEl.scrollTop = posisiLama;
+      _rowsTerakhirDirender = rowsBaru;
+
+      if (idAcuan != null) {
+        const idxBaru = rowsBaru.findIndex((r) => r.id === idAcuan);
+        const trBaru = idxBaru >= 0 ? tableWrap.querySelectorAll("tbody tr")[idxBaru] : null;
+        if (trBaru) {
+          const containerTopBaru = scrollEl.getBoundingClientRect().top;
+          const rectBaru = trBaru.getBoundingClientRect();
+          scrollEl.scrollTop += (rectBaru.top - containerTopBaru) - jarakDariViewport;
+          return;
+        }
+      }
+      // Fallback (tabel kosong/baru pertama kali dimuat -- tidak ada
+      // baris acuan apa pun): pertahankan scrollTop apa adanya, browser
+      // otomatis mengclamp ke posisi maksimum yang masih valid.
+      scrollEl.scrollTop = scrollTopLama;
     }
 
     // Dipakai jalur cepat (10 teratas) & suntik diam-diam -- keduanya TIDAK
@@ -1535,18 +1589,16 @@ const PageBooking = (() => {
     // menanganinya sendiri karena ada elemen TAMBAHAN sebelum tabelnya).
     function tampilkanRows(rows) {
       _pindahkanRingBookingJikaPerlu();
-      // BUGFIX Scroll Jump (laporan Owner): bangun tabel baru DULU, baru
-      // pasang lewat replaceChildren() -- innerHTML=""+appendChild lama
-      // mengosongkan tableWrap sesaat, memicu browser meng-clamp scrollTop
-      // .content turun/ke atas saat tinggi kontainer sempat menyusut.
-      // Dibungkus _jagaScrollSaatUbahTabel() (lihat di atas) supaya posisi
-      // scroll kontainer `.content` tetap dipertahankan di SEMUA jalur
-      // yang lewat sini (pencarian, suntik diam-diam, jalur cepat 10
-      // teratas) -- bukan cuma atomic swap-nya saja.
+      // BUGFIX Scroll Jump: bangun tabel baru DULU, baru pasang lewat
+      // replaceChildren() -- innerHTML=""+appendChild lama mengosongkan
+      // tableWrap sesaat. Dibungkus _jagaScrollSaatUbahTabel() (lihat di
+      // atas) supaya baris yang sedang dilihat user tetap di posisi
+      // layar yang sama di SEMUA jalur yang lewat sini (pencarian, suntik
+      // diam-diam, jalur cepat 10 teratas).
+      const rowsTerfilter = saringPencarianBooking(rows);
       _jagaScrollSaatUbahTabel(() => {
-        const tabelBaru = renderRows(saringPencarianBooking(rows));
-        tableWrap.replaceChildren(tabelBaru);
-      });
+        tableWrap.replaceChildren(renderRows(rowsTerfilter));
+      }, rowsTerfilter);
     }
 
     function renderRows(rows) {
@@ -1773,18 +1825,18 @@ const PageBooking = (() => {
         // _urutkanTerbaruDiAtas() di atas.
         const rowsTerurut = _urutkanTerbaruDiAtas(Array.isArray(data) ? data : []);
         // Dibungkus _jagaScrollSaatUbahTabel() (lihat definisinya di atas,
-        // dekat tampilkanRows()) supaya posisi scroll `.content` TETAP
-        // dipertahankan walau tabel jadi lebih pendek (mis. baris yang
-        // baru saja dibatalkan/dihapus ikut hilang dari tabel) -- browser
-        // otomatis mengclamp ke posisi terdekat yang masih valid, bukan
-        // melompat balik ke atas seperti laporan Owner.
+        // dekat tampilkanRows()) supaya baris yang sedang dilihat user
+        // tetap di posisi layar yang sama walau baris yang baru saja
+        // dibatalkan/dihapus ikut hilang dari tabel -- bukan cuma
+        // scrollTop numerik, tapi baris ACUAN-nya sendiri yang dilacak.
+        const rowsTerfilterBaru = saringPencarianBooking(rowsTerurut);
         _jagaScrollSaatUbahTabel(() => {
           const elemenBaru = [];
           // AUDIT SINKRONISASI: lihat komentar di renderBarberList() di atas.
           if (data.__offline) elemenBaru.push(MugenUI.offlineBanner(data.__cachedAt));
-          elemenBaru.push(renderRows(saringPencarianBooking(rowsTerurut)));
+          elemenBaru.push(renderRows(rowsTerfilterBaru));
           tableWrap.replaceChildren(...elemenBaru);
-        });
+        }, rowsTerfilterBaru);
         // Jalur PENUH (otoritatif) selesai -- ring loading (kalau masih
         // ada) capai 100% lalu dilepas (PERMINTAAN Owner, Pola B).
         _selesaikanRingBooking();
