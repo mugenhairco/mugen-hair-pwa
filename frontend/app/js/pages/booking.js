@@ -1555,12 +1555,26 @@ const PageBooking = (() => {
         if (idAcuan != null && !rowsBaru.some((r) => r.id === idAcuan)) {
           const idxAcuan = rowsLama.findIndex((r) => r.id === idAcuan);
           let idBaru = null;
+
           for (let jarak = 1; jarak <= rowsLama.length && idBaru == null; jarak++) {
             const kandidatMaju = rowsLama[idxAcuan + jarak];
             const kandidatMundur = rowsLama[idxAcuan - jarak];
-            if (kandidatMaju && rowsBaru.some((r) => r.id === kandidatMaju.id)) idBaru = kandidatMaju.id;
-            else if (kandidatMundur && rowsBaru.some((r) => r.id === kandidatMundur.id)) idBaru = kandidatMundur.id;
+
+            if (kandidatMaju && rowsBaru.some((r) => r.id === kandidatMaju.id)) {
+              idBaru = kandidatMaju.id;
+              const rectTetangga = trsLama[idxAcuan + jarak]?.getBoundingClientRect();
+              if (rectTetangga) {
+                jarakDariViewport = rectTetangga.top - containerTop;
+              }
+            } else if (kandidatMundur && rowsBaru.some((r) => r.id === kandidatMundur.id)) {
+              idBaru = kandidatMundur.id;
+              const rectTetangga = trsLama[idxAcuan - jarak]?.getBoundingClientRect();
+              if (rectTetangga) {
+                jarakDariViewport = rectTetangga.top - containerTop;
+              }
+            }
           }
+
           idAcuan = idBaru;
         }
       }
