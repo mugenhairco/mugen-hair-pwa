@@ -446,6 +446,25 @@ def set_penting(tenant_id: int, nomor_wa: str, penting: bool):
         )
 
 
+def ambil_nama_kontak(tenant_id: int, nomor_wa: str) -> str | None:
+    """BUGFIX (laporan Owner: notifikasi push Live Chat menampilkan nomor HP
+    padahal daftar kontak sudah tampil dengan nama) -- routers/live_chat_
+    baileys.py::lapor_pesan() membangun judul notifikasi dari payload
+    webhook per-pesan (`body.nama_kontak`), yang SELALU kosong sejak migrasi
+    GOWA (sama seperti `live_chat_pesan.nama_kontak`, lihat docstring
+    list_kontak()) -- BUKAN dari live_chat_kontak_meta.nama_kontak hasil
+    sinkronisasi address book yang dipakai list_kontak()/frontend. Lookup
+    SATU nomor ini dipakai menggantikan `body.nama_kontak` saat membangun
+    notifikasi, supaya sumbernya SAMA PERSIS dengan yang tampil di daftar
+    kontak Live Chat."""
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT nama_kontak FROM live_chat_kontak_meta WHERE tenant_id = ? AND nomor_wa = ?",
+            (tenant_id, nomor_wa),
+        ).fetchone()
+    return row["nama_kontak"] if row and row["nama_kontak"] else None
+
+
 def simpan_nama_kontak_massal(tenant_id: int, daftar: list[dict]):
     """FITUR BARU Nama Kontak Live Chat (PERMINTAAN Owner) -- upsert
     {nomor_wa, nama} hasil sinkronisasi baileys-service dari address book

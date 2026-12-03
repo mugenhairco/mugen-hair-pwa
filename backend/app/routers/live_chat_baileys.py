@@ -288,11 +288,19 @@ def lapor_pesan(tenant_id: int, body: PesanBody, x_baileys_secret: str | None = 
         # SATU baris judul notifikasi (bukan judul+body terpisah) -- di iOS,
         # WebKit MEMAKSA sisip baris "from Rivoir" sendiri tepat setelah
         # judul (tidak bisa dihilangkan/diganti, lihat investigasi terkait),
-        # jadi body dikosongkan supaya hasil akhirnya persis 2 baris: "Nama,
+        # jadi body dikosongkan supaya hasil akhirnya persis 2 baris: "Nama:
         # cuplikan pesan" lalu "from Rivoir" -- bukan 3 baris seperti
         # sebelumnya.
+        #
+        # BUGFIX (laporan Owner: notifikasi tampil nomor HP padahal daftar
+        # kontak Live Chat sudah tampil nama): `body.nama_kontak` di sini
+        # adalah field payload webhook PER-PESAN, yang SELALU kosong sejak
+        # migrasi GOWA -- BUKAN nama hasil sinkronisasi address book yang
+        # dipakai daftar kontak (live_chat_kontak_meta, lihat list_kontak()).
+        # Lookup eksplisit lewat ambil_nama_kontak() supaya sumbernya SAMA.
+        identitas = live_chat_db.ambil_nama_kontak(tenant_id, body.nomor_wa) or body.nomor_wa
         push_service.kirim_ke_role(
-            tenant_id, ["admin", "staff"], f"{body.nama_kontak or body.nomor_wa}, 📷 Gambar",
+            tenant_id, ["admin", "staff"], f"{identitas}: 📷 Gambar",
             "", url=_url_notif(body.nomor_wa), jenis="live_chat_masuk",
             data={"nomor_wa": body.nomor_wa, "nama_kontak": body.nama_kontak, "jenis": "gambar", "isi_teks": None},
         )
@@ -315,23 +323,31 @@ def lapor_pesan(tenant_id: int, body: PesanBody, x_baileys_secret: str | None = 
         # diam" yang sudah ada) tidak peduli arah pesannya -- cukup
         # dikirimi push jenis="live_chat_masuk" supaya tab yang terbuka
         # langsung memuat ulang thread/kontak itu tanpa pindah menu.
+        # PERMINTAAN Owner (REVISI): staf toko sendiri yang mengirim pesan
+        # ini -- tidak perlu diberi tahu lewat notifikasi sistem soal
+        # pesannya sendiri. notifikasi_sistem=False melewati showNotification()
+        # di service-worker.js TAPI relay "suntik diam-diam" ke tab yang
+        # terbuka (di atas) TETAP jalan seperti biasa.
         push_service.kirim_ke_role(
             tenant_id, ["admin", "staff"], "Live Chat",
             f"Pesan terkirim ke {body.nomor_wa} dari HP toko",
             url=_url_notif(body.nomor_wa), jenis="live_chat_masuk",
             data={"nomor_wa": body.nomor_wa, "nama_kontak": None, "jenis": "teks", "isi_teks": body.isi_teks},
+            notifikasi_sistem=False,
         )
         return {"ok": True, "disimpan": True}
 
     # arah == 'masuk' -- selalu simpan & picu notifikasi push identitas
     # pengirim (nama kontak kalau ada, nomor HP kalau tidak) digabung cuplikan
     # pesan jadi SATU baris judul (lihat catatan di cabang "gambar" di atas
-    # soal kenapa body dikosongkan -- WebKit iOS memaksa sisip "from Rivoir"
-    # tepat setelah judul, jadi digabung di sini supaya tetap cuma 2 baris).
+    # soal kenapa body dikosongkan dan kenapa lookup lewat ambil_nama_kontak()
+    # -- WebKit iOS memaksa sisip "from Rivoir" tepat setelah judul, jadi
+    # digabung di sini supaya tetap cuma 2 baris).
     live_chat_db.simpan_pesan_teks_masuk(tenant_id, body.nomor_wa, body.nama_kontak, body.isi_teks, body.waktu_wa_epoch)
     preview = body.isi_teks if len(body.isi_teks) <= 80 else body.isi_teks[:77] + "..."
+    identitas = live_chat_db.ambil_nama_kontak(tenant_id, body.nomor_wa) or body.nomor_wa
     push_service.kirim_ke_role(
-        tenant_id, ["admin", "staff"], f"{body.nama_kontak or body.nomor_wa}, {preview}",
+        tenant_id, ["admin", "staff"], f"{identitas}: {preview}",
         "", url=_url_notif(body.nomor_wa), jenis="live_chat_masuk",
         data={"nomor_wa": body.nomor_wa, "nama_kontak": body.nama_kontak, "jenis": "teks", "isi_teks": body.isi_teks},
     )
