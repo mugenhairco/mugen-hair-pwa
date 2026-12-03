@@ -323,11 +323,17 @@ def lapor_pesan(tenant_id: int, body: PesanBody, x_baileys_secret: str | None = 
         # diam" yang sudah ada) tidak peduli arah pesannya -- cukup
         # dikirimi push jenis="live_chat_masuk" supaya tab yang terbuka
         # langsung memuat ulang thread/kontak itu tanpa pindah menu.
+        # PERMINTAAN Owner (REVISI): staf toko sendiri yang mengirim pesan
+        # ini -- tidak perlu diberi tahu lewat notifikasi sistem soal
+        # pesannya sendiri. notifikasi_sistem=False melewati showNotification()
+        # di service-worker.js TAPI relay "suntik diam-diam" ke tab yang
+        # terbuka (di atas) TETAP jalan seperti biasa.
         push_service.kirim_ke_role(
             tenant_id, ["admin", "staff"], "Live Chat",
             f"Pesan terkirim ke {body.nomor_wa} dari HP toko",
             url=_url_notif(body.nomor_wa), jenis="live_chat_masuk",
             data={"nomor_wa": body.nomor_wa, "nama_kontak": None, "jenis": "teks", "isi_teks": body.isi_teks},
+            notifikasi_sistem=False,
         )
         return {"ok": True, "disimpan": True}
 

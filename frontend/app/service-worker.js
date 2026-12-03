@@ -1834,7 +1834,13 @@
 // Chat mengambang (bukan cuma halaman utama) lewat parameter query
 // `live_chat_nomor` yang dibaca app.js saat boot (lihat live_chat_widget.js
 // ::bukaKontak()).
-const ASSET_VERSION = "423";
+// v423 -> v424: PERMINTAAN Owner -- notifikasi push Live Chat "Pesan
+// terkirim ... dari HP toko" tidak lagi tampil sebagai banner sistem
+// (staf toko sendiri yang mengirim), lewat flag `notifikasi_sistem: false`
+// opsional di payload push (push_service.py) yang dibaca listener "push"
+// di bawah -- relay "suntik diam-diam" ke tab terbuka TETAP jalan seperti
+// biasa, independen dari banner sistemnya.
+const ASSET_VERSION = "424";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
@@ -2045,22 +2051,32 @@ self.addEventListener("push", (event) => {
     data = {};
   }
   const title = data.title || "Rivoir";
+  // PERMINTAAN Owner (notifikasi "Pesan terkirim ... dari HP toko" tidak
+  // perlu tampil -- staf toko sendiri yang mengirim): push_service.py bisa
+  // mengirim `notifikasi_sistem: false` untuk melewati showNotification()
+  // SAJA -- relay "suntik diam-diam" ke tab yang terbuka (di bawah) TETAP
+  // jalan tanpa syarat, dua hal ini sengaja independen walau lewat push
+  // yang sama. Default true (tidak ada field ini) -- semua push lain
+  // (booking_baru, izin_cuti, dst) TIDAK berubah perilakunya.
+  const tampilkanNotifikasi = data.notifikasi_sistem !== false;
   event.waitUntil(
     Promise.all([
-      self.registration.showNotification(title, {
-        body: data.body || "",
-        icon: "/icons/icon-192.png",
-        badge: "/icons/icon-192.png",
-        // Getar tetap terasa walau nada dering notifikasi perangkat
-        // dimatikan/silent (opsi `vibrate` DIPISAH total dari volume/nada
-        // dering sistem) -- pola pendek-jeda-panjang supaya terasa beda
-        // dari getar notifikasi app lain. HANYA berlaku Android/Chrome;
-        // iOS Safari mengabaikan opsi ini sepenuhnya dan selalu ikut
-        // pengaturan getar/silent SISTEM (di luar kendali Web Push API,
-        // tidak ada workaround dari sisi web).
-        vibrate: [200, 100, 200],
-        data: { url: data.url || "/app/" },
-      }),
+      tampilkanNotifikasi
+        ? self.registration.showNotification(title, {
+            body: data.body || "",
+            icon: "/icons/icon-192.png",
+            badge: "/icons/icon-192.png",
+            // Getar tetap terasa walau nada dering notifikasi perangkat
+            // dimatikan/silent (opsi `vibrate` DIPISAH total dari volume/nada
+            // dering sistem) -- pola pendek-jeda-panjang supaya terasa beda
+            // dari getar notifikasi app lain. HANYA berlaku Android/Chrome;
+            // iOS Safari mengabaikan opsi ini sepenuhnya dan selalu ikut
+            // pengaturan getar/silent SISTEM (di luar kendali Web Push API,
+            // tidak ada workaround dari sisi web).
+            vibrate: [200, 100, 200],
+            data: { url: data.url || "/app/" },
+          })
+        : Promise.resolve(),
       self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
         for (const client of clientList) {
           // PERMINTAAN Owner (suntik diam-diam ke List Booking): `data.data`

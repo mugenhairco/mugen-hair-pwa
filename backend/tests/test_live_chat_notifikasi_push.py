@@ -32,7 +32,7 @@ from routers.live_chat_baileys import PesanBody
 def _catat_push(monkeypatch):
     panggilan = {}
 
-    def _catat(tid, roles, title, body, url=None, jenis=None, data=None):
+    def _catat(tid, roles, title, body, url=None, jenis=None, data=None, notifikasi_sistem=True):
         panggilan["tenant_id"] = tid
         panggilan["roles"] = roles
         panggilan["title"] = title
@@ -40,6 +40,7 @@ def _catat_push(monkeypatch):
         panggilan["url"] = url
         panggilan["jenis"] = jenis
         panggilan["data"] = data
+        panggilan["notifikasi_sistem"] = notifikasi_sistem
         return 1
 
     monkeypatch.setattr(push_service, "kirim_ke_role", _catat)
@@ -130,3 +131,24 @@ def test_pesan_gambar_masuk_judul_identitas_pengirim_saja(single_tenant, monkeyp
     assert panggilan["body"] == ""
     assert panggilan["url"].startswith("/app/")
     assert "live_chat_nomor=6284444444444" in panggilan["url"]
+    assert panggilan["notifikasi_sistem"] is True  # default -- notifikasi TETAP tampil untuk pesan masuk
+
+
+def test_pesan_keluar_dari_hp_toko_tidak_tampilkan_notifikasi_sistem(single_tenant, monkeypatch):
+    """PERMINTAAN Owner: balasan manual dari HP toko tidak perlu notifikasi
+    sistem (staf toko sendiri yang mengirim) -- TAPI relay "suntik diam-
+    diam" ke tab yang terbuka (jenis="live_chat_masuk" + `data`) tetap
+    harus jalan seperti biasa, supaya Live Chat yang sedang terbuka di tab
+    lain tetap langsung menampilkan pesan itu tanpa pindah menu."""
+    tenant_id = single_tenant["tenant_id"]
+    monkeypatch.setattr(live_chat_baileys, "_INTERNAL_SECRET", "rahasia-test")
+    panggilan = _catat_push(monkeypatch)
+
+    body = PesanBody(arah="keluar", nomor_wa="6285555555555", isi_teks="Baik, ditunggu ya.",
+                      baileys_msg_id="msg-keluar-1")
+    live_chat_baileys.lapor_pesan(tenant_id, body, x_baileys_secret="rahasia-test")
+
+    assert panggilan["notifikasi_sistem"] is False
+    # Relay "suntik diam-diam" TIDAK ikut dimatikan -- cuma banner sistemnya.
+    assert panggilan["jenis"] == "live_chat_masuk"
+    assert panggilan["data"]["isi_teks"] == "Baik, ditunggu ya."

@@ -83,12 +83,21 @@ def _kirim_ke_satu_subscription(sub: dict, payload: dict) -> bool:
 
 
 def _kirim_ke_daftar_subscription(subs: list, title: str, body: str, url: str = None, jenis: str = None,
-                                   data: dict = None) -> int:
+                                   data: dict = None, notifikasi_sistem: bool = True) -> int:
     if not IS_ENABLED:
         logger.info("Push '%s' TIDAK dikirim (%d subscription dilewati) -- VAPID_* belum dikonfigurasi.",
                      title, len(subs))
         return 0
     payload = {"title": title, "body": body, "url": url or "/app/"}
+    # PERMINTAAN Owner (notifikasi "Pesan terkirim ke ... dari HP toko" tidak
+    # perlu tampil sebagai banner sistem -- staf toko sendiri yang mengirim,
+    # tidak perlu diberi tahu soal pesannya sendiri): default True (semua
+    # push lain TIDAK berubah perilakunya), hanya ditulis ke payload kalau
+    # eksplisit False supaya service-worker.js bisa melewati showNotification()
+    # TANPA ikut melewati relay postMessage ke tab terbuka (keduanya lewat
+    # push yang sama -- lihat service-worker.js::push listener).
+    if not notifikasi_sistem:
+        payload["notifikasi_sistem"] = False
     # FITUR Auto-Refresh Booking via Push: `jenis` opsional, HANYA dipakai
     # service-worker.js untuk membedakan push "booking_baru" (perlu relay
     # postMessage ke tab yang terbuka supaya app.js auto-refresh badge +
@@ -130,7 +139,8 @@ def kirim_ke_barber(barber_id: int, title: str, body: str, url: str = None, jeni
 
 
 def kirim_ke_role(tenant_id: int, roles: list, title: str, body: str, url: str = None, jenis: str = None,
-                   data: dict = None) -> int:
+                   data: dict = None, notifikasi_sistem: bool = True) -> int:
     """Kirim ke SEMUA akun tenant ini yang role-nya termasuk `roles` (mis.
     Booking Baru/Pengajuan Izin -> ["admin", "staff"])."""
-    return _kirim_ke_daftar_subscription(push_db.get_subscriptions_untuk_role(tenant_id, roles), title, body, url, jenis, data)
+    return _kirim_ke_daftar_subscription(push_db.get_subscriptions_untuk_role(tenant_id, roles), title, body, url, jenis,
+                                          data, notifikasi_sistem)
