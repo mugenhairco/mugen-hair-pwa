@@ -284,9 +284,16 @@ def lapor_pesan(tenant_id: int, body: PesanBody, x_baileys_secret: str | None = 
         ext = _EXT_DARI_MIMETYPE_WA.get(body.gambar_mimetype or "", "jpg")
         live_chat_db.simpan_pesan_gambar_masuk(
             tenant_id, body.nomor_wa, body.nama_kontak, f"whatsapp-image.{ext}", konten)
+        # PERMINTAAN Owner: identitas pengirim + cuplikan pesan digabung jadi
+        # SATU baris judul notifikasi (bukan judul+body terpisah) -- di iOS,
+        # WebKit MEMAKSA sisip baris "from Rivoir" sendiri tepat setelah
+        # judul (tidak bisa dihilangkan/diganti, lihat investigasi terkait),
+        # jadi body dikosongkan supaya hasil akhirnya persis 2 baris: "Nama,
+        # cuplikan pesan" lalu "from Rivoir" -- bukan 3 baris seperti
+        # sebelumnya.
         push_service.kirim_ke_role(
-            tenant_id, ["admin", "staff"], body.nama_kontak or body.nomor_wa,
-            "📷 Gambar", url=_url_notif(body.nomor_wa), jenis="live_chat_masuk",
+            tenant_id, ["admin", "staff"], f"{body.nama_kontak or body.nomor_wa}, 📷 Gambar",
+            "", url=_url_notif(body.nomor_wa), jenis="live_chat_masuk",
             data={"nomor_wa": body.nomor_wa, "nama_kontak": body.nama_kontak, "jenis": "gambar", "isi_teks": None},
         )
         return {"ok": True, "disimpan": True}
@@ -316,15 +323,16 @@ def lapor_pesan(tenant_id: int, body: PesanBody, x_baileys_secret: str | None = 
         )
         return {"ok": True, "disimpan": True}
 
-    # arah == 'masuk' -- selalu simpan & picu notifikasi push identitas pengirim
-    # (nama kontak kalau ada, nomor HP kalau tidak -- PERMINTAAN Owner: jangan
-    # ada embel-embel "Live Chat --", identitas pengirim saja sebagai judul,
-    # persis gaya aplikasi pesan modern).
+    # arah == 'masuk' -- selalu simpan & picu notifikasi push identitas
+    # pengirim (nama kontak kalau ada, nomor HP kalau tidak) digabung cuplikan
+    # pesan jadi SATU baris judul (lihat catatan di cabang "gambar" di atas
+    # soal kenapa body dikosongkan -- WebKit iOS memaksa sisip "from Rivoir"
+    # tepat setelah judul, jadi digabung di sini supaya tetap cuma 2 baris).
     live_chat_db.simpan_pesan_teks_masuk(tenant_id, body.nomor_wa, body.nama_kontak, body.isi_teks, body.waktu_wa_epoch)
     preview = body.isi_teks if len(body.isi_teks) <= 80 else body.isi_teks[:77] + "..."
     push_service.kirim_ke_role(
-        tenant_id, ["admin", "staff"], body.nama_kontak or body.nomor_wa,
-        preview, url=_url_notif(body.nomor_wa), jenis="live_chat_masuk",
+        tenant_id, ["admin", "staff"], f"{body.nama_kontak or body.nomor_wa}, {preview}",
+        "", url=_url_notif(body.nomor_wa), jenis="live_chat_masuk",
         data={"nomor_wa": body.nomor_wa, "nama_kontak": body.nama_kontak, "jenis": "teks", "isi_teks": body.isi_teks},
     )
     return {"ok": True, "disimpan": True}

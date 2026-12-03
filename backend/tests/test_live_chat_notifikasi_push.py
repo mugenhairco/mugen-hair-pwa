@@ -3,11 +3,14 @@
 aplikasi pesan modern")
 =============================================================================
 Cakupan: judul notifikasi push untuk pesan MASUK (teks & gambar) di
-routers/live_chat_baileys.py::lapor_pesan() -- HARUS jadi identitas
-pengirim saja (nama kontak kalau ada, nomor HP kalau tidak), TANPA embel-
-embel "Live Chat --" -- dan `url` payload-nya HARUS url absolut
-("/app/...") membawa query `live_chat_nomor` (BUKAN fragment hash polos
-seperti "#/live-chat" -- itu akar masalah notifikasi diklik malah membuka
+routers/live_chat_baileys.py::lapor_pesan() -- HARUS identitas pengirim
+(nama kontak kalau ada, nomor HP kalau tidak) DIGABUNG cuplikan pesan jadi
+SATU baris judul, body dikosongkan (PERMINTAAN Owner: di iOS, WebKit
+memaksa sisip baris "from Rivoir" sendiri tepat setelah judul dan tidak
+bisa dihilangkan -- digabung di sini supaya hasil akhirnya tetap cuma 2
+baris, bukan 3) -- dan `url` payload-nya HARUS url absolut ("/app/...")
+membawa query `live_chat_nomor` (BUKAN fragment hash polos seperti
+"#/live-chat" -- itu akar masalah notifikasi diklik malah membuka
 service-worker.js sebagai teks mentah, lihat BUGFIX di service-worker.js::
 notificationclick)."""
 
@@ -42,12 +45,13 @@ def test_pesan_masuk_dengan_nama_kontak_judul_nama_saja(single_tenant, monkeypat
                       isi_teks="Halo, apakah bisa booking besok?", baileys_msg_id="msg-1")
     live_chat_baileys.lapor_pesan(tenant_id, body, x_baileys_secret="rahasia-test")
 
-    # Judul HARUS identitas pengirim SAJA -- tidak ada embel-embel apa pun
-    # (bukan "Live Chat -- Andi Saputra"), dan nomor HP TIDAK ikut tampil
-    # karena nama kontak sudah tersedia.
-    assert panggilan["title"] == "Andi Saputra"
+    # Judul HARUS identitas + cuplikan pesan digabung satu baris -- tidak ada
+    # embel-embel apa pun (bukan "Live Chat -- Andi Saputra"), dan nomor HP
+    # TIDAK ikut tampil karena nama kontak sudah tersedia. Body dikosongkan
+    # (lihat docstring modul).
+    assert panggilan["title"] == "Andi Saputra, Halo, apakah bisa booking besok?"
     assert "6281111111111" not in panggilan["title"]
-    assert panggilan["body"] == "Halo, apakah bisa booking besok?"
+    assert panggilan["body"] == ""
 
 
 def test_pesan_masuk_tanpa_nama_kontak_judul_nomor_hp(single_tenant, monkeypatch):
@@ -60,8 +64,8 @@ def test_pesan_masuk_tanpa_nama_kontak_judul_nomor_hp(single_tenant, monkeypatch
     live_chat_baileys.lapor_pesan(tenant_id, body, x_baileys_secret="rahasia-test")
 
     # TIDAK boleh ada keterangan seperti "Nomor tidak dikenal" -- nomor HP
-    # ditampilkan apa adanya sebagai identitas pengirim.
-    assert panggilan["title"] == "6282222222222"
+    # ditampilkan apa adanya sebagai identitas pengirim, digabung pesan.
+    assert panggilan["title"] == "6282222222222, Halo, apakah masih buka?"
     assert "tidak dikenal" not in panggilan["title"].lower()
 
 
@@ -102,6 +106,7 @@ def test_pesan_gambar_masuk_judul_identitas_pengirim_saja(single_tenant, monkeyp
                       gambar_base64=base64.b64encode(konten_png_1x1).decode(), gambar_mimetype="image/png")
     live_chat_baileys.lapor_pesan(tenant_id, body, x_baileys_secret="rahasia-test")
 
-    assert panggilan["title"] == "Budi"
+    assert panggilan["title"] == "Budi, 📷 Gambar"
+    assert panggilan["body"] == ""
     assert panggilan["url"].startswith("/app/")
     assert "live_chat_nomor=6284444444444" in panggilan["url"]
