@@ -1075,8 +1075,15 @@ const PageRekap = (() => {
       // dari sini supaya tidak menonjol/dobel.
 
       function renderDenganData(data) {
-        tableWrap.innerHTML = "";
-        if (data.__offline) tableWrap.appendChild(MugenUI.offlineBanner(data.__cachedAt));
+        // BUGFIX Scroll Jump (laporan Owner): bangun seluruh isi baru DULU
+        // (TANPA menyentuh tableWrap), baru pasang SEKALI lewat
+        // replaceChildren() di titik keluar fungsi ini -- innerHTML=""+
+        // appendChild lama mengosongkan tableWrap sesaat, memicu browser
+        // meng-clamp scrollTop .content turun/ke atas saat tinggi
+        // kontainer sempat menyusut (akar masalah SAMA dengan Booking
+        // List, lihat tampilkanRows() di booking.js).
+        const elemenBaru = [];
+        if (data.__offline) elemenBaru.push(MugenUI.offlineBanner(data.__cachedAt));
         const rows = Array.isArray(data) ? data : [];
           // Ket.: baris "libur" MURNI tetap badge pil (persis seperti
           // sebelumnya, tidak berubah). Jenis lain (catatan Input Data,
@@ -1312,7 +1319,8 @@ const PageRekap = (() => {
           const columns = [...(isAdmin ? kolomAdmin : kolomBarber), ...kolomAksi];
 
           if (!isAdmin) {
-            tableWrap.appendChild(MugenUI.buildTable(columns, rows));
+            elemenBaru.push(MugenUI.buildTable(columns, rows));
+            tableWrap.replaceChildren(...elemenBaru);
             return;
           }
 
@@ -1371,11 +1379,13 @@ const PageRekap = (() => {
           // -- pagination tetap di posisi yang sama -- baru ikut turun
           // kalau datanya benar-benar lebih banyak dari itu.
           const slideTableBox = MugenUI.el("div", { class: "rekap-slide-table" });
-          tableWrap.appendChild(cardHeader);
-          tableWrap.appendChild(slideTableBox);
-          // PERMINTAAN Owner: pagination di BAWAH tabel, rata kanan (bukan
-          // di atas tabel seperti sebelumnya) -- lihat .rekap-slide-nav.
-          tableWrap.appendChild(navRow);
+          // BUGFIX Scroll Jump: pasang SEKALI secara atomic (lihat komentar
+          // di awal renderDenganData()) -- urutan cardHeader/slideTableBox/
+          // navRow TETAP SAMA seperti sebelumnya (slideTableBox di atas
+          // tabel, navRow di BAWAH tabel rata kanan -- PERMINTAAN Owner,
+          // lihat .rekap-slide-nav -- urutan ini TIDAK diubah).
+          elemenBaru.push(cardHeader, slideTableBox, navRow);
+          tableWrap.replaceChildren(...elemenBaru);
 
           // BUGFIX (PERMINTAAN Owner, "data belum full tapi user berpindah
           // tanggal, saat data full user dipaksa pindah ke tanggal
@@ -1608,9 +1618,17 @@ const PageRekap = (() => {
         // nyangkut selamanya di samping "Daftar Transaksi".
         if (_ringLoadingTransaksi) { _ringLoadingTransaksi.el.remove(); _ringLoadingTransaksi = null; }
         _ringTransaksiSudahPindah = false;
-        tableWrap.innerHTML = "";
-        _ringLoadingTransaksi = MugenUI.loadingRing(80);
-        tableWrap.appendChild(MugenUI.el("div", { style: "display:flex;justify-content:center;padding:40px 0;" }, _ringLoadingTransaksi.el));
+        // BUGFIX Scroll Jump (laporan Owner): ring loading besar (Pola B)
+        // HANYA ditampilkan kalau tableWrap memang belum ada isinya sama
+        // sekali (pemuatan awal tab ini) -- kalau sudah ada tabel lama
+        // (ganti filter Bulan/Tahun/Karyawan, atau reload), PERTAHANKAN
+        // tabel lama itu apa adanya selama fetch berjalan, jangan
+        // dikosongkan dulu; renderDenganData() yang menggantikannya SEKALI
+        // secara atomic begitu data baru siap (replaceChildren(), lihat di atas).
+        if (tableWrap.children.length === 0) {
+          _ringLoadingTransaksi = MugenUI.loadingRing(80);
+          tableWrap.appendChild(MugenUI.el("div", { style: "display:flex;justify-content:center;padding:40px 0;" }, _ringLoadingTransaksi.el));
+        }
 
         (async () => {
           const JATAH_HARI = 5;
@@ -1677,8 +1695,8 @@ const PageRekap = (() => {
           // apa adanya (jangan ditimpa pesan error) -- user tetap lihat
           // data yang benar, cuma belum lengkap satu bulan penuh.
           if (!dataCepatTampil) {
-            tableWrap.innerHTML = "";
-            tableWrap.appendChild(MugenUI.errorState(e.message));
+            // BUGFIX Scroll Jump: replaceChildren() atomic, pola sama di atas.
+            tableWrap.replaceChildren(MugenUI.errorState(e.message));
           }
         } finally {
           _selesai();
