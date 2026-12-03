@@ -1865,7 +1865,15 @@
 // kontainer menyusut yang bisa memicu browser meng-clamp scrollTop
 // .content turun -- diganti bangun elemen baru dulu, pasang sekaligus
 // lewat replaceChildren().
-const ASSET_VERSION = "428";
+// v428 -> v429: BUGFIX Scroll Jump Rekap (pages/rekap.js, tab Daftar
+// Transaksi) -- renderDenganData() dan load() dulu mengosongkan tableWrap
+// (innerHTML="") sebelum tabel/ring baru siap, sama akar masalah dengan
+// Booking List. Sekarang renderDenganData() bangun elemen baru dulu, pasang
+// sekaligus lewat replaceChildren(); dan load() hanya menampilkan ring
+// loading besar kalau tableWrap benar-benar belum berisi apa pun (tabel
+// lama dipertahankan apa adanya selama ganti filter/reload, ditimpa SEKALI
+// begitu data baru siap).
+const ASSET_VERSION = "429";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
