@@ -337,6 +337,29 @@ app.post("/tenant/:tenantId/putuskan", async (req, res) => {
   res.json({ ok: true });
 });
 
+// DIAGNOSTIK SEMENTARA (investigasi "nama kontak Live Chat ikut PushName
+// pelanggan, bukan cuma nama buku kontak toko" -- PERMINTAAN Owner,
+// WAJIB DIHAPUS lagi begitu verifikasi selesai, JANGAN ikut masuk commit
+// fix final): read-only, TIDAK menulis apa pun ke GOWA/DB -- sekadar
+// meneruskan balasan MENTAH GET /user/my/contacts/detailed supaya bisa
+// dibandingkan manual (field per field) antara nomor yang SUDAH tersimpan
+// di kontak WA toko vs yang BELUM, sebelum _sinkronKontak() diubah untuk
+// benar-benar memakainya. Pola auth SAMA seperti endpoint lain di file
+// ini (tidak ada secret header -- keamanan mengandalkan isolasi jaringan
+// service ini, konsisten kode yang sudah ada, bukan sesuatu yang diubah
+// di sini).
+app.get("/tenant/:tenantId/diag-kontak-detailed", async (req, res) => {
+  const tenantId = Number(req.params.tenantId);
+  try {
+    const hasil = await _gowaFetch("/user/my/contacts/detailed", {
+      headers: { "X-Device-Id": _idDeviceSaatIni(tenantId) },
+    });
+    res.json(hasil);
+  } catch (e) {
+    res.status(502).json({ ok: false, error: String(e.message || e) });
+  }
+});
+
 // Webhook masuk dari GOWA -- WAJIB express.raw() (bukan express.json())
 // supaya bytes mentah body persis sama dengan yang ditandatangani GOWA
 // sebelum di-parse (lihat docs/webhook-payload.md GOWA).
