@@ -1859,7 +1859,13 @@
 // ada minimal satu tab/instance app yang terbuka (tab itu akan memutar
 // suara kustomnya sendiri) -- tetap tampil normal kalau app benar-benar
 // tertutup total. Push lain (booking_baru, izin_cuti, dst) tidak berubah.
-const ASSET_VERSION = "427";
+// v427 -> v428: BUGFIX Scroll Jump Booking List (pages/booking.js) --
+// tampilkanRows() dan jalur sukses load() dulu mengosongkan tableWrap
+// (innerHTML="") sebelum memasang tabel baru, menimbulkan jeda tinggi
+// kontainer menyusut yang bisa memicu browser meng-clamp scrollTop
+// .content turun -- diganti bangun elemen baru dulu, pasang sekaligus
+// lewat replaceChildren().
+const ASSET_VERSION = "428";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
