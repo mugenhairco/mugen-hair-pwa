@@ -1852,7 +1852,14 @@
 // dibuka atau tidak). KETERBATASAN PLATFORM: kalau app benar-benar tertutup
 // total, Web Push API tidak punya opsi "sound" sama sekali -- hanya nada
 // notifikasi default sistem HP yang berbunyi.
-const ASSET_VERSION = "426";
+// v426 -> v427: BUGFIX laporan Owner -- notifikasi push Live Chat masih
+// memicu nada notifikasi SISTEM walau app sedang dibuka (menimpa/membuat
+// bingung suara kustom live_chat_masuk.mp3 yang baru ditambahkan).
+// showNotification() untuk jenis "live_chat_masuk" sekarang dilewati kalau
+// ada minimal satu tab/instance app yang terbuka (tab itu akan memutar
+// suara kustomnya sendiri) -- tetap tampil normal kalau app benar-benar
+// tertutup total. Push lain (booking_baru, izin_cuti, dst) tidak berubah.
+const ASSET_VERSION = "427";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
@@ -2070,36 +2077,51 @@ self.addEventListener("push", (event) => {
   // jalan tanpa syarat, dua hal ini sengaja independen walau lewat push
   // yang sama. Default true (tidak ada field ini) -- semua push lain
   // (booking_baru, izin_cuti, dst) TIDAK berubah perilakunya.
-  const tampilkanNotifikasi = data.notifikasi_sistem !== false;
+  const tampilkanNotifikasiFlag = data.notifikasi_sistem !== false;
   event.waitUntil(
-    Promise.all([
-      tampilkanNotifikasi
-        ? self.registration.showNotification(title, {
-            body: data.body || "",
-            icon: "/icons/icon-192.png",
-            badge: "/icons/icon-192.png",
-            // Getar tetap terasa walau nada dering notifikasi perangkat
-            // dimatikan/silent (opsi `vibrate` DIPISAH total dari volume/nada
-            // dering sistem) -- pola pendek-jeda-panjang supaya terasa beda
-            // dari getar notifikasi app lain. HANYA berlaku Android/Chrome;
-            // iOS Safari mengabaikan opsi ini sepenuhnya dan selalu ikut
-            // pengaturan getar/silent SISTEM (di luar kendali Web Push API,
-            // tidak ada workaround dari sisi web).
-            vibrate: [200, 100, 200],
-            data: { url: data.url || "/app/" },
-          })
-        : Promise.resolve(),
-      self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
-        for (const client of clientList) {
-          // PERMINTAAN Owner (suntik diam-diam ke List Booking): `data.data`
-          // opsional -- baris booking lengkap (lihat push_service.py/
-          // booking_db.py), diteruskan apa adanya ke app.js supaya bisa
-          // disuntik langsung ke tabel/kartu TANPA fetch ulang. `|| null`
-          // menjaga payload lama (tanpa field ini) tetap aman diproses.
-          client.postMessage({ type: "push-notifikasi", jenis: data.jenis || null, url: data.url || "/app/", data: data.data || null });
-        }
-      }),
-    ])
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
+      // BUGFIX (laporan Owner: app sedang dibuka tapi yang bunyi malah nada
+      // notifikasi SISTEM, bukan suara kustom Live Chat): showNotification()
+      // SELALU memicu nada default OS (Web Push API tidak punya opsi suara
+      // custom sama sekali) -- kalau minimal SATU tab/instance app sedang
+      // terbuka, tab itu AKAN menerima relay postMessage di bawah dan BISA
+      // memutar suara kustomnya sendiri lewat JS (lihat live_chat_widget.js::
+      // mainkanSuaraPesanMasuk()), jadi notifikasi sistem jadi REDUNDAN --
+      // dua suara sekaligus, yang sistem lebih dominan/membingungkan. KHUSUS
+      // jenis "live_chat_masuk": lewati showNotification() kalau ada client
+      // terbuka (biar suara kustom yang terdengar), TETAP tampilkan kalau
+      // app benar-benar tertutup total (satu-satunya cara memberi tahu).
+      // Push LAIN (booking_baru, izin_cuti, dst) TIDAK diubah -- tetap
+      // selalu tampil system notif, tidak punya suara kustom pengganti.
+      const tampilkanNotifikasi = tampilkanNotifikasiFlag
+        && !(data.jenis === "live_chat_masuk" && clientList.length > 0);
+      const tugas = [];
+      if (tampilkanNotifikasi) {
+        tugas.push(self.registration.showNotification(title, {
+          body: data.body || "",
+          icon: "/icons/icon-192.png",
+          badge: "/icons/icon-192.png",
+          // Getar tetap terasa walau nada dering notifikasi perangkat
+          // dimatikan/silent (opsi `vibrate` DIPISAH total dari volume/nada
+          // dering sistem) -- pola pendek-jeda-panjang supaya terasa beda
+          // dari getar notifikasi app lain. HANYA berlaku Android/Chrome;
+          // iOS Safari mengabaikan opsi ini sepenuhnya dan selalu ikut
+          // pengaturan getar/silent SISTEM (di luar kendali Web Push API,
+          // tidak ada workaround dari sisi web).
+          vibrate: [200, 100, 200],
+          data: { url: data.url || "/app/" },
+        }));
+      }
+      for (const client of clientList) {
+        // PERMINTAAN Owner (suntik diam-diam ke List Booking): `data.data`
+        // opsional -- baris booking lengkap (lihat push_service.py/
+        // booking_db.py), diteruskan apa adanya ke app.js supaya bisa
+        // disuntik langsung ke tabel/kartu TANPA fetch ulang. `|| null`
+        // menjaga payload lama (tanpa field ini) tetap aman diproses.
+        client.postMessage({ type: "push-notifikasi", jenis: data.jenis || null, url: data.url || "/app/", data: data.data || null });
+      }
+      return Promise.all(tugas);
+    })
   );
 });
 
