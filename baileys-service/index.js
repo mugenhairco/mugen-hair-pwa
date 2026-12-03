@@ -337,29 +337,6 @@ app.post("/tenant/:tenantId/putuskan", async (req, res) => {
   res.json({ ok: true });
 });
 
-// DIAGNOSTIK SEMENTARA (investigasi "nama kontak Live Chat ikut PushName
-// pelanggan, bukan cuma nama buku kontak toko" -- PERMINTAAN Owner,
-// WAJIB DIHAPUS lagi begitu verifikasi selesai, JANGAN ikut masuk commit
-// fix final): read-only, TIDAK menulis apa pun ke GOWA/DB -- sekadar
-// meneruskan balasan MENTAH GET /user/my/contacts/detailed supaya bisa
-// dibandingkan manual (field per field) antara nomor yang SUDAH tersimpan
-// di kontak WA toko vs yang BELUM, sebelum _sinkronKontak() diubah untuk
-// benar-benar memakainya. Pola auth SAMA seperti endpoint lain di file
-// ini (tidak ada secret header -- keamanan mengandalkan isolasi jaringan
-// service ini, konsisten kode yang sudah ada, bukan sesuatu yang diubah
-// di sini).
-app.get("/tenant/:tenantId/diag-kontak-detailed", async (req, res) => {
-  const tenantId = Number(req.params.tenantId);
-  try {
-    const hasil = await _gowaFetch("/user/my/contacts/detailed", {
-      headers: { "X-Device-Id": _idDeviceSaatIni(tenantId) },
-    });
-    res.json(hasil);
-  } catch (e) {
-    res.status(502).json({ ok: false, error: String(e.message || e) });
-  }
-});
-
 // Webhook masuk dari GOWA -- WAJIB express.raw() (bukan express.json())
 // supaya bytes mentah body persis sama dengan yang ditandatangani GOWA
 // sebelum di-parse (lihat docs/webhook-payload.md GOWA).
@@ -511,25 +488,42 @@ async function _ambilTenantTersambungRetry() {
   throw errorTerakhir;
 }
 
-// FITUR BARU Nama Kontak Live Chat (PERMINTAAN Owner): ambil daftar
-// kontak tersimpan di HP toko (address book, lewat GOWA GET /user/my/
-// contacts -- BUKAN nama profil WA yang customer set sendiri, GOWA
-// sendiri memprioritaskan nama address book itu persis seperti yang
-// ditampilkan WhatsApp Web biasa) lalu kirim ke backend untuk disimpan.
-// Best-effort TOTAL -- dipanggil "fire and forget" (tidak pernah
-// menunda/menggagalkan alur sambung/pesan yang memanggilnya), gagal di
-// sini cukup dicatat di log.
+// FITUR Nama Kontak Live Chat (PERMINTAAN Owner, REVISI setelah investigasi
+// 2026-12-03 -- lihat PR terkait): ambil daftar kontak tersimpan di HP toko
+// (address book) lewat GOWA GET /user/my/contacts/detailed, BUKAN /user/
+// my/contacts biasa. Dibuktikan langsung dari source code whatsmeow +
+// endpoint diagnostik produksi: /contacts BIASA menggabungkan FullName
+// (address book) dengan PushName/BusinessName (nama profil yang CUSTOMER
+// set sendiri, ditulis whatsmeow setiap kali pesan masuk -- user.go::
+// updatePushName()) sebagai fallback kalau FullName kosong -- itu bug-nya,
+// nama profil pelanggan ikut tersimpan seolah nama kontak toko. /detailed
+// mengembalikan full_name/first_name (HANYA dari mutasi app-state "contact",
+// appstate.go -- sinkronisasi address book sungguhan) TERPISAH dari push_
+// name/business_name -- kita HARUS pakai full_name/first_name SAJA, tidak
+// pernah fallback ke keduanya.
+//
+// Filter jid JUGA diperketat: hanya terima "@s.whatsapp.net" (nomor
+// telepon asli). JID "@lid" (identifier privasi WhatsApp) SENGAJA dibuang
+// total, TIDAK pernah diubah jadi "nomor" via _nomorDariJid() -- dibuktikan
+// dari komentar source GOWA sendiri (buildDetailedContacts(), device_
+// manager.go): "a phone number is never derived from a LID". Mengubah LID
+// mentah jadi nomor_wa dulu menghasilkan ratusan baris sampah di live_chat_
+// kontak_meta (lihat investigasi "LID jadi nomor sembarangan").
+//
+// Best-effort TOTAL -- dipanggil "fire and forget" (tidak pernah menunda/
+// menggagalkan alur sambung/pesan yang memanggilnya), gagal di sini cukup
+// dicatat di log.
 async function _sinkronKontak(tenantId, percobaan = 0) {
   if (percobaan > 0) console.log(`[tenant ${tenantId}] sinkron kontak: mencoba ulang (percobaan ke-${percobaan + 1})...`);
   try {
-    const hasil = await _gowaFetch("/user/my/contacts", {
+    const hasil = await _gowaFetch("/user/my/contacts/detailed", {
       headers: { "X-Device-Id": _idDeviceSaatIni(tenantId) },
     });
     const daftar = (hasil.results && hasil.results.data) || [];
     const kontak = daftar
-      .filter((k) => k && k.name && !String(k.jid || "").endsWith("@g.us"))
-      .map((k) => ({ nomor_wa: _nomorDariJid(k.jid), nama: k.name }))
-      .filter((k) => k.nomor_wa);
+      .filter((k) => k && String(k.jid || "").endsWith("@s.whatsapp.net"))
+      .map((k) => ({ nomor_wa: _nomorDariJid(k.jid), nama: k.full_name || k.first_name || "" }))
+      .filter((k) => k.nomor_wa && k.nama);
     if (!kontak.length) {
       // DIAGNOSTIK (investigasi produksi 2026-12-02, lihat PR terkait): dulu
       // diam-diam return tanpa log sama sekali -- tidak bisa dibedakan dari
