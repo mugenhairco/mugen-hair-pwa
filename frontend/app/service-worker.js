@@ -1840,7 +1840,10 @@
 // opsional di payload push (push_service.py) yang dibaca listener "push"
 // di bawah -- relay "suntik diam-diam" ke tab terbuka TETAP jalan seperti
 // biasa, independen dari banner sistemnya.
-const ASSET_VERSION = "424";
+// v424 -> v425: PERMINTAAN Owner -- entri sidebar "Live Chat" (nav.js)
+// disembunyikan, widget mengambang pojok kanan bawah sudah cukup. Route
+// #/live-chat sendiri TIDAK dihapus.
+const ASSET_VERSION = "425";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --

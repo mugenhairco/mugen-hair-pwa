@@ -135,10 +135,17 @@ const MugenNav = (() => {
     // `feature: "whatsapp_reminder"` DIHAPUS (lihat catatan Absensi di
     // atas, alasan sama persis).
     { hash: "#/whatsapp", label: "WhatsApp", roles: ["admin", "staff"], izin: "izin_whatsapp_lihat", icon: MugenIcons.whatsapp },
-    // FITUR BARU Live Chat: Inbox WhatsApp customer dua arah (lihat
-    // pages/live_chat.js/permissions.py izin_live_chat_lihat) -- pola akses
-    // SAMA PERSIS menu WhatsApp di atas (grantable Owner ke 'staff').
-    { hash: "#/live-chat", label: "Live Chat", roles: ["admin", "staff"], izin: "izin_live_chat_lihat", icon: MugenIcons.liveChat },
+    // FITUR Live Chat: Inbox WhatsApp customer dua arah (lihat pages/
+    // live_chat.js/permissions.py izin_live_chat_lihat).
+    // PERMINTAAN Owner: entri sidebar ini DISEMBUNYIKAN -- widget
+    // mengambang pojok kanan bawah (live_chat_widget.js, aktif app-wide
+    // sejak boot) sudah mencakup fungsi yang sama, menu sidebar jadi
+    // berlebihan. Route #/live-chat SENDIRI TIDAK dihapus (router.js tidak
+    // bergantung pada MENU ini) -- halaman penuh tetap bisa diakses kalau
+    // suatu saat dibutuhkan lagi (mis. triase banyak percakapan di layar
+    // lebar, lihat docstring pages/live_chat.js), cukup aktifkan lagi baris
+    // di bawah ini.
+    // { hash: "#/live-chat", label: "Live Chat", roles: ["admin", "staff"], izin: "izin_live_chat_lihat", icon: MugenIcons.liveChat },
     // FONDASI Multi-Tenant Phase 4: KHUSUS Owner (backend require_admin di
     // routers/billing.py) -- 'staff' TIDAK ikut, sama seperti tab
     // Subscription Phase 3 (pages/pengaturan.js), yang TIDAK diubah/
