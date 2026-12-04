@@ -11,7 +11,7 @@ PERSIS router lain di aplikasi ini."""
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Header
 from pydantic import BaseModel
 
 import database as db
@@ -89,17 +89,25 @@ class BuatTransaksiBody(BaseModel):
     metode_pembayaran: str
     channel: str | None = None
     bank_code: str | None = None
+    idempotency_key: str | None = None
 
 
 @router.post("/transaksi")
-def buat_transaksi(body: BuatTransaksiBody, user: dict = Depends(require_permission("izin_pos_kelola"))):
+def buat_transaksi(body: BuatTransaksiBody, user: dict = Depends(require_permission("izin_pos_kelola")),
+                   idempotency_key: str | None = Header(default=None, alias="Idempotency-Key")):
+    if body.idempotency_key is not None and idempotency_key is not None and body.idempotency_key != idempotency_key:
+        raise HTTPException(status_code=422, detail="Kunci idempotensi body dan header berbeda.")
     try:
         return pos_db.buat_transaksi(
             user["tenant_id"], jasa_items=[item.model_dump() for item in body.jasa_items],
             produk_items=[item.model_dump() for item in body.produk_items],
             metode_pembayaran=body.metode_pembayaran, channel=body.channel, bank_code=body.bank_code,
-            dibuat_oleh=user["username"],
+            dibuat_oleh=user["username"], idempotency_key=body.idempotency_key if body.idempotency_key is not None else idempotency_key,
         )
+    except pos_db.IdempotencyConflict as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except pos_db.IdempotencyNotReady as e:
+        raise HTTPException(status_code=409, detail=str(e), headers={"Retry-After": "2"})
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
 
@@ -157,6 +165,8 @@ def batalkan_pos(pos_id: int, user: dict = Depends(require_permission("izin_pos_
     sebelum Kasir klik Batalkan), bukan dianggap error."""
     pos = pos_db.get_pos_transaksi(pos_id)
     _pastikan_pos_tenant_sama(user, pos)
+    if pos["metode_pembayaran"] == "gateway" and pos["status"] == "menunggu":
+        raise HTTPException(status_code=409, detail="Pembayaran gateway tidak dapat dibatalkan secara lokal; periksa status provider dan hubungi operator.")
     hasil = pos_db.batalkan_pos(pos_id)
     # FITUR "Rekap tidak refresh, cuma tambah baris diam-diam": race jarang
     # di atas (customer bayar tepat sebelum Kasir klik Batalkan) bisa

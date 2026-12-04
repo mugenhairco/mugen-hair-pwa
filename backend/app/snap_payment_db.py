@@ -307,7 +307,13 @@ def catat_hasil_create_transaction(transaksi_id: int, *, provider_transaction_id
     aman = {k: v for k, v in kolom.items() if v is not None}
     if not aman:
         return get_transaksi(transaksi_id)
-    set_clause = ", ".join(f"{k} = ?" for k in aman)
+    # Evaluasi status di SQL, bukan lewat baca lalu tulis: webhook dapat
+    # menetapkan status final tepat sebelum respons create disimpan.
+    set_clause = ", ".join(
+        "status = CASE WHEN status IN ('PAID', 'FAILED', 'EXPIRED', 'CANCELLED') "
+        "THEN status ELSE ? END" if k == "status" else f"{k} = ?"
+        for k in aman
+    )
     with get_conn() as conn:
         conn.execute(f"UPDATE snap_payment_transactions SET {set_clause}, updated_at = ? WHERE id = ?",
                       list(aman.values()) + [_now(), transaksi_id])
