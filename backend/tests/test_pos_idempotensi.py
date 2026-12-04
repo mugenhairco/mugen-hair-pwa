@@ -5,6 +5,27 @@ import pytest
 import database as db
 import pos_db
 import manual_customer_db
+import snap_webhook
+import snap_payment_db
+
+
+@pytest.mark.parametrize('status', ['PAID', 'FAILED', 'EXPIRED', 'CANCELLED'])
+def test_terminal_pos_cascade_retried(status, monkeypatch):
+    calls = []
+    transaction = {'id': 1, 'transaction_type': snap_payment_db.TRANSACTION_TYPE_POS,
+                   'pos_transaksi_id': 7, 'status': status}
+    monkeypatch.setattr(snap_webhook, '_cascade_pos', lambda pos_id, state: calls.append((pos_id, state)))
+    assert snap_webhook.terapkan_status_transaksi(transaction, status, 'test') == transaction
+    assert calls == [(7, status)]
+
+
+@pytest.mark.parametrize('channel', ['va', 'qris'])
+def test_missing_inquiry_identifier_fails_closed(channel, monkeypatch):
+    transaction = {'id': 1, 'transaction_type': snap_payment_db.TRANSACTION_TYPE_POS,
+                   'status': 'CREATED', 'channel': channel}
+    monkeypatch.setattr(snap_payment_db, 'get_transaksi', lambda *a, **kw: transaction)
+    with pytest.raises(ValueError, match='operator'):
+        snap_webhook.rekonsiliasi_manual(1, 1)
 
 
 def test_parallel_mode_claim_preserves_conflict(single_tenant):

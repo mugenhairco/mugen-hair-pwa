@@ -88,6 +88,13 @@ def _replay(tenant_id, key, fingerprint):
         snap = snap_payment_db.get_transaksi_terkini_untuk_pos(pos['id'])
         if not snap or snap['status'] == 'CREATED':
             raise IdempotencyNotReady('Pembayaran gateway belum siap; periksa kembali nanti.')
+        if snap['status'] in ('PAID', 'FAILED', 'EXPIRED', 'CANCELLED'):
+            # Repair a crash between persisting the terminal status and its POS cascade.
+            if snap['status'] == 'PAID':
+                tandai_lunas_dari_gateway(pos['id'])
+            else:
+                batalkan_pos(pos['id'])
+            pos = get_pos_transaksi(pos['id'])
         pos['payment_reference'] = snap.get('payment_reference')
         for field in ('channel_code', 'va_number', 'qr_url', 'qr_content'):
             pos[field] = snap.get(field)

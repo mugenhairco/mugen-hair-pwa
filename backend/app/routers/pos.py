@@ -224,6 +224,8 @@ def status_transaksi(pos_id: int, user: dict = Depends(require_permission("izin_
     transaksi = snap_payment_db.get_transaksi_terkini_untuk_pos(pos_id)
     if transaksi is None:
         raise HTTPException(status_code=404, detail="Transaksi pembayaran tidak ditemukan.")
+    if transaksi["status"] in ("PAID", "FAILED", "EXPIRED", "CANCELLED"):
+        transaksi = snap_webhook.terapkan_status_transaksi(transaksi, transaksi["status"], sumber="pos_status")
     hasil = {"status": transaksi["status"], "pos_status": pos_db.get_pos_transaksi(pos_id)["status"]}
     # FITUR "Rekap tidak refresh, cuma tambah baris diam-diam": webhook
     # gateway sudah memicu cascade SEBELUM polling ini mendeteksi PAID

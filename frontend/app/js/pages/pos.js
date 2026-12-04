@@ -928,7 +928,19 @@ const PagePos = (() => {
       _opsiPemulihanCheckout(body, (hasil, payload) => {
         state.metode = payload.metode_pembayaran;
         state.transaksi = hasil;
-        fase = state.metode === "gateway" ? "waiting" : (state.metode === "cash" ? "bayar_cash" : "menunggu_manual");
+        if (hasil.status === "lunas") {
+          _suntikTransaksiBaru(hasil);
+          suntikKeRekap(hasil.rekap_transaksi_ids);
+          _selesaikanCheckout(hasil.id);
+          MugenUI.toast("Pembayaran sudah selesai.", "success", { force: true });
+          fase = "selesai";
+        } else if (hasil.status === "batal") {
+          _selesaikanCheckout(hasil.id);
+          MugenUI.toast("Transaksi sebelumnya sudah dibatalkan.", "error", { force: true });
+          fase = "pilih";
+        } else {
+          fase = state.metode === "gateway" ? "waiting" : (state.metode === "cash" ? "bayar_cash" : "menunggu_manual");
+        }
         gantiFase();
       }, errorBox);
 
@@ -1059,6 +1071,7 @@ const PagePos = (() => {
         }
         if (["FAILED", "CANCELLED", "EXPIRED"].includes(status.status)) {
           clearInterval(pollTimer);
+          _selesaikanCheckout(r.id);
           MugenUI.toast("Pembayaran gagal/dibatalkan.", "error", { force: true });
           fase = "pilih"; gantiFase();
           return true;
@@ -1110,6 +1123,7 @@ const PagePos = (() => {
             fase = "selesai"; gantiFase();
             return;
           }
+          _selesaikanCheckout(hasil.id);
           MugenUI.toast("Transaksi dibatalkan.", "success", { force: true });
           // Keranjang/Produk SENGAJA TIDAK direset (BUKAN resetState()) --
           // kasir biasanya mau LANGSUNG memperbaiki input yang salah lalu
@@ -1705,7 +1719,21 @@ const PagePos = (() => {
       _opsiPemulihanCheckout(container, (hasil, payload) => {
         state.metode = payload.metode_pembayaran;
         state.transaksi = hasil;
-        fase = state.metode === "gateway" ? "waiting" : (state.metode === "cash" ? "bayar_cash" : "menunggu_manual");
+        if (hasil.status === "lunas") {
+          _suntikTransaksiBaru(hasil);
+          suntikKeRekap(hasil.rekap_transaksi_ids);
+          _selesaikanCheckout(hasil.id);
+          MugenUI.toast("Pembayaran sudah selesai.", "success", { force: true });
+          onSelesai();
+          return;
+        }
+        if (hasil.status === "batal") {
+          _selesaikanCheckout(hasil.id);
+          MugenUI.toast("Transaksi sebelumnya sudah dibatalkan.", "error", { force: true });
+          fase = "isi";
+        } else {
+          fase = state.metode === "gateway" ? "waiting" : (state.metode === "cash" ? "bayar_cash" : "menunggu_manual");
+        }
         gantiFase();
       }, errorBox);
 
@@ -1829,6 +1857,7 @@ const PagePos = (() => {
         }
         if (["FAILED", "CANCELLED", "EXPIRED"].includes(status.status)) {
           clearInterval(pollTimer);
+          _selesaikanCheckout(r.id);
           MugenUI.toast("Pembayaran gagal/dibatalkan.", "error", { force: true });
           fase = "isi"; gantiFase();
           return true;
@@ -1878,6 +1907,7 @@ const PagePos = (() => {
             onSelesai();
             return;
           }
+          _selesaikanCheckout(hasil.id);
           MugenUI.toast("Transaksi dibatalkan.", "success", { force: true });
           state.transaksi = null; state.metode = null; state.channel = null; state.bankCode = null;
           fase = "isi"; gantiFase();
