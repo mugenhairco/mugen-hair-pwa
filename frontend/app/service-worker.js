@@ -1892,7 +1892,8 @@
 // baris itu tetap di posisi layar yang sama; kalau baris acuan itu sendiri
 // yang hilang (baru dibatalkan/dihapus), pakai tetangga terdekatnya yang
 // masih ada.
-const ASSET_VERSION = "431";
+// v432: perbaikan idempotensi checkout dan cache transaksi POS.
+const ASSET_VERSION = "432";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
