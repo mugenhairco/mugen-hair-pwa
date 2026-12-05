@@ -1,5 +1,16 @@
 # Backend PWA MUGEN Hair Co.
 fastapi>=0.110.0
+# BUGFIX CI (PR #406): FastAPI 0.165.1 punya NativeTelemetry yang memanggil
+# opentelemetry._logs.get_logger(name, version, provider, schema_url=...)
+# secara positional. opentelemetry-api 1.46.0 mengubah signature itu jadi
+# keyword-only dan menghapus parameter provider positional, sehingga SETIAP
+# request lewat ASGI/TestClient melempar:
+#   TypeError: get_logger() takes 1 positional argument but 3 positional
+#   arguments (and 1 keyword-only argument) were given
+# Efeknya seluruh suite pytest (269 failed + 845 error) dan e2e gagal sebelum
+# menyentuh logika test. Dikunci <1.46.0 karena 1.45.x masih memakai signature
+# lama yang cocok dengan FastAPI 0.165.1.
+opentelemetry-api>=1.45.0,<1.46.0
 uvicorn[standard]>=0.29.0
 # BUGFIX (lihat CHANGELOG di README.md): hashing password sebelumnya lewat
 # passlib[bcrypt], yang TIDAK kompatibel dengan bcrypt>=4.0 dan sempat
