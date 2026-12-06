@@ -29,7 +29,7 @@ from pydantic import BaseModel
 
 import database as db
 import laporan_pdf
-from auth import require_feature, require_permission, require_menu_read
+from auth import require_feature, require_permission, require_menu_read, require_admin
 
 router = APIRouter(prefix="/api/produk", tags=["produk"])
 
@@ -56,6 +56,10 @@ class KoreksiMutasiBody(BaseModel):
     tanggal: str
     jumlah: int
     catatan: str | None = None
+
+
+class StokRahasiaBody(BaseModel):
+    stok: int
 
 
 def _pastikan_produk_tenant_sama(user: dict, produk: dict | None):
@@ -136,6 +140,25 @@ def tester_produk(produk_id: int, body: MutasiBody, user: dict = Depends(require
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
     return db.get_mutasi_produk(mutasi_id)
+
+
+@router.put("/{produk_id}/stok-rahasia")
+def atur_stok_rahasia(produk_id: int, body: StokRahasiaBody, user: dict = Depends(require_admin)):
+    """FITUR Koreksi Stok Rahasia (PERMINTAAN Owner): ubah sisa stok produk
+    langsung ke nilai yang diminta, TANPA tercatat di Riwayat Mutasi (lihat
+    db.atur_stok_rahasia_produk() + db.get_mutasi_produk_list()). SENGAJA
+    require_admin (Owner MURNI), BUKAN require_permission("izin_produk_mutasi")
+    -- staff Admin yang punya hak akses Restock/Jual/Tester TETAP TIDAK bisa
+    memanggil endpoint ini sama sekali, beda dari seluruh endpoint lain di
+    file ini."""
+    _pastikan_produk_tenant_sama(user, db.get_produk(produk_id))
+    try:
+        db.atur_stok_rahasia_produk(produk_id, body.stok)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    produk = db.get_produk(produk_id)
+    produk["stok"] = db.get_stok_produk(produk_id)
+    return produk
 
 
 @router.get("/mutasi")

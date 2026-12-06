@@ -1996,7 +1996,21 @@
 // induk begitu mentok -- di kedua arah, murni CSS, tanpa JS/listener
 // apa pun. Diverifikasi lewat simulasi wheel-event Playwright (scrollTop
 // daftar vs scrollTop induk sebelum/sesudah mentok, kedua arah).
-const ASSET_VERSION = "444";
+// v444 -> v445: FITUR Koreksi Stok Rahasia (PERMINTAAN Owner) -- klik ikon
+// judul halaman Produk (HANYA tampak/berfungsi untuk Owner murni, role
+// 'admin', BUKAN staff Admin walau punya izin_produk_mutasi) membuka modal
+// daftar produk dengan tempat edit sisa stok langsung, TANPA tercatat di
+// Riwayat Mutasi sama sekali. Backend: baris produk_mutasi tipe baru
+// 'koreksi_rahasia' (database.py::atur_stok_rahasia_produk()) -- ikut
+// dihitung ke sisa stok (get_stok_produk/_saldo_valid/arsipkan_dan_hapus_
+// mutasi_lama) tapi SELALU dikecualikan dari get_mutasi_produk_list() (jadi
+// tidak muncul di GET/PDF Riwayat Mutasi) dan diblokir dari jalur Koreksi/
+// Hapus Mutasi biasa. Endpoint baru PUT /api/produk/{id}/stok-rahasia
+// (require_admin, BUKAN izin_produk_mutasi). Frontend: ikon judul "Produk"
+// dikait-klik pakai pola SAMA PERSIS seperti ikon judul "Rekap" (class
+// "page-title-icon--clickable", lihat router.js::_sinkronTopbar()) --
+// ui.js::pageTitle() sendiri TIDAK diubah.
+const ASSET_VERSION = "445";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
