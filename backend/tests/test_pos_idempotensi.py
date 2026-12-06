@@ -161,6 +161,68 @@ def test_gateway_qris_uses_tenant_own_whatsapp(single_tenant, monkeypatch):
     assert diterima['whatsapp'] == '081234567890'
 
 
+def test_batalkan_pos_gateway_menunggu_sekarang_bisa_dibatalkan(single_tenant, monkeypatch):
+    """BUGFIX (laporan Owner: "payment gateway tidak bisa dibatalkan sama
+    sekali, padahal customer belum bayar/scan QR"): SEBELUM perbaikan ini,
+    routers/pos.py::batalkan_pos() menolak dengan 409 SETIAP transaksi
+    gateway yang masih 'menunggu' -- justru SATU-SATUNYA status yang kasir
+    ingin batalkan, jadi tombol "Batalkan" untuk gateway TIDAK PERNAH bisa
+    dipakai sama sekali. Guard 409 itu dihapus; pos_db.batalkan_pos()
+    sekarang benar-benar menandai transaksi gateway terkait jadi CANCELLED
+    juga (reuse pola booking_db.py::batalkan_booking() yang sudah lama
+    terbukti aman di produksi), bukan cuma mengubah pos_transaksi.status
+    seperti sebelumnya (comment lama mengklaim fix ini sudah ada, padahal
+    kodenya belum pernah ditulis)."""
+    tenant = single_tenant['tenant_id']
+    barber = db.add_barber('BatalGateway', tenant_id=tenant)
+    service = db.add_service('BatalGateway service', 50000, tenant_id=tenant)
+    monkeypatch.setattr(pos_db.payment_provider_client, 'buat_transaksi',
+                         lambda *a, **kw: {'qr_url': 'https://example.test/qr.png'})
+
+    pos = pos_db.buat_transaksi(
+        tenant, jasa_items=[{'barber_id': barber, 'service_ids': [service], 'tips': 0}],
+        metode_pembayaran='gateway', channel='qris',
+    )
+    assert pos['status'] == 'menunggu'
+    snap_sebelum = snap_payment_db.get_transaksi_terkini_untuk_pos(pos['id'])
+    assert snap_sebelum['status'] in (snap_payment_db.STATUS_CREATED, snap_payment_db.STATUS_PENDING)
+
+    hasil = pos_db.batalkan_pos(pos['id'])
+    assert hasil['status'] == 'batal'
+    snap_sesudah = snap_payment_db.get_transaksi_terkini_untuk_pos(pos['id'])
+    assert snap_sesudah['status'] == snap_payment_db.STATUS_CANCELLED
+
+    # Idempotent -- panggil lagi aman, tidak error, tetap batal.
+    hasil2 = pos_db.batalkan_pos(pos['id'])
+    assert hasil2['status'] == 'batal'
+
+
+def test_batalkan_pos_tidak_menimpa_snap_yang_sudah_paid(single_tenant, monkeypatch):
+    """Race jarang: webhook PAID menang lebih dulu menandai snap PAID
+    SEBELUM pos_transaksi sempat ikut ditandai 'lunas' (jendela sempit
+    antara DUA update terpisah) -- batalkan_pos() TIDAK BOLEH menimpa
+    status PAID itu jadi CANCELLED. Dijamin oleh snap_payment_db.
+    update_status() SENDIRI (lihat STATUS_FINAL) -- bukan guard tambahan
+    di batalkan_pos()."""
+    tenant = single_tenant['tenant_id']
+    barber = db.add_barber('BatalRace', tenant_id=tenant)
+    service = db.add_service('BatalRace service', 50000, tenant_id=tenant)
+    monkeypatch.setattr(pos_db.payment_provider_client, 'buat_transaksi',
+                         lambda *a, **kw: {'qr_url': 'https://example.test/qr.png'})
+
+    pos = pos_db.buat_transaksi(
+        tenant, jasa_items=[{'barber_id': barber, 'service_ids': [service], 'tips': 0}],
+        metode_pembayaran='gateway', channel='qris',
+    )
+    snap = snap_payment_db.get_transaksi_terkini_untuk_pos(pos['id'])
+    snap_payment_db.update_status(snap['id'], snap_payment_db.STATUS_PAID, sumber='webhook')
+
+    hasil = pos_db.batalkan_pos(pos['id'])
+    assert hasil['status'] == 'batal'  # pos_transaksi tetap ditandai batal (CAS lokal menang)
+    snap_sesudah = snap_payment_db.get_transaksi_terkini_untuk_pos(pos['id'])
+    assert snap_sesudah['status'] == snap_payment_db.STATUS_PAID  # TAPI snap TIDAK ditimpa CANCELLED
+
+
 def _id_terakhir(tenant_id):
     with pos_db.get_conn() as conn:
         row = conn.execute(
