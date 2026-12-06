@@ -1986,7 +1986,17 @@
 // keterangan apa pun sekarang. Logika kunci tombol "Batalkan" (disabled
 // sampai status dicek ke provider minimal sekali) TIDAK berubah sama
 // sekali, cuma tampilannya yang dirapikan.
-const ASSET_VERSION = "443";
+// v443 -> v444: BUGFIX (laporan Owner: daftar kartu layanan di POS/
+// Booking Mandiri/Booking Online terasa "macet/nge-lag" begitu digulir
+// sampai mentok atas/bawah) -- .pos-service-grid & .book-service-list
+// (style.css) sama-sama pakai overscroll-behavior:contain, yang MEMANG
+// sengaja mencegah scroll chaining ke scroll induk begitu daftar mentok.
+// Diganti ke "auto" (nilai standar) supaya scroll tetap di dalam daftar
+// selama masih bisa digulir, lalu otomatis diteruskan ke scroll halaman
+// induk begitu mentok -- di kedua arah, murni CSS, tanpa JS/listener
+// apa pun. Diverifikasi lewat simulasi wheel-event Playwright (scrollTop
+// daftar vs scrollTop induk sebelum/sesudah mentok, kedua arah).
+const ASSET_VERSION = "444";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
