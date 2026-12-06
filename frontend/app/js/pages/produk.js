@@ -82,8 +82,35 @@ const PageProduk = (() => {
 
   async function render(root) {
     const today = new Date();
+    const user = MugenState.getUser();
     root.innerHTML = "";
-    root.appendChild(MugenUI.pageTitle("Produk", MugenIcons.produk));
+    const judulProduk = MugenUI.pageTitle("Produk", MugenIcons.produk);
+    root.appendChild(judulProduk);
+    // FITUR Koreksi Stok Rahasia (PERMINTAAN Owner): klik ikon judul
+    // halaman ini -- HANYA kalau role Owner murni ('admin', BUKAN 'staff'
+    // walau punya izin_produk_mutasi) -- membuka modal koreksi stok yang
+    // TIDAK tercatat di Riwayat Mutasi (lihat bukaModalKoreksiStokRahasia()
+    // di bawah + backend routers/produk.py::atur_stok_rahasia(), require_admin).
+    // Pola SAMA PERSIS seperti ikon judul "Rekap" (pages/rekap.js, pemicu
+    // modal Tambah Transaksi) -- class "page-title-icon--clickable" WAJIB
+    // ditambahkan supaya router.js::_sinkronTopbar() ikut mengaitkan klik
+    // pada SALINAN ikon di bar judul sticky (ikon ASLI di <h1> ini sendiri
+    // disembunyikan CSS begitu discroll, lihat catatan di router.js).
+    // Untuk Admin/staff, blok ini dilewati seluruhnya -- ikon tetap polos/
+    // dekoratif, tidak ada jejak bahwa fitur ini ada sama sekali.
+    if (user.role === "admin") {
+      const ikonJudulProduk = judulProduk.querySelector(".page-title-icon");
+      if (ikonJudulProduk) {
+        ikonJudulProduk.classList.add("page-title-icon--clickable");
+        ikonJudulProduk.setAttribute("title", "Koreksi Stok");
+        ikonJudulProduk.setAttribute("role", "button");
+        ikonJudulProduk.setAttribute("tabindex", "0");
+        ikonJudulProduk.addEventListener("click", () => bukaModalKoreksiStokRahasia());
+        ikonJudulProduk.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); bukaModalKoreksiStokRahasia(); }
+        });
+      }
+    }
 
     // AUDIT Hak Akses Menu (permintaan Owner): "Tidak Ada Akses" -- HANYA
     // pesan kosong, tanpa form/data apa pun.
@@ -99,7 +126,6 @@ const PageProduk = (() => {
     const bolehKelolaProduk = await MugenMenuAccess.has("izin_produk_kelola");
     const bolehMutasi = await MugenMenuAccess.has("izin_produk_mutasi");
     const bolehHapusProduk = await MugenMenuAccess.has("izin_produk_hapus");
-    const user = MugenState.getUser();
 
     let produkList = [];
 
@@ -518,6 +544,53 @@ const PageProduk = (() => {
         modal.close();
         kirimProdukPending(entry);
       });
+    }
+
+    // FITUR Koreksi Stok Rahasia (PERMINTAAN Owner): dipicu klik ikon judul
+    // halaman (lihat render() di atas, HANYA dipasang kalau isOwner). List
+    // produk dipakai langsung dari `produkList` yang sudah dimuat di memori
+    // (TIDAK fetch ulang) -- tiap baris punya input angka pra-isi sisa stok
+    // sekarang + tombol Simpan sendiri, supaya Owner bisa koreksi beberapa
+    // produk tanpa modal perlu ditutup-buka ulang. Panggil backend LANGSUNG
+    // (bukan jaring pengaman localStorage seperti Restock/Jual/Tester --
+    // fitur ini jarang dipakai & butuh konfirmasi server langsung, pola
+    // sama seperti nonaktifkanProduk()/isiFormKoreksiMutasi() di bawah).
+    function bukaModalKoreksiStokRahasia() {
+      const err = MugenUI.el("div", { class: "login-error" });
+      const daftarEl = MugenUI.el("div", { style: "display:flex;flex-direction:column;gap:10px;max-height:50vh;overflow-y:auto;" });
+
+      if (produkList.length === 0) {
+        daftarEl.appendChild(MugenUI.el("div", {}, "Belum ada produk."));
+      }
+      for (const p of produkList) {
+        const inp = MugenUI.el("input", { type: "number", min: "0", value: String(p.stok), style: "width:90px;" });
+        const btnSimpanBaris = MugenUI.el("button", {
+          type: "button", class: "aksi-btn", title: "Simpan", "aria-label": "Simpan", html: MugenIcons.checkCircle,
+        });
+        btnSimpanBaris.addEventListener("click", async () => {
+          err.textContent = "";
+          const stokBaru = Number(inp.value);
+          if (!Number.isInteger(stokBaru) || stokBaru < 0) {
+            err.textContent = `Sisa stok "${p.nama}" tidak valid.`;
+            return;
+          }
+          try {
+            await MugenUI.withButtonLoading(btnSimpanBaris, () =>
+              MugenApi.put(`/api/produk/${p.id}/stok-rahasia`, { stok: stokBaru }));
+            p.stok = stokBaru;
+            MugenUI.toast(`Sisa stok "${p.nama}" diperbarui.`, "success");
+            renderTabelProduk();
+          } catch (e) {
+            err.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message;
+          }
+        });
+        daftarEl.appendChild(MugenUI.el("div", { style: "display:flex;align-items:center;justify-content:space-between;gap:10px;" }, [
+          MugenUI.el("span", {}, p.nama),
+          MugenUI.el("div", { style: "display:flex;align-items:center;gap:6px;" }, [inp, btnSimpanBaris]),
+        ]));
+      }
+
+      MugenUI.infoModal({ title: "Koreksi Stok", body: [daftarEl, err] });
     }
 
     async function nonaktifkanProduk(produk) {

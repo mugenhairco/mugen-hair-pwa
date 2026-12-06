@@ -2632,10 +2632,50 @@ def _saldo_valid(mutasi_list: list) -> bool:
         # 'restock' -- HARUS konsisten dengan get_stok_produk() di bawah,
         # supaya simulasi di sini tidak menganggap stok negatif padahal
         # get_stok_produk() bilang cukup.
-        saldo += r["jumlah"] if r["tipe"] in ("restock", "saldo_awal") else -r["jumlah"]
+        saldo += r["jumlah"] if r["tipe"] in ("restock", "saldo_awal", "koreksi_rahasia") else -r["jumlah"]
         if saldo < 0:
             return False
     return True
+
+
+def atur_stok_rahasia_produk(produk_id: int, stok_baru: int) -> int:
+    """FITUR Koreksi Stok Rahasia (PERMINTAAN Owner): mengubah sisa stok
+    produk LANGSUNG ke nilai yang diminta, TANPA tercatat di Riwayat Mutasi
+    (GET /api/produk/mutasi SELALU mengecualikan tipe='koreksi_rahasia',
+    lihat get_mutasi_produk_list()) -- beda dari Restock/Jual/Tester yang
+    semua tercatat penuh & terlihat Admin/staff. Endpoint pemanggil
+    (routers/produk.py) WAJIB require_admin (Owner murni), BUKAN
+    require_permission("izin_produk_mutasi") -- staff Admin yang punya hak
+    akses mutasi biasa TETAP TIDAK bisa memanggil fitur ini.
+
+    Disimpan sebagai SATU baris produk_mutasi tipe 'koreksi_rahasia' dengan
+    `jumlah` berupa SELISIH BERTANDA (stok_baru - stok_sekarang, bisa
+    negatif) -- get_stok_produk()/_saldo_valid()/arsipkan_dan_hapus_mutasi_lama()
+    di atas sudah diperluas menganggap tipe ini menambah saldo APA ADANYA
+    (sama seperti restock/saldo_awal), BUKAN selalu mengurangi seperti tipe
+    transaksi biasa, supaya selisih negatif benar-benar mengurangi stok.
+    Tanggal SELALU hari ini -- sengaja TIDAK lewat _validasi_tanggal_mutasi_produk()
+    (ini koreksi instan, bukan transaksi yang dibatasi backdate 2 hari).
+    Tidak ada-apa jika stok yang diminta sama dengan stok sekarang (tidak
+    menyisipkan baris kosong).
+
+    Dikunci per produk_id (SAMA seperti jual_produk()/restock_produk())
+    supaya baca-stok-sekarang lalu tulis-selisih tidak bertabrakan dengan
+    mutasi lain yang masuk bersamaan."""
+    if stok_baru is None or stok_baru < 0:
+        raise ValueError("Sisa stok tidak boleh negatif.")
+    with _kunci_produk(produk_id):
+        stok_sekarang = get_stok_produk(produk_id)
+        selisih = int(stok_baru) - stok_sekarang
+        if selisih != 0:
+            now = datetime.now().isoformat(timespec="seconds")
+            with get_conn() as conn:
+                conn.execute(
+                    """INSERT INTO produk_mutasi (produk_id, tanggal, tipe, jumlah, catatan, created_at)
+                       VALUES (?, ?, 'koreksi_rahasia', ?, NULL, ?)""",
+                    (produk_id, date.today().isoformat(), selisih, now),
+                )
+    return int(stok_baru)
 
 
 def tambah_produk(nama: str, harga_modal: int = 0, harga_jual: int = 0, tenant_id: int = None) -> int:
@@ -2702,9 +2742,16 @@ def get_produk(produk_id: int):
 
 
 def get_stok_produk(produk_id: int) -> int:
+    # FITUR Koreksi Stok Rahasia (khusus Owner, lihat atur_stok_rahasia_produk()
+    # di bawah): tipe 'koreksi_rahasia' DISERTAKAN di bucket yang sama dengan
+    # 'restock'/'saldo_awal' -- BUKAN berarti selalu menambah, tapi karena
+    # `jumlah` baris ini SUDAH berupa selisih BERTANDA (bisa negatif), jadi
+    # harus ditambahkan APA ADANYA, bukan dinegasikan seperti tipe transaksi
+    # biasa (jual/tester). WAJIB konsisten dengan _saldo_valid() dan
+    # arsipkan_dan_hapus_mutasi_lama() di bawah.
     with get_conn() as conn:
         row = conn.execute(
-            """SELECT COALESCE(SUM(CASE WHEN tipe IN ('restock', 'saldo_awal') THEN jumlah ELSE -jumlah END), 0)
+            """SELECT COALESCE(SUM(CASE WHEN tipe IN ('restock', 'saldo_awal', 'koreksi_rahasia') THEN jumlah ELSE -jumlah END), 0)
                       AS stok
                FROM produk_mutasi WHERE produk_id = ?""",
             (produk_id,),
@@ -2739,7 +2786,7 @@ def arsipkan_dan_hapus_mutasi_lama(produk_id: int, sebelum_tanggal: str) -> int 
     with _kunci_produk(produk_id):
         with get_conn() as conn:
             row = conn.execute(
-                """SELECT COALESCE(SUM(CASE WHEN tipe IN ('restock', 'saldo_awal') THEN jumlah ELSE -jumlah END), 0)
+                """SELECT COALESCE(SUM(CASE WHEN tipe IN ('restock', 'saldo_awal', 'koreksi_rahasia') THEN jumlah ELSE -jumlah END), 0)
                           AS saldo, COUNT(*) AS jumlah_baris
                    FROM produk_mutasi WHERE produk_id = ? AND tanggal < ?""",
                 (produk_id, sebelum_tanggal),
@@ -2900,8 +2947,13 @@ def koreksi_mutasi_produk(mutasi_id: int, tanggal: str, jumlah: int, catatan: st
     if jumlah is None or jumlah <= 0:
         raise ValueError("Jumlah harus lebih dari 0.")
     with get_conn() as conn:
-        existing = conn.execute("SELECT produk_id FROM produk_mutasi WHERE id = ?", (mutasi_id,)).fetchone()
-        if existing is None:
+        existing = conn.execute("SELECT produk_id, tipe FROM produk_mutasi WHERE id = ?", (mutasi_id,)).fetchone()
+        # FITUR Koreksi Stok Rahasia: baris tipe='koreksi_rahasia' dianggap
+        # TIDAK ADA lewat jalur Koreksi Mutasi biasa juga -- kalau tidak,
+        # staff Admin yang (secara teori) menerka ID-nya bisa mengubah
+        # koreksi rahasia Owner lewat endpoint ini walau tidak pernah
+        # melihatnya di GET /api/produk/mutasi.
+        if existing is None or existing["tipe"] == "koreksi_rahasia":
             raise ValueError("Data mutasi tidak ditemukan.")
         produk_id = existing["produk_id"]
 
@@ -2928,8 +2980,12 @@ def hapus_mutasi_produk(mutasi_id: int):
     """DITOLAK kalau menghapus mutasi ini membuat saldo stok jadi negatif pada
     suatu tanggal (mis. menghapus restock lama padahal stoknya sudah kepakai)."""
     with get_conn() as conn:
-        existing = conn.execute("SELECT produk_id FROM produk_mutasi WHERE id = ?", (mutasi_id,)).fetchone()
-        if existing is None:
+        existing = conn.execute("SELECT produk_id, tipe FROM produk_mutasi WHERE id = ?", (mutasi_id,)).fetchone()
+        # FITUR Koreksi Stok Rahasia: lihat catatan sama di koreksi_mutasi_produk()
+        # -- baris 'koreksi_rahasia' dianggap tidak ada lewat jalur Hapus
+        # Mutasi biasa (sama seperti perilaku "tidak ditemukan" yang sudah
+        # ada, pura-pura sudah terhapus).
+        if existing is None or existing["tipe"] == "koreksi_rahasia":
             return
         produk_id = existing["produk_id"]
 
@@ -2978,8 +3034,14 @@ def get_mutasi_produk_list(produk_id: int = None, tipe: str = None,
     rentang arbitrer (bisa lebih dari satu bulan kalender, mis. backlog
     catch-up pertama kali) yang tidak bisa diekspresikan lewat tahun/bulan
     tunggal."""
+    # FITUR Koreksi Stok Rahasia: tipe='koreksi_rahasia' SELALU dikecualikan
+    # di sini, TANPA pengecualian apa pun (bahkan kalau caller eksplisit
+    # memfilter tipe='koreksi_rahasia' lewat parameter `tipe` di bawah) --
+    # inilah yang membuatnya "tidak tercatat di Riwayat Mutasi" dari sudut
+    # pandang GET /api/produk/mutasi, GET /api/produk/mutasi/pdf, dan
+    # data_purge_db.py (semua sumber datanya fungsi ini).
     q = """SELECT pm.*, p.nama AS nama_produk FROM produk_mutasi pm
-           JOIN produk p ON p.id = pm.produk_id WHERE 1=1"""
+           JOIN produk p ON p.id = pm.produk_id WHERE pm.tipe != 'koreksi_rahasia'"""
     params = []
     if produk_id is not None:
         q += " AND pm.produk_id = ?"; params.append(produk_id)
