@@ -20,7 +20,7 @@ import re
 from datetime import datetime
 
 from database import get_conn, DEFAULT_SETTINGS
-from db_compat import IntegrityError
+from db_compat import IntegrityError, IS_POSTGRES
 
 STATUS_VALID = {"aktif", "nonaktif"}
 
@@ -528,6 +528,29 @@ def set_registrant_info(tenant_id: int, owner_name: str, email: str, whatsapp: s
         )
 
 
+def _tabel_ada(conn, nama: str) -> bool:
+    """Cek keberadaan tabel tanpa bergantung engine (SQLite/Postgres).
+
+    Dipakai hapus_tenant(): tabel fitur yang sudah DIHAPUS TOTAL (mis.
+    whatsapp_bot_*) tidak dibuat lagi oleh schema instalasi baru, jadi
+    DELETE ke tabel itu akan gagal "no such table" di database yang memang
+    belum pernah punya tabel tersebut (lihat postgres_schema.py, komentar
+    "Revisi: fitur WA Bot dihapus total").
+    """
+    if IS_POSTGRES:
+        baris = conn.execute(
+            "SELECT 1 FROM information_schema.tables "
+            "WHERE table_schema = current_schema() AND table_name = ?",
+            (nama,),
+        ).fetchone()
+    else:
+        baris = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+            (nama,),
+        ).fetchone()
+    return baris is not None
+
+
 def hapus_tenant(tenant_id: int) -> dict:
     """FITUR Hapus Tenant (Super Admin Dashboard): penghapusan PERMANEN satu
     tenant beserta SELURUH data yang menjadi miliknya -- TIDAK bisa
@@ -711,9 +734,14 @@ def hapus_tenant(tenant_id: int) -> dict:
             "DELETE FROM user_role_permissions WHERE role_id IN "
             "(SELECT id FROM user_roles WHERE tenant_id = ?)", (tenant_id,))
         conn.execute("DELETE FROM user_roles WHERE tenant_id = ?", (tenant_id,))
-        conn.execute("DELETE FROM whatsapp_bot_pending_input WHERE tenant_id = ?", (tenant_id,))
-        conn.execute("DELETE FROM whatsapp_bot_pesan_log WHERE tenant_id = ?", (tenant_id,))
-        conn.execute("DELETE FROM whatsapp_bot_config WHERE tenant_id = ?", (tenant_id,))
+        # Fitur WA Bot sudah DIHAPUS TOTAL (lihat postgres_schema.py), jadi
+        # tabel-tabel ini TIDAK dibuat lagi di instalasi baru -- hapus HANYA
+        # kalau tabelnya memang ada (database lama yang masih menyimpannya)
+        # supaya hapus_tenant() tidak gagal "no such table" di instalasi baru.
+        for _tabel_wa in ("whatsapp_bot_pending_input", "whatsapp_bot_pesan_log",
+                          "whatsapp_bot_config"):
+            if _tabel_ada(conn, _tabel_wa):
+                conn.execute(f"DELETE FROM {_tabel_wa} WHERE tenant_id = ?", (tenant_id,))
         conn.execute(
             "DELETE FROM booking_payment_status_log WHERE transaction_id IN "
             "(SELECT id FROM booking_payment_transactions WHERE tenant_id = ?)", (tenant_id,))

@@ -13,6 +13,7 @@ from datetime import datetime
 
 import database as db
 import pos_db
+import rekap_gabungan_db
 
 
 def test_keranjang_lintas_barber_satu_pembayaran_rekap_tetap_1_baris_per_barber(single_tenant):
@@ -36,6 +37,10 @@ def test_keranjang_lintas_barber_satu_pembayaran_rekap_tetap_1_baris_per_barber(
     assert pos["status"] == "lunas"
 
     tanggal = pos["tanggal"]
+    # REVISI Upload Manual Transaksi Hari Ini -> Rekap: transaksi POS yang
+    # lunas TIDAK LAGI otomatis masuk Rekap (lihat pos_db.py::
+    # _proses_setelah_lunas()) -- Rekap baru terbentuk setelah upload.
+    rekap_gabungan_db.upload_transaksi_hari_ini(tenant_id, tanggal)
     rekap_a = db.get_transaksi_list(tahun=int(tanggal[:4]), bulan=int(tanggal[5:7]), barber_id=barber_a, tenant_id=tenant_id)
     rekap_b = db.get_transaksi_list(tahun=int(tanggal[:4]), bulan=int(tanggal[5:7]), barber_id=barber_b, tenant_id=tenant_id)
     assert len(rekap_a) == 1
@@ -53,6 +58,7 @@ def test_keranjang_lintas_barber_satu_pembayaran_rekap_tetap_1_baris_per_barber(
     )
     assert pos2["total_harga"] == 50000 * 2 + 5000
     pos2 = pos_db.verifikasi_manual(pos2["id"], tenant_id)
+    rekap_gabungan_db.upload_transaksi_hari_ini(tenant_id, tanggal)
     rekap_a2 = db.get_transaksi_list(tahun=int(tanggal[:4]), bulan=int(tanggal[5:7]), barber_id=barber_a, tenant_id=tenant_id)
     assert len(rekap_a2) == 1
     assert rekap_a2[0]["tips"] == 10000 + 5000
@@ -95,6 +101,10 @@ def test_hapus_transaksi_lunas_rebuild_rekap_dan_kembalikan_stok(single_tenant):
     )
     pos2 = pos_db.verifikasi_manual(pos2["id"], tenant_id)
     assert db.get_stok_produk(produk_id) == stok_awal - 3
+    # Kedua transaksi harus sudah "diupload" ke Rekap sebelum pos2 dihapus --
+    # hapus_transaksi_lunas() me-rebuild Rekap dari kontribusi ber-flag
+    # diupload=1 (lihat pos_db.py/rekap_gabungan_db.py).
+    rekap_gabungan_db.upload_transaksi_hari_ini(tenant_id, tanggal)
 
     # Hapus pos2 (yang ada produknya) -- stok harus kembali, Rekap Barber A
     # ter-rebuild tanpa transaksi pos2 (tips kembali ke 10000 saja).

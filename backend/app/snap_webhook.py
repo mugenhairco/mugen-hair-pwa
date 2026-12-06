@@ -104,6 +104,12 @@ def terapkan_status_transaksi(transaksi: dict, status_baru: str, sumber: str,
     untuk kasus duplikat paling umum (retry provider mengirim status yang
     SAMA berkali-kali), TIDAK mengganti/melemahkan guard yang sudah ada."""
     if transaksi["status"] == status_baru:
+        # A worker may have crashed after persisting the gateway status but
+        # before cascading it to POS. POS transitions are idempotent.
+        if (transaksi["transaction_type"] == snap_payment_db.TRANSACTION_TYPE_POS
+                and status_baru in (snap_payment_db.STATUS_PAID, snap_payment_db.STATUS_FAILED,
+                                    snap_payment_db.STATUS_EXPIRED, snap_payment_db.STATUS_CANCELLED)):
+            _cascade_pos(transaksi["pos_transaksi_id"], status_baru)
         return transaksi
 
     transaksi_setelah = snap_payment_db.update_status(
@@ -401,7 +407,14 @@ def rekonsiliasi_manual(transaksi_id: int, tenant_id: int) -> dict:
     if transaksi is None:
         raise ValueError("Transaksi tidak ditemukan.")
 
+    if (transaksi["transaction_type"] == snap_payment_db.TRANSACTION_TYPE_POS
+            and transaksi["status"] in (snap_payment_db.STATUS_PAID, snap_payment_db.STATUS_FAILED,
+                                       snap_payment_db.STATUS_EXPIRED, snap_payment_db.STATUS_CANCELLED)):
+        return terapkan_status_transaksi(transaksi, transaksi["status"], sumber="rekonsiliasi_manual")
+
     if transaksi["channel"] == "va":
+        if transaksi["transaction_type"] == snap_payment_db.TRANSACTION_TYPE_POS and not transaksi.get("va_number"):
+            raise ValueError("Nomor VA belum tersedia; status pembayaran tidak dapat diperiksa otomatis. Hubungi operator.")
         # Fitur multi-bank VA: channel_code WAJIB dari baris transaksi ini
         # SENDIRI (bank yang benar-benar dipakai saat dibuat), BUKAN config
         # Super Admin saat ini -- Super Admin bisa saja sudah menonaktifkan/
@@ -416,6 +429,8 @@ def rekonsiliasi_manual(transaksi_id: int, tenant_id: int) -> dict:
         # webhook notifikasi, beda respons/beda endpoint).
         status_baru = _map_payment_flag_status(hasil_provider.get("paymentFlagStatus"))
     elif transaksi["channel"] == "qris":
+        if transaksi["transaction_type"] == snap_payment_db.TRANSACTION_TYPE_POS and not transaksi.get("provider_transaction_id"):
+            raise ValueError("Referensi provider belum tersedia; status pembayaran tidak dapat diperiksa otomatis. Hubungi operator.")
         cfg = snap_advance_db.get_config_internal()
         hasil_provider = snap_advance_client.cek_status_transaksi(
             transaksi["payment_reference"], channel="qris",

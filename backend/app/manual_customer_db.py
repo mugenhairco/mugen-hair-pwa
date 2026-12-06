@@ -167,16 +167,17 @@ def pastikan_mode(tenant_id: int, tanggal: str, mode: str) -> None:
     tetap menutup pintu penambahan ENTRI BARU di tanggal itu)."""
     if mode not in MODE_VALID:
         raise ValueError(f"Mode input tidak dikenal: {mode}")
-    existing = get_status_hari(tenant_id, tanggal)
-    if existing["mode"] is None:
-        now = datetime.now().isoformat(timespec="seconds")
-        with get_conn() as conn:
-            conn.execute(
-                "INSERT INTO input_data_hari (tenant_id, tanggal, mode, status, created_at) "
-                "VALUES (?, ?, ?, 'open', ?)",
-                (tenant_id, tanggal, mode, now),
-            )
-        return
+    now = datetime.now().isoformat(timespec="seconds")
+    with get_conn() as conn:
+        conn.execute(
+            "INSERT INTO input_data_hari (tenant_id, tanggal, mode, status, created_at) "
+            "VALUES (?, ?, ?, 'open', ?) ON CONFLICT (tenant_id, tanggal) DO NOTHING",
+            (tenant_id, tanggal, mode, now),
+        )
+        existing = conn.execute(
+            "SELECT mode, status FROM input_data_hari WHERE tenant_id = ? AND tanggal = ?",
+            (tenant_id, tanggal),
+        ).fetchone()
     if existing["mode"] != mode:
         label = {"barber": "Input Barber", "manual_customer": "Manual Customer", "pos": "Point of Sale"}
         raise ValueError(

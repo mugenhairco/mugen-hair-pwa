@@ -742,6 +742,9 @@ CREATE TABLE IF NOT EXISTS pos_transaksi (
     diupload_ke_rekap  INTEGER NOT NULL DEFAULT 0,
     diupload_at        TEXT
 );
+ALTER TABLE pos_transaksi ADD COLUMN IF NOT EXISTS idempotency_key TEXT;
+ALTER TABLE pos_transaksi ADD COLUMN IF NOT EXISTS idempotency_fingerprint TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_pos_idempotency ON pos_transaksi(tenant_id, idempotency_key);
 ALTER TABLE pos_transaksi ADD COLUMN IF NOT EXISTS uang_diterima INTEGER;
 ALTER TABLE pos_transaksi ADD COLUMN IF NOT EXISTS kembalian INTEGER;
 -- FITUR BARU Upload Manual Transaksi Hari Ini -> Rekap (PERMINTAAN Owner):
