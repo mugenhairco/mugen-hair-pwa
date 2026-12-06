@@ -41,7 +41,7 @@ sampai Kasir klik "Payment Diterima" (lihat verifikasi_manual())."""
 
 import logging
 import threading
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import hashlib
@@ -65,6 +65,10 @@ STATUS_VALID = {"menunggu", "lunas", "batal"}
 # input nominal uang diterima, sistem hitung kembalian -- lihat
 # bayar_cash() di bawah), BUKAN hanya qris/gateway seperti sebelumnya.
 METODE_VALID = {"qris", "gateway", "cash"}
+
+# PERMINTAAN Owner: sama persis booking_db.GATEWAY_EXPIRE_MENIT -- lihat
+# batalkan_pos_gateway_kedaluwarsa() di bawah.
+GATEWAY_EXPIRE_MENIT = 15
 
 _logger = logging.getLogger("mugen.pos")
 
@@ -347,6 +351,12 @@ def buat_transaksi(tenant_id: int, jasa_items: list = None, produk_items: list =
     pembayaran lunas (lihat _proses_setelah_lunas()), supaya race jarang
     (stok berubah di antara checkout dibuat & lunas) tidak pernah membuat
     stok negatif."""
+    # PERMINTAAN Owner (lihat batalkan_pos_gateway_kedaluwarsa()): titik
+    # pemicu pertama -- SETIAP checkout baru (metode apa pun) ikut
+    # membersihkan transaksi Payment Gateway tenant ini yang sudah lewat
+    # GATEWAY_EXPIRE_MENIT & belum dibayar, SEBELUM transaksi baru dibuat.
+    # Lazy, tanpa cron -- pola SAMA PERSIS booking_db.py::hitung_slot().
+    batalkan_pos_gateway_kedaluwarsa(tenant_id=tenant_id)
     fingerprint = None
     if idempotency_key is not None:
         if not isinstance(idempotency_key, str) or not idempotency_key.strip() or len(idempotency_key) > 200 or idempotency_key != idempotency_key.strip():
@@ -603,6 +613,53 @@ def tandai_lunas_dari_gateway(pos_id: int) -> dict:
     if pos["status"] != "menunggu":
         return pos
     return _tandai_lunas(pos_id)
+
+
+def batalkan_pos_gateway_kedaluwarsa(tenant_id: int = None, payment_reference: str = None) -> int:
+    """PERMINTAAN Owner (antisipasi "Kasir klik Batalkan/pindah tab/pindah
+    menu lain saat Payment Gateway POS belum dibayar customer, lalu
+    transaksinya ditinggal begitu saja selamanya"): QR/VA Payment Gateway
+    TETAP berlaku penuh di sisi Faspay (tidak ada endpoint cancel/void yang
+    tersedia) -- TAPI setelah GATEWAY_EXPIRE_MENIT, KITA SENDIRI berhenti
+    menghormatinya: transaksi POS dibatalkan (lewat cascade SAMA PERSIS
+    webhook EXPIRED resmi, snap_webhook.terapkan_status_transaksi(), TIDAK
+    ada jalur kedua yang berperilaku beda) supaya tidak menggantung
+    'menunggu' tanpa batas waktu. Kalau customer tetap nekat membayar pakai
+    QR/VA lama itu SETELAH dibatalkan di sini, notifikasi PAID dari Faspay
+    akan tetap masuk tapi diabaikan guard status final (pos_transaksi
+    SUDAH 'batal') -- butuh penanganan manual Owner, diterima sebagai
+    konsekuensi (keputusan Owner, SAMA PERSIS booking_db.py::
+    batalkan_booking_gateway_kedaluwarsa()).
+
+    SENGAJA TANPA cron/proses latar belakang apa pun (reuse keputusan
+    Owner yang sama dipakai Booking) -- dipanggil lazy dari DUA titik
+    nyata saja:
+      1. buat_transaksi() -- scoped tenant_id, SETIAP checkout POS baru
+         (metode apa pun) di tenant ini ikut membersihkan.
+      2. routers/pos.py::ambil_pengaturan() -- scoped tenant_id, SETIAP
+         kali Kasir membuka/pindah ke tab Kasir POS."""
+    import snap_webhook  # import lokal: hindari import siklik (snap_webhook -> pos_db)
+    batas = (datetime.now() - timedelta(minutes=GATEWAY_EXPIRE_MENIT)).isoformat(timespec="seconds")
+    q = ("SELECT s.id AS snap_id FROM snap_payment_transactions s "
+         "JOIN pos_transaksi p ON p.id = s.pos_transaksi_id "
+         "WHERE s.transaction_type = ? AND s.status IN (?, ?) AND s.created_at < ? "
+         "AND p.status = 'menunggu'")
+    params = [snap_payment_db.TRANSACTION_TYPE_POS, snap_payment_db.STATUS_CREATED,
+              snap_payment_db.STATUS_PENDING, batas]
+    if tenant_id is not None:
+        q += " AND s.tenant_id = ?"; params.append(tenant_id)
+    if payment_reference is not None:
+        q += " AND s.payment_reference = ?"; params.append(payment_reference)
+    with get_conn() as conn:
+        snap_ids = [r["snap_id"] for r in conn.execute(q, params).fetchall()]
+    jumlah = 0
+    for snap_id in snap_ids:
+        transaksi = snap_payment_db.get_transaksi(snap_id)
+        if transaksi is not None:
+            snap_webhook.terapkan_status_transaksi(
+                transaksi, snap_payment_db.STATUS_EXPIRED, sumber="auto_15menit_lazy")
+            jumlah += 1
+    return jumlah
 
 
 def batalkan_pos(pos_id: int) -> dict:

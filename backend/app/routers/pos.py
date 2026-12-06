@@ -43,6 +43,11 @@ def ambil_pengaturan(user: dict = Depends(require_menu_read("pos"))):
     awal (cache penuh di frontend, TANPA loading lagi tiap pindah langkah
     pilih Barber/Service/Produk, pola SAMA PERSIS wizard booking publik)."""
     tenant_id = user["tenant_id"]
+    # PERMINTAAN Owner (lihat pos_db.py::batalkan_pos_gateway_kedaluwarsa()):
+    # titik pemicu kedua -- SETIAP kali Kasir membuka/pindah ke tab Kasir
+    # POS ikut membersihkan transaksi Payment Gateway tenant ini yang sudah
+    # lewat 15 menit & belum dibayar. Lazy, tanpa cron.
+    pos_db.batalkan_pos_gateway_kedaluwarsa(tenant_id=tenant_id)
     payment_settings = booking_db.get_payment_settings(tenant_id=tenant_id)
     # PERMINTAAN Owner: Cash untuk POS adalah toggle TERPISAH dari Cash
     # untuk Booking publik (lihat pos_db.get_pos_cash_aktif()) -- qris/
