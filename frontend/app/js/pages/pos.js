@@ -169,9 +169,18 @@ const PagePos = (() => {
       }
       return hasil;
     } catch (e) {
-      // Gateway membungkus kegagalan provider sebagai 422 setelah insert;
-      // hanya 422 non-gateway yang pasti berasal dari validasi sebelum insert.
-      if (e.status === 422 && pending.payload.metode_pembayaran !== "gateway") _hapusCheckout(scope);
+      // BUGFIX (laporan Owner, POS #161/#163 macet 'menunggu' selamanya --
+      // lihat catatan panjang di pos_db.py::buat_transaksi() soal ValueError
+      // vs IdempotencyNotReady): backend SEKARANG membedakan tegas dua jenis
+      // kegagalan gateway lewat status code -- 422 SELALU berarti gagal
+      // DEFINITIF (validasi lokal gagal SEBELUM request terkirim ke provider,
+      // ATAU provider sendiri menolak jelas -- pos_transaksi sudah ditandai
+      // 'batal' di server, AMAN dibersihkan di sini terlepas metode
+      // pembayarannya), SEDANGKAN 409 (IdempotencyConflict/IdempotencyNotReady)
+      // berarti genuinely tidak pasti (request MUNGKIN sudah diterima
+      // provider) -- checkout_key yang sama WAJIB dipertahankan untuk kasus
+      // itu saja, bukan untuk SEMUA kegagalan gateway seperti sebelumnya.
+      if (e.status === 422) _hapusCheckout(scope);
       else e.message = `${e.message} Hasil checkout belum pasti. Pulihkan checkout yang sama dan periksa transaksi/pembayaran sebelum membuat yang baru.`;
       throw e;
     } finally {

@@ -1893,7 +1893,14 @@
 // yang hilang (baru dibatalkan/dihapus), pakai tetangga terdekatnya yang
 // masih ada.
 // v432: perbaikan idempotensi checkout dan cache transaksi POS.
-const ASSET_VERSION = "432";
+// v432 -> v433: BUGFIX (laporan Owner, POS #161/#163 macet 'menunggu'
+// selamanya di gateway QRIS tanpa nomor WhatsApp) -- pos.js::
+// _buatTransaksiAman() sekarang membersihkan checkout_key untuk SEMUA 422
+// (gagal definitif, backend sudah menandai pos 'batal'), bukan hanya 422
+// non-gateway -- selaras dengan pos_db.py yang sekarang membedakan
+// ValueError/GatewayRequestError (definitif) dari kegagalan genuinely
+// ambigu (409).
+const ASSET_VERSION = "433";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
