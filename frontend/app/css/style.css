@@ -3071,15 +3071,22 @@ body.book-public-active {
   border: 1px solid var(--border);
 }
 
-/* PERMINTAAN Owner: QRIS Payment Gateway (dinamis Faspay SNAP) tampil PERSIS
-   seperti foto kartu QRIS fisik asli (bukan desain ulang CSS) --
-   qris_frame_dasar.webp adalah foto kartu itu sendiri dengan area NMID/"A01"/
-   "Dicetak oleh"/"Versi cetak" sudah dihapus permanen (ditempel ulang pakai
-   potongan background foto asli dari baris yang sama supaya pola titik +
-   gradasinya menyambung mulus, bukan kotak warna flat) sejak dibuat --
-   TIDAK diubah lagi oleh CSS/JS. Nama toko (dinamis per tenant) dan kode QR
-   (dinamis Faspay) ditumpuk DI ATAS foto itu lewat posisi absolute, persis
-   di koordinat "TOKO SAHARA" dan kotak barcode aslinya. Lihat MugenUI.
+/* PERMINTAAN Owner (referensi foto kartu QRIS BCA, revisi ke-2 -- revisi
+   pertama direkonstruksi dari nol pakai CSS dan DITOLAK Owner karena
+   "sangat tidak mirip", terutama background yang di-tile penuh padahal
+   aslinya cuma pola di 2 zona + area tengah polos putih): qris_frame_dasar.webp
+   SEKARANG salinan LANGSUNG dari foto referensi (bukan rekonstruksi lagi)
+   supaya semua detail halus ikut persis (garis lipatan tipis pojok kanan-
+   atas, font asli "SATU QRIS UNTUK SEMUA", pola watermark di posisi &
+   kerapatan yang sama). HANYA 4 area yang disunting dari foto aslinya:
+   nama merchant + NMID (ditimpa putih polos -- itu memang latar aslinya di
+   situ), A01 digambar ulang di slot bekas NMID (dipindah naik, NMID sendiri
+   disembunyikan permanen, Owner konfirmasi "Tampilkan A01 saja"), "Dicetak
+   Oleh"/"Versi Cetak" dihapus (ditempel ulang potongan pola asli dari
+   sebelahnya supaya menyambung mulus), dan kotak QR ditimpa putih (supaya
+   TIDAK ada sliver QR asli mengintip di tepi overlay QR dinamis). Nama toko
+   (dinamis per tenant) dan kode QR (dinamis Faspay) ditumpuk DI ATAS foto
+   itu lewat posisi absolute, persis di koordinat aslinya. Lihat MugenUI.
    qrisGatewayFrame() di ui.js untuk pemakaiannya. */
 .book-qris-frame {
   position: relative; border-radius: var(--book-radius-sm); box-shadow: var(--book-shadow-soft);
@@ -3087,13 +3094,13 @@ body.book-public-active {
 }
 .book-qris-frame-bg { width: 100%; display: block; }
 .book-qris-frame-merchant {
-  position: absolute; left: 32.8%; top: 14.7%; width: 34.6%; height: 3%;
+  position: absolute; left: 20%; top: 16.5%; width: 60.7%; height: 3.6%;
   display: flex; align-items: center; justify-content: center;
-  font-weight: 700; font-size: 9px; letter-spacing: -0.1px; color: #111;
+  font-weight: 700; font-size: 10px; letter-spacing: -0.1px; color: #111;
   text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .book-qris-frame-qr {
-  position: absolute; left: 15.8%; top: 27.9%; width: 69.2%; height: 49.2%;
+  position: absolute; left: 21.43%; top: 31.54%; width: 57.14%; height: 40.62%;
   object-fit: contain;
 }
 
