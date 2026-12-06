@@ -201,7 +201,7 @@ const PagePos = (() => {
     if (!pending) return;
     const info = MugenUI.el("div", { class: "card", style: "margin-top:12px;" },
       "Checkout sebelumnya masih tersimpan. Pulihkan untuk melanjutkan dengan kunci yang sama. Periksa pembayaran sebelum memulai checkout lain.");
-    const pulih = MugenUI.el("button", { type: "button" }, "Pulihkan Checkout");
+    const pulih = MugenUI.el("button", { class: "btn-primary", type: "button", style: "width:100%;margin-top:12px;" }, "Pulihkan Checkout");
     pulih.addEventListener("click", async () => {
       try {
         const payload = JSON.parse(pending.serialized);
@@ -209,7 +209,7 @@ const PagePos = (() => {
         onPulih(hasil, payload);
       } catch (e) { errorBox.textContent = e.message; }
     });
-    const selesai = MugenUI.el("button", { type: "button" }, "Saya sudah memeriksa checkout sebelumnya");
+    const selesai = MugenUI.el("button", { type: "button", class: "text-link-aksi", style: "display:block;margin-top:10px;" }, "Saya sudah memeriksa checkout sebelumnya");
     selesai.addEventListener("click", () => {
       if (!window.confirm("Pastikan transaksi dan pembayaran sebelumnya sudah diperiksa dan ditangani. Hapus data pemulihan di browser ini?")) return;
       try { _hapusCheckout("pos"); info.remove(); } catch (_) { errorBox.textContent = "Data pemulihan tidak dapat dihapus."; }

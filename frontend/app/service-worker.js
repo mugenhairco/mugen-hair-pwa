@@ -1900,7 +1900,14 @@
 // non-gateway -- selaras dengan pos_db.py yang sekarang membedakan
 // ValueError/GatewayRequestError (definitif) dari kegagalan genuinely
 // ambigu (409).
-const ASSET_VERSION = "433";
+// v433 -> v434: RAPIKAN tampilan _opsiPemulihanCheckout() (kartu "Pulihkan
+// Checkout") -- sebelumnya 2 tombol default menempel langsung di teks,
+// berantakan/mepet di layar lebar. "Pulihkan Checkout" sekarang
+// btn-primary full-width (pola SAMA persis btnLanjut/btnBuat di file
+// yang sama), "Saya sudah memeriksa checkout sebelumnya" jadi link teks
+// (.text-link-aksi, pola SAMA dipakai "Draft Baru"/"Batal") di baris
+// terpisah di bawahnya.
+const ASSET_VERSION = "434";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
