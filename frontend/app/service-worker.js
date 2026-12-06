@@ -1936,7 +1936,12 @@
 // lewat tombol "Saya Sudah Bayar" (endpoint /cek-ulang) MINIMAL SEKALI --
 // keterangan kecil di bawah tombol menjelaskan supaya kasir tidak
 // bingung kenapa tombolnya tidak bisa diklik.
-const ASSET_VERSION = "437";
+// v437 -> v438: BUGFIX (laporan Owner: popup konfirmasi bawaan browser di
+// "Saya sudah memeriksa checkout sebelumnya" (kartu Pulihkan Checkout)
+// terlihat kasar/tidak terpercaya -- "gentlemen.rivoirsett.com says") --
+// window.confirm() diganti MugenUI.confirmModal() (modal kustom, pola
+// sama dipakai seluruh app ini), pesannya juga disederhanakan.
+const ASSET_VERSION = "438";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --

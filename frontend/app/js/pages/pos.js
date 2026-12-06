@@ -210,8 +210,16 @@ const PagePos = (() => {
       } catch (e) { errorBox.textContent = e.message; }
     });
     const selesai = MugenUI.el("button", { type: "button", class: "text-link-aksi", style: "display:block;margin-top:10px;" }, "Saya sudah memeriksa checkout sebelumnya");
-    selesai.addEventListener("click", () => {
-      if (!window.confirm("Pastikan transaksi dan pembayaran sebelumnya sudah diperiksa dan ditangani. Hapus data pemulihan di browser ini?")) return;
+    selesai.addEventListener("click", async () => {
+      // BUGFIX (laporan Owner: popup konfirmasi bawaan browser terlihat
+      // kasar/tidak terpercaya, "gentlemen.rivoirsett.com says") -- diganti
+      // modal kustom (MugenUI.confirmModal, pola sama di seluruh app ini),
+      // pesan juga disederhanakan supaya mudah dipahami kasir.
+      if (!(await MugenUI.confirmModal({
+        title: "Hapus Data Pemulihan?",
+        message: "Pastikan transaksi sebelumnya sudah selesai dulu ya.",
+        confirmText: "Hapus", danger: true,
+      }))) return;
       try { _hapusCheckout("pos"); info.remove(); } catch (_) { errorBox.textContent = "Data pemulihan tidak dapat dihapus."; }
     });
     info.appendChild(pulih);
