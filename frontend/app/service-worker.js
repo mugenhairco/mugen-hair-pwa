@@ -2010,7 +2010,21 @@
 // dikait-klik pakai pola SAMA PERSIS seperti ikon judul "Rekap" (class
 // "page-title-icon--clickable", lihat router.js::_sinkronTopbar()) --
 // ui.js::pageTitle() sendiri TIDAK diubah.
-const ASSET_VERSION = "445";
+// v445 -> v446: BUGFIX pemakaian bandwidth Render (laporan Owner "bandwidth
+// 700MB baru tanggal 7") -- dikonfirmasi LANGSUNG lewat log produksi:
+// GET /api/live-chat/kontak terus dipanggil setiap 3 detik oleh
+// pages/live_chat.js (halaman Inbox) MAUPUN live_chat_widget.js (widget
+// mengambang), TANPA PERNAH berhenti walau tab/window sedang TIDAK dilihat
+// (document.visibilityState != "visible") -- cuma berhenti kalau
+// halaman/panel-nya sendiri ditutup. Diperbaiki DUA lapis di kedua file:
+// (1) interval 3s -> 6s, (2) _pollTick() sekarang skip fetch-nya sendiri
+// (timer TETAP hidup, BUKAN diberhentikan) selama tab tidak visible --
+// listener visibilitychange yang SUDAH ADA di kedua file tetap memicu
+// refresh instan begitu tab dilihat lagi, jadi tidak ada delay tambahan
+// yang terasa saat benar-benar dipakai. TIDAK ada perubahan data/tampilan
+// apa pun (daftar kontak, status dibaca, dst semua identik) -- murni
+// mengurangi frekuensi fetch saat halaman ditinggal terbuka tanpa dilihat.
+const ASSET_VERSION = "446";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --

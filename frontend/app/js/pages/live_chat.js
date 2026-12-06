@@ -220,9 +220,18 @@ const PageLiveChat = (() => {
   // real-time walau admin cuma sedang melihat daftar kontak, belum tentu
   // membuka thread mana pun) -- berhenti sendiri begitu halaman ditinggalkan
   // (dicek tiap tick, pola SAMA PERSIS listener visibilitychange di bawah).
+  // BUGFIX PEMAKAIAN BANDWIDTH (laporan Owner, konfirmasi langsung lewat log
+  // Render -- GET /api/live-chat/kontak terus terpanggil walau tab TIDAK
+  // sedang dilihat, mis. tertinggal terbuka di tab/monitor lain): interval
+  // diperpanjang 3s -> 6s, DAN _pollTick() sekarang skip fetch-nya sendiri
+  // (BUKAN berhenti total -- timer tetap hidup) selama
+  // document.visibilityState bukan "visible". Begitu tab dilihat lagi,
+  // listener visibilitychange di bawah SUDAH ADA dan langsung memicu
+  // _muatKontak() -- jadi tidak ada delay tambahan yang terasa, cuma tidak
+  // lagi boros saat memang tidak dilihat sama sekali.
   function _mulaiPolling() {
     _hentikanPolling();
-    _pollTimer = setInterval(_pollTick, 3000);
+    _pollTimer = setInterval(_pollTick, 6000);
   }
 
   async function _pollTick() {
@@ -230,6 +239,7 @@ const PageLiveChat = (() => {
       _hentikanPolling();
       return;
     }
+    if (document.visibilityState !== "visible") return;
     // Selalu segarkan daftar kontak -- inilah yang membuat status "Belum
     // Dibaca" ikut tersinkron real-time (dibalas via Rivoir/WA asli ATAU
     // dibaca lewat WA asli, lihat live_chat_db.py::tandai_dibaca_wa_asli())

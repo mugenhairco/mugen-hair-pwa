@@ -308,9 +308,14 @@ const MugenLiveChatWidget = (() => {
   // "Sinkronisasi Status Pesan Belum Dibaca": status harus tersinkron
   // real-time walau admin cuma sedang melihat daftar kontak) -- berhenti
   // sendiri begitu panel ditutup/diminimize atau widget hilang dari DOM.
+  // BUGFIX PEMAKAIAN BANDWIDTH (laporan Owner, konfirmasi langsung lewat log
+  // Render -- GET /api/live-chat/kontak terus terpanggil walau tab TIDAK
+  // sedang dilihat): interval diperpanjang 3s -> 6s, DAN _pollTick() skip
+  // fetch-nya sendiri (timer tetap hidup) selama document.visibilityState
+  // bukan "visible". Pola SAMA PERSIS pages/live_chat.js.
   function _mulaiPolling() {
     _hentikanPolling();
-    _pollTimer = setInterval(_pollTick, 3000);
+    _pollTimer = setInterval(_pollTick, 6000);
   }
 
   async function _pollTick() {
@@ -318,6 +323,7 @@ const MugenLiveChatWidget = (() => {
       _hentikanPolling();
       return;
     }
+    if (document.visibilityState !== "visible") return;
     // Selalu segarkan daftar kontak -- inilah yang membuat status "Belum
     // Dibaca" ikut tersinkron real-time (dibalas via Rivoir/WA asli ATAU
     // dibaca lewat WA asli, lihat live_chat_db.py::tandai_dibaca_wa_asli())
