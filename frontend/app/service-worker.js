@@ -1978,7 +1978,15 @@
 // putih (cegah sliver QR asli mengintip di tepi overlay dinamis). Posisi
 // %/font-size .book-qris-frame-merchant/-qr di style.css + ambang auto-
 // shrink nama toko panjang di ui.js ikut disesuaikan ke tata letak baru.
-const ASSET_VERSION = "442";
+// v442 -> v443: PERMINTAAN Owner -- tombol "Saya Sudah Bayar" (kartu
+// Menunggu Pembayaran Gateway POS, kedua jalur: non-draft & draft) direlabel
+// jadi "Konfirmasi Pembayaran". Keterangan kecil di bawah tombol ("Klik
+// ... dulu untuk cek status sebelum bisa membatalkan" / "Status sudah
+// dicek...") DIHAPUS total (bukan cuma diubah teksnya) -- SENGAJA TANPA
+// keterangan apa pun sekarang. Logika kunci tombol "Batalkan" (disabled
+// sampai status dicek ke provider minimal sekali) TIDAK berubah sama
+// sekali, cuma tampilannya yang dirapikan.
+const ASSET_VERSION = "443";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
