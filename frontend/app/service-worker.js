@@ -1943,7 +1943,20 @@
 // sama dipakai seluruh app ini), pesannya juga disederhanakan.
 // v438 -> v439: PERMINTAAN Owner -- pesan modal "Hapus Data Pemulihan?"
 // dipersingkat lagi jadi "Pastikan transaksi sebelumnya sudah selesai."
-const ASSET_VERSION = "439";
+// v439 -> v440: PERMINTAAN Owner (referensi foto kartu QRIS fisik asli) --
+// frame QRIS Payment Gateway didesain ulang meniru kartu QRIS fisik:
+// header wordmark "QRIS" + "GPN", NAMA TOKO (MugenBrand.get().
+// nama_barbershop -- keputusan sebelumnya "tanpa nama toko" DIBATALKAN,
+// Owner sekarang eksplisit minta nama toko tampil), kode QR, tagline
+// "SATU QRIS UNTUK SEMUA". SENGAJA TANPA NMID/"Dicetak oleh"/"Versi
+// cetak" (diminta dihilangkan, elemen cetak fisik tidak relevan untuk
+// kode dinamis). Tombol "Pulihkan Checkout" (kartu Pulihkan Checkout)
+// juga diubah dari tombol solid jadi link teks+ikon RefreshCcw, pola
+// sama tombol "Saya sudah memeriksa..." di sebelahnya -- sekalian
+// BUGFIX kecil di MugenUI.withButtonLoading(): restore sekarang pakai
+// innerHTML (bukan textContent) supaya ikon tombol tidak hilang setelah
+// loading selesai.
+const ASSET_VERSION = "440";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --

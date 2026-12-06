@@ -602,6 +602,12 @@ const MugenUI = (() => {
   // TIDAK ada jeda buatan sama sekali, secepat respons server yang
   // sungguhan (REVISI UI/UX Premium: "Contextual Loading").
   async function withButtonLoading(button, asyncFn) {
+    // BUGFIX: restore SEBELUMNYA pakai button.textContent -- tombol yang
+    // punya ikon (mis. "Pulihkan Checkout", lihat MugenIcons.refreshCcw di
+    // pages/pos.js) kehilangan ikonnya setelah loading selesai (textContent
+    // menimpa SELURUH children jadi satu text node polos). Disimpan/
+    // dipulihkan lewat innerHTML sekarang supaya ikon ikut utuh kembali.
+    const htmlAsli = button.innerHTML;
     const labelAsli = button.textContent;
     const disabledAsli = button.disabled;
     button.disabled = true;
@@ -612,7 +618,7 @@ const MugenUI = (() => {
       return await asyncFn();
     } finally {
       button.disabled = disabledAsli;
-      button.textContent = labelAsli;
+      button.innerHTML = htmlAsli;
     }
   }
 
@@ -1132,17 +1138,24 @@ const MugenUI = (() => {
 
   // PERMINTAAN Owner: QRIS Payment Gateway (dibuat dinamis Faspay SNAP,
   // BEDA dari QRIS manual upload Super Admin yang tetap pakai .book-qris-wrap
-  // polos + nama merchant di bawahnya) tampil dengan frame khas QRIS pada
-  // umumnya (header "QRIS" + footer "Scan pakai aplikasi apapun") -- TANPA
-  // nama toko/Rivoir sama sekali, murni elemen generik. Satu helper dipakai
-  // di pos.js, booking.js, book_public.js supaya desainnya konsisten &
-  // cukup diubah di SATU tempat.
-  function qrisGatewayFrame(qrUrl) {
-    return el("div", { class: "book-qris-wrap book-qris-frame" }, [
-      el("div", { class: "book-qris-frame-header" }, "QRIS"),
-      el("img", { src: qrUrl, class: "book-qris-img", alt: "QRIS" }),
-      el("div", { class: "book-qris-frame-footer" }, "Scan pakai aplikasi apapun"),
-    ]);
+  // polos + nama merchant di bawahnya) tampil dengan frame meniru kartu
+  // QRIS fisik pada umumnya -- header wordmark "QRIS" + "GPN", nama toko,
+  // kode QR, lalu tagline "SATU QRIS UNTUK SEMUA". SENGAJA TANPA NMID/
+  // "Dicetak oleh"/"Versi cetak" (elemen cetak fisik, tidak relevan untuk
+  // kode dinamis). `namaToko` opsional -- baris nama toko dilewati kalau
+  // kosong. Satu helper dipakai di pos.js, booking.js, book_public.js
+  // supaya desainnya konsisten & cukup diubah di SATU tempat.
+  function qrisGatewayFrame(qrUrl, namaToko) {
+    const anak = [
+      el("div", { class: "book-qris-frame-header" }, [
+        el("span", { class: "book-qris-frame-logo" }, "QRIS"),
+        el("span", { class: "book-qris-frame-gpn" }, "GPN"),
+      ]),
+    ];
+    if (namaToko) anak.push(el("div", { class: "book-qris-frame-merchant" }, namaToko));
+    anak.push(el("img", { src: qrUrl, class: "book-qris-img", alt: "QRIS" }));
+    anak.push(el("div", { class: "book-qris-frame-footer" }, "SATU QRIS UNTUK SEMUA"));
+    return el("div", { class: "book-qris-wrap book-qris-frame" }, anak);
   }
 
   // Nama bank LENGKAP untuk customer (lihat catatan _BANK_BRAND di atas) --

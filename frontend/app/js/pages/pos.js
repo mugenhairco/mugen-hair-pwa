@@ -201,7 +201,12 @@ const PagePos = (() => {
     if (!pending) return;
     const info = MugenUI.el("div", { class: "card", style: "margin-top:12px;" },
       "Checkout sebelumnya masih tersimpan. Pulihkan untuk melanjutkan dengan kunci yang sama. Periksa pembayaran sebelum memulai checkout lain.");
-    const pulih = MugenUI.el("button", { class: "btn-primary", type: "button", style: "width:100%;margin-top:12px;" }, "Pulihkan Checkout");
+    // PERMINTAAN Owner: tombol "Pulihkan Checkout" jadi tulisan+ikon saja
+    // (link, pola sama persis tombol "Saya sudah memeriksa..." di bawahnya)
+    // -- bukan tombol solid lagi, lebih ringan secara visual untuk kartu
+    // yang jarang muncul ini.
+    const pulih = MugenUI.el("button", { type: "button", class: "text-link-aksi pos-pulihkan-link", style: "display:inline-flex;align-items:center;gap:6px;margin-top:10px;" },
+      [MugenUI.el("span", { html: MugenIcons.refreshCcw }), "Pulihkan Checkout"]);
     pulih.addEventListener("click", async () => {
       try {
         const payload = JSON.parse(pending.serialized);
@@ -1055,7 +1060,7 @@ const PagePos = (() => {
         items.push(MugenUI.el("div", { style: "font-size:22px;font-weight:700;letter-spacing:1px;text-align:center;margin-top:4px;" },
           r.va_number || "-"));
       } else if (r.qr_url) {
-        items.push(MugenUI.qrisGatewayFrame(r.qr_url));
+        items.push(MugenUI.qrisGatewayFrame(r.qr_url, MugenBrand.get().nama_barbershop));
       } else if (r.qr_content) {
         const btnBuka = MugenUI.el("button", { type: "button", class: "book-download-qris-btn" }, "Buka Halaman QRIS");
         btnBuka.addEventListener("click", () => window.open(r.qr_content, "_blank"));
@@ -1860,7 +1865,7 @@ const PagePos = (() => {
         items.push(MugenUI.el("div", { style: "font-size:20px;font-weight:700;letter-spacing:1px;text-align:center;margin-top:4px;" },
           r.va_number || "-"));
       } else if (r.qr_url) {
-        items.push(MugenUI.qrisGatewayFrame(r.qr_url));
+        items.push(MugenUI.qrisGatewayFrame(r.qr_url, MugenBrand.get().nama_barbershop));
       } else if (r.qr_content) {
         const btnBuka = MugenUI.el("button", { type: "button", class: "book-download-qris-btn" }, "Buka Halaman QRIS");
         btnBuka.addEventListener("click", () => window.open(r.qr_content, "_blank"));
