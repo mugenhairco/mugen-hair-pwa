@@ -602,6 +602,12 @@ const MugenUI = (() => {
   // TIDAK ada jeda buatan sama sekali, secepat respons server yang
   // sungguhan (REVISI UI/UX Premium: "Contextual Loading").
   async function withButtonLoading(button, asyncFn) {
+    // BUGFIX: restore SEBELUMNYA pakai button.textContent -- tombol yang
+    // punya ikon (mis. "Pulihkan Checkout", lihat MugenIcons.refreshCcw di
+    // pages/pos.js) kehilangan ikonnya setelah loading selesai (textContent
+    // menimpa SELURUH children jadi satu text node polos). Disimpan/
+    // dipulihkan lewat innerHTML sekarang supaya ikon ikut utuh kembali.
+    const htmlAsli = button.innerHTML;
     const labelAsli = button.textContent;
     const disabledAsli = button.disabled;
     button.disabled = true;
@@ -612,7 +618,7 @@ const MugenUI = (() => {
       return await asyncFn();
     } finally {
       button.disabled = disabledAsli;
-      button.textContent = labelAsli;
+      button.innerHTML = htmlAsli;
     }
   }
 
@@ -1132,17 +1138,33 @@ const MugenUI = (() => {
 
   // PERMINTAAN Owner: QRIS Payment Gateway (dibuat dinamis Faspay SNAP,
   // BEDA dari QRIS manual upload Super Admin yang tetap pakai .book-qris-wrap
-  // polos + nama merchant di bawahnya) tampil dengan frame khas QRIS pada
-  // umumnya (header "QRIS" + footer "Scan pakai aplikasi apapun") -- TANPA
-  // nama toko/Rivoir sama sekali, murni elemen generik. Satu helper dipakai
-  // di pos.js, booking.js, book_public.js supaya desainnya konsisten &
-  // cukup diubah di SATU tempat.
-  function qrisGatewayFrame(qrUrl) {
-    return el("div", { class: "book-qris-wrap book-qris-frame" }, [
-      el("div", { class: "book-qris-frame-header" }, "QRIS"),
-      el("img", { src: qrUrl, class: "book-qris-img", alt: "QRIS" }),
-      el("div", { class: "book-qris-frame-footer" }, "Scan pakai aplikasi apapun"),
-    ]);
+  // polos + nama merchant di bawahnya) tampil PERSIS seperti foto kartu QRIS
+  // fisik asli -- BUKAN desain ulang CSS. img/qris_frame_dasar.webp adalah
+  // foto kartu itu sendiri (area NMID/"A01"/"Dicetak oleh"/"Versi cetak"
+  // sudah dihapus permanen saat pembuatan berkas gambarnya). Kode QR asli
+  // (dinamis Faspay) dan nama toko ditumpuk DI ATAS foto lewat posisi
+  // absolute (.book-qris-frame-qr/.book-qris-frame-merchant, lihat
+  // style.css) persis di koordinat kotak barcode & "TOKO SAHARA" aslinya.
+  // `namaToko` opsional -- baris nama toko dilewati kalau kosong. Satu
+  // helper dipakai di pos.js, booking.js, book_public.js supaya desainnya
+  // konsisten & cukup diubah di SATU tempat.
+  function qrisGatewayFrame(qrUrl, namaToko) {
+    const anak = [
+      el("img", { src: "img/qris_frame_dasar.webp", class: "book-qris-frame-bg", alt: "" }),
+      el("img", { src: qrUrl, class: "book-qris-frame-qr", alt: "QRIS" }),
+    ];
+    if (namaToko) {
+      const merchantEl = el("div", { class: "book-qris-frame-merchant" }, namaToko);
+      // Kotak nama toko di foto aslinya pas untuk "TOKO SAHARA" (~11 karakter)
+      // -- nama tenant asli bisa lebih panjang, jadi diperkecil proporsional
+      // kalau panjangnya lewat ambang supaya tidak meluber keluar kotak.
+      if (namaToko.length > 20) {
+        const skala = Math.max(0.55, 20 / namaToko.length);
+        merchantEl.style.fontSize = (9 * skala).toFixed(1) + "px";
+      }
+      anak.push(merchantEl);
+    }
+    return el("div", { class: "book-qris-wrap book-qris-frame" }, anak);
   }
 
   // Nama bank LENGKAP untuk customer (lihat catatan _BANK_BRAND di atas) --

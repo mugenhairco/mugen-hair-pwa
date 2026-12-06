@@ -112,6 +112,11 @@ const MugenIcons = (() => {
     // 2px yang sudah dipakai seluruh ikon lain di file ini.
     checkCircle: `<svg ${S}><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>`,
 
+    // PERMINTAAN Owner: ikon "Refresh CCW" (glyph resmi Lucide RefreshCcw)
+    // untuk tombol "Pulihkan Checkout" (pages/pos.js) -- sekarang jadi link
+    // teks+ikon, bukan tombol solid.
+    refreshCcw: `<svg ${S}><path d="M3 2v6h6"/><path d="M21 12A9 9 0 0 0 6 5.3L3 8"/><path d="M21 22v-6h-6"/><path d="M3 12a9 9 0 0 0 15 6.7l3-2.7"/></svg>`,
+
     // FITUR BARU Upload Manual Transaksi Hari Ini -> Rekap (PERMINTAAN
     // Owner): ikon upload polos (tray + panah ke atas) untuk tombol
     // icon-only di kartu Detail (pages/pos.js).

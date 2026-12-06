@@ -3071,26 +3071,30 @@ body.book-public-active {
   border: 1px solid var(--border);
 }
 
-/* PERMINTAAN Owner: QRIS Payment Gateway (dinamis Faspay SNAP) tampil
-   dengan frame khas QRIS pada umumnya (header "QRIS" + footer "Scan pakai
-   aplikasi apapun") -- TANPA nama toko/Rivoir, murni elemen generik.
-   .book-qris-frame membungkus header+gambar+footer jadi SATU kartu (border/
-   shadow/radius pindah ke sini, overflow:hidden supaya sudut header/footer
-   ikut membulat rapi), .book-qris-img di dalamnya kehilangan border/shadow/
-   radius/padding sendiri (dipakai .book-qris-wrap POLOS juga, QRIS manual
-   upload -- TIDAK disentuh, tetap seperti sebelumnya). Lihat MugenUI.
+/* PERMINTAAN Owner: QRIS Payment Gateway (dinamis Faspay SNAP) tampil PERSIS
+   seperti foto kartu QRIS fisik asli (bukan desain ulang CSS) --
+   qris_frame_dasar.webp adalah foto kartu itu sendiri dengan area NMID/"A01"/
+   "Dicetak oleh"/"Versi cetak" sudah dihapus permanen (ditempel ulang pakai
+   potongan background foto asli dari baris yang sama supaya pola titik +
+   gradasinya menyambung mulus, bukan kotak warna flat) sejak dibuat --
+   TIDAK diubah lagi oleh CSS/JS. Nama toko (dinamis per tenant) dan kode QR
+   (dinamis Faspay) ditumpuk DI ATAS foto itu lewat posisi absolute, persis
+   di koordinat "TOKO SAHARA" dan kotak barcode aslinya. Lihat MugenUI.
    qrisGatewayFrame() di ui.js untuk pemakaiannya. */
 .book-qris-frame {
-  border-radius: var(--book-radius-sm); box-shadow: var(--book-shadow-soft);
+  position: relative; border-radius: var(--book-radius-sm); box-shadow: var(--book-shadow-soft);
   border: 1px solid var(--border); overflow: hidden; background: #fff;
 }
-.book-qris-frame .book-qris-img { border: none; box-shadow: none; border-radius: 0; padding: 14px 10px 6px; }
-.book-qris-frame-header {
-  background: #000; color: #fff; font-weight: 800; letter-spacing: 1px;
-  font-size: 15px; text-align: center; padding: 8px 0;
+.book-qris-frame-bg { width: 100%; display: block; }
+.book-qris-frame-merchant {
+  position: absolute; left: 32.8%; top: 14.7%; width: 34.6%; height: 3%;
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 700; font-size: 9px; letter-spacing: -0.1px; color: #111;
+  text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.book-qris-frame-footer {
-  color: var(--text-dim); font-size: 11px; text-align: center; padding: 2px 8px 10px;
+.book-qris-frame-qr {
+  position: absolute; left: 15.8%; top: 27.9%; width: 69.2%; height: 49.2%;
+  object-fit: contain;
 }
 
 /* REVISI: tombol "Download QRIS" -- desain modern (aksen solid + ikon +
@@ -4311,6 +4315,11 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
 }
 .pos-tambah-keranjang-btn:hover:not(:disabled) { transform: none; box-shadow: none; color: var(--accent); }
 .pos-tambah-keranjang-btn svg { width: 20px; height: 20px; }
+
+/* PERMINTAAN Owner: ikon RefreshCcw di tombol link "Pulihkan Checkout"
+   (lihat pages/pos.js::_opsiPemulihanCheckout()) -- disamakan ukurannya
+   dengan font-size 13px .text-link-aksi di sekitarnya. */
+.pos-pulihkan-link svg { width: 14px; height: 14px; }
 
 /* FITUR BARU Draft POS (PERMINTAAN Owner): seksi persisten di atas wizard
    Kasir -- "Draft Baru" (link, lihat .text-link-aksi) + kartu per draft
