@@ -10,6 +10,7 @@ from datetime import datetime
 
 import database as db
 import pos_db
+import rekap_gabungan_db
 import booking_db
 from booking_db import WIB
 
@@ -38,6 +39,11 @@ def test_bayar_cash_hitung_kembalian_dan_rekap_tetap_benar(single_tenant):
     assert pos["kembalian"] == 45000
 
     tanggal = pos["tanggal"]
+    # REVISI Upload Manual Transaksi Hari Ini -> Rekap: transaksi POS yang
+    # lunas TIDAK LAGI otomatis masuk Rekap (lihat pos_db.py::
+    # _proses_setelah_lunas()) -- Kasir harus upload dulu, manual atau lewat
+    # cron 23:59 WIB. Test ini mengikuti alur itu sebelum memeriksa Rekap.
+    rekap_gabungan_db.upload_transaksi_hari_ini(tenant_id, tanggal)
     rekap = db.get_transaksi_list(tahun=int(tanggal[:4]), bulan=int(tanggal[5:7]), barber_id=barber_a, tenant_id=tenant_id)
     assert len(rekap) == 1
     assert rekap[0]["tips"] == 5000
