@@ -2959,7 +2959,11 @@ body.book-public-active {
    sungguhannya. */
 .book-service-list {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px;
-  max-height: 400px; overflow-y: auto; overscroll-behavior: contain; padding: 3px;
+  /* BUGFIX (laporan Owner: scroll "macet/nge-lag" begitu daftar layanan
+     mentok atas/bawah) -- lihat catatan lengkap di .pos-service-grid
+     (style.css): overscroll-behavior:auto (bukan "contain") supaya scroll
+     diteruskan ke halaman induk begitu daftar ini mentok, di kedua arah. */
+  max-height: 400px; overflow-y: auto; overscroll-behavior: auto; padding: 3px;
 }
 .book-service-row {
   display: flex; align-items: center; gap: 12px; background: var(--bg-card); border: 1px solid var(--border);
@@ -4175,7 +4179,15 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
   gap: 10px;
   max-height: 380px;
   overflow-y: auto;
-  overscroll-behavior: contain;
+  /* BUGFIX (laporan Owner: scroll "macet/nge-lag" begitu daftar layanan
+     mentok atas/bawah): overscroll-behavior:contain MEMANG sengaja
+     mencegah scroll chaining ke scroll induk (#content) -- begitu daftar
+     ini mentok, scroll roda/jari yang masih berlanjut tidak diteruskan ke
+     halaman, terasa macet. "auto" (nilai standar) membiarkan chaining
+     alami: scroll tetap di dalam grid ini selama masih bisa digulir, lalu
+     otomatis diteruskan ke scroll induk begitu mentok -- di KEDUA arah,
+     tanpa JS/listener apa pun. */
+  overscroll-behavior: auto;
   padding: 3px;
 }
 .pos-service-card {
