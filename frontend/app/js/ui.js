@@ -1139,13 +1139,17 @@ const MugenUI = (() => {
   // PERMINTAAN Owner: QRIS Payment Gateway (dibuat dinamis Faspay SNAP,
   // BEDA dari QRIS manual upload Super Admin yang tetap pakai .book-qris-wrap
   // polos + nama merchant di bawahnya) tampil PERSIS seperti foto kartu QRIS
-  // fisik asli -- BUKAN desain ulang CSS. img/qris_frame_dasar.webp adalah
-  // foto kartu itu sendiri (area NMID/"A01"/"Dicetak oleh"/"Versi cetak"
-  // sudah dihapus permanen saat pembuatan berkas gambarnya). Kode QR asli
-  // (dinamis Faspay) dan nama toko ditumpuk DI ATAS foto lewat posisi
-  // absolute (.book-qris-frame-qr/.book-qris-frame-merchant, lihat
-  // style.css) persis di koordinat kotak barcode & "TOKO SAHARA" aslinya.
-  // `namaToko` opsional -- baris nama toko dilewati kalau kosong. Satu
+  // fisik asli -- BUKAN desain ulang CSS. img/qris_frame_dasar.webp (revisi
+  // ke-2, referensi foto QRIS BCA) adalah SALINAN LANGSUNG foto kartu itu
+  // (bukan rekonstruksi -- revisi pertama direkonstruksi dari nol & DITOLAK
+  // Owner karena background-nya tidak mirip), dengan nama merchant/NMID
+  // ditimpa putih (latar aslinya memang putih di situ), A01 dipindah ke
+  // slot NMID (NMID sendiri disembunyikan permanen), "Dicetak oleh"/"Versi
+  // cetak" dihapus (pola asli ditempel ulang), dan kotak QR ditimpa putih.
+  // Kode QR asli (dinamis Faspay) dan nama toko ditumpuk DI ATAS foto lewat
+  // posisi absolute (.book-qris-frame-qr/.book-qris-frame-merchant, lihat
+  // style.css) persis di koordinat aslinya. `namaToko` opsional -- baris
+  // nama toko dilewati kalau kosong. Satu
   // helper dipakai di pos.js, booking.js, book_public.js supaya desainnya
   // konsisten & cukup diubah di SATU tempat.
   function qrisGatewayFrame(qrUrl, namaToko) {
@@ -1155,12 +1159,14 @@ const MugenUI = (() => {
     ];
     if (namaToko) {
       const merchantEl = el("div", { class: "book-qris-frame-merchant" }, namaToko);
-      // Kotak nama toko di foto aslinya pas untuk "TOKO SAHARA" (~11 karakter)
-      // -- nama tenant asli bisa lebih panjang, jadi diperkecil proporsional
-      // kalau panjangnya lewat ambang supaya tidak meluber keluar kotak.
-      if (namaToko.length > 20) {
-        const skala = Math.max(0.55, 20 / namaToko.length);
-        merchantEl.style.fontSize = (9 * skala).toFixed(1) + "px";
+      // Kotak nama toko di foto referensi (revisi ke-2, BCA) pas untuk
+      // "MUGEN hair co." (~14 karakter) dengan lebar kotak yang lebih
+      // lega dari revisi pertama -- nama tenant asli bisa lebih panjang,
+      // jadi diperkecil proporsional kalau panjangnya lewat ambang supaya
+      // tidak meluber keluar kotak.
+      if (namaToko.length > 35) {
+        const skala = Math.max(0.55, 35 / namaToko.length);
+        merchantEl.style.fontSize = (10 * skala).toFixed(1) + "px";
       }
       anak.push(merchantEl);
     }

@@ -1966,7 +1966,19 @@
 // dan kode QR (dinamis Faspay) ditumpuk DI ATAS foto lewat posisi absolute
 // persis di koordinat "TOKO SAHARA"/kotak barcode aslinya -- lihat
 // MugenUI.qrisGatewayFrame() di ui.js + .book-qris-frame* di style.css.
-const ASSET_VERSION = "441";
+// v441 -> v442: PERMINTAAN Owner (referensi baru foto QRIS BCA, "sangat
+// tidak mirip" atas revisi v441) -- qris_frame_dasar.webp diganti total,
+// SEKARANG salinan LANGSUNG foto referensi (bukan rekonstruksi CSS/pattern
+// tile dari nol lagi, yang ternyata tidak mirip karena background aslinya
+// TIDAK full pattern -- cuma di 2 zona, strip kanan + pita bawah, sisanya
+// polos putih). Hanya 4 area disunting dari foto asli: nama merchant+NMID
+// (ditimpa putih, latar aslinya memang putih), A01 dipindah ke slot NMID
+// (Owner konfirmasi "Tampilkan A01 saja"), "Dicetak oleh"/"Versi cetak"
+// dihapus (pola asli ditempel ulang dari sebelahnya), kotak QR ditimpa
+// putih (cegah sliver QR asli mengintip di tepi overlay dinamis). Posisi
+// %/font-size .book-qris-frame-merchant/-qr di style.css + ambang auto-
+// shrink nama toko panjang di ui.js ikut disesuaikan ke tata letak baru.
+const ASSET_VERSION = "442";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
