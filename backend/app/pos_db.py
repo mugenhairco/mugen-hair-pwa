@@ -107,7 +107,19 @@ def _sekarang_wib() -> datetime:
 
 def init_pos_db():
     with get_conn() as conn:
-        conn.execute('BEGIN IMMEDIATE')
+        # BUGFIX (ditemukan lewat verifikasi langsung terhadap Postgres
+        # sungguhan -- Neon branch pr-406-postgres-test, bukan cuma baca
+        # kode): "BEGIN IMMEDIATE" adalah sintaks KHUSUS SQLite -- di
+        # Postgres ini SELALU gagal "syntax error at or near IMMEDIATE",
+        # yang berarti init_pos_db() (dipanggil setiap startup aplikasi)
+        # akan CRASH TOTAL di production (Postgres/Neon). get_conn() --
+        # baik jalur SQLite maupun Postgres (lihat db_compat.py) -- SUDAH
+        # membungkus seluruh blok `with` ini dalam SATU transaksi sendiri
+        # (commit di akhir/rollback kalau exception), jadi BEGIN eksplisit
+        # di sini memang tidak pernah dibutuhkan -- dihapus total, bukan
+        # diterjemahkan, karena manfaatnya (kunci tulis SQLite lebih awal
+        # saat beberapa worker boot bersamaan) tidak sepadan dengan
+        # risikonya (mematikan startup Postgres).
         conn.execute("""
             CREATE TABLE IF NOT EXISTS pos_transaksi (
                 id                 INTEGER PRIMARY KEY AUTOINCREMENT,
