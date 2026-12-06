@@ -1956,7 +1956,17 @@
 // BUGFIX kecil di MugenUI.withButtonLoading(): restore sekarang pakai
 // innerHTML (bukan textContent) supaya ikon tombol tidak hilang setelah
 // loading selesai.
-const ASSET_VERSION = "440";
+// v440 -> v441: PERMINTAAN Owner -- frame QRIS Payment Gateway TIDAK lagi
+// desain ulang CSS, tapi pakai FOTO kartu QRIS fisik asli apa adanya
+// (img/qris_frame_dasar.webp, dipotong dari foto referensi Owner -- area
+// NMID/"A01"/"Dicetak oleh"/"Versi cetak" dihapus permanen saat pembuatan
+// berkas, ditempel ulang pakai potongan background foto itu sendiri dari
+// baris yang sama supaya pola titik + gradasinya tetap menyambung mulus,
+// bukan kotak warna flat). Nama toko (MugenBrand.get().nama_barbershop)
+// dan kode QR (dinamis Faspay) ditumpuk DI ATAS foto lewat posisi absolute
+// persis di koordinat "TOKO SAHARA"/kotak barcode aslinya -- lihat
+// MugenUI.qrisGatewayFrame() di ui.js + .book-qris-frame* di style.css.
+const ASSET_VERSION = "441";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
@@ -2073,6 +2083,9 @@ const _APP_SHELL_BER_VERSI = [
   "/app/img/banks/bni.png",
   "/app/img/banks/bri.png",
   "/app/img/banks/mandiri.png",
+  // QRIS Payment Gateway: foto kartu QRIS fisik asli (NMID/Dicetak oleh/Versi
+  // cetak sudah dihapus permanen) sebagai dasar MugenUI.qrisGatewayFrame().
+  "/app/img/qris_frame_dasar.webp",
 ];
 const APP_SHELL = [
   ..._APP_SHELL_TANPA_VERSI,

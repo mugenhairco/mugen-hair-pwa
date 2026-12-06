@@ -3071,34 +3071,30 @@ body.book-public-active {
   border: 1px solid var(--border);
 }
 
-/* PERMINTAAN Owner: QRIS Payment Gateway (dinamis Faspay SNAP) tampil
-   dengan frame khas kartu QRIS fisik pada umumnya (header wordmark "QRIS"
-   + "GPN", nama toko, lalu kode QR, lalu tagline) -- TANPA NMID/"Dicetak
-   oleh"/"Versi cetak" (elemen cetak fisik yang tidak relevan untuk kode
-   dinamis). .book-qris-frame membungkus semuanya jadi SATU kartu (border/
-   shadow/radius pindah ke sini, overflow:hidden supaya sudutnya ikut
-   membulat rapi), .book-qris-img di dalamnya kehilangan border/shadow/
-   radius/padding sendiri (dipakai .book-qris-wrap POLOS juga, QRIS manual
-   upload -- TIDAK disentuh, tetap seperti sebelumnya). Lihat MugenUI.
+/* PERMINTAAN Owner: QRIS Payment Gateway (dinamis Faspay SNAP) tampil PERSIS
+   seperti foto kartu QRIS fisik asli (bukan desain ulang CSS) --
+   qris_frame_dasar.webp adalah foto kartu itu sendiri dengan area NMID/"A01"/
+   "Dicetak oleh"/"Versi cetak" sudah dihapus permanen (ditempel ulang pakai
+   potongan background foto asli dari baris yang sama supaya pola titik +
+   gradasinya menyambung mulus, bukan kotak warna flat) sejak dibuat --
+   TIDAK diubah lagi oleh CSS/JS. Nama toko (dinamis per tenant) dan kode QR
+   (dinamis Faspay) ditumpuk DI ATAS foto itu lewat posisi absolute, persis
+   di koordinat "TOKO SAHARA" dan kotak barcode aslinya. Lihat MugenUI.
    qrisGatewayFrame() di ui.js untuk pemakaiannya. */
 .book-qris-frame {
-  border-radius: var(--book-radius-sm); box-shadow: var(--book-shadow-soft);
+  position: relative; border-radius: var(--book-radius-sm); box-shadow: var(--book-shadow-soft);
   border: 1px solid var(--border); overflow: hidden; background: #fff;
 }
-.book-qris-frame .book-qris-img { border: none; box-shadow: none; border-radius: 0; padding: 10px 10px 6px; }
-.book-qris-frame-header {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 10px 14px; border-bottom: 1px solid var(--border);
-}
-.book-qris-frame-logo { font-weight: 800; font-size: 15px; letter-spacing: 0.5px; color: #000; }
-.book-qris-frame-gpn { font-weight: 800; font-size: 12px; letter-spacing: 0.5px; color: #c8102e; }
+.book-qris-frame-bg { width: 100%; display: block; }
 .book-qris-frame-merchant {
-  font-weight: 700; font-size: 14px; text-align: center; color: #111;
-  padding: 10px 10px 0;
+  position: absolute; left: 32.8%; top: 14.7%; width: 34.6%; height: 3%;
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 700; font-size: 9px; letter-spacing: -0.1px; color: #111;
+  text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.book-qris-frame-footer {
-  color: var(--text-dim); font-size: 10px; font-weight: 600; letter-spacing: 0.4px;
-  text-align: center; padding: 4px 8px 12px;
+.book-qris-frame-qr {
+  position: absolute; left: 15.8%; top: 27.9%; width: 69.2%; height: 49.2%;
+  object-fit: contain;
 }
 
 /* REVISI: tombol "Download QRIS" -- desain modern (aksen solid + ikon +
