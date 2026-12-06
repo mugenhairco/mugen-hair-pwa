@@ -1,0 +1,169 @@
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+
+import pytest
+import database as db
+import pos_db
+import manual_customer_db
+import snap_webhook
+import snap_payment_db
+
+
+@pytest.mark.parametrize('status', ['PAID', 'FAILED', 'EXPIRED', 'CANCELLED'])
+def test_terminal_pos_cascade_retried(status, monkeypatch):
+    calls = []
+    transaction = {'id': 1, 'transaction_type': snap_payment_db.TRANSACTION_TYPE_POS,
+                   'pos_transaksi_id': 7, 'status': status}
+    monkeypatch.setattr(snap_webhook, '_cascade_pos', lambda pos_id, state: calls.append((pos_id, state)))
+    assert snap_webhook.terapkan_status_transaksi(transaction, status, 'test') == transaction
+    assert calls == [(7, status)]
+
+
+@pytest.mark.parametrize('channel', ['va', 'qris'])
+def test_missing_inquiry_identifier_fails_closed(channel, monkeypatch):
+    transaction = {'id': 1, 'transaction_type': snap_payment_db.TRANSACTION_TYPE_POS,
+                   'status': 'CREATED', 'channel': channel}
+    monkeypatch.setattr(snap_payment_db, 'get_transaksi', lambda *a, **kw: transaction)
+    with pytest.raises(ValueError, match='operator'):
+        snap_webhook.rekonsiliasi_manual(1, 1)
+
+
+def test_parallel_mode_claim_preserves_conflict(single_tenant):
+    tenant = single_tenant['tenant_id']
+    barrier = Barrier(2)
+
+    def claim(mode):
+        barrier.wait()
+        try:
+            manual_customer_db.pastikan_mode(tenant, '2030-01-02', mode)
+            return 'ok'
+        except ValueError:
+            return 'conflict'
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(claim, ['pos', 'barber']))
+    assert sorted(results) == ['conflict', 'ok']
+    assert manual_customer_db.get_status_hari(tenant, '2030-01-02')['mode'] in ('pos', 'barber')
+
+
+def test_replay_conflict_and_legacy(single_tenant, monkeypatch):
+    tenant = single_tenant['tenant_id']
+    barber = db.add_barber('Idem', tenant_id=tenant)
+    service = db.add_service('Idem service', 50000, tenant_id=tenant)
+    args = dict(jasa_items=[{'barber_id': barber, 'service_ids': [service], 'tips': 0}], metode_pembayaran='qris')
+    first = pos_db.buat_transaksi(tenant, idempotency_key='key', **args)
+    assert pos_db.buat_transaksi(tenant, idempotency_key='key', **args)['id'] == first['id']
+    with pytest.raises(pos_db.IdempotencyConflict):
+        pos_db.buat_transaksi(tenant, idempotency_key='key', **{**args, 'channel': 'different'})
+    assert pos_db.buat_transaksi(tenant, **args)['id'] != first['id']
+
+
+def test_parallel_and_gateway_replay(single_tenant, monkeypatch):
+    tenant = single_tenant['tenant_id']
+    barber = db.add_barber('Parallel', tenant_id=tenant)
+    service = db.add_service('Parallel service', 50000, tenant_id=tenant)
+    args = dict(jasa_items=[{'barber_id': barber, 'service_ids': [service], 'tips': 0}], metode_pembayaran='qris', idempotency_key='parallel')
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda _: pos_db.buat_transaksi(tenant, **args), range(2)))
+    assert results[0]['id'] == results[1]['id']
+    calls = []
+    monkeypatch.setattr(pos_db.snap_payment_db, 'buat_transaksi', lambda *a, **kw: {'id': 1, 'payment_reference': 'ref'})
+    monkeypatch.setattr(pos_db.payment_provider_client, 'buat_transaksi', lambda *a, **kw: calls.append(1) or {'va_number': '123'})
+    monkeypatch.setattr(pos_db.snap_payment_db, 'catat_hasil_create_transaction', lambda *a, **kw: None)
+    monkeypatch.setattr(pos_db.snap_payment_db, 'get_transaksi_terkini_untuk_pos', lambda _: {'status': 'PENDING', 'payment_reference': 'ref', 'va_number': '123', 'channel_code': 'bca'})
+    gateway = {**args, 'metode_pembayaran': 'gateway', 'channel': 'va', 'bank_code': 'bca', 'idempotency_key': 'gateway'}
+    first = pos_db.buat_transaksi(tenant, **gateway)
+    assert pos_db.buat_transaksi(tenant, **gateway)['va_number'] == '123'
+    assert first['id'] and len(calls) == 1
+    monkeypatch.setattr(pos_db.snap_payment_db, 'get_transaksi_terkini_untuk_pos', lambda _: None)
+    with pytest.raises(pos_db.IdempotencyNotReady):
+        pos_db.buat_transaksi(tenant, **gateway)
+
+
+def test_gateway_local_validation_failure_marks_batal_not_stuck(single_tenant, monkeypatch):
+    """BUGFIX (laporan Owner, dikonfirmasi lewat log Render produksi, POS
+    #161/#163): sebelum perbaikan ini, SETIAP exception saat
+    payment_provider_client.buat_transaksi() -- termasuk ValueError validasi
+    LOKAL yang terjadi SEBELUM request apa pun terkirim ke provider (mis.
+    QRIS SNAP Advance tanpa nomor WhatsApp, lihat snap_advance_client.py::
+    buat_transaksi_qris()) -- dibungkus jadi IdempotencyNotReady. Error itu
+    deterministik (akan SELALU gagal lagi persis sama), tapi pos_transaksi
+    tetap 'menunggu' selamanya dan replay() dengan idempotency_key yang
+    sama ikut melempar IdempotencyNotReady lagi -- kasir terjebak retry
+    tanpa jalan keluar. ValueError sekarang diteruskan APA ADANYA (pesan
+    asli, bukan dibungkus ulang) DAN pos_transaksi ditandai 'batal' segera,
+    supaya replay() berikutnya (idempotency_key sama) pulang damai sebagai
+    status='batal' alih-alih melempar exception lagi."""
+    tenant = single_tenant['tenant_id']
+    barber = db.add_barber('GagalLokal', tenant_id=tenant)
+    service = db.add_service('GagalLokal service', 50000, tenant_id=tenant)
+
+    # snap_payment_db.buat_transaksi()/update_status() TIDAK dimock --
+    # dibiarkan berjalan sungguhan (SQLite test db) supaya baris
+    # snap_payment_transactions NYATA tersimpan -- hanya panggilan ke
+    # PROVIDER (payment_provider_client.buat_transaksi(), batas luar
+    # sungguhan ke Faspay) yang dipalsukan gagal, persis skenario
+    # produksi (validasi lokal snap_advance_client.py gagal SEBELUM
+    # request apa pun terkirim).
+    def _gagal_validasi_lokal(*a, **kw):
+        raise ValueError(
+            'Generate QRIS SNAP Advance wajib menyertakan nomor WhatsApp customer '
+            '(field phoneNo, Mandatory per dokumen resmi Faspay).'
+        )
+    monkeypatch.setattr(pos_db.payment_provider_client, 'buat_transaksi', _gagal_validasi_lokal)
+
+    args = dict(jasa_items=[{'barber_id': barber, 'service_ids': [service], 'tips': 0}],
+                metode_pembayaran='gateway', channel='qris', idempotency_key='gagal-lokal')
+    with pytest.raises(ValueError, match='wajib menyertakan nomor WhatsApp'):
+        pos_db.buat_transaksi(tenant, **args)
+
+    # pos_transaksi HARUS sudah 'batal' -- tidak nyangkut 'menunggu'.
+    pos_terakhir = pos_db.get_pos_transaksi(_id_terakhir(tenant))
+    assert pos_terakhir['status'] == 'batal'
+    snap = pos_db.snap_payment_db.get_transaksi_terkini_untuk_pos(pos_terakhir['id'])
+    assert snap['status'] == pos_db.snap_payment_db.STATUS_FAILED
+
+    # Replay dengan idempotency_key YANG SAMA harus pulang damai (status
+    # 'batal'), BUKAN melempar IdempotencyNotReady lagi -- tanda kasir
+    # tidak terjebak loop.
+    hasil_replay = pos_db.buat_transaksi(tenant, **args)
+    assert hasil_replay['status'] == 'batal'
+    assert hasil_replay['id'] == pos_terakhir['id']
+
+
+def test_gateway_qris_uses_tenant_own_whatsapp(single_tenant, monkeypatch):
+    """Lanjutan fix POS #161/#163 (lihat test di atas): Owner menolak
+    tambah form input nomor WhatsApp customer di POS (PERMINTAAN eksplisit
+    "sembunyikan saja, otomatis isikan nomor toko saja") -- QRIS SNAP
+    Advance sekarang diisi nomor WhatsApp AKUN TOKO sendiri
+    (tenants.whatsapp, sama kolom yang dipakai routers/billing.py untuk
+    checkout QRIS langganan SaaS -- lihat tenant_db.set_whatsapp_akun()),
+    bukan dikumpulkan dari kasir per transaksi."""
+    import tenant_db
+    tenant = single_tenant['tenant_id']
+    tenant_db.set_whatsapp_akun(tenant, '081234567890')
+    barber = db.add_barber('PunyaWA', tenant_id=tenant)
+    service = db.add_service('PunyaWA service', 50000, tenant_id=tenant)
+
+    diterima = {}
+    monkeypatch.setattr(pos_db.snap_payment_db, 'buat_transaksi', lambda *a, **kw: {'id': 1, 'payment_reference': 'ref'})
+    monkeypatch.setattr(pos_db.snap_payment_db, 'catat_hasil_create_transaction', lambda *a, **kw: None)
+
+    def _rekam_customer_details(channel, ref, total, customer_details, **kw):
+        diterima['whatsapp'] = customer_details['whatsapp']
+        return {'qr_data': 'xxx'}
+    monkeypatch.setattr(pos_db.payment_provider_client, 'buat_transaksi', _rekam_customer_details)
+
+    pos_db.buat_transaksi(
+        tenant, jasa_items=[{'barber_id': barber, 'service_ids': [service], 'tips': 0}],
+        metode_pembayaran='gateway', channel='qris',
+    )
+    assert diterima['whatsapp'] == '081234567890'
+
+
+def _id_terakhir(tenant_id):
+    with pos_db.get_conn() as conn:
+        row = conn.execute(
+            'SELECT id FROM pos_transaksi WHERE tenant_id = ? ORDER BY id DESC LIMIT 1', (tenant_id,)
+        ).fetchone()
+    return row['id']

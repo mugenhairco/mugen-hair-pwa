@@ -116,6 +116,109 @@ const PagePos = (() => {
     else data.rincian_service.push({ nama, jumlah: 1, nominal: harga });
   }
 
+  // Simpan sebelum mengirim: respons hilang, reload, dan error gateway 422
+  // semuanya dapat terjadi setelah transaksi tersimpan di server.
+  const _checkoutSending = new Set();
+  function _checkoutKey(scope) {
+    const user = MugenState.getUser();
+    if (!user || user.id == null || user.tenant_id == null) throw new Error("Identitas akun tidak lengkap; checkout dibatalkan demi keamanan.");
+    return `pos_checkout_v1:${user.tenant_id}:${user.id}:${scope}`;
+  }
+  function _bacaCheckout(scope) {
+    try {
+      const raw = localStorage.getItem(_checkoutKey(scope));
+      if (!raw) return null;
+      const pending = JSON.parse(raw);
+      if (!pending || !pending.payload || typeof pending.payload.idempotency_key !== "string") throw new Error();
+      return pending;
+    } catch (_) {
+      throw new Error("Penyimpanan checkout tidak dapat dibaca. Jangan buat transaksi baru; periksa transaksi sebelumnya.");
+    }
+  }
+  function _simpanCheckout(scope, pending) {
+    try {
+      const key = _checkoutKey(scope);
+      const raw = JSON.stringify(pending);
+      localStorage.setItem(key, raw);
+      if (localStorage.getItem(key) !== raw) throw new Error();
+    } catch (_) {
+      throw new Error("Penyimpanan checkout tidak tersedia. Transaksi tidak dikirim; periksa pengaturan browser.");
+    }
+  }
+  function _hapusCheckout(scope) {
+    localStorage.removeItem(_checkoutKey(scope));
+  }
+  async function _buatTransaksiAman(scope, payload) {
+    const serialized = JSON.stringify(payload);
+    let pending = _bacaCheckout(scope);
+    if (pending && pending.serialized !== serialized) {
+      throw new Error("Ada checkout sebelumnya yang belum diselesaikan. Gunakan Pulihkan Checkout atau periksa transaksi sebelum memulai yang baru.");
+    }
+    if (_checkoutSending.has(scope)) throw new Error("Transaksi sedang diproses.");
+    if (!pending) {
+      if (!globalThis.crypto || !crypto.randomUUID) throw new Error("Browser tidak mendukung kunci checkout aman.");
+      pending = { serialized, payload: { ...payload, idempotency_key: crypto.randomUUID() } };
+      _simpanCheckout(scope, pending);
+    }
+    _checkoutSending.add(scope);
+    try {
+      const hasil = await MugenApi.post("/api/pos/transaksi", pending.payload);
+      if (hasil && hasil.id != null) {
+        pending.transaksi_id = hasil.id;
+        _simpanCheckout(scope, pending);
+      }
+      return hasil;
+    } catch (e) {
+      // BUGFIX (laporan Owner, POS #161/#163 macet 'menunggu' selamanya --
+      // lihat catatan panjang di pos_db.py::buat_transaksi() soal ValueError
+      // vs IdempotencyNotReady): backend SEKARANG membedakan tegas dua jenis
+      // kegagalan gateway lewat status code -- 422 SELALU berarti gagal
+      // DEFINITIF (validasi lokal gagal SEBELUM request terkirim ke provider,
+      // ATAU provider sendiri menolak jelas -- pos_transaksi sudah ditandai
+      // 'batal' di server, AMAN dibersihkan di sini terlepas metode
+      // pembayarannya), SEDANGKAN 409 (IdempotencyConflict/IdempotencyNotReady)
+      // berarti genuinely tidak pasti (request MUNGKIN sudah diterima
+      // provider) -- checkout_key yang sama WAJIB dipertahankan untuk kasus
+      // itu saja, bukan untuk SEMUA kegagalan gateway seperti sebelumnya.
+      if (e.status === 422) _hapusCheckout(scope);
+      else e.message = `${e.message} Hasil checkout belum pasti. Pulihkan checkout yang sama dan periksa transaksi/pembayaran sebelum membuat yang baru.`;
+      throw e;
+    } finally {
+      _checkoutSending.delete(scope);
+    }
+  }
+  function _selesaikanCheckout(id) {
+    try {
+      const pending = _bacaCheckout("pos");
+      if (pending && pending.transaksi_id != null && String(pending.transaksi_id) === String(id)) _hapusCheckout("pos");
+    } catch (_) {
+      MugenUI.toast("Pembayaran selesai, tetapi data pemulihan belum dapat dihapus. Periksa checkout sebelumnya sebelum transaksi baru.", "error", { force: true });
+    }
+  }
+  function _opsiPemulihanCheckout(container, onPulih, errorBox) {
+    let pending;
+    try { pending = _bacaCheckout("pos"); } catch (e) { errorBox.textContent = e.message; return; }
+    if (!pending) return;
+    const info = MugenUI.el("div", { class: "card", style: "margin-top:12px;" },
+      "Checkout sebelumnya masih tersimpan. Pulihkan untuk melanjutkan dengan kunci yang sama. Periksa pembayaran sebelum memulai checkout lain.");
+    const pulih = MugenUI.el("button", { type: "button" }, "Pulihkan Checkout");
+    pulih.addEventListener("click", async () => {
+      try {
+        const payload = JSON.parse(pending.serialized);
+        const hasil = await MugenUI.withButtonLoading(pulih, () => _buatTransaksiAman("pos", payload));
+        onPulih(hasil, payload);
+      } catch (e) { errorBox.textContent = e.message; }
+    });
+    const selesai = MugenUI.el("button", { type: "button" }, "Saya sudah memeriksa checkout sebelumnya");
+    selesai.addEventListener("click", () => {
+      if (!window.confirm("Pastikan transaksi dan pembayaran sebelumnya sudah diperiksa dan ditangani. Hapus data pemulihan di browser ini?")) return;
+      try { _hapusCheckout("pos"); info.remove(); } catch (_) { errorBox.textContent = "Data pemulihan tidak dapat dihapus."; }
+    });
+    info.appendChild(pulih);
+    info.appendChild(selesai);
+    container.appendChild(info);
+  }
+
   function _suntikTransaksiBaru(pos) {
     if (!_cacheTransaksiHariIni || !pos) return;
     if (pos.tanggal !== _cacheTransaksiHariIni.tanggal) return; // beda tanggal (jaga2 lewat tengah malam) -- biarkan, nanti fetch fresh saat tab dibuka utk tanggal itu
@@ -126,6 +229,11 @@ const PagePos = (() => {
     // perlu untuk aksinya sendiri.
     MugenState.tandaiHalamanBersih("pos_transaksi");
     const data = _cacheTransaksiHariIni.data;
+    // Satu transaksi dapat menghasilkan beberapa baris barber dan produk.
+    // Periksa identitas transaksi sebelum menambahkan seluruh kelompok baris.
+    if (pos.id != null && [...data.service, ...data.produk].some(
+      (row) => row.sumber === "pos" && String(row.pos_id) === String(pos.id)
+    )) return;
     for (const b of pos.daftar_barber || []) {
       if (!b.daftar_service || !b.daftar_service.length) continue;
       data.service.push({
@@ -826,6 +934,24 @@ const PagePos = (() => {
       body.appendChild(metodeBox);
       body.appendChild(bankBox);
       body.appendChild(errorBox);
+      _opsiPemulihanCheckout(body, (hasil, payload) => {
+        state.metode = payload.metode_pembayaran;
+        state.transaksi = hasil;
+        if (hasil.status === "lunas") {
+          _suntikTransaksiBaru(hasil);
+          suntikKeRekap(hasil.rekap_transaksi_ids);
+          _selesaikanCheckout(hasil.id);
+          MugenUI.toast("Pembayaran sudah selesai.", "success", { force: true });
+          fase = "selesai";
+        } else if (hasil.status === "batal") {
+          _selesaikanCheckout(hasil.id);
+          MugenUI.toast("Transaksi sebelumnya sudah dibatalkan.", "error", { force: true });
+          fase = "pilih";
+        } else {
+          fase = state.metode === "gateway" ? "waiting" : (state.metode === "cash" ? "bayar_cash" : "menunggu_manual");
+        }
+        gantiFase();
+      }, errorBox);
 
       body.appendChild(MugenUI.el("div", { class: "book-nav-row" }, [
         MugenUI.el("button", { type: "button", onclick: () => { fase = "pilih"; gantiFase(); } }, "< Back"),
@@ -850,7 +976,7 @@ const PagePos = (() => {
             channel: state.metode === "gateway" ? state.channel : undefined,
             bank_code: state.metode === "gateway" && state.channel === "va" ? state.bankCode : undefined,
           };
-          const hasil = await MugenUI.withButtonLoading(btnBuat, () => MugenApi.post("/api/pos/transaksi", payload));
+          const hasil = await MugenUI.withButtonLoading(btnBuat, () => _buatTransaksiAman("pos", payload));
           state.transaksi = hasil;
           fase = state.metode === "gateway" ? "waiting" : (state.metode === "cash" ? "bayar_cash" : "menunggu_manual");
           gantiFase();
@@ -893,6 +1019,7 @@ const PagePos = (() => {
           state.transaksi = hasil;
           _suntikTransaksiBaru(hasil);
           suntikKeRekap(hasil.rekap_transaksi_ids);
+          _selesaikanCheckout(hasil.id);
           MugenUI.toast("Pembayaran dikonfirmasi.", "success", { force: true });
           fase = "selesai"; gantiFase();
         } catch (e) {
@@ -946,12 +1073,14 @@ const PagePos = (() => {
           clearInterval(pollTimer);
           _suntikTransaksiBaru(r);
           suntikKeRekap(status.rekap_transaksi_ids);
+          _selesaikanCheckout(r.id);
           MugenUI.toast("Pembayaran berhasil.", "success", { force: true });
           fase = "selesai"; gantiFase();
           return true;
         }
         if (["FAILED", "CANCELLED", "EXPIRED"].includes(status.status)) {
           clearInterval(pollTimer);
+          _selesaikanCheckout(r.id);
           MugenUI.toast("Pembayaran gagal/dibatalkan.", "error", { force: true });
           fase = "pilih"; gantiFase();
           return true;
@@ -987,7 +1116,7 @@ const PagePos = (() => {
 
       btnBatalkan.addEventListener("click", async () => {
         if (!document.body.contains(statusLabelEl)) return;
-        if (!(await MugenUI.confirmModal({ message: "Batalkan transaksi ini? Kalau customer terlanjur membayar, pembayaran TETAP akan terdeteksi lunas, TIDAK akan ikut terbatalkan.", danger: true }))) return;
+        if (!(await MugenUI.confirmModal({ message: "Batalkan transaksi ini? Jika customer sudah membayar, pembayaran mungkin belum terdeteksi. Periksa status pembayaran di gateway sebelum membatalkan atau membuat transaksi baru.", danger: true }))) return;
         try {
           const hasil = await MugenUI.withButtonLoading(btnBatalkan,
             () => MugenApi.post(`/api/pos/transaksi/${r.id}/batalkan`));
@@ -999,9 +1128,11 @@ const PagePos = (() => {
             state.transaksi = hasil;
             _suntikTransaksiBaru(hasil);
             suntikKeRekap(hasil.rekap_transaksi_ids);
+            _selesaikanCheckout(hasil.id);
             fase = "selesai"; gantiFase();
             return;
           }
+          _selesaikanCheckout(hasil.id);
           MugenUI.toast("Transaksi dibatalkan.", "success", { force: true });
           // Keranjang/Produk SENGAJA TIDAK direset (BUKAN resetState()) --
           // kasir biasanya mau LANGSUNG memperbaiki input yang salah lalu
@@ -1056,6 +1187,7 @@ const PagePos = (() => {
           state.transaksi = hasil;
           _suntikTransaksiBaru(hasil);
           suntikKeRekap(hasil.rekap_transaksi_ids);
+          _selesaikanCheckout(hasil.id);
           MugenUI.toast("Pembayaran Cash diterima.", "success", { force: true });
           fase = "selesai"; gantiFase();
         } catch (e) {
@@ -1593,6 +1725,26 @@ const PagePos = (() => {
       renderTotal();
 
       container.appendChild(errorBox);
+      _opsiPemulihanCheckout(container, (hasil, payload) => {
+        state.metode = payload.metode_pembayaran;
+        state.transaksi = hasil;
+        if (hasil.status === "lunas") {
+          _suntikTransaksiBaru(hasil);
+          suntikKeRekap(hasil.rekap_transaksi_ids);
+          _selesaikanCheckout(hasil.id);
+          MugenUI.toast("Pembayaran sudah selesai.", "success", { force: true });
+          onSelesai();
+          return;
+        }
+        if (hasil.status === "batal") {
+          _selesaikanCheckout(hasil.id);
+          MugenUI.toast("Transaksi sebelumnya sudah dibatalkan.", "error", { force: true });
+          fase = "isi";
+        } else {
+          fase = state.metode === "gateway" ? "waiting" : (state.metode === "cash" ? "bayar_cash" : "menunggu_manual");
+        }
+        gantiFase();
+      }, errorBox);
 
       const btnTutup = MugenUI.el("button", { type: "button" }, "Tutup");
       btnTutup.addEventListener("click", () => onBatal());
@@ -1619,7 +1771,7 @@ const PagePos = (() => {
             channel: state.metode === "gateway" ? state.channel : undefined,
             bank_code: state.metode === "gateway" && state.channel === "va" ? state.bankCode : undefined,
           };
-          const hasil = await MugenUI.withButtonLoading(btnBuat, () => MugenApi.post("/api/pos/transaksi", payload));
+          const hasil = await MugenUI.withButtonLoading(btnBuat, () => _buatTransaksiAman("pos", payload));
           state.transaksi = hasil;
           fase = state.metode === "gateway" ? "waiting" : (state.metode === "cash" ? "bayar_cash" : "menunggu_manual");
           gantiFase();
@@ -1661,6 +1813,7 @@ const PagePos = (() => {
           const hasil = await MugenUI.withButtonLoading(btnTerima, () => MugenApi.post(`/api/pos/transaksi/${state.transaksi.id}/verifikasi`));
           _suntikTransaksiBaru(hasil);
           suntikKeRekap(hasil.rekap_transaksi_ids);
+          _selesaikanCheckout(hasil.id);
           MugenUI.toast("Pembayaran dikonfirmasi.", "success", { force: true });
           onSelesai();
         } catch (e) {
@@ -1706,12 +1859,14 @@ const PagePos = (() => {
           clearInterval(pollTimer);
           _suntikTransaksiBaru(r);
           suntikKeRekap(status.rekap_transaksi_ids);
+          _selesaikanCheckout(r.id);
           MugenUI.toast("Pembayaran berhasil.", "success", { force: true });
           onSelesai();
           return true;
         }
         if (["FAILED", "CANCELLED", "EXPIRED"].includes(status.status)) {
           clearInterval(pollTimer);
+          _selesaikanCheckout(r.id);
           MugenUI.toast("Pembayaran gagal/dibatalkan.", "error", { force: true });
           fase = "isi"; gantiFase();
           return true;
@@ -1747,7 +1902,7 @@ const PagePos = (() => {
 
       btnBatalkanTx.addEventListener("click", async () => {
         if (!document.body.contains(statusLabelEl)) return;
-        if (!(await MugenUI.confirmModal({ message: "Batalkan transaksi ini? Kalau customer terlanjur membayar, pembayaran TETAP akan terdeteksi lunas, TIDAK akan ikut terbatalkan.", danger: true }))) return;
+        if (!(await MugenUI.confirmModal({ message: "Batalkan transaksi ini? Jika customer sudah membayar, pembayaran mungkin belum terdeteksi. Periksa status pembayaran di gateway sebelum membatalkan atau membuat transaksi baru.", danger: true }))) return;
         try {
           const hasil = await MugenUI.withButtonLoading(btnBatalkanTx,
             () => MugenApi.post(`/api/pos/transaksi/${r.id}/batalkan`));
@@ -1757,9 +1912,11 @@ const PagePos = (() => {
             state.transaksi = hasil;
             _suntikTransaksiBaru(hasil);
             suntikKeRekap(hasil.rekap_transaksi_ids);
+            _selesaikanCheckout(hasil.id);
             onSelesai();
             return;
           }
+          _selesaikanCheckout(hasil.id);
           MugenUI.toast("Transaksi dibatalkan.", "success", { force: true });
           state.transaksi = null; state.metode = null; state.channel = null; state.bankCode = null;
           fase = "isi"; gantiFase();
@@ -1802,6 +1959,7 @@ const PagePos = (() => {
             () => MugenApi.post(`/api/pos/transaksi/${r.id}/bayar-cash`, { uang_diterima: diterima }));
           _suntikTransaksiBaru(hasil);
           suntikKeRekap(hasil.rekap_transaksi_ids);
+          _selesaikanCheckout(hasil.id);
           MugenUI.toast("Pembayaran Cash diterima.", "success", { force: true });
           onSelesai();
         } catch (e) {

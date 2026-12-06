@@ -44,12 +44,17 @@ import threading
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+import hashlib
+import json
+
+import db_compat
 import gateway_client_base
 import manual_customer_db
 import payment_provider_client
 import push_service
 import rekap_gabungan_db
 import snap_payment_db
+import tenant_db
 from database import (get_barber, get_conn, get_produk, get_service, get_setting, get_stok_produk,
                        hapus_mutasi_produk, jual_produk, set_setting)
 
@@ -64,12 +69,58 @@ METODE_VALID = {"qris", "gateway", "cash"}
 _logger = logging.getLogger("mugen.pos")
 
 
+class IdempotencyConflict(Exception):
+    pass
+
+
+class IdempotencyNotReady(Exception):
+    pass
+
+
+def _replay(tenant_id, key, fingerprint):
+    with get_conn() as conn:
+        row = conn.execute('SELECT id, idempotency_fingerprint FROM pos_transaksi WHERE tenant_id = ? AND idempotency_key = ?', (tenant_id, key)).fetchone()
+    if row is None:
+        return None
+    if row['idempotency_fingerprint'] != fingerprint:
+        raise IdempotencyConflict('Kunci idempotensi sudah digunakan untuk payload berbeda.')
+    pos = get_pos_transaksi(row['id'])
+    if pos['metode_pembayaran'] == 'gateway':
+        snap = snap_payment_db.get_transaksi_terkini_untuk_pos(pos['id'])
+        if not snap or snap['status'] == 'CREATED':
+            raise IdempotencyNotReady('Pembayaran gateway belum siap; periksa kembali nanti.')
+        if snap['status'] in ('PAID', 'FAILED', 'EXPIRED', 'CANCELLED'):
+            # Repair a crash between persisting the terminal status and its POS cascade.
+            if snap['status'] == 'PAID':
+                tandai_lunas_dari_gateway(pos['id'])
+            else:
+                batalkan_pos(pos['id'])
+            pos = get_pos_transaksi(pos['id'])
+        pos['payment_reference'] = snap.get('payment_reference')
+        for field in ('channel_code', 'va_number', 'qr_url', 'qr_content'):
+            pos[field] = snap.get(field)
+    return pos
+
+
 def _sekarang_wib() -> datetime:
     return datetime.now(WIB)
 
 
 def init_pos_db():
     with get_conn() as conn:
+        # BUGFIX (ditemukan lewat verifikasi langsung terhadap Postgres
+        # sungguhan -- Neon branch pr-406-postgres-test, bukan cuma baca
+        # kode): "BEGIN IMMEDIATE" adalah sintaks KHUSUS SQLite -- di
+        # Postgres ini SELALU gagal "syntax error at or near IMMEDIATE",
+        # yang berarti init_pos_db() (dipanggil setiap startup aplikasi)
+        # akan CRASH TOTAL di production (Postgres/Neon). get_conn() --
+        # baik jalur SQLite maupun Postgres (lihat db_compat.py) -- SUDAH
+        # membungkus seluruh blok `with` ini dalam SATU transaksi sendiri
+        # (commit di akhir/rollback kalau exception), jadi BEGIN eksplisit
+        # di sini memang tidak pernah dibutuhkan -- dihapus total, bukan
+        # diterjemahkan, karena manfaatnya (kunci tulis SQLite lebih awal
+        # saat beberapa worker boot bersamaan) tidak sepadan dengan
+        # risikonya (mematikan startup Postgres).
         conn.execute("""
             CREATE TABLE IF NOT EXISTS pos_transaksi (
                 id                 INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -106,6 +157,11 @@ def init_pos_db():
         # metode lain), ALTER TABLE guard supaya aman dijalankan berkali-kali
         # terhadap database yang sudah ada.
         kolom_pt = [r["name"] for r in conn.execute("PRAGMA table_info(pos_transaksi)").fetchall()]
+        if "idempotency_key" not in kolom_pt:
+            conn.execute("ALTER TABLE pos_transaksi ADD COLUMN idempotency_key TEXT")
+        if "idempotency_fingerprint" not in kolom_pt:
+            conn.execute("ALTER TABLE pos_transaksi ADD COLUMN idempotency_fingerprint TEXT")
+        conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_pos_idempotency ON pos_transaksi(tenant_id, idempotency_key)")
         if "uang_diterima" not in kolom_pt:
             conn.execute("ALTER TABLE pos_transaksi ADD COLUMN uang_diterima INTEGER")
         if "kembalian" not in kolom_pt:
@@ -210,6 +266,8 @@ def _lengkapi(row: dict) -> dict:
     `daftar_service`/`nama_barber` di level atas TETAP ada (diratakan dari
     daftar_barber) supaya caller lama (mis. get_transaksi_hari_ini()) tidak
     perlu tahu strukturnya berubah."""
+    row.pop('idempotency_key', None)
+    row.pop('idempotency_fingerprint', None)
     with get_conn() as conn:
         service_rows = [dict(r) for r in conn.execute(
             "SELECT service_id, barber_id FROM pos_transaksi_service WHERE pos_transaksi_id = ? ORDER BY id ASC",
@@ -271,7 +329,7 @@ def get_pos_transaksi(pos_id: int) -> dict | None:
 
 def buat_transaksi(tenant_id: int, jasa_items: list = None, produk_items: list = None,
                     metode_pembayaran: str = None, channel: str = None, bank_code: str = None,
-                    dibuat_oleh: str = None) -> dict:
+                    dibuat_oleh: str = None, idempotency_key: str = None) -> dict:
     """FITUR Keranjang Multi-Barber (PERMINTAAN Owner -- "anak cukur Barber
     A, bapak cukur Barber B, mau 1 kali scan" & "tips manual per barber"):
     `jasa_items` = list of {"barber_id": int, "service_ids": list[int],
@@ -289,6 +347,15 @@ def buat_transaksi(tenant_id: int, jasa_items: list = None, produk_items: list =
     pembayaran lunas (lihat _proses_setelah_lunas()), supaya race jarang
     (stok berubah di antara checkout dibuat & lunas) tidak pernah membuat
     stok negatif."""
+    fingerprint = None
+    if idempotency_key is not None:
+        if not isinstance(idempotency_key, str) or not idempotency_key.strip() or len(idempotency_key) > 200 or idempotency_key != idempotency_key.strip():
+            raise ValueError('Kunci idempotensi harus berisi 1–200 karakter tanpa spasi di tepi.')
+        payload = [jasa_items or [], produk_items or [], metode_pembayaran, channel, bank_code]
+        fingerprint = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()).hexdigest()
+        existing = _replay(tenant_id, idempotency_key, fingerprint)
+        if existing is not None:
+            return existing
     if metode_pembayaran not in METODE_VALID:
         raise ValueError(f"Metode pembayaran Point of Sale tidak dikenal: {metode_pembayaran}")
     if metode_pembayaran == "gateway" and not channel:
@@ -357,12 +424,24 @@ def buat_transaksi(tenant_id: int, jasa_items: list = None, produk_items: list =
     now = datetime.now().isoformat(timespec="seconds")
     jam = _sekarang_wib().strftime("%H:%M")
     with get_conn() as conn:
-        cur = conn.execute(
-            "INSERT INTO pos_transaksi (tenant_id, tanggal, jam, barber_id, metode_pembayaran, channel, "
-            "status, total_harga, dibuat_oleh, created_at) VALUES (?, ?, ?, ?, ?, ?, 'menunggu', ?, ?, ?)",
-            (tenant_id, tanggal, jam, header_barber_id, metode_pembayaran, channel, total, dibuat_oleh, now),
-        )
-        pos_id = cur.lastrowid
+        if idempotency_key is None:
+            cur = conn.execute(
+                "INSERT INTO pos_transaksi (tenant_id, tanggal, jam, barber_id, metode_pembayaran, channel, "
+                "status, total_harga, dibuat_oleh, created_at) VALUES (?, ?, ?, ?, ?, ?, 'menunggu', ?, ?, ?)",
+                (tenant_id, tanggal, jam, header_barber_id, metode_pembayaran, channel, total, dibuat_oleh, now),
+            )
+        else:
+            cur = conn.execute(
+                "INSERT INTO pos_transaksi (tenant_id, tanggal, jam, barber_id, metode_pembayaran, channel, "
+                "status, total_harga, dibuat_oleh, created_at, idempotency_key, idempotency_fingerprint) "
+                "VALUES (?, ?, ?, ?, ?, ?, 'menunggu', ?, ?, ?, ?, ?) "
+                "ON CONFLICT (tenant_id, idempotency_key) DO NOTHING RETURNING id",
+                (tenant_id, tanggal, jam, header_barber_id, metode_pembayaran, channel, total, dibuat_oleh, now, idempotency_key, fingerprint),
+            )
+        inserted = cur.fetchone() if idempotency_key is not None else None
+        pos_id = inserted['id'] if inserted else (cur.lastrowid if idempotency_key is None else None)
+        if pos_id is None:
+            return _replay(tenant_id, idempotency_key, fingerprint)
         for item in jasa_bersih:
             for sid in item["service_ids"]:
                 conn.execute(
@@ -392,18 +471,67 @@ def buat_transaksi(tenant_id: int, jasa_items: list = None, produk_items: list =
         pos_transaksi_id=pos_id, channel=channel,
         channel_code=bank_code if channel == "va" else None,
     )
-    customer_details = {"nama": "Walk-in Customer (Point of Sale)", "whatsapp": ""}
+    with get_conn() as conn:
+        conn.execute("UPDATE pos_transaksi SET payment_reference = ? WHERE id = ?",
+                     (snap_row["payment_reference"], pos_id))
+    # BUGFIX (laporan Owner: POS #161/#163 macet 'menunggu' selamanya --
+    # lihat except ValueError di bawah): QRIS SNAP Advance mewajibkan nomor
+    # WhatsApp (lihat snap_advance_client.py::buat_transaksi_qris()), tapi
+    # POS walk-in TIDAK PERNAH mengumpulkan nomor customer (beda dari
+    # Booking, yang customer isi sendiri). Owner memutuskan (PERMINTAAN
+    # eksplisit): JANGAN tambah form input di POS -- pakai nomor WhatsApp
+    # AKUN TOKO sendiri (tenants.whatsapp, lihat tenant_db.set_whatsapp_akun())
+    # sebagai pengganti, diam-diam, tanpa kasir perlu mengisi apa pun.
+    tenant_row = tenant_db.get_tenant(tenant_id) or {}
+    customer_details = {"nama": "Walk-in Customer (Point of Sale)", "whatsapp": tenant_row.get("whatsapp") or ""}
     try:
         hasil = payment_provider_client.buat_transaksi(
             channel, snap_row["payment_reference"], total, customer_details,
             channel_code=bank_code if channel == "va" else None,
         )
-    except gateway_client_base.GatewayError as e:
+    except ValueError:
+        # BUGFIX (laporan Owner: POS #161/#163 macet 'menunggu' selamanya,
+        # retry terus-menerus balas 409 "Hasil pembayaran belum pasti" --
+        # dikonfirmasi dari log Render, akar masalah: QRIS SNAP Advance
+        # mewajibkan nomor WhatsApp customer, customer_details di atas
+        # SELALU whatsapp="" untuk walk-in POS, lihat snap_advance_client.py
+        # ::buat_transaksi_qris()) -- sekarang diisi dari nomor WhatsApp akun
+        # toko (lihat komentar di atas), tapi TETAP bisa kosong kalau toko
+        # itu sendiri belum pernah mengisi nomor WhatsApp akunnya (tenant
+        # lama/belum lengkap data) -- except ini DIBIARKAN ADA sebagai jaring
+        # pengaman untuk kasus itu. ValueError di sini SELALU berarti
+        # validasi LOKAL gagal SEBELUM request apa pun terkirim ke provider
+        # (pola yang sama dipakai snap_advance_client.py di banyak tempat --
+        # melempar ValueError jelas alih-alih mengirim field tidak lengkap)
+        # -- TIDAK ADA ambiguitas "mungkin sudah diproses provider" di sini,
+        # BEDA dari except Exception di bawah (timeout/respons gagal
+        # terbaca) yang memang genuinely tidak pasti. Aman ditandai gagal
+        # SEKARANG (pesan ValueError ASLI diteruskan apa adanya, re-raise
+        # TANPA dibungkus ulang, supaya kasir langsung lihat sebab
+        # sebenarnya) -- BUKAN disuruh coba lagi dengan idempotency_key yang
+        # sama selamanya (itu infinite loop untuk error yang deterministik).
         snap_payment_db.update_status(snap_row["id"], snap_payment_db.STATUS_FAILED, sumber="create_gagal")
         with get_conn() as conn:
-            conn.execute("UPDATE pos_transaksi SET status = 'batal', updated_at = ? WHERE id = ?",
+            conn.execute("UPDATE pos_transaksi SET status = 'batal', updated_at = ? WHERE id = ? AND status = 'menunggu'",
                          (datetime.now().isoformat(timespec="seconds"), pos_id))
-        raise ValueError(f"Gagal membuat transaksi pembayaran: {e}")
+        raise
+    except (gateway_client_base.GatewayNotConfiguredError, gateway_client_base.GatewayRequestError) as e:
+        # Config Super Admin tidak valid (TIDAK PERNAH terkirim) ATAU Faspay
+        # SENDIRI membalas menolak dengan jelas (bukan diam/timeout) -- SAMA
+        # TIDAK AMBIGU seperti ValueError di atas, lihat alasan lengkap di
+        # sana. GatewayTimeoutError (request terkirim, respons tidak sampai)
+        # SENGAJA TIDAK termasuk di sini -- itu jatuh ke `except Exception`
+        # di bawah, genuinely tidak pasti.
+        snap_payment_db.update_status(snap_row["id"], snap_payment_db.STATUS_FAILED, sumber="create_gagal")
+        with get_conn() as conn:
+            conn.execute("UPDATE pos_transaksi SET status = 'batal', updated_at = ? WHERE id = ? AND status = 'menunggu'",
+                         (datetime.now().isoformat(timespec="seconds"), pos_id))
+        raise ValueError(f"Gagal membuat transaksi pembayaran: {e}") from e
+    except Exception as e:
+        _logger.exception("Hasil create gateway POS %s tidak pasti", pos_id)
+        raise IdempotencyNotReady(
+            "Hasil pembayaran belum pasti; jangan buat transaksi baru. Periksa status gateway atau hubungi operator."
+        ) from e
 
     snap_payment_db.catat_hasil_create_transaction(
         snap_row["id"], provider_transaction_id=hasil.get("provider_transaction_id"),
@@ -488,8 +616,10 @@ def batalkan_pos(pos_id: int) -> dict:
     if pos["status"] != "menunggu":
         return pos
     with get_conn() as conn:
-        conn.execute("UPDATE pos_transaksi SET status = 'batal', updated_at = ? WHERE id = ?",
+        conn.execute("UPDATE pos_transaksi SET status = 'batal', updated_at = ? WHERE id = ? AND status = 'menunggu'",
                      (datetime.now().isoformat(timespec="seconds"), pos_id))
+    # Pembatalan gateway lokal tidak menjamin pembatalan provider; hanya
+    # webhook terminal yang boleh memanggil jalur ini untuk gateway.
     # BUGFIX (audit "susuri menyeluruh, apakah ada bug" -- pola PERSIS bug
     # yang sudah diperbaiki di booking_db.py::batalkan_booking()): titik ini
     # SEBELUMNYA hanya mengubah pos_transaksi.status -- transaksi Payment
@@ -515,11 +645,6 @@ def batalkan_pos(pos_id: int) -> dict:
     # snap_webhook.py -- kalau dipanggil dari sini akan jadi rekursi tak
     # berujung). update_status() sendiri sudah idempoten & TIDAK men-
     # cascade apa pun, aman dipanggil berkali-kali/dari jalur mana pun.
-    transaksi_gateway = snap_payment_db.get_transaksi_terkini_untuk_pos(pos_id)
-    if transaksi_gateway is not None and transaksi_gateway["status"] in (
-        snap_payment_db.STATUS_CREATED, snap_payment_db.STATUS_PENDING,
-    ):
-        snap_payment_db.update_status(transaksi_gateway["id"], snap_payment_db.STATUS_CANCELLED, sumber="batalkan_pos_admin")
     return get_pos_transaksi(pos_id)
 
 
