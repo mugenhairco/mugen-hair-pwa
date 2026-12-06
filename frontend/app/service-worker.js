@@ -1928,7 +1928,15 @@
 // + CSS .book-qris-frame (style.css), dipakai di 5 titik render QRIS
 // gateway (pos.js x2, booking.js, book_public.js x2). QRIS manual upload
 // Super Admin TIDAK disentuh, tetap polos seperti sebelumnya.
-const ASSET_VERSION = "436";
+// v436 -> v437: PERMINTAAN Owner (antisipasi race "customer sudah scan &
+// bayar tepat sebelum Kasir klik Batalkan, notifikasi gateway belum
+// sempat masuk" -- lihat BUGFIX pos_db.py::batalkan_pos()): tombol
+// "Batalkan" di layar Menunggu Konfirmasi Pembayaran Payment Gateway POS
+// sekarang DIKUNCI (disabled) sampai Kasir cek status ke provider dulu
+// lewat tombol "Saya Sudah Bayar" (endpoint /cek-ulang) MINIMAL SEKALI --
+// keterangan kecil di bawah tombol menjelaskan supaya kasir tidak
+// bingung kenapa tombolnya tidak bisa diklik.
+const ASSET_VERSION = "437";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --

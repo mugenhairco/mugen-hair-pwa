@@ -1061,8 +1061,17 @@ const PagePos = (() => {
       // tapi di Kasir kasusnya beda: kasir berdiri di situ, kalau sadar
       // salah input harus bisa langsung batalkan tanpa menunggu kedaluwarsa.
       const btnBatalkan = MugenUI.el("button", { type: "button", style: "margin-top:12px;margin-left:8px;" }, "Batalkan");
+      // PERMINTAAN Owner (antisipasi race "customer sudah scan & bayar tepat
+      // sebelum Kasir klik Batalkan, notifikasi dari gateway belum sempat
+      // masuk" -- lihat pos_db.py::batalkan_pos()): tombol Batalkan DIKUNCI
+      // sampai Kasir cek status pembayaran ke provider dulu lewat tombol
+      // "Saya Sudah Bayar" (endpoint /cek-ulang) MINIMAL SEKALI, supaya
+      // tidak membatalkan transaksi yang ternyata sudah lunas tanpa sadar.
+      btnBatalkan.disabled = true; // JANGAN pernah kirim disabled:false (lihat catatan atribut boolean el())
+      const hintBatalkanEl = MugenUI.el("div", { class: "subtitle", style: "font-size:11px;margin-top:4px;" },
+        'Klik "Saya Sudah Bayar" dulu untuk cek status sebelum bisa membatalkan.');
       body.appendChild(MugenUI.el("div", { class: "card" }, [
-        MugenUI.el("div", { style: "text-align:center;" }, [statusLabelEl, MugenUI.el("div", {}, [btnSudahBayar, btnBatalkan])]),
+        MugenUI.el("div", { style: "text-align:center;" }, [statusLabelEl, MugenUI.el("div", {}, [btnSudahBayar, btnBatalkan]), hintBatalkanEl]),
         MugenUI.el("hr"),
         MugenUI.el("div", { style: "text-align:center;" }, items),
         MugenUI.el("hr"),
@@ -1109,6 +1118,8 @@ const PagePos = (() => {
             () => MugenApi.post(`/api/pos/transaksi/${r.id}/cek-ulang`));
           if (!terapkanStatus(status)) {
             statusLabelEl.textContent = "Pembayaran belum terdeteksi -- coba lagi setelah selesai bayar.";
+            btnBatalkan.disabled = false;
+            hintBatalkanEl.textContent = "Status sudah dicek ke provider -- Batalkan sekarang aman dipakai.";
           }
         } catch (e) {
           MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
@@ -1849,8 +1860,13 @@ const PagePos = (() => {
       }
       const btnSudahBayar = MugenUI.el("button", { type: "button", style: "margin-top:12px;" }, "Saya Sudah Bayar");
       const btnBatalkanTx = MugenUI.el("button", { type: "button", style: "margin-top:12px;margin-left:8px;" }, "Batalkan");
+      // PERMINTAAN Owner -- lihat komentar lengkap di renderWaitingGateway()
+      // non-draft di atas: dikunci sampai Kasir cek status ke provider dulu.
+      btnBatalkanTx.disabled = true; // JANGAN pernah kirim disabled:false (lihat catatan atribut boolean el())
+      const hintBatalkanEl = MugenUI.el("div", { class: "subtitle", style: "font-size:11px;margin-top:4px;" },
+        'Klik "Saya Sudah Bayar" dulu untuk cek status sebelum bisa membatalkan.');
       container.appendChild(MugenUI.el("div", { class: "card" }, [
-        MugenUI.el("div", { style: "text-align:center;" }, [statusLabelEl, MugenUI.el("div", {}, [btnSudahBayar, btnBatalkanTx])]),
+        MugenUI.el("div", { style: "text-align:center;" }, [statusLabelEl, MugenUI.el("div", {}, [btnSudahBayar, btnBatalkanTx]), hintBatalkanEl]),
         MugenUI.el("hr"),
         MugenUI.el("div", { style: "text-align:center;" }, items),
         MugenUI.el("hr"),
@@ -1897,6 +1913,8 @@ const PagePos = (() => {
             () => MugenApi.post(`/api/pos/transaksi/${r.id}/cek-ulang`));
           if (!terapkanStatus(status)) {
             statusLabelEl.textContent = "Pembayaran belum terdeteksi -- coba lagi setelah selesai bayar.";
+            btnBatalkanTx.disabled = false;
+            hintBatalkanEl.textContent = "Status sudah dicek ke provider -- Batalkan sekarang aman dipakai.";
           }
         } catch (e) {
           MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
