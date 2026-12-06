@@ -1532,8 +1532,30 @@ const PageBooking = (() => {
     // <tr> yang akan terpasang (satu-satu, baris ke-i array = <tr> ke-i).
     let _rowsTerakhirDirender = [];
     function _jagaScrollSaatUbahTabel(fnUbah, rowsBaru) {
+      // BUGFIX Scroll Jump HORIZONTAL (laporan Owner: layar Booking List
+      // "bergeser ke kiri" setelah Verifikasi/Hapus/Batalkan berhasil) --
+      // diverifikasi lewat pengujian runtime (scrollLeft turun dari ~500px
+      // ke 0 persis setelah fnUbah() di bawah, scrollWidth/clientWidth
+      // TIDAK menyusut jadi bukan sekadar ter-clamp browser): scrollTop
+      // .content SUDAH dijaga (lihat di bawah), tapi scrollLeft elemen
+      // SCROLLABLE-nya sendiri belum pernah disimpan/dikembalikan sama
+      // sekali. PENTING -- elemen yang overflow-x:auto BUKAN `tableWrap`
+      // (variabel ini cuma <div> polos tanpa class, lihat deklarasinya di
+      // atas) MELAINKAN <div class="table-wrap"> yang dibuat ULANG dari
+      // NOL oleh MugenUI.buildTable() SETIAP render (lihat ui.js) -- jadi
+      // scrollLeft HARUS diambil dari elemen `.table-wrap` yang LAMA
+      // (anak tableWrap, sebelum diganti) lalu diterapkan ke elemen
+      // `.table-wrap` yang BARU (anak tableWrap, setelah fnUbah()
+      // membuatnya) -- bukan pada tableWrap itu sendiri yang scrollLeft-
+      // nya memang selalu 0 (tidak pernah overflow, tidak perlu dijaga).
+      const tableWrapLama = tableWrap.querySelector(".table-wrap");
+      const scrollLeftLama = tableWrapLama ? tableWrapLama.scrollLeft : 0;
+      function _pulihkanScrollLeft() {
+        const tableWrapBaru = tableWrap.querySelector(".table-wrap");
+        if (tableWrapBaru) tableWrapBaru.scrollLeft = scrollLeftLama;
+      }
       const scrollEl = tableWrap.closest(".content");
-      if (!scrollEl) { fnUbah(); _rowsTerakhirDirender = rowsBaru; return; }
+      if (!scrollEl) { fnUbah(); _pulihkanScrollLeft(); _rowsTerakhirDirender = rowsBaru; return; }
       const rowsLama = _rowsTerakhirDirender;
       const scrollTopLama = scrollEl.scrollTop;
       let idAcuan = null;
@@ -1581,6 +1603,7 @@ const PageBooking = (() => {
 
       fnUbah();
       _rowsTerakhirDirender = rowsBaru;
+      _pulihkanScrollLeft();
 
       if (idAcuan != null) {
         const idxBaru = rowsBaru.findIndex((r) => r.id === idAcuan);
