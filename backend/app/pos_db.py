@@ -54,6 +54,7 @@ import payment_provider_client
 import push_service
 import rekap_gabungan_db
 import snap_payment_db
+import tenant_db
 from database import (get_barber, get_conn, get_produk, get_service, get_setting, get_stok_produk,
                        hapus_mutasi_produk, jual_produk, set_setting)
 
@@ -473,7 +474,16 @@ def buat_transaksi(tenant_id: int, jasa_items: list = None, produk_items: list =
     with get_conn() as conn:
         conn.execute("UPDATE pos_transaksi SET payment_reference = ? WHERE id = ?",
                      (snap_row["payment_reference"], pos_id))
-    customer_details = {"nama": "Walk-in Customer (Point of Sale)", "whatsapp": ""}
+    # BUGFIX (laporan Owner: POS #161/#163 macet 'menunggu' selamanya --
+    # lihat except ValueError di bawah): QRIS SNAP Advance mewajibkan nomor
+    # WhatsApp (lihat snap_advance_client.py::buat_transaksi_qris()), tapi
+    # POS walk-in TIDAK PERNAH mengumpulkan nomor customer (beda dari
+    # Booking, yang customer isi sendiri). Owner memutuskan (PERMINTAAN
+    # eksplisit): JANGAN tambah form input di POS -- pakai nomor WhatsApp
+    # AKUN TOKO sendiri (tenants.whatsapp, lihat tenant_db.set_whatsapp_akun())
+    # sebagai pengganti, diam-diam, tanpa kasir perlu mengisi apa pun.
+    tenant_row = tenant_db.get_tenant(tenant_id) or {}
+    customer_details = {"nama": "Walk-in Customer (Point of Sale)", "whatsapp": tenant_row.get("whatsapp") or ""}
     try:
         hasil = payment_provider_client.buat_transaksi(
             channel, snap_row["payment_reference"], total, customer_details,
@@ -485,7 +495,11 @@ def buat_transaksi(tenant_id: int, jasa_items: list = None, produk_items: list =
         # dikonfirmasi dari log Render, akar masalah: QRIS SNAP Advance
         # mewajibkan nomor WhatsApp customer, customer_details di atas
         # SELALU whatsapp="" untuk walk-in POS, lihat snap_advance_client.py
-        # ::buat_transaksi_qris()): ValueError di sini SELALU berarti
+        # ::buat_transaksi_qris()) -- sekarang diisi dari nomor WhatsApp akun
+        # toko (lihat komentar di atas), tapi TETAP bisa kosong kalau toko
+        # itu sendiri belum pernah mengisi nomor WhatsApp akunnya (tenant
+        # lama/belum lengkap data) -- except ini DIBIARKAN ADA sebagai jaring
+        # pengaman untuk kasus itu. ValueError di sini SELALU berarti
         # validasi LOKAL gagal SEBELUM request apa pun terkirim ke provider
         # (pola yang sama dipakai snap_advance_client.py di banyak tempat --
         # melempar ValueError jelas alih-alih mengirim field tidak lengkap)
