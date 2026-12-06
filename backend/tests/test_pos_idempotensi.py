@@ -131,6 +131,36 @@ def test_gateway_local_validation_failure_marks_batal_not_stuck(single_tenant, m
     assert hasil_replay['id'] == pos_terakhir['id']
 
 
+def test_gateway_qris_uses_tenant_own_whatsapp(single_tenant, monkeypatch):
+    """Lanjutan fix POS #161/#163 (lihat test di atas): Owner menolak
+    tambah form input nomor WhatsApp customer di POS (PERMINTAAN eksplisit
+    "sembunyikan saja, otomatis isikan nomor toko saja") -- QRIS SNAP
+    Advance sekarang diisi nomor WhatsApp AKUN TOKO sendiri
+    (tenants.whatsapp, sama kolom yang dipakai routers/billing.py untuk
+    checkout QRIS langganan SaaS -- lihat tenant_db.set_whatsapp_akun()),
+    bukan dikumpulkan dari kasir per transaksi."""
+    import tenant_db
+    tenant = single_tenant['tenant_id']
+    tenant_db.set_whatsapp_akun(tenant, '081234567890')
+    barber = db.add_barber('PunyaWA', tenant_id=tenant)
+    service = db.add_service('PunyaWA service', 50000, tenant_id=tenant)
+
+    diterima = {}
+    monkeypatch.setattr(pos_db.snap_payment_db, 'buat_transaksi', lambda *a, **kw: {'id': 1, 'payment_reference': 'ref'})
+    monkeypatch.setattr(pos_db.snap_payment_db, 'catat_hasil_create_transaction', lambda *a, **kw: None)
+
+    def _rekam_customer_details(channel, ref, total, customer_details, **kw):
+        diterima['whatsapp'] = customer_details['whatsapp']
+        return {'qr_data': 'xxx'}
+    monkeypatch.setattr(pos_db.payment_provider_client, 'buat_transaksi', _rekam_customer_details)
+
+    pos_db.buat_transaksi(
+        tenant, jasa_items=[{'barber_id': barber, 'service_ids': [service], 'tips': 0}],
+        metode_pembayaran='gateway', channel='qris',
+    )
+    assert diterima['whatsapp'] == '081234567890'
+
+
 def _id_terakhir(tenant_id):
     with pos_db.get_conn() as conn:
         row = conn.execute(
