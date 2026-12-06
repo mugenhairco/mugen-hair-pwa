@@ -78,3 +78,92 @@ def test_parallel_and_gateway_replay(single_tenant, monkeypatch):
     monkeypatch.setattr(pos_db.snap_payment_db, 'get_transaksi_terkini_untuk_pos', lambda _: None)
     with pytest.raises(pos_db.IdempotencyNotReady):
         pos_db.buat_transaksi(tenant, **gateway)
+
+
+def test_gateway_local_validation_failure_marks_batal_not_stuck(single_tenant, monkeypatch):
+    """BUGFIX (laporan Owner, dikonfirmasi lewat log Render produksi, POS
+    #161/#163): sebelum perbaikan ini, SETIAP exception saat
+    payment_provider_client.buat_transaksi() -- termasuk ValueError validasi
+    LOKAL yang terjadi SEBELUM request apa pun terkirim ke provider (mis.
+    QRIS SNAP Advance tanpa nomor WhatsApp, lihat snap_advance_client.py::
+    buat_transaksi_qris()) -- dibungkus jadi IdempotencyNotReady. Error itu
+    deterministik (akan SELALU gagal lagi persis sama), tapi pos_transaksi
+    tetap 'menunggu' selamanya dan replay() dengan idempotency_key yang
+    sama ikut melempar IdempotencyNotReady lagi -- kasir terjebak retry
+    tanpa jalan keluar. ValueError sekarang diteruskan APA ADANYA (pesan
+    asli, bukan dibungkus ulang) DAN pos_transaksi ditandai 'batal' segera,
+    supaya replay() berikutnya (idempotency_key sama) pulang damai sebagai
+    status='batal' alih-alih melempar exception lagi."""
+    tenant = single_tenant['tenant_id']
+    barber = db.add_barber('GagalLokal', tenant_id=tenant)
+    service = db.add_service('GagalLokal service', 50000, tenant_id=tenant)
+
+    # snap_payment_db.buat_transaksi()/update_status() TIDAK dimock --
+    # dibiarkan berjalan sungguhan (SQLite test db) supaya baris
+    # snap_payment_transactions NYATA tersimpan -- hanya panggilan ke
+    # PROVIDER (payment_provider_client.buat_transaksi(), batas luar
+    # sungguhan ke Faspay) yang dipalsukan gagal, persis skenario
+    # produksi (validasi lokal snap_advance_client.py gagal SEBELUM
+    # request apa pun terkirim).
+    def _gagal_validasi_lokal(*a, **kw):
+        raise ValueError(
+            'Generate QRIS SNAP Advance wajib menyertakan nomor WhatsApp customer '
+            '(field phoneNo, Mandatory per dokumen resmi Faspay).'
+        )
+    monkeypatch.setattr(pos_db.payment_provider_client, 'buat_transaksi', _gagal_validasi_lokal)
+
+    args = dict(jasa_items=[{'barber_id': barber, 'service_ids': [service], 'tips': 0}],
+                metode_pembayaran='gateway', channel='qris', idempotency_key='gagal-lokal')
+    with pytest.raises(ValueError, match='wajib menyertakan nomor WhatsApp'):
+        pos_db.buat_transaksi(tenant, **args)
+
+    # pos_transaksi HARUS sudah 'batal' -- tidak nyangkut 'menunggu'.
+    pos_terakhir = pos_db.get_pos_transaksi(_id_terakhir(tenant))
+    assert pos_terakhir['status'] == 'batal'
+    snap = pos_db.snap_payment_db.get_transaksi_terkini_untuk_pos(pos_terakhir['id'])
+    assert snap['status'] == pos_db.snap_payment_db.STATUS_FAILED
+
+    # Replay dengan idempotency_key YANG SAMA harus pulang damai (status
+    # 'batal'), BUKAN melempar IdempotencyNotReady lagi -- tanda kasir
+    # tidak terjebak loop.
+    hasil_replay = pos_db.buat_transaksi(tenant, **args)
+    assert hasil_replay['status'] == 'batal'
+    assert hasil_replay['id'] == pos_terakhir['id']
+
+
+def test_gateway_qris_uses_tenant_own_whatsapp(single_tenant, monkeypatch):
+    """Lanjutan fix POS #161/#163 (lihat test di atas): Owner menolak
+    tambah form input nomor WhatsApp customer di POS (PERMINTAAN eksplisit
+    "sembunyikan saja, otomatis isikan nomor toko saja") -- QRIS SNAP
+    Advance sekarang diisi nomor WhatsApp AKUN TOKO sendiri
+    (tenants.whatsapp, sama kolom yang dipakai routers/billing.py untuk
+    checkout QRIS langganan SaaS -- lihat tenant_db.set_whatsapp_akun()),
+    bukan dikumpulkan dari kasir per transaksi."""
+    import tenant_db
+    tenant = single_tenant['tenant_id']
+    tenant_db.set_whatsapp_akun(tenant, '081234567890')
+    barber = db.add_barber('PunyaWA', tenant_id=tenant)
+    service = db.add_service('PunyaWA service', 50000, tenant_id=tenant)
+
+    diterima = {}
+    monkeypatch.setattr(pos_db.snap_payment_db, 'buat_transaksi', lambda *a, **kw: {'id': 1, 'payment_reference': 'ref'})
+    monkeypatch.setattr(pos_db.snap_payment_db, 'catat_hasil_create_transaction', lambda *a, **kw: None)
+
+    def _rekam_customer_details(channel, ref, total, customer_details, **kw):
+        diterima['whatsapp'] = customer_details['whatsapp']
+        return {'qr_data': 'xxx'}
+    monkeypatch.setattr(pos_db.payment_provider_client, 'buat_transaksi', _rekam_customer_details)
+
+    pos_db.buat_transaksi(
+        tenant, jasa_items=[{'barber_id': barber, 'service_ids': [service], 'tips': 0}],
+        metode_pembayaran='gateway', channel='qris',
+    )
+    assert diterima['whatsapp'] == '081234567890'
+
+
+def _id_terakhir(tenant_id):
+    with pos_db.get_conn() as conn:
+        row = conn.execute(
+            'SELECT id FROM pos_transaksi WHERE tenant_id = ? ORDER BY id DESC LIMIT 1', (tenant_id,)
+        ).fetchone()
+    return row['id']
