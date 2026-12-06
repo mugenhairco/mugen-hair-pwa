@@ -217,7 +217,7 @@ const PagePos = (() => {
       // pesan juga disederhanakan supaya mudah dipahami kasir.
       if (!(await MugenUI.confirmModal({
         title: "Hapus Data Pemulihan?",
-        message: "Pastikan transaksi sebelumnya sudah selesai dulu ya.",
+        message: "Pastikan transaksi sebelumnya sudah selesai.",
         confirmText: "Hapus", danger: true,
       }))) return;
       try { _hapusCheckout("pos"); info.remove(); } catch (_) { errorBox.textContent = "Data pemulihan tidak dapat dihapus."; }

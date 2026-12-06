@@ -1941,7 +1941,9 @@
 // terlihat kasar/tidak terpercaya -- "gentlemen.rivoirsett.com says") --
 // window.confirm() diganti MugenUI.confirmModal() (modal kustom, pola
 // sama dipakai seluruh app ini), pesannya juga disederhanakan.
-const ASSET_VERSION = "438";
+// v438 -> v439: PERMINTAAN Owner -- pesan modal "Hapus Data Pemulihan?"
+// dipersingkat lagi jadi "Pastikan transaksi sebelumnya sudah selesai."
+const ASSET_VERSION = "439";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
