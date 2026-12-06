@@ -1036,8 +1036,7 @@ const PageBookPublic = (() => {
           "Transfer PERSIS sejumlah Total Payment di bawah ke nomor Virtual Account ini lewat m-banking/ATM."));
       } else if (hasil.channel === "qris") {
         if (hasil.qr_url) {
-          kontenItems.push(MugenUI.el("div", { class: "book-qris-wrap" },
-            MugenUI.el("img", { src: hasil.qr_url, class: "book-qris-img", alt: "QRIS" })));
+          kontenItems.push(MugenUI.qrisGatewayFrame(hasil.qr_url));
           kontenItems.push(MugenUI.el("div", { class: "subtitle", style: "margin-top:8px;" },
             "Scan kode QR di atas lewat app e-wallet/m-banking mana pun yang mendukung QRIS."));
         } else if (hasil.qr_content) {
@@ -2094,8 +2093,7 @@ const PageBookPublic = (() => {
             "Transfer PERSIS sejumlah Total Payment di bawah ke nomor Virtual Account ini lewat m-banking/ATM."));
         } else if (r.channel === "qris") {
           if (r.qr_url) {
-            items.push(MugenUI.el("div", { class: "book-qris-wrap" },
-              MugenUI.el("img", { src: r.qr_url, class: "book-qris-img", alt: "QRIS" })));
+            items.push(MugenUI.qrisGatewayFrame(r.qr_url));
             items.push(MugenUI.el("div", { class: "subtitle", style: "margin-top:8px;" },
               "Scan kode QR di atas lewat app e-wallet/m-banking mana pun yang mendukung QRIS."));
           } else if (r.qr_content) {

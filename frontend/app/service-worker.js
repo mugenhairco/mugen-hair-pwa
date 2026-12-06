@@ -1921,7 +1921,14 @@
 // Cash -- dikosongkan berarti uang pas, transaksi tetap bisa
 // diselesaikan (sebelumnya terblokir validasi "kurang dari total"
 // karena input kosong dibaca sebagai 0).
-const ASSET_VERSION = "435";
+// v435 -> v436: PERMINTAAN Owner -- QRIS Payment Gateway (dinamis Faspay
+// SNAP) sekarang tampil dengan frame khas QRIS pada umumnya (header
+// hitam "QRIS" + footer "Scan pakai aplikasi apapun") -- TANPA nama
+// toko/Rivoir sama sekali. Helper baru MugenUI.qrisGatewayFrame() (ui.js)
+// + CSS .book-qris-frame (style.css), dipakai di 5 titik render QRIS
+// gateway (pos.js x2, booking.js, book_public.js x2). QRIS manual upload
+// Super Admin TIDAK disentuh, tetap polos seperti sebelumnya.
+const ASSET_VERSION = "436";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --

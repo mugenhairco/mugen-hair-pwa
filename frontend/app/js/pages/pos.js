@@ -1047,8 +1047,7 @@ const PagePos = (() => {
         items.push(MugenUI.el("div", { style: "font-size:22px;font-weight:700;letter-spacing:1px;text-align:center;margin-top:4px;" },
           r.va_number || "-"));
       } else if (r.qr_url) {
-        items.push(MugenUI.el("div", { class: "book-qris-wrap" },
-          MugenUI.el("img", { src: r.qr_url, class: "book-qris-img", alt: "QRIS" })));
+        items.push(MugenUI.qrisGatewayFrame(r.qr_url));
       } else if (r.qr_content) {
         const btnBuka = MugenUI.el("button", { type: "button", class: "book-download-qris-btn" }, "Buka Halaman QRIS");
         btnBuka.addEventListener("click", () => window.open(r.qr_content, "_blank"));
@@ -1842,11 +1841,7 @@ const PagePos = (() => {
         items.push(MugenUI.el("div", { style: "font-size:20px;font-weight:700;letter-spacing:1px;text-align:center;margin-top:4px;" },
           r.va_number || "-"));
       } else if (r.qr_url) {
-        // BUGFIX sama seperti renderMenungguManual() di atas -- bungkus
-        // .book-qris-wrap supaya QR Payment Gateway juga tidak melebar
-        // penuh di kartu Draft yang kecil ini.
-        items.push(MugenUI.el("div", { class: "book-qris-wrap" },
-          MugenUI.el("img", { src: r.qr_url, class: "book-qris-img", alt: "QRIS" })));
+        items.push(MugenUI.qrisGatewayFrame(r.qr_url));
       } else if (r.qr_content) {
         const btnBuka = MugenUI.el("button", { type: "button", class: "book-download-qris-btn" }, "Buka Halaman QRIS");
         btnBuka.addEventListener("click", () => window.open(r.qr_content, "_blank"));

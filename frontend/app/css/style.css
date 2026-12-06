@@ -3071,6 +3071,28 @@ body.book-public-active {
   border: 1px solid var(--border);
 }
 
+/* PERMINTAAN Owner: QRIS Payment Gateway (dinamis Faspay SNAP) tampil
+   dengan frame khas QRIS pada umumnya (header "QRIS" + footer "Scan pakai
+   aplikasi apapun") -- TANPA nama toko/Rivoir, murni elemen generik.
+   .book-qris-frame membungkus header+gambar+footer jadi SATU kartu (border/
+   shadow/radius pindah ke sini, overflow:hidden supaya sudut header/footer
+   ikut membulat rapi), .book-qris-img di dalamnya kehilangan border/shadow/
+   radius/padding sendiri (dipakai .book-qris-wrap POLOS juga, QRIS manual
+   upload -- TIDAK disentuh, tetap seperti sebelumnya). Lihat MugenUI.
+   qrisGatewayFrame() di ui.js untuk pemakaiannya. */
+.book-qris-frame {
+  border-radius: var(--book-radius-sm); box-shadow: var(--book-shadow-soft);
+  border: 1px solid var(--border); overflow: hidden; background: #fff;
+}
+.book-qris-frame .book-qris-img { border: none; box-shadow: none; border-radius: 0; padding: 14px 10px 6px; }
+.book-qris-frame-header {
+  background: #000; color: #fff; font-weight: 800; letter-spacing: 1px;
+  font-size: 15px; text-align: center; padding: 8px 0;
+}
+.book-qris-frame-footer {
+  color: var(--text-dim); font-size: 11px; text-align: center; padding: 2px 8px 10px;
+}
+
 /* REVISI: tombol "Download QRIS" -- desain modern (aksen solid + ikon +
    hover terangkat + ripple saat ditekan), konsisten dengan token warna
    .btn-primary yang sudah ada (bukan warna baru). */
