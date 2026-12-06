@@ -201,7 +201,7 @@ const PagePos = (() => {
     if (!pending) return;
     const info = MugenUI.el("div", { class: "card", style: "margin-top:12px;" },
       "Checkout sebelumnya masih tersimpan. Pulihkan untuk melanjutkan dengan kunci yang sama. Periksa pembayaran sebelum memulai checkout lain.");
-    const pulih = MugenUI.el("button", { type: "button" }, "Pulihkan Checkout");
+    const pulih = MugenUI.el("button", { class: "btn-primary", type: "button", style: "width:100%;margin-top:12px;" }, "Pulihkan Checkout");
     pulih.addEventListener("click", async () => {
       try {
         const payload = JSON.parse(pending.serialized);
@@ -209,7 +209,7 @@ const PagePos = (() => {
         onPulih(hasil, payload);
       } catch (e) { errorBox.textContent = e.message; }
     });
-    const selesai = MugenUI.el("button", { type: "button" }, "Saya sudah memeriksa checkout sebelumnya");
+    const selesai = MugenUI.el("button", { type: "button", class: "text-link-aksi", style: "display:block;margin-top:10px;" }, "Saya sudah memeriksa checkout sebelumnya");
     selesai.addEventListener("click", () => {
       if (!window.confirm("Pastikan transaksi dan pembayaran sebelumnya sudah diperiksa dan ditangani. Hapus data pemulihan di browser ini?")) return;
       try { _hapusCheckout("pos"); info.remove(); } catch (_) { errorBox.textContent = "Data pemulihan tidak dapat dihapus."; }
@@ -995,7 +995,8 @@ const PagePos = (() => {
       body.appendChild(MugenUI.el("h2", {}, "Menunggu Pembayaran (QRIS)"));
       const items = [];
       if (pengaturan.qris_url) {
-        items.push(MugenUI.el("img", { src: MUGEN_API_BASE + pengaturan.qris_url, class: "book-qris-img", alt: "QRIS" }));
+        items.push(MugenUI.el("div", { class: "book-qris-wrap" },
+          MugenUI.el("img", { src: MUGEN_API_BASE + pengaturan.qris_url, class: "book-qris-img", alt: "QRIS" })));
       } else {
         items.push(MugenUI.el("div", { class: "subtitle" }, "Foto QRIS belum diunggah Superadmin."));
       }
@@ -1046,7 +1047,7 @@ const PagePos = (() => {
         items.push(MugenUI.el("div", { style: "font-size:22px;font-weight:700;letter-spacing:1px;text-align:center;margin-top:4px;" },
           r.va_number || "-"));
       } else if (r.qr_url) {
-        items.push(MugenUI.el("img", { src: r.qr_url, class: "book-qris-img", alt: "QRIS" }));
+        items.push(MugenUI.qrisGatewayFrame(r.qr_url));
       } else if (r.qr_content) {
         const btnBuka = MugenUI.el("button", { type: "button", class: "book-download-qris-btn" }, "Buka Halaman QRIS");
         btnBuka.addEventListener("click", () => window.open(r.qr_content, "_blank"));
@@ -1060,8 +1061,17 @@ const PagePos = (() => {
       // tapi di Kasir kasusnya beda: kasir berdiri di situ, kalau sadar
       // salah input harus bisa langsung batalkan tanpa menunggu kedaluwarsa.
       const btnBatalkan = MugenUI.el("button", { type: "button", style: "margin-top:12px;margin-left:8px;" }, "Batalkan");
+      // PERMINTAAN Owner (antisipasi race "customer sudah scan & bayar tepat
+      // sebelum Kasir klik Batalkan, notifikasi dari gateway belum sempat
+      // masuk" -- lihat pos_db.py::batalkan_pos()): tombol Batalkan DIKUNCI
+      // sampai Kasir cek status pembayaran ke provider dulu lewat tombol
+      // "Saya Sudah Bayar" (endpoint /cek-ulang) MINIMAL SEKALI, supaya
+      // tidak membatalkan transaksi yang ternyata sudah lunas tanpa sadar.
+      btnBatalkan.disabled = true; // JANGAN pernah kirim disabled:false (lihat catatan atribut boolean el())
+      const hintBatalkanEl = MugenUI.el("div", { class: "subtitle", style: "font-size:11px;margin-top:4px;" },
+        'Klik "Saya Sudah Bayar" dulu untuk cek status sebelum bisa membatalkan.');
       body.appendChild(MugenUI.el("div", { class: "card" }, [
-        MugenUI.el("div", { style: "text-align:center;" }, [statusLabelEl, MugenUI.el("div", {}, [btnSudahBayar, btnBatalkan])]),
+        MugenUI.el("div", { style: "text-align:center;" }, [statusLabelEl, MugenUI.el("div", {}, [btnSudahBayar, btnBatalkan]), hintBatalkanEl]),
         MugenUI.el("hr"),
         MugenUI.el("div", { style: "text-align:center;" }, items),
         MugenUI.el("hr"),
@@ -1108,6 +1118,8 @@ const PagePos = (() => {
             () => MugenApi.post(`/api/pos/transaksi/${r.id}/cek-ulang`));
           if (!terapkanStatus(status)) {
             statusLabelEl.textContent = "Pembayaran belum terdeteksi -- coba lagi setelah selesai bayar.";
+            btnBatalkan.disabled = false;
+            hintBatalkanEl.textContent = "Status sudah dicek ke provider -- Batalkan sekarang aman dipakai.";
           }
         } catch (e) {
           MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
@@ -1155,15 +1167,21 @@ const PagePos = (() => {
       body.appendChild(MugenUI.el("div", { class: "card" }, [barisTotal()]));
 
       body.appendChild(MugenUI.el("label", { style: "margin-top:12px;" }, "Uang Diterima"));
-      const inputUang = MugenUI.el("input", { type: "text", style: "width:100%;font-size:18px;" });
+      const inputUang = MugenUI.el("input", { type: "text", style: "width:100%;font-size:18px;", placeholder: "Kosongkan jika uang pas" });
       MugenUI.attachNumericKeypad(inputUang, { rupiah: true });
       body.appendChild(inputUang);
 
       const kembalianBox = MugenUI.el("div", { style: "margin-top:8px;font-weight:700;" });
       body.appendChild(kembalianBox);
+      // PERMINTAAN Owner: Kasir TIDAK wajib isi "Uang Diterima" -- dikosongkan
+      // berarti uang pas (sejumlah total), transaksi tetap bisa diselesaikan
+      // tanpa diblokir. Dulu input kosong dibaca MugenUI.parseAngka("")=0,
+      // selalu kena validasi "kurang dari total".
+      function _diterima() {
+        return inputUang.value.trim() === "" ? totalHarga() : MugenUI.parseAngka(inputUang.value);
+      }
       function renderKembalian() {
-        const diterima = MugenUI.parseAngka(inputUang.value);
-        const sisa = diterima - totalHarga();
+        const sisa = _diterima() - totalHarga();
         kembalianBox.className = sisa >= 0 ? "subtitle" : "login-error";
         kembalianBox.textContent = sisa >= 0
           ? `Kembalian: ${MugenUI.formatRupiah(sisa)}`
@@ -1179,7 +1197,7 @@ const PagePos = (() => {
         "Selesaikan Transaksi");
       btnSelesai.addEventListener("click", async () => {
         errorBox.textContent = "";
-        const diterima = MugenUI.parseAngka(inputUang.value);
+        const diterima = _diterima();
         if (diterima < totalHarga()) { errorBox.textContent = "Uang diterima kurang dari total pembayaran."; return; }
         try {
           const hasil = await MugenUI.withButtonLoading(btnSelesai,
@@ -1834,11 +1852,7 @@ const PagePos = (() => {
         items.push(MugenUI.el("div", { style: "font-size:20px;font-weight:700;letter-spacing:1px;text-align:center;margin-top:4px;" },
           r.va_number || "-"));
       } else if (r.qr_url) {
-        // BUGFIX sama seperti renderMenungguManual() di atas -- bungkus
-        // .book-qris-wrap supaya QR Payment Gateway juga tidak melebar
-        // penuh di kartu Draft yang kecil ini.
-        items.push(MugenUI.el("div", { class: "book-qris-wrap" },
-          MugenUI.el("img", { src: r.qr_url, class: "book-qris-img", alt: "QRIS" })));
+        items.push(MugenUI.qrisGatewayFrame(r.qr_url));
       } else if (r.qr_content) {
         const btnBuka = MugenUI.el("button", { type: "button", class: "book-download-qris-btn" }, "Buka Halaman QRIS");
         btnBuka.addEventListener("click", () => window.open(r.qr_content, "_blank"));
@@ -1846,8 +1860,13 @@ const PagePos = (() => {
       }
       const btnSudahBayar = MugenUI.el("button", { type: "button", style: "margin-top:12px;" }, "Saya Sudah Bayar");
       const btnBatalkanTx = MugenUI.el("button", { type: "button", style: "margin-top:12px;margin-left:8px;" }, "Batalkan");
+      // PERMINTAAN Owner -- lihat komentar lengkap di renderWaitingGateway()
+      // non-draft di atas: dikunci sampai Kasir cek status ke provider dulu.
+      btnBatalkanTx.disabled = true; // JANGAN pernah kirim disabled:false (lihat catatan atribut boolean el())
+      const hintBatalkanEl = MugenUI.el("div", { class: "subtitle", style: "font-size:11px;margin-top:4px;" },
+        'Klik "Saya Sudah Bayar" dulu untuk cek status sebelum bisa membatalkan.');
       container.appendChild(MugenUI.el("div", { class: "card" }, [
-        MugenUI.el("div", { style: "text-align:center;" }, [statusLabelEl, MugenUI.el("div", {}, [btnSudahBayar, btnBatalkanTx])]),
+        MugenUI.el("div", { style: "text-align:center;" }, [statusLabelEl, MugenUI.el("div", {}, [btnSudahBayar, btnBatalkanTx]), hintBatalkanEl]),
         MugenUI.el("hr"),
         MugenUI.el("div", { style: "text-align:center;" }, items),
         MugenUI.el("hr"),
@@ -1894,6 +1913,8 @@ const PagePos = (() => {
             () => MugenApi.post(`/api/pos/transaksi/${r.id}/cek-ulang`));
           if (!terapkanStatus(status)) {
             statusLabelEl.textContent = "Pembayaran belum terdeteksi -- coba lagi setelah selesai bayar.";
+            btnBatalkanTx.disabled = false;
+            hintBatalkanEl.textContent = "Status sudah dicek ke provider -- Batalkan sekarang aman dipakai.";
           }
         } catch (e) {
           MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
@@ -1931,14 +1952,19 @@ const PagePos = (() => {
       container.appendChild(MugenUI.el("h3", {}, "Pembayaran Cash"));
       container.appendChild(MugenUI.el("div", { class: "card" }, [barisTotalDraft()]));
       container.appendChild(MugenUI.el("label", { style: "margin-top:8px;" }, "Uang Diterima"));
-      const inputUang = MugenUI.el("input", { type: "text", style: "width:100%;font-size:18px;" });
+      const inputUang = MugenUI.el("input", { type: "text", style: "width:100%;font-size:18px;", placeholder: "Kosongkan jika uang pas" });
       MugenUI.attachNumericKeypad(inputUang, { rupiah: true });
       container.appendChild(inputUang);
       const kembalianBox = MugenUI.el("div", { style: "margin-top:8px;font-weight:700;" });
       container.appendChild(kembalianBox);
+      // PERMINTAAN Owner: Kasir TIDAK wajib isi "Uang Diterima" -- dikosongkan
+      // berarti uang pas (sejumlah total), pola SAMA PERSIS renderBayarCash()
+      // non-draft di atas (lihat komentar lengkap di sana).
+      function _diterima() {
+        return inputUang.value.trim() === "" ? totalHarga() : MugenUI.parseAngka(inputUang.value);
+      }
       function renderKembalian() {
-        const diterima = MugenUI.parseAngka(inputUang.value);
-        const sisa = diterima - totalHarga();
+        const sisa = _diterima() - totalHarga();
         kembalianBox.className = sisa >= 0 ? "subtitle" : "login-error";
         kembalianBox.textContent = sisa >= 0
           ? `Kembalian: ${MugenUI.formatRupiah(sisa)}`
@@ -1952,7 +1978,7 @@ const PagePos = (() => {
         "Selesaikan Transaksi");
       btnSelesai.addEventListener("click", async () => {
         errorBox.textContent = "";
-        const diterima = MugenUI.parseAngka(inputUang.value);
+        const diterima = _diterima();
         if (diterima < totalHarga()) { errorBox.textContent = "Uang diterima kurang dari total pembayaran."; return; }
         try {
           const hasil = await MugenUI.withButtonLoading(btnSelesai,

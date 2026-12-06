@@ -1900,7 +1900,43 @@
 // non-gateway -- selaras dengan pos_db.py yang sekarang membedakan
 // ValueError/GatewayRequestError (definitif) dari kegagalan genuinely
 // ambigu (409).
-const ASSET_VERSION = "433";
+// v433 -> v434: RAPIKAN tampilan _opsiPemulihanCheckout() (kartu "Pulihkan
+// Checkout") -- sebelumnya 2 tombol default menempel langsung di teks,
+// berantakan/mepet di layar lebar. "Pulihkan Checkout" sekarang
+// btn-primary full-width (pola SAMA persis btnLanjut/btnBuat di file
+// yang sama), "Saya sudah memeriksa checkout sebelumnya" jadi link teks
+// (.text-link-aksi, pola SAMA dipakai "Draft Baru"/"Batal") di baris
+// terpisah di bawahnya.
+// v434 -> v435: BUGFIX (laporan Owner: gambar QRIS -- manual MAUPUN
+// payment gateway -- tampil BESAR SEKALI di laptop/tablet, HP aman) --
+// akar masalah: `.book-qris-img` sendiri width:100% TANPA max-width,
+// pembatas 240px cuma datang dari pembungkus `.book-qris-wrap`, tapi
+// beberapa titik render (pos.js fase "bayar" non-draft x2, booking.js
+// kasir mandiri, book_public.js booking publik x3) TIDAK membungkusnya
+// -- jadi ikut lebar penuh container (bisa 800px+ di layar lebar).
+// Dibungkus `.book-qris-wrap` di SEMUA titik, konsisten dengan pola yang
+// sudah benar di fase draft POS. Diverifikasi lewat harness Playwright
+// lokal: lebar gambar 868px -> 240px setelah dibungkus.
+// pos.js juga: Kasir TIDAK lagi wajib isi "Uang Diterima" di pembayaran
+// Cash -- dikosongkan berarti uang pas, transaksi tetap bisa
+// diselesaikan (sebelumnya terblokir validasi "kurang dari total"
+// karena input kosong dibaca sebagai 0).
+// v435 -> v436: PERMINTAAN Owner -- QRIS Payment Gateway (dinamis Faspay
+// SNAP) sekarang tampil dengan frame khas QRIS pada umumnya (header
+// hitam "QRIS" + footer "Scan pakai aplikasi apapun") -- TANPA nama
+// toko/Rivoir sama sekali. Helper baru MugenUI.qrisGatewayFrame() (ui.js)
+// + CSS .book-qris-frame (style.css), dipakai di 5 titik render QRIS
+// gateway (pos.js x2, booking.js, book_public.js x2). QRIS manual upload
+// Super Admin TIDAK disentuh, tetap polos seperti sebelumnya.
+// v436 -> v437: PERMINTAAN Owner (antisipasi race "customer sudah scan &
+// bayar tepat sebelum Kasir klik Batalkan, notifikasi gateway belum
+// sempat masuk" -- lihat BUGFIX pos_db.py::batalkan_pos()): tombol
+// "Batalkan" di layar Menunggu Konfirmasi Pembayaran Payment Gateway POS
+// sekarang DIKUNCI (disabled) sampai Kasir cek status ke provider dulu
+// lewat tombol "Saya Sudah Bayar" (endpoint /cek-ulang) MINIMAL SEKALI --
+// keterangan kecil di bawah tombol menjelaskan supaya kasir tidak
+// bingung kenapa tombolnya tidak bisa diklik.
+const ASSET_VERSION = "437";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --

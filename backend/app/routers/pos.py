@@ -43,6 +43,11 @@ def ambil_pengaturan(user: dict = Depends(require_menu_read("pos"))):
     awal (cache penuh di frontend, TANPA loading lagi tiap pindah langkah
     pilih Barber/Service/Produk, pola SAMA PERSIS wizard booking publik)."""
     tenant_id = user["tenant_id"]
+    # PERMINTAAN Owner (lihat pos_db.py::batalkan_pos_gateway_kedaluwarsa()):
+    # titik pemicu kedua -- SETIAP kali Kasir membuka/pindah ke tab Kasir
+    # POS ikut membersihkan transaksi Payment Gateway tenant ini yang sudah
+    # lewat 15 menit & belum dibayar. Lazy, tanpa cron.
+    pos_db.batalkan_pos_gateway_kedaluwarsa(tenant_id=tenant_id)
     payment_settings = booking_db.get_payment_settings(tenant_id=tenant_id)
     # PERMINTAAN Owner: Cash untuk POS adalah toggle TERPISAH dari Cash
     # untuk Booking publik (lihat pos_db.get_pos_cash_aktif()) -- qris/
@@ -162,11 +167,22 @@ def batalkan_pos(pos_id: int, user: dict = Depends(require_permission("izin_pos_
     (SAMA PERSIS fungsi yang sudah ada untuk cascade webhook gagal/
     kedaluwarsa) -- no-op (balas apa adanya) kalau transaksi ini TERNYATA
     sudah lunas/batal duluan (race jarang: customer sempat bayar tepat
-    sebelum Kasir klik Batalkan), bukan dianggap error."""
+    sebelum Kasir klik Batalkan), bukan dianggap error.
+
+    BUGFIX (laporan Owner: "payment gateway tidak bisa dibatalkan sama
+    sekali, padahal customer belum scan/bayar"): endpoint ini SEBELUMNYA
+    menolak dengan 409 SETIAP transaksi gateway yang masih 'menunggu' --
+    PERSIS satu-satunya status yang kasir ingin batalkan, jadi tombol
+    "Batalkan" untuk gateway TIDAK PERNAH bisa dipakai sama sekali. Guard
+    itu ditambahkan PR "Pencegahan transaksi POS ganda" sebagai jaring
+    pengaman SEMENTARA karena pos_db.batalkan_pos() saat itu belum benar2
+    menandai transaksi gateway-nya batal (cuma di komentar, kodenya belum
+    ditulis) -- fix ASLI sekarang BARU benar2 diimplementasikan di
+    pos_db.batalkan_pos() itu sendiri (reuse pola booking_db.py::
+    batalkan_booking() yang sudah lama terbukti aman), jadi guard di sini
+    sudah tidak perlu lagi -- DIHAPUS."""
     pos = pos_db.get_pos_transaksi(pos_id)
     _pastikan_pos_tenant_sama(user, pos)
-    if pos["metode_pembayaran"] == "gateway" and pos["status"] == "menunggu":
-        raise HTTPException(status_code=409, detail="Pembayaran gateway tidak dapat dibatalkan secara lokal; periksa status provider dan hubungi operator.")
     hasil = pos_db.batalkan_pos(pos_id)
     # FITUR "Rekap tidak refresh, cuma tambah baris diam-diam": race jarang
     # di atas (customer bayar tepat sebelum Kasir klik Batalkan) bisa

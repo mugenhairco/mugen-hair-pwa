@@ -1130,6 +1130,21 @@ const MugenUI = (() => {
     }, singkatan);
   }
 
+  // PERMINTAAN Owner: QRIS Payment Gateway (dibuat dinamis Faspay SNAP,
+  // BEDA dari QRIS manual upload Super Admin yang tetap pakai .book-qris-wrap
+  // polos + nama merchant di bawahnya) tampil dengan frame khas QRIS pada
+  // umumnya (header "QRIS" + footer "Scan pakai aplikasi apapun") -- TANPA
+  // nama toko/Rivoir sama sekali, murni elemen generik. Satu helper dipakai
+  // di pos.js, booking.js, book_public.js supaya desainnya konsisten &
+  // cukup diubah di SATU tempat.
+  function qrisGatewayFrame(qrUrl) {
+    return el("div", { class: "book-qris-wrap book-qris-frame" }, [
+      el("div", { class: "book-qris-frame-header" }, "QRIS"),
+      el("img", { src: qrUrl, class: "book-qris-img", alt: "QRIS" }),
+      el("div", { class: "book-qris-frame-footer" }, "Scan pakai aplikasi apapun"),
+    ]);
+  }
+
   // Nama bank LENGKAP untuk customer (lihat catatan _BANK_BRAND di atas) --
   // `fallbackLabel` (label mentah dari backend) dipakai HANYA kalau kode
   // banknya belum ada di peta (bank baru yang Super Admin aktifkan sebelum
@@ -1592,7 +1607,7 @@ const MugenUI = (() => {
     themeSwitch, confirmModal, infoModal, bukaMenuAksi, buatNomorTransaksi,
     skeleton, refreshInto, withButtonLoading, tabs, emptyState, errorState, pageTitle, ambilQueryHash,
     loadingRing, pindahkanLoadingKeSamping,
-    isoHariIniWib, tambahHariWib, awalBulanWib, bankLogoBadge, bankNamaLengkap,
+    isoHariIniWib, tambahHariWib, awalBulanWib, bankLogoBadge, bankNamaLengkap, qrisGatewayFrame,
     attachNumericKeypad, dropdownSelect, selectIcon, dateRangePicker, morphDariTombol,
   };
 })();

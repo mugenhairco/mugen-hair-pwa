@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta
 from threading import Barrier
 
 import pytest
@@ -159,6 +160,124 @@ def test_gateway_qris_uses_tenant_own_whatsapp(single_tenant, monkeypatch):
         metode_pembayaran='gateway', channel='qris',
     )
     assert diterima['whatsapp'] == '081234567890'
+
+
+def test_batalkan_pos_gateway_menunggu_sekarang_bisa_dibatalkan(single_tenant, monkeypatch):
+    """BUGFIX (laporan Owner: "payment gateway tidak bisa dibatalkan sama
+    sekali, padahal customer belum bayar/scan QR"): SEBELUM perbaikan ini,
+    routers/pos.py::batalkan_pos() menolak dengan 409 SETIAP transaksi
+    gateway yang masih 'menunggu' -- justru SATU-SATUNYA status yang kasir
+    ingin batalkan, jadi tombol "Batalkan" untuk gateway TIDAK PERNAH bisa
+    dipakai sama sekali. Guard 409 itu dihapus; pos_db.batalkan_pos()
+    sekarang benar-benar menandai transaksi gateway terkait jadi CANCELLED
+    juga (reuse pola booking_db.py::batalkan_booking() yang sudah lama
+    terbukti aman di produksi), bukan cuma mengubah pos_transaksi.status
+    seperti sebelumnya (comment lama mengklaim fix ini sudah ada, padahal
+    kodenya belum pernah ditulis)."""
+    tenant = single_tenant['tenant_id']
+    barber = db.add_barber('BatalGateway', tenant_id=tenant)
+    service = db.add_service('BatalGateway service', 50000, tenant_id=tenant)
+    monkeypatch.setattr(pos_db.payment_provider_client, 'buat_transaksi',
+                         lambda *a, **kw: {'qr_url': 'https://example.test/qr.png'})
+
+    pos = pos_db.buat_transaksi(
+        tenant, jasa_items=[{'barber_id': barber, 'service_ids': [service], 'tips': 0}],
+        metode_pembayaran='gateway', channel='qris',
+    )
+    assert pos['status'] == 'menunggu'
+    snap_sebelum = snap_payment_db.get_transaksi_terkini_untuk_pos(pos['id'])
+    assert snap_sebelum['status'] in (snap_payment_db.STATUS_CREATED, snap_payment_db.STATUS_PENDING)
+
+    hasil = pos_db.batalkan_pos(pos['id'])
+    assert hasil['status'] == 'batal'
+    snap_sesudah = snap_payment_db.get_transaksi_terkini_untuk_pos(pos['id'])
+    assert snap_sesudah['status'] == snap_payment_db.STATUS_CANCELLED
+
+    # Idempotent -- panggil lagi aman, tidak error, tetap batal.
+    hasil2 = pos_db.batalkan_pos(pos['id'])
+    assert hasil2['status'] == 'batal'
+
+
+def test_batalkan_pos_tidak_menimpa_snap_yang_sudah_paid(single_tenant, monkeypatch):
+    """Race jarang: webhook PAID menang lebih dulu menandai snap PAID
+    SEBELUM pos_transaksi sempat ikut ditandai 'lunas' (jendela sempit
+    antara DUA update terpisah) -- batalkan_pos() TIDAK BOLEH menimpa
+    status PAID itu jadi CANCELLED. Dijamin oleh snap_payment_db.
+    update_status() SENDIRI (lihat STATUS_FINAL) -- bukan guard tambahan
+    di batalkan_pos()."""
+    tenant = single_tenant['tenant_id']
+    barber = db.add_barber('BatalRace', tenant_id=tenant)
+    service = db.add_service('BatalRace service', 50000, tenant_id=tenant)
+    monkeypatch.setattr(pos_db.payment_provider_client, 'buat_transaksi',
+                         lambda *a, **kw: {'qr_url': 'https://example.test/qr.png'})
+
+    pos = pos_db.buat_transaksi(
+        tenant, jasa_items=[{'barber_id': barber, 'service_ids': [service], 'tips': 0}],
+        metode_pembayaran='gateway', channel='qris',
+    )
+    snap = snap_payment_db.get_transaksi_terkini_untuk_pos(pos['id'])
+    snap_payment_db.update_status(snap['id'], snap_payment_db.STATUS_PAID, sumber='webhook')
+
+    hasil = pos_db.batalkan_pos(pos['id'])
+    assert hasil['status'] == 'batal'  # pos_transaksi tetap ditandai batal (CAS lokal menang)
+    snap_sesudah = snap_payment_db.get_transaksi_terkini_untuk_pos(pos['id'])
+    assert snap_sesudah['status'] == snap_payment_db.STATUS_PAID  # TAPI snap TIDAK ditimpa CANCELLED
+
+
+def _mundurkan_created_at_snap(snap_id, menit):
+    with pos_db.get_conn() as conn:
+        baru = (datetime.now() - timedelta(minutes=menit)).isoformat(timespec='seconds')
+        conn.execute('UPDATE snap_payment_transactions SET created_at = ? WHERE id = ?', (baru, snap_id))
+
+
+def test_batalkan_pos_gateway_kedaluwarsa_lazy_sweep(single_tenant, monkeypatch):
+    """PERMINTAAN Owner (antisipasi Kasir klik Batalkan/pindah tab/pindah
+    menu lain saat Payment Gateway POS belum dibayar customer, transaksinya
+    ditinggal begitu saja): transaksi gateway POS yang sudah lewat
+    GATEWAY_EXPIRE_MENIT & masih 'menunggu' harus ikut dibatalkan begitu
+    fungsi lazy-sweep dipanggil -- pola SAMA PERSIS booking_db.py::
+    batalkan_booking_gateway_kedaluwarsa()."""
+    tenant = single_tenant['tenant_id']
+    barber = db.add_barber('Kedaluwarsa', tenant_id=tenant)
+    service = db.add_service('Kedaluwarsa service', 50000, tenant_id=tenant)
+    monkeypatch.setattr(pos_db.payment_provider_client, 'buat_transaksi',
+                         lambda *a, **kw: {'qr_url': 'https://example.test/qr.png'})
+
+    # Transaksi "lama" -- dibuat, lalu created_at snap-nya dimundurkan 16
+    # menit (lewat GATEWAY_EXPIRE_MENIT=15). BELUM ada checkout lain yang
+    # dibuat sesudahnya, jadi ini murni menguji pemanggilan EKSPLISIT.
+    pos_lama = pos_db.buat_transaksi(
+        tenant, jasa_items=[{'barber_id': barber, 'service_ids': [service], 'tips': 0}],
+        metode_pembayaran='gateway', channel='qris',
+    )
+    snap_lama = snap_payment_db.get_transaksi_terkini_untuk_pos(pos_lama['id'])
+    _mundurkan_created_at_snap(snap_lama['id'], pos_db.GATEWAY_EXPIRE_MENIT + 1)
+
+    jumlah = pos_db.batalkan_pos_gateway_kedaluwarsa(tenant_id=tenant)
+    assert jumlah == 1
+    assert pos_db.get_pos_transaksi(pos_lama['id'])['status'] == 'batal'
+    snap_lama_sesudah = snap_payment_db.get_transaksi_terkini_untuk_pos(pos_lama['id'])
+    assert snap_lama_sesudah['status'] == snap_payment_db.STATUS_EXPIRED
+
+    # Transaksi "baru" -- BELUM lewat 15 menit, TIDAK boleh ikut tersapu.
+    pos_baru = pos_db.buat_transaksi(
+        tenant, jasa_items=[{'barber_id': barber, 'service_ids': [service], 'tips': 0}],
+        metode_pembayaran='gateway', channel='qris',
+    )
+    assert pos_db.get_pos_transaksi(pos_baru['id'])['status'] == 'menunggu'
+    snap_baru = snap_payment_db.get_transaksi_terkini_untuk_pos(pos_baru['id'])
+    assert snap_baru['status'] in (snap_payment_db.STATUS_CREATED, snap_payment_db.STATUS_PENDING)
+
+    # Sekarang mundurkan pos_baru juga, lalu buat checkout LAIN (metode
+    # cash) -- buat_transaksi() SENDIRI memanggil sweep ini di awal (titik
+    # pemicu pertama), jadi pos_baru harus ikut terbersihkan TANPA perlu
+    # memanggil fungsi sweep-nya secara eksplisit lagi.
+    _mundurkan_created_at_snap(snap_baru['id'], pos_db.GATEWAY_EXPIRE_MENIT + 1)
+    pos_db.buat_transaksi(
+        tenant, jasa_items=[{'barber_id': barber, 'service_ids': [service], 'tips': 0}],
+        metode_pembayaran='cash',
+    )
+    assert pos_db.get_pos_transaksi(pos_baru['id'])['status'] == 'batal'
 
 
 def _id_terakhir(tenant_id):
