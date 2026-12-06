@@ -1907,7 +1907,21 @@
 // yang sama), "Saya sudah memeriksa checkout sebelumnya" jadi link teks
 // (.text-link-aksi, pola SAMA dipakai "Draft Baru"/"Batal") di baris
 // terpisah di bawahnya.
-const ASSET_VERSION = "434";
+// v434 -> v435: BUGFIX (laporan Owner: gambar QRIS -- manual MAUPUN
+// payment gateway -- tampil BESAR SEKALI di laptop/tablet, HP aman) --
+// akar masalah: `.book-qris-img` sendiri width:100% TANPA max-width,
+// pembatas 240px cuma datang dari pembungkus `.book-qris-wrap`, tapi
+// beberapa titik render (pos.js fase "bayar" non-draft x2, booking.js
+// kasir mandiri, book_public.js booking publik x3) TIDAK membungkusnya
+// -- jadi ikut lebar penuh container (bisa 800px+ di layar lebar).
+// Dibungkus `.book-qris-wrap` di SEMUA titik, konsisten dengan pola yang
+// sudah benar di fase draft POS. Diverifikasi lewat harness Playwright
+// lokal: lebar gambar 868px -> 240px setelah dibungkus.
+// pos.js juga: Kasir TIDAK lagi wajib isi "Uang Diterima" di pembayaran
+// Cash -- dikosongkan berarti uang pas, transaksi tetap bisa
+// diselesaikan (sebelumnya terblokir validasi "kurang dari total"
+// karena input kosong dibaca sebagai 0).
+const ASSET_VERSION = "435";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --

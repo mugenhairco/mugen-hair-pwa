@@ -995,7 +995,8 @@ const PagePos = (() => {
       body.appendChild(MugenUI.el("h2", {}, "Menunggu Pembayaran (QRIS)"));
       const items = [];
       if (pengaturan.qris_url) {
-        items.push(MugenUI.el("img", { src: MUGEN_API_BASE + pengaturan.qris_url, class: "book-qris-img", alt: "QRIS" }));
+        items.push(MugenUI.el("div", { class: "book-qris-wrap" },
+          MugenUI.el("img", { src: MUGEN_API_BASE + pengaturan.qris_url, class: "book-qris-img", alt: "QRIS" })));
       } else {
         items.push(MugenUI.el("div", { class: "subtitle" }, "Foto QRIS belum diunggah Superadmin."));
       }
@@ -1046,7 +1047,8 @@ const PagePos = (() => {
         items.push(MugenUI.el("div", { style: "font-size:22px;font-weight:700;letter-spacing:1px;text-align:center;margin-top:4px;" },
           r.va_number || "-"));
       } else if (r.qr_url) {
-        items.push(MugenUI.el("img", { src: r.qr_url, class: "book-qris-img", alt: "QRIS" }));
+        items.push(MugenUI.el("div", { class: "book-qris-wrap" },
+          MugenUI.el("img", { src: r.qr_url, class: "book-qris-img", alt: "QRIS" })));
       } else if (r.qr_content) {
         const btnBuka = MugenUI.el("button", { type: "button", class: "book-download-qris-btn" }, "Buka Halaman QRIS");
         btnBuka.addEventListener("click", () => window.open(r.qr_content, "_blank"));
@@ -1155,15 +1157,21 @@ const PagePos = (() => {
       body.appendChild(MugenUI.el("div", { class: "card" }, [barisTotal()]));
 
       body.appendChild(MugenUI.el("label", { style: "margin-top:12px;" }, "Uang Diterima"));
-      const inputUang = MugenUI.el("input", { type: "text", style: "width:100%;font-size:18px;" });
+      const inputUang = MugenUI.el("input", { type: "text", style: "width:100%;font-size:18px;", placeholder: "Kosongkan jika uang pas" });
       MugenUI.attachNumericKeypad(inputUang, { rupiah: true });
       body.appendChild(inputUang);
 
       const kembalianBox = MugenUI.el("div", { style: "margin-top:8px;font-weight:700;" });
       body.appendChild(kembalianBox);
+      // PERMINTAAN Owner: Kasir TIDAK wajib isi "Uang Diterima" -- dikosongkan
+      // berarti uang pas (sejumlah total), transaksi tetap bisa diselesaikan
+      // tanpa diblokir. Dulu input kosong dibaca MugenUI.parseAngka("")=0,
+      // selalu kena validasi "kurang dari total".
+      function _diterima() {
+        return inputUang.value.trim() === "" ? totalHarga() : MugenUI.parseAngka(inputUang.value);
+      }
       function renderKembalian() {
-        const diterima = MugenUI.parseAngka(inputUang.value);
-        const sisa = diterima - totalHarga();
+        const sisa = _diterima() - totalHarga();
         kembalianBox.className = sisa >= 0 ? "subtitle" : "login-error";
         kembalianBox.textContent = sisa >= 0
           ? `Kembalian: ${MugenUI.formatRupiah(sisa)}`
@@ -1179,7 +1187,7 @@ const PagePos = (() => {
         "Selesaikan Transaksi");
       btnSelesai.addEventListener("click", async () => {
         errorBox.textContent = "";
-        const diterima = MugenUI.parseAngka(inputUang.value);
+        const diterima = _diterima();
         if (diterima < totalHarga()) { errorBox.textContent = "Uang diterima kurang dari total pembayaran."; return; }
         try {
           const hasil = await MugenUI.withButtonLoading(btnSelesai,
@@ -1931,14 +1939,19 @@ const PagePos = (() => {
       container.appendChild(MugenUI.el("h3", {}, "Pembayaran Cash"));
       container.appendChild(MugenUI.el("div", { class: "card" }, [barisTotalDraft()]));
       container.appendChild(MugenUI.el("label", { style: "margin-top:8px;" }, "Uang Diterima"));
-      const inputUang = MugenUI.el("input", { type: "text", style: "width:100%;font-size:18px;" });
+      const inputUang = MugenUI.el("input", { type: "text", style: "width:100%;font-size:18px;", placeholder: "Kosongkan jika uang pas" });
       MugenUI.attachNumericKeypad(inputUang, { rupiah: true });
       container.appendChild(inputUang);
       const kembalianBox = MugenUI.el("div", { style: "margin-top:8px;font-weight:700;" });
       container.appendChild(kembalianBox);
+      // PERMINTAAN Owner: Kasir TIDAK wajib isi "Uang Diterima" -- dikosongkan
+      // berarti uang pas (sejumlah total), pola SAMA PERSIS renderBayarCash()
+      // non-draft di atas (lihat komentar lengkap di sana).
+      function _diterima() {
+        return inputUang.value.trim() === "" ? totalHarga() : MugenUI.parseAngka(inputUang.value);
+      }
       function renderKembalian() {
-        const diterima = MugenUI.parseAngka(inputUang.value);
-        const sisa = diterima - totalHarga();
+        const sisa = _diterima() - totalHarga();
         kembalianBox.className = sisa >= 0 ? "subtitle" : "login-error";
         kembalianBox.textContent = sisa >= 0
           ? `Kembalian: ${MugenUI.formatRupiah(sisa)}`
@@ -1952,7 +1965,7 @@ const PagePos = (() => {
         "Selesaikan Transaksi");
       btnSelesai.addEventListener("click", async () => {
         errorBox.textContent = "";
-        const diterima = MugenUI.parseAngka(inputUang.value);
+        const diterima = _diterima();
         if (diterima < totalHarga()) { errorBox.textContent = "Uang diterima kurang dari total pembayaran."; return; }
         try {
           const hasil = await MugenUI.withButtonLoading(btnSelesai,

@@ -1062,7 +1062,8 @@ const PageBooking = (() => {
         qrisBox.appendChild(MugenUI.el("div", { class: "subtitle" }, booking.va_bank_label || "Virtual Account"));
         qrisBox.appendChild(MugenUI.el("div", { style: "font-size:22px;font-weight:700;letter-spacing:1px;" }, booking.va_number || "-"));
       } else if (booking.qr_url) {
-        qrisBox.appendChild(MugenUI.el("img", { src: booking.qr_url, class: "book-qris-img", alt: "QRIS" }));
+        qrisBox.appendChild(MugenUI.el("div", { class: "book-qris-wrap" },
+          MugenUI.el("img", { src: booking.qr_url, class: "book-qris-img", alt: "QRIS" })));
       } else if (booking.qr_content) {
         const btnBuka = MugenUI.el("button", { type: "button", class: "book-download-qris-btn" }, "Buka Halaman QRIS");
         btnBuka.addEventListener("click", () => window.open(booking.qr_content, "_blank"));
