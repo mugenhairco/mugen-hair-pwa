@@ -2131,7 +2131,10 @@
 // Bahasa Inggris (PERMINTAAN Owner) -- menyesuaikan sisa halaman
 // book_public.js yang memang berbahasa Inggris. Isi Syarat & Ketentuan
 // sendiri (textarea Website Content) tetap bebas diisi Owner.
-const ASSET_VERSION = "458";
+// v458 -> v459: BUGFIX (laporan Owner): tombol "Lanjut ke Pembayaran"
+// di fase Checkout Summary masih Bahasa Indonesia, padahal sisa fase
+// wizard sudah Inggris -- diganti "Continue to Payment".
+const ASSET_VERSION = "459";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
