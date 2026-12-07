@@ -2074,7 +2074,17 @@
 // Ditambahkan listener yang SAMA PERSIS: menyegarkan diam-diam begitu
 // halaman Booking terlihat lagi (HANYA kalau menu Booking aktif & salah
 // satu tab booking sedang terbuka).
-const ASSET_VERSION = "450";
+// v450 -> v451: DIAGNOSTIK SEMENTARA (laporan Owner: setelah fix
+// visibilitychange v450 di-merge & live, bug tetap sama -- badge+suara
+// booking baru muncul normal, tapi baris baru TIDAK muncul di tabel
+// Booking List, berarti akar masalahnya BUKAN soal halaman dibekukan).
+// Ditambahkan console.log("[DEBUG-BOOKING-SUNTIK] ...") di 3 titik
+// (app.js listener push, refreshDiamDiam(), suntikBarisBookingList()) --
+// HANYA logging, TIDAK mengubah perilaku apa pun -- supaya kejadian
+// berikutnya bisa dilacak persis cabang mana yang dieksekusi dari
+// console browser Owner sendiri, bukan tebakan lagi. Log ini akan
+// dihapus lagi setelah akar masalah ketemu & diperbaiki.
+const ASSET_VERSION = "451";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --

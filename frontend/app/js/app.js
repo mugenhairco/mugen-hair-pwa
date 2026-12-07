@@ -157,6 +157,14 @@ if ("serviceWorker" in navigator) {
     const data = event.data || {};
     if (data.type !== "push-notifikasi") return;
     if (data.jenis === "booking_baru") {
+      // DIAGNOSTIK SEMENTARA (laporan Owner: baris booking baru tidak
+      // muncul di Booking List walau badge+suara normal) -- log ini akan
+      // dihapus lagi setelah akar masalah ketemu.
+      console.log("[DEBUG-BOOKING-SUNTIK] push booking_baru diterima di app.js", {
+        hash: location.hash, data_data: data.data,
+        PageBooking_ada: typeof PageBooking !== "undefined",
+        refreshDiamDiam_ada: typeof PageBooking !== "undefined" && typeof PageBooking.refreshDiamDiam === "function",
+      });
       if (typeof MugenBookingNotif !== "undefined") MugenBookingNotif.refreshNow();
       if (location.hash.startsWith("#/booking") && typeof PageBooking !== "undefined"
           && typeof PageBooking.refreshDiamDiam === "function") {

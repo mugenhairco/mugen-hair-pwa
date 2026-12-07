@@ -86,7 +86,18 @@ const PageBooking = (() => {
     // atas). Coba suntik dulu (TANPA fetch ulang); kalau tab aktif belum
     // siap/tidak punya fungsi suntik, jatuh kembali ke fetch diam-diam
     // seperti sebelumnya.
-    if (baris && typeof _bookingSuntikBaris === "function" && _bookingSuntikBaris(baris)) return;
+    // DIAGNOSTIK SEMENTARA (laporan Owner: baris booking baru tidak
+    // muncul di Booking List walau badge+suara normal) -- log ini akan
+    // dihapus lagi setelah akar masalah ketemu, HANYA untuk melacak
+    // persisnya cabang mana yang dieksekusi saat kejadian nyata.
+    console.log("[DEBUG-BOOKING-SUNTIK] refreshDiamDiam dipanggil, baris:", baris,
+      "| _bookingSuntikBaris terisi:", typeof _bookingSuntikBaris === "function",
+      "| _bookingQuietReload terisi:", typeof _bookingQuietReload === "function");
+    if (baris && typeof _bookingSuntikBaris === "function" && _bookingSuntikBaris(baris)) {
+      console.log("[DEBUG-BOOKING-SUNTIK] suntik berhasil ditangani (return true), tidak fallback fetch.");
+      return;
+    }
+    console.log("[DEBUG-BOOKING-SUNTIK] jatuh ke fallback _bookingQuietReload({silent:true}).");
     if (_bookingQuietReload) _bookingQuietReload({ silent: true });
   }
 
@@ -1778,16 +1789,25 @@ const PageBooking = (() => {
     let _bookingListSedangMuat = false;
 
     function suntikBarisBookingList(baris) {
-      if (_bookingListSedangMuat) return true; // load() lain sedang berjalan, biarkan itu yang menentukan tampilan akhir -- tidak perlu fetch kedua
-      if (!_bookingListSiapDisuntik || !Array.isArray(_bookingListRowsSaatIni)) return false; // belum siap -- minta fallback fetch ulang
+      // DIAGNOSTIK SEMENTARA -- lihat catatan di refreshDiamDiam() di atas.
+      console.log("[DEBUG-BOOKING-SUNTIK] suntikBarisBookingList dipanggil", {
+        baris_id: baris.id, baris_tanggal: baris.tanggal, baris_barber_id: baris.barber_id,
+        _bookingListSedangMuat, _bookingListSiapDisuntik,
+        _bookingListRowsSaatIni_isArray: Array.isArray(_bookingListRowsSaatIni),
+        _bookingListRowsSaatIni_length: Array.isArray(_bookingListRowsSaatIni) ? _bookingListRowsSaatIni.length : null,
+        selTahun_value: selTahun.value, selBulan_value: selBulan.value, selBarber_value: selBarber.value,
+      });
+      if (_bookingListSedangMuat) { console.log("[DEBUG-BOOKING-SUNTIK] -> return true (sedang muat, biarkan load() lain)"); return true; } // load() lain sedang berjalan, biarkan itu yang menentukan tampilan akhir -- tidak perlu fetch kedua
+      if (!_bookingListSiapDisuntik || !Array.isArray(_bookingListRowsSaatIni)) { console.log("[DEBUG-BOOKING-SUNTIK] -> return false (belum siap disuntik)"); return false; } // belum siap -- minta fallback fetch ulang
       const [tahunBaris, bulanBaris] = String(baris.tanggal || "").split("-").map(Number);
-      if (tahunBaris !== Number(selTahun.value) || bulanBaris !== Number(selBulan.value)) return true; // bukan filter bulan/tahun yang sedang tampil -- tidak usah apa-apa
-      if (selBarber.value && Number(baris.barber_id) !== Number(selBarber.value)) return true;
+      if (tahunBaris !== Number(selTahun.value) || bulanBaris !== Number(selBulan.value)) { console.log("[DEBUG-BOOKING-SUNTIK] -> return true (bulan/tahun TIDAK cocok filter, dianggap bukan urusan tab ini)", { tahunBaris, bulanBaris }); return true; } // bukan filter bulan/tahun yang sedang tampil -- tidak usah apa-apa
+      if (selBarber.value && Number(baris.barber_id) !== Number(selBarber.value)) { console.log("[DEBUG-BOOKING-SUNTIK] -> return true (barber TIDAK cocok filter)"); return true; }
       const idx = _bookingListRowsSaatIni.findIndex((r) => r.id === baris.id);
       if (idx >= 0) _bookingListRowsSaatIni[idx] = baris;
       else _bookingListRowsSaatIni.push(baris);
       _bookingListRowsSaatIni = _urutkanTerbaruDiAtas(_bookingListRowsSaatIni);
       tampilkanRows(_bookingListRowsSaatIni);
+      console.log("[DEBUG-BOOKING-SUNTIK] -> BERHASIL disuntik ke tabel, tampilkanRows() dipanggil.");
       return true;
     }
 
