@@ -2151,7 +2151,13 @@
 // .book-appt-ref-chip) dikembalikan jadi PUTIH (var(--bg-card)), bukan
 // lagi kartu gelap "Dark Luxury" -- badge ikon kotak (.book-dlx-icon-badge)
 // SENGAJA tetap gelap, kontras bagus di atas kartu putih.
-const ASSET_VERSION = "462";
+// v462 -> v463: PERMINTAAN Owner: kartu Booking Summary & Booking Berhasil
+// (.book-appt-card/.book-appt-total-box) dihilangkan total (background/
+// border/shadow dihapus) -- isinya langsung di atas background halaman,
+// dipisah garis tipis antar bagian. Badge ikon kotak (.book-dlx-icon-badge)
+// ikut dihapus kotaknya, tinggal bentuk ikonnya saja (warna var(--accent)).
+// Icon Layanan TETAP gunting (tidak diganti clipper/razor).
+const ASSET_VERSION = "463";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
