@@ -1776,6 +1776,12 @@ CREATE TABLE IF NOT EXISTS pos_draft (
 -- dimatikan(), SEPENUHNYA digantikan create_all() ini).
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS notif_suara_dimatikan INTEGER NOT NULL DEFAULT 0;
 
+-- FITUR Anti Stale-Push Booking List (lihat booking_versi_migrasi.py utk
+-- penjelasan lengkap): penanda urutan mutasi per booking, dinaikkan
+-- batalkan_booking()/verifikasi_pembayaran()/reschedule_booking() di
+-- booking_db.py setiap kali benar-benar mengubah baris.
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS versi INTEGER NOT NULL DEFAULT 1;
+
 -- FITUR BARU Upload Manual Transaksi Hari Ini -> Rekap (PERMINTAAN Owner,
 -- booking_upload_rekap_migrasi.py jalur SQLite): booking yang baru
 -- terverifikasi TIDAK LAGI otomatis masuk Rekap -- lihat rekap_gabungan_

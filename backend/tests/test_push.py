@@ -236,6 +236,97 @@ def test_buat_booking_memanggil_push_ke_role_admin_staff(single_tenant, monkeypa
     assert panggilan["jenis"] == "booking_baru"
 
 
+def test_verifikasi_pembayaran_memanggil_push_booking_berubah(single_tenant, monkeypatch):
+    """FITUR Auto-Refresh Booking List via Push, LANJUTAN booking_baru
+    (PERMINTAAN Owner: hilangkan loading penuh Booking List) -- Verifikasi
+    SEKARANG ikut mengirim push jenis "booking_berubah" ke admin/staff,
+    supaya device lain yang sedang membuka Booking List ikut ter-update
+    tanpa fetch ulang."""
+    tenant_id = single_tenant["tenant_id"]
+    booking_db.update_payment_settings(metode_aktif=["qris"], tenant_id=tenant_id)
+    barber_id = db.add_barber("Barber Push Berubah1", tenant_id=tenant_id)
+    service_id = db.add_service("Cukur Push Berubah1", 50000, tenant_id=tenant_id)
+    monkeypatch.setattr(push_service, "kirim_ke_role", lambda *a, **kw: 1)
+    monkeypatch.setattr("booking_db.whatsapp_service.kirim_whatsapp_dengan_id", lambda *a, **kw: (True, None))
+
+    from datetime import timedelta
+    tanggal = (booking_db._hari_ini_wib() + timedelta(days=1)).isoformat()
+    booking = booking_db.buat_booking(barber_id=barber_id, tanggal=tanggal, jam_mulai="10:00",
+                                       service_ids=[service_id], customer_nama="Tari",
+                                       customer_whatsapp="081234567894", metode_pembayaran="qris",
+                                       tenant_id=tenant_id)
+
+    panggilan = []
+    monkeypatch.setattr(push_service, "kirim_ke_role",
+                         lambda tid, roles, title, body, url=None, jenis=None, data=None:
+                         panggilan.append({"tenant_id": tid, "roles": roles, "jenis": jenis, "data": data}) or 1)
+
+    booking_db.verifikasi_pembayaran(booking["id"], oleh="admin1")
+
+    push_berubah = [p for p in panggilan if p["jenis"] == "booking_berubah"]
+    assert len(push_berubah) == 1
+    assert set(push_berubah[0]["roles"]) == {"admin", "staff"}
+    assert push_berubah[0]["data"]["id"] == booking["id"]
+    assert push_berubah[0]["data"]["status_pembayaran"] == "terverifikasi"
+
+
+def test_batalkan_booking_memanggil_push_booking_berubah(single_tenant, monkeypatch):
+    tenant_id = single_tenant["tenant_id"]
+    booking_db.update_payment_settings(metode_aktif=["qris"], tenant_id=tenant_id)
+    barber_id = db.add_barber("Barber Push Berubah2", tenant_id=tenant_id)
+    service_id = db.add_service("Cukur Push Berubah2", 50000, tenant_id=tenant_id)
+
+    from datetime import timedelta
+    tanggal = (booking_db._hari_ini_wib() + timedelta(days=1)).isoformat()
+    booking = booking_db.buat_booking(barber_id=barber_id, tanggal=tanggal, jam_mulai="10:30",
+                                       service_ids=[service_id], customer_nama="Umi",
+                                       customer_whatsapp="081234567895", metode_pembayaran="qris",
+                                       tenant_id=tenant_id)
+
+    panggilan = []
+    monkeypatch.setattr(push_service, "kirim_ke_role",
+                         lambda tid, roles, title, body, url=None, jenis=None, data=None:
+                         panggilan.append({"roles": roles, "jenis": jenis, "data": data}) or 1)
+
+    booking_db.batalkan_booking(booking["id"])
+
+    push_berubah = [p for p in panggilan if p["jenis"] == "booking_berubah"]
+    assert len(push_berubah) == 1
+    assert set(push_berubah[0]["roles"]) == {"admin", "staff"}
+    assert push_berubah[0]["data"]["id"] == booking["id"]
+    assert push_berubah[0]["data"]["status_booking"] == "dibatalkan"
+
+
+def test_reschedule_booking_memanggil_push_booking_berubah(single_tenant, monkeypatch):
+    tenant_id = single_tenant["tenant_id"]
+    booking_db.update_payment_settings(metode_aktif=["qris"], tenant_id=tenant_id)
+    barber_id = db.add_barber("Barber Push Berubah3", tenant_id=tenant_id)
+    service_id = db.add_service("Cukur Push Berubah3", 50000, tenant_id=tenant_id)
+    monkeypatch.setattr("booking_db.whatsapp_service.kirim_whatsapp_dengan_id", lambda *a, **kw: (True, None))
+
+    from datetime import timedelta
+    tanggal = (booking_db._hari_ini_wib() + timedelta(days=1)).isoformat()
+    booking = booking_db.buat_booking(barber_id=barber_id, tanggal=tanggal, jam_mulai="10:00",
+                                       service_ids=[service_id], customer_nama="Vino",
+                                       customer_whatsapp="081234567896", metode_pembayaran="qris",
+                                       tenant_id=tenant_id)
+    booking_db.verifikasi_pembayaran(booking["id"], oleh="admin1")
+
+    panggilan = []
+    monkeypatch.setattr(push_service, "kirim_ke_role",
+                         lambda tid, roles, title, body, url=None, jenis=None, data=None:
+                         panggilan.append({"roles": roles, "jenis": jenis, "data": data}) or 1)
+
+    hasil = booking_db.reschedule_booking(booking["id"], tenant_id=tenant_id, jam_mulai="16:00")
+
+    push_berubah = [p for p in panggilan if p["jenis"] == "booking_berubah"]
+    assert len(push_berubah) == 1
+    assert set(push_berubah[0]["roles"]) == {"admin", "staff"}
+    assert push_berubah[0]["data"]["id"] == booking["id"]
+    assert push_berubah[0]["data"]["jam_mulai"] == "16:00"
+    assert hasil["jam_mulai"] == "16:00"
+
+
 def test_buat_booking_memanggil_push_ke_barber_ybs(single_tenant, monkeypatch):
     """PERMINTAAN Owner: barber yang kebagian booking ini JUGA diberi tahu
     lewat akun login barber-nya sendiri (kirim_ke_barber()), TERPISAH dari

@@ -48,6 +48,98 @@ const PageBooking = (() => {
     _cacheBarberTab[bagian] = { userId, url, data };
   }
 
+  // PERMINTAAN Owner ("hilangkan loading penuh Booking List"): cache
+  // tab "Booking List" Owner/Admin/Staff -- BEDA dari _cacheBarberTab di
+  // atas (satu slot per `bagian`), ini SATU ENTRY PER KOMBINASI FILTER
+  // (tahun+bulan+barber_id, dikunci lewat query string `qs.toString()`
+  // yang SAMA dipakai load() untuk fetch -- pola sama persis
+  // renderBarberSemuaBooking() di bawah). Module-level (BUKAN di dalam
+  // renderBookingList()) supaya BERTAHAN lintas navigasi SPA -- booking.js
+  // cuma dimuat SEKALI lewat <script>, router.js::shell() HANYA
+  // membongkar <main>, bukan modul JS ini (lihat catatan panjang di
+  // app.js/router.js soal pola ini). Diisi oleh load() (lihat
+  // renderBookingList() di bawah) setiap jalur PENUH (otoritatif) sukses,
+  // diupdate oleh terapkanPushBookingList() (lihat di bawah, dipanggil
+  // app.js utk push "booking_baru"/"booking_berubah") WALAU tab ini
+  // sedang TIDAK terbuka sama sekali -- itulah yang membuat cache ini
+  // tetap akurat begitu Owner balik ke Booking List dari menu lain.
+  let _cacheBookingList = {}; // { [queryString]: { tahun, bulan, barberId, rows } }
+  // Kunci kombinasi filter yang SEDANG tampil di tab ini, null kalau tab
+  // ini TIDAK mounted (reset di renderBody() -- lihat dekat
+  // _bookingQuietReload = null/_bookingSuntikBaris = null di bawah) --
+  // dipakai terapkanPushBookingList() memutuskan perlu re-render DOM atau
+  // cukup update cache diam-diam (tab lain yang sedang dibuka, atau tidak
+  // ada tab Booking yang mounted sama sekali).
+  let _currentBookingListKey = null;
+
+  // Dipanggil app.js TANPA syarat hash (lihat catatan panjang di sana) --
+  // upsert/buang baris ke SEMUA entry _cacheBookingList yang cocok filter
+  // (tahun/bulan/barber), baik tab ini sedang mounted MAUPUN TIDAK. Kalau
+  // entry yang SEDANG tampil (_currentBookingListKey) ikut tersentuh, re-
+  // render DOM-nya langsung (tampilkanRowsBookingList, lihat
+  // renderBookingList() -- null kalau tab ini tidak mounted sama sekali).
+  function _perbaruiSemuaCacheBookingList(baris) {
+    const [tahunBaris, bulanBaris] = String(baris.tanggal || "").split("-").map(Number);
+    const entriTersentuh = [];
+    for (const key of Object.keys(_cacheBookingList)) {
+      const entry = _cacheBookingList[key];
+      const idx = entry.rows.findIndex((r) => r.id === baris.id);
+      // BUGFIX Anti Stale-Push (PERMINTAAN Owner: push "booking_berubah"
+      // dikirim lewat thread terpisah per aksi di backend -- URUTAN
+      // KEDATANGAN di browser TIDAK terjamin sama dengan urutan mutasi
+      // SEBENARNYA di database, push utk aksi yang SEBENARNYA lebih lama
+      // bisa tiba LEBIH BELAKANGAN). Kalau baris yang SUDAH ada di cache
+      // ini punya `versi` (lihat booking_versi_migrasi.py -- dinaikkan
+      // backend SETIAP transisi nyata, dalam _kunci_booking() jadi
+      // SELALU serial) >= `versi` payload yang baru masuk, payload ini
+      // STALE atau tidak punya info versi yang bisa dipercaya -- lewati
+      // entry ini SAMA SEKALI (baik upsert maupun "buang karena pindah
+      // filter"), JANGAN pernah menimpa data yang sudah lebih baru.
+      // created_at/waktu kedatangan SENGAJA TIDAK dipakai sebagai acuan
+      // urutan (jam device/jaringan tidak bisa dipercaya sinkron).
+      if (idx >= 0) {
+        const versiLama = Number(entry.rows[idx].versi);
+        const versiBaru = Number(baris.versi);
+        if (Number.isFinite(versiLama) && (!Number.isFinite(versiBaru) || versiBaru <= versiLama)) {
+          continue;
+        }
+      }
+      const cocok = tahunBaris === entry.tahun && bulanBaris === entry.bulan &&
+        (!entry.barberId || Number(baris.barber_id) === entry.barberId);
+      if (cocok) {
+        if (idx >= 0) entry.rows[idx] = baris;
+        else entry.rows.push(baris);
+        entry.rows = _urutkanTerbaruDiAtas(entry.rows);
+        entriTersentuh.push(key);
+      } else if (idx >= 0) {
+        // Reschedule memindahkan booking ini KELUAR dari filter entry
+        // ini (bulan/tahun/barber berubah) -- buang dari cache lama
+        // supaya tidak nyangkut salah tampil kalau Owner balik ke
+        // kombinasi filter itu lagi.
+        entry.rows.splice(idx, 1);
+        entriTersentuh.push(key);
+      }
+    }
+    return entriTersentuh;
+  }
+
+  let _tampilkanRowsBookingListAktif = null; // diisi/null-kan oleh renderBookingList() -- re-render DOM tab ini kalau sedang mounted
+
+  // PERMINTAAN Owner (push lintas-device utk Verifikasi/Batalkan/
+  // Reschedule, BUKAN cuma booking_baru lagi -- lihat booking_db.py::
+  // _kirim_notifikasi_push_booking_berubah()): dipanggil app.js untuk
+  // KEDUA jenis push ("booking_baru" DAN "booking_berubah") TANPA syarat
+  // hash sama sekali -- fungsi ini sendiri yang memutuskan cache-saja
+  // atau cache+render DOM.
+  function terapkanPushBookingList(baris) {
+    if (!baris) return;
+    const entriTersentuh = _perbaruiSemuaCacheBookingList(baris);
+    if (_currentBookingListKey && entriTersentuh.includes(_currentBookingListKey)
+        && typeof _tampilkanRowsBookingListAktif === "function") {
+      _tampilkanRowsBookingListAktif(_cacheBookingList[_currentBookingListKey].rows);
+    }
+  }
+
   // PERMINTAAN Owner: "bookingan terbaru selalu di atas" + "hilangkan tombol
   // Muat Ulang, ganti diam-diam kalau ada booking baru masuk, tanpa refresh
   // 1 halaman". Dipakai BERSAMA oleh tab "Booking List" (Owner/Admin/Staff)
@@ -315,6 +407,11 @@ const PageBooking = (() => {
       body.innerHTML = "";
       _bookingQuietReload = null; // reset -- tab lama (kalau ada) tidak lagi aktif
       _bookingSuntikBaris = null;
+      // Tab Booking List (kalau sebelumnya aktif) dibongkar -- cache
+      // _cacheBookingList TETAP hidup (module-level), tapi tidak ada DOM
+      // lagi untuk di-render ulang sampai tab ini mounted lagi.
+      _currentBookingListKey = null;
+      _tampilkanRowsBookingListAktif = null;
       if (activeTab === "Booking List") await renderBookingList(body, barbers, services, bolehEditBooking);
       else if (activeTab === "Booking Mandiri") await renderBookingMandiri(body);
       else if (activeTab === "Calendar") await renderCalendar(body, barbers);
@@ -1759,47 +1856,60 @@ const PageBooking = (() => {
       ring.selesaikan(() => ring.el.remove());
     }
 
-    // PERMINTAAN Owner (suntik diam-diam push "booking_baru" -- lihat
-    // catatan panjang _bookingSuntikBaris di atas): snapshot baris yang
-    // SEDANG tampil di tabel ini (hasil jalur PENUH, BUKAN jalur cepat 10
-    // teratas -- supaya suntik tidak beroperasi di atas tampilan yang
-    // belum lengkap) + flag "siap disuntik". Diisi/dipakai HANYA oleh
-    // load()/suntikBarisBookingList() di bawah.
-    let _bookingListRowsSaatIni = null;
-    let _bookingListSiapDisuntik = false;
+    // PERMINTAAN Owner ("hilangkan loading penuh Booking List"): kunci
+    // kombinasi filter (tahun/bulan/barber) yang SEDANG dipilih -- SAMA
+    // string yang dipakai load() untuk fetch, dipakai juga sebagai key
+    // _cacheBookingList (module-level, lihat definisinya di atas).
+    function _kunciFilterSaatIni() {
+      const qs = new URLSearchParams({ tahun: selTahun.value, bulan: selBulan.value });
+      if (selBarber.value) qs.set("barber_id", selBarber.value);
+      return qs.toString();
+    }
+
     // BUGFIX (ditemukan lewat code review PR #305, BUKAN laporan Owner):
-    // kalau push "booking_baru" masuk PERSIS saat load() lain sedang
-    // berjalan (mis. user baru saja ganti filter), _bookingListSiapDisuntik
-    // sempat false (baru di-reset di awal load() di bawah) -- suntik akan
-    // return false dan refreshDiamDiam() memicu load() KEDUA yang
-    // mubazir, padahal load() PERTAMA yang sudah berjalan itu sendiri
-    // akan segera menentukan tampilan akhir. Flag ini membedakan "belum
-    // PERNAH dimuat sama sekali" (perlu fallback fetch) dari "SEDANG
-    // dimuat" (tidak perlu fetch kedua, biarkan yang sedang berjalan
-    // selesai duluan).
+    // kalau push masuk PERSIS saat load() lain sedang berjalan (mis. user
+    // baru saja ganti filter), jangan ikut memicu load() KEDUA yang
+    // mubazir -- load() PERTAMA yang sudah berjalan itu sendiri akan
+    // segera menentukan tampilan akhir (lihat suntikBarisBookingList()).
     let _bookingListSedangMuat = false;
 
     function suntikBarisBookingList(baris) {
-      if (_bookingListSedangMuat) return true; // load() lain sedang berjalan, biarkan itu yang menentukan tampilan akhir -- tidak perlu fetch kedua
-      if (!_bookingListSiapDisuntik || !Array.isArray(_bookingListRowsSaatIni)) return false; // belum siap -- minta fallback fetch ulang
-      const [tahunBaris, bulanBaris] = String(baris.tanggal || "").split("-").map(Number);
-      if (tahunBaris !== Number(selTahun.value) || bulanBaris !== Number(selBulan.value)) return true; // bukan filter bulan/tahun yang sedang tampil -- tidak usah apa-apa
-      if (selBarber.value && Number(baris.barber_id) !== Number(selBarber.value)) return true;
-      const idx = _bookingListRowsSaatIni.findIndex((r) => r.id === baris.id);
-      if (idx >= 0) _bookingListRowsSaatIni[idx] = baris;
-      else _bookingListRowsSaatIni.push(baris);
-      _bookingListRowsSaatIni = _urutkanTerbaruDiAtas(_bookingListRowsSaatIni);
-      tampilkanRows(_bookingListRowsSaatIni);
+      // Update cache (+ render DOM kalau key ini yang SEDANG tampil) --
+      // SELALU dipanggil, murah (tidak pernah fetch jaringan), aman walau
+      // load() lain untuk tab ini sedang berjalan (hasil load() tetap
+      // menang/menimpa begitu selesai, server adalah sumber kebenaran).
+      terapkanPushBookingList(baris);
+      if (_bookingListSedangMuat) return true; // load() lain (tab ini) sedang berjalan, biarkan itu yang menentukan tampilan akhir
+      if (!_cacheBookingList[_kunciFilterSaatIni()]) return false; // belum PERNAH ada cache utk kombinasi filter ini -- minta fallback fetch
       return true;
     }
 
     async function load({ silent = false } = {}) {
-      _bookingListSiapDisuntik = false; // reset -- jangan disuntik sampai jalur penuh load() INI selesai lagi
       _bookingListSedangMuat = true;
-      if (!silent) {
-        // Buang ring loading LAMA kalau masih ada (mis. filter diganti
-        // lagi sebelum load() sebelumnya sempat selesai) -- jangan sampai
-        // nyangkut selamanya di samping kolom pencarian.
+      const key = _kunciFilterSaatIni();
+      _currentBookingListKey = key;
+      const cached = _cacheBookingList[key];
+      if (cached) {
+        // PERMINTAAN Owner ("hilangkan loading penuh Booking List"): sudah
+        // ada cache utk kombinasi filter ini (dari load() sebelumnya, ATAU
+        // dari push yang masuk walau tab ini sedang tidak terbuka -- lihat
+        // terapkanPushBookingList()) -- tampilkan LANGSUNG, TIDAK kosongkan
+        // tabel, TIDAK ring besar. Jalur cepat 10-item dilewati (tidak
+        // perlu, sudah ada yang ditampilkan) -- fetch jalur PENUH TETAP
+        // SELALU jalan di bawah (jaring pengaman: push bisa gagal/
+        // terlewat, fetch server inilah yang memperbaiki cache kalau
+        // ternyata basi).
+        tampilkanRows(cached.rows);
+        if (!silent) {
+          if (_ringLoadingBooking) { _ringLoadingBooking.el.remove(); _ringLoadingBooking = null; }
+          _ringLoadingBooking = MugenUI.loadingRing(26);
+          _ringBookingSudahPindah = true; // sudah di ukuran/posisi "pindah", tidak perlu animasi pindah lagi
+          cariWrapBaris.appendChild(_ringLoadingBooking.el);
+        }
+      } else if (!silent) {
+        // Belum PERNAH ada cache utk kombinasi filter ini (pertama kali
+        // dilihat sesi ini) -- perilaku LAMA tidak berubah: ring besar +
+        // jalur cepat 10 teratas.
         if (_ringLoadingBooking) { _ringLoadingBooking.el.remove(); _ringLoadingBooking = null; }
         _ringBookingSudahPindah = false;
         tableWrap.innerHTML = "";
@@ -1827,11 +1937,11 @@ const PageBooking = (() => {
       // lihat booking_db.py::get_booking_list() param `limit`) berjalan
       // BERSAMAAN (bukan menunggu) dengan jalur penuh di bawah -- yang
       // mana pun selesai duluan yang tampil, token mencegah yang telat
-      // menimpa. HANYA dijalankan untuk pemuatan awal/ganti filter
-      // (!silent) -- refresh diam-diam (silent:true, dari aksi baris atau
-      // push "booking_baru") tidak perlu "kilatan" 10 data dulu, tabel
-      // yang sedang tampil sudah cukup sampai data penuh siap.
-      if (!silent) {
+      // menimpa. HANYA dijalankan untuk pemuatan awal TANPA cache sama
+      // sekali (!silent && !cached) -- kalau sudah ada cache utk tampilkan
+      // instan (di atas), ATAU ini refresh diam-diam (silent, dari aksi
+      // baris/push), "kilatan" 10 data dulu tidak perlu lagi.
+      if (!silent && !cached) {
         (async () => {
           try {
             const qsCepat = new URLSearchParams(qs);
@@ -1877,14 +1987,19 @@ const PageBooking = (() => {
           tableWrap.replaceChildren(...elemenBaru);
         }, rowsTerfilterBaru);
         // Jalur PENUH (otoritatif) selesai -- ring loading (kalau masih
-        // ada) capai 100% lalu dilepas (PERMINTAAN Owner, Pola B).
+        // ada, besar ATAU kecil) capai 100% lalu dilepas (PERMINTAAN
+        // Owner, Pola B).
         _selesaikanRingBooking();
-        // Hanya tandai "siap disuntik" kalau ini data SERVER sungguhan
-        // (bukan fallback offline) -- lihat catatan _bookingListRowsSaatIni
-        // di atas.
+        // Simpan/timpa cache _cacheBookingList HANYA kalau ini data
+        // SERVER sungguhan (bukan fallback offline) -- data offline tidak
+        // boleh dianggap "terbaru" (lihat catatan panjang di definisi
+        // _cacheBookingList di atas file ini).
         if (!data.__offline) {
-          _bookingListRowsSaatIni = rowsTerurut;
-          _bookingListSiapDisuntik = true;
+          _cacheBookingList[key] = {
+            tahun: Number(selTahun.value), bulan: Number(selBulan.value),
+            barberId: selBarber.value ? Number(selBarber.value) : null,
+            rows: rowsTerurut,
+          };
         }
       } catch (e) {
         if (tokenMuat !== _tokenMuatBookingTerakhir) return;
@@ -1893,11 +2008,12 @@ const PageBooking = (() => {
         // samping kolom pencarian (atau di tengah kalau belum sempat
         // pindah sama sekali).
         _selesaikanRingBooking();
-        // REVISI: refresh diam-diam (silent, lihat atas) yang gagal karena
-        // jaringan sesaat TIDAK BOLEH menghapus tabel yang sedang tampil --
-        // baris lama tetap ditampilkan, gagalnya cukup diam-diam diabaikan
-        // (konsisten dengan muatUlang() tab Barber di atas).
-        if (!silent && !dataCepatTampil) {
+        // REVISI: refresh diam-diam (silent, lihat atas) ATAU yang punya
+        // cache utk ditampilkan yang gagal karena jaringan sesaat TIDAK
+        // BOLEH menghapus tabel yang sedang tampil -- baris lama/cache
+        // tetap ditampilkan, gagalnya cukup diam-diam diabaikan (konsisten
+        // dengan muatUlang() tab Barber di atas).
+        if (!silent && !dataCepatTampil && !cached) {
           tableWrap.innerHTML = "";
           tableWrap.appendChild(MugenUI.errorState(e.message));
         }
@@ -1908,6 +2024,7 @@ const PageBooking = (() => {
     selBarber.addEventListener("change", load);
     _bookingQuietReload = load;
     _bookingSuntikBaris = suntikBarisBookingList;
+    _tampilkanRowsBookingListAktif = tampilkanRows;
     load();
   }
 
@@ -2811,7 +2928,7 @@ const PageBooking = (() => {
     if (_bookingQuietReload) _bookingQuietReload({ silent: true });
   });
 
-  return { render, refreshDiamDiam };
+  return { render, refreshDiamDiam, terapkanPushBookingList };
 })();
 
 // PERBAIKAN PERFORMA: modul ini dimuat DINAMIS oleh page_loader.js

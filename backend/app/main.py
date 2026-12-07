@@ -62,6 +62,7 @@ from booking_status_token_migrasi import migrasi_booking_status_token  # FITUR L
 from booking_dilihat_migrasi import migrasi_booking_dilihat  # FITUR Unread Row Highlight: kolom dilihat di bookings (idempotent)
 from booking_notif_dimatikan_migrasi import migrasi_booking_notif_dimatikan  # FITUR Matikan Notifikasi Suara per-Booking: kolom notif_suara_dimatikan di bookings (idempotent)
 from booking_upload_rekap_migrasi import migrasi_booking_upload_rekap  # FITUR Upload Manual Transaksi Hari Ini -> Rekap: kolom diupload_ke_rekap/diupload_at di bookings (idempotent)
+from booking_versi_migrasi import migrasi_booking_versi  # FITUR Anti Stale-Push Booking List: kolom versi di bookings (idempotent)
 from produk_migrasi import migrasi_produk
 from bonus_service_migrasi import migrasi_bonus_service
 from tampilan_migrasi import migrasi_tampilan
@@ -528,6 +529,7 @@ async def on_startup():
         migrasi_booking_dilihat()  # FITUR Unread Row Highlight: kolom dilihat di bookings (idempotent)
         migrasi_booking_notif_dimatikan()  # FITUR Matikan Notifikasi Suara per-Booking: kolom notif_suara_dimatikan di bookings (idempotent)
         migrasi_booking_upload_rekap()  # FITUR Upload Manual Transaksi Hari Ini -> Rekap: kolom diupload_ke_rekap/diupload_at di bookings (idempotent)
+        migrasi_booking_versi()  # FITUR Anti Stale-Push Booking List: kolom versi di bookings (idempotent)
         migrasi_produk()        # REVISI: harga_modal/harga_jual produk + snapshot harga di produk_mutasi (idempotent)
         migrasi_bonus_service() # REVISI: seed Setting Bonus Service & Setting Uang Harian dari hardcode lama (idempotent)
         migrasi_tampilan()      # REVISI UI/UX: kolom users.tema untuk Dark/Light Mode per akun (idempotent)
