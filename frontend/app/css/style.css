@@ -3050,6 +3050,16 @@ body.book-public-active {
 .book-metode-info { flex: 1; min-width: 0; }
 .book-metode-title { font-weight: 700; }
 .book-metode-desc { font-weight: 400; font-size: 13px; color: var(--text-dim); margin-top: 2px; }
+/* BUGFIX: ikon MugenIcons.* (icons.js) SENGAJA tidak punya atribut
+   width/height di <svg>-nya sendiri (ukuran selalu diatur lewat CSS
+   wrapper, lihat komentar di icons.js) -- berbeda dari IKON_*_SVG lokal
+   book_public.js lain yang dipasangkan ke .book-dlx-icon-badge (SEMUA
+   sudah punya width/height="46" tertulis langsung di string SVG-nya),
+   jadi tanpa aturan ukuran EKSPLISIT di sini ikonnya kosong tak
+   terlihat. Scoped ke .book-metode-btn supaya TIDAK mengubah ukuran
+   badge IKON_*_SVG lokal di tempat lain (Detail Booking/Booking
+   Berhasil) yang sudah benar apa adanya. */
+.book-metode-btn .book-dlx-icon-badge svg { width: 22px; height: 22px; }
 /* Indikator radio BULAT (BUKAN checkbox kotak, PERMINTAAN Owner -- hanya
    satu metode pembayaran yang bisa dipilih sekaligus): kosong = lingkaran
    outline polos, terpilih = lingkaran solid gradasi aksen + centang putih

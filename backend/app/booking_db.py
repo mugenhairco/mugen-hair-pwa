@@ -417,7 +417,11 @@ def update_booking_settings(jam_buka: str = None, jam_tutup: str = None,
 # ini SAMA PERSIS dengan teks yang sebelumnya hardcode di frontend, supaya
 # tampilan tidak berubah sampai Owner sengaja menggantinya).
 DEFAULT_METODE_NAMA = {
-    "qris": "QRIS", "gateway": "Payment Gateway", "cash": "Cash (Bayar di Toko)",
+    # PERMINTAAN Owner (redesign kartu Payment Method book_public.js):
+    # "(Bayar di Toko)" dihapus dari label -- deskripsi "Pay directly at
+    # the barbershop" di bawah judul sudah menjelaskan ini, judul cukup
+    # "Cash" saja.
+    "qris": "QRIS", "gateway": "Payment Gateway", "cash": "Cash",
 }
 DEFAULT_METODE_INSTRUKSI = {
     "qris": "Booking akan berstatus \"Menunggu Verifikasi\" sampai staff mengonfirmasi pembayaran Anda.",
