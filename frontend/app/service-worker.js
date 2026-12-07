@@ -2084,7 +2084,17 @@
 // berikutnya bisa dilacak persis cabang mana yang dieksekusi dari
 // console browser Owner sendiri, bukan tebakan lagi. Log ini akan
 // dihapus lagi setelah akar masalah ketemu & diperbaiki.
-const ASSET_VERSION = "451";
+// v451 -> v452: DIAGNOSTIK SEMENTARA LANJUTAN (laporan Owner: badge angka
+// Booking JUGA tidak ikut bertambah dari push "booking_baru", bukan cuma
+// baris tabel -- jadi kemungkinan besar relay "message" dari service
+// worker ke halaman memang tidak pernah sampai sama sekali). Ditambah 2
+// log lagi: (1) app.js -- log SETIAP event "message" apa pun yang
+// diterima halaman, SEBELUM filter jenis apa pun (kalau log ini sendiri
+// tidak pernah muncul, relay-nya memang tidak sampai ke halaman). (2)
+// service-worker.js -- log di listener "push" SW sendiri (console SW
+// terpisah, bukan console halaman) mencatat clientList.length (0 berarti
+// SW tidak menemukan tab manapun untuk direlai).
+const ASSET_VERSION = "452";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
@@ -2308,6 +2318,16 @@ self.addEventListener("push", (event) => {
   const tampilkanNotifikasiFlag = data.notifikasi_sistem !== false;
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
+      // DIAGNOSTIK SEMENTARA (laporan Owner: badge Booking & baris tabel
+      // sama-sama tidak ter-update dari push "booking_baru" walau
+      // notifikasi/suara tetap muncul): log ini ada di console SERVICE
+      // WORKER (DevTools -> Application -> Service Workers -> "inspect"),
+      // BUKAN console halaman biasa -- menunjukkan apakah push diterima
+      // SW & berapa banyak tab/klien yang ditemukan untuk direlai
+      // postMessage-nya (clientList.length === 0 berarti SW tidak
+      // menemukan tab manapun untuk direlai, walau tab itu sedang
+      // terbuka di layar).
+      console.log("[DEBUG-BOOKING-SUNTIK] SW menerima push, jenis:", data.jenis, "| jumlah client ditemukan:", clientList.length);
       // BUGFIX (laporan Owner: app sedang dibuka tapi yang bunyi malah nada
       // notifikasi SISTEM, bukan suara kustom Live Chat): showNotification()
       // SELALU memicu nada default OS (Web Push API tidak punya opsi suara
