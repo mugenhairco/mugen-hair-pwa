@@ -515,13 +515,25 @@ def hapus_percakapan(tenant_id: int, nomor_wa: str) -> int:
 
 
 def list_pesan_thread(tenant_id: int, nomor_wa: str, limit: int = 200) -> list:
+    # BUGFIX (laporan Owner: pesan baru terkirim muncul di preview daftar
+    # kontak tapi TIDAK muncul di isi thread sama sekali, walau dibuka
+    # ulang berkali-kali): query SEBELUMNYA ORDER BY waktu ASC LIMIT --
+    # untuk kontak yang riwayatnya SUDAH LEBIH dari `limit` pesan, itu
+    # mengambil `limit` pesan TERLAMA, bukan terbaru -- pesan baru yang
+    # terus bertambah di atas `limit` jadi TIDAK PERNAH ikut terambil sama
+    # sekali (bukan soal cache/race, murni salah arah ORDER BY). Diperbaiki:
+    # ambil `limit` pesan TERBARU (ORDER BY ... DESC) dulu, baru dibalik
+    # lagi ke urutan kronologis (lama -> baru) di Python supaya tampilan
+    # bubble tetap sama seperti sebelumnya (pesan terlama di atas).
     with get_conn() as conn:
         rows = conn.execute(
             "SELECT id, arah, jenis, isi_teks, gambar_filename, gambar_content_type, waktu "
-            "FROM live_chat_pesan WHERE tenant_id = ? AND nomor_wa = ? ORDER BY waktu ASC, id ASC LIMIT ?",
+            "FROM live_chat_pesan WHERE tenant_id = ? AND nomor_wa = ? ORDER BY waktu DESC, id DESC LIMIT ?",
             (tenant_id, nomor_wa, limit),
         ).fetchall()
-    return [dict(r) for r in rows]
+    hasil = [dict(r) for r in rows]
+    hasil.reverse()
+    return hasil
 
 
 def tandai_dibuka(tenant_id: int, nomor_wa: str):
