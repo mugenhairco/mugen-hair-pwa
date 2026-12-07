@@ -169,6 +169,21 @@ if ("serviceWorker" in navigator) {
         // kalau tab aktif belum siap/payload tidak membawa data.
         PageBooking.refreshDiamDiam(data.data);
       }
+      // FITUR Jaring Pengaman Live Chat via Push "booking_baru" (PERMINTAAN
+      // Owner, GANTI timer polling lama -- lihat catatan panjang di
+      // live_chat_widget.js & pages/live_chat.js): booking online baru
+      // dipakai sebagai sinyal "kemungkinan ada aktivitas chat juga, cek
+      // sekalian" -- HANYA memicu _muatKontak() kalau widget/halaman Live
+      // Chat itu SEDANG terbuka (no-op total kalau tidak, TIDAK menambah
+      // trafik jaringan apa pun saat idle).
+      if (typeof MugenLiveChatWidget !== "undefined"
+          && typeof MugenLiveChatWidget.refreshKontakSaatBookingBaru === "function") {
+        MugenLiveChatWidget.refreshKontakSaatBookingBaru();
+      }
+      if (location.hash.startsWith("#/live-chat") && typeof PageLiveChat !== "undefined"
+          && typeof PageLiveChat.refreshKontakSaatBookingBaru === "function") {
+        PageLiveChat.refreshKontakSaatBookingBaru();
+      }
       return;
     }
     // FITUR Notifikasi Push "Transaksi POS Baru" (PERMINTAAN Owner,

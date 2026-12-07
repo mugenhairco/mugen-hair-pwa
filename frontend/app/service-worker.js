@@ -2024,7 +2024,23 @@
 // yang terasa saat benar-benar dipakai. TIDAK ada perubahan data/tampilan
 // apa pun (daftar kontak, status dibaca, dst semua identik) -- murni
 // mengurangi frekuensi fetch saat halaman ditinggal terbuka tanpa dilihat.
-const ASSET_VERSION = "446";
+// v446 -> v447: REVISI lanjutan bandwidth Render (keputusan Owner, setelah
+// diskusi panjang): timer setInterval polling Live Chat (sisa dari v446 di
+// atas) DIHAPUS TOTAL dari pages/live_chat.js DAN live_chat_widget.js --
+// bukan cuma diperlambat lagi. Alasan: pesan masuk/keluar SUDAH SEPENUHNYA
+// real-time lewat push "live_chat_masuk" yang sudah ada (dua arah, lihat
+// live_chat_baileys.py), jadi timer itu sebetulnya cuma jaring pengaman
+// untuk status "sudah dibaca di WA asli" + fallback kalau push gagal --
+// nilainya kecil dibanding biaya bandwidth-nya. Jaring pengaman itu
+// SEKARANG dipicu push "booking_baru" yang SUDAH ADA (app.js memanggil
+// MugenLiveChatWidget.refreshKontakSaatBookingBaru()/PageLiveChat yang
+// sama, HANYA kalau widget/halaman Live Chat sedang terbuka) -- Owner
+// menilai booking online baru biasanya diikuti pesan WA customer juga.
+// Hasilnya: TIDAK ADA LAGI trafik jaringan berkala apa pun dari Live Chat
+// selama tidak ada aktivitas (booking baru ATAU pesan baru) -- sesuai
+// permintaan "saat render tidur tidak ada lagi polling, walaupun aplikasi
+// terbuka".
+const ASSET_VERSION = "447";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
