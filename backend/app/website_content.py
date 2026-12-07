@@ -54,6 +54,12 @@ WEBSITE_CONTENT_KEYS = [
     "telepon",
     # Book Appointment (CTA satu-satunya di halaman, lihat instruksi #7)
     "booking_cta_judul", "booking_cta_subjudul", "booking_cta_tombol_teks",
+    # FITUR BARU (PERMINTAAN Owner): Syarat & Ketentuan Booking Online --
+    # teks polos (textarea), ditampilkan via link di fase Pembayaran
+    # book_public.js (renderFaseMetode()). Kosong = link disembunyikan
+    # total di halaman publik (pola sama seperti nomor WA bantuan, lihat
+    # tambahkanLinkBantuanWa() di book_public.js).
+    "syarat_ketentuan_booking",
 ]
 
 # REVISI Branding Rivoir: fitur "Background Website" (pilihan Light/Dark/

@@ -51,6 +51,7 @@ class WebsiteContentBody(BaseModel):
     booking_cta_judul: str = ""
     booking_cta_subjudul: str = ""
     booking_cta_tombol_teks: str = ""
+    syarat_ketentuan_booking: str = ""
 
 
 class GalleryReorderBody(BaseModel):

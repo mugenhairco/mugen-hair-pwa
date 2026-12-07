@@ -2724,6 +2724,7 @@ const PageBooking = (() => {
         telepon: content.telepon,
         booking_cta_judul: content.booking_cta_judul, booking_cta_subjudul: content.booking_cta_subjudul,
         booking_cta_tombol_teks: content.booking_cta_tombol_teks,
+        syarat_ketentuan_booking: content.syarat_ketentuan_booking,
       });
     }
 
@@ -2903,6 +2904,31 @@ const PageBooking = (() => {
         }));
         MugenUI.toast("Book Appointment disimpan.", "success");
       } catch (e) { errorCta.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message; }
+    });
+
+    // --- Syarat & Ketentuan Booking Online (PERMINTAAN Owner): link kecil
+    // di fase Pembayaran Booking Online, muncul sebagai kartu saat diklik
+    // -- lihat renderFaseMetode() di book_public.js. Kosong = link
+    // disembunyikan total (pola sama seperti nomor WA bantuan di atas).
+    const syaratCard = MugenUI.el("div", { class: "card" });
+    body.appendChild(syaratCard);
+    syaratCard.appendChild(MugenUI.el("h2", {}, "Syarat & Ketentuan Booking Online"));
+    syaratCard.appendChild(MugenUI.el("div", { class: "subtitle" },
+      "Tampil sebagai link di halaman Booking Online, pada tahap pemilihan metode pembayaran. Kosongkan untuk menyembunyikan link ini sama sekali."));
+    const inSyarat = MugenUI.el("textarea", { rows: 8, placeholder: "mis. 1. Booking yang sudah dikonfirmasi tidak dapat dibatalkan sepihak..." }, content.syarat_ketentuan_booking || "");
+    syaratCard.appendChild(MugenUI.el("label", {}, "Isi Syarat & Ketentuan"));
+    syaratCard.appendChild(inSyarat);
+    const errorSyarat = MugenUI.el("div", { class: "login-error" });
+    const btnSimpanSyarat = MugenUI.el("button", { class: "btn-primary" }, "Simpan Syarat & Ketentuan");
+    syaratCard.appendChild(errorSyarat);
+    syaratCard.appendChild(MugenUI.el("div", { style: "margin-top:12px;" }, btnSimpanSyarat));
+    btnSimpanSyarat.addEventListener("click", async () => {
+      errorSyarat.textContent = "";
+      try {
+        await MugenUI.withButtonLoading(btnSimpanSyarat,
+          () => simpanContent({ syarat_ketentuan_booking: inSyarat.value.trim() }));
+        MugenUI.toast("Syarat & Ketentuan disimpan.", "success");
+      } catch (e) { errorSyarat.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message; }
     });
   }
 

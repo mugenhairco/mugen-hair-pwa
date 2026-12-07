@@ -2121,7 +2121,17 @@
 // (versi lebih kecil/sama dari yang sudah di cache, ATAU payload tanpa
 // versi yang bisa dipercaya) supaya tidak pernah menimpa data yang
 // sudah lebih baru.
-const ASSET_VERSION = "456";
+// v456 -> v457: FITUR BARU (PERMINTAAN Owner): link "Syarat & Ketentuan
+// Booking Online" di fase Pembayaran (book_public.js), isi teksnya
+// diatur Owner lewat tab Website Content (booking.js) -- field baru
+// `syarat_ketentuan_booking` (website_content.py/routers/website.py,
+// tabel settings key-value yang sudah ada, tanpa migrasi baru). Klik
+// link -> kartu modal (MugenUI.infoModal(), sudah ada) menampilkan isinya.
+// v457 -> v458: teks link + judul modal fitur ini diterjemahkan ke
+// Bahasa Inggris (PERMINTAAN Owner) -- menyesuaikan sisa halaman
+// book_public.js yang memang berbahasa Inggris. Isi Syarat & Ketentuan
+// sendiri (textarea Website Content) tetap bebas diisi Owner.
+const ASSET_VERSION = "458";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
