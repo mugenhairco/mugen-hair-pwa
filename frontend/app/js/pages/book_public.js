@@ -1906,7 +1906,7 @@ const PageBookPublic = (() => {
           MugenUI.el("button", { type: "button", onclick: () => goto(5) }, "< Back"),
         ]));
         body.appendChild(paginationDots(6, TOTAL_STEP));
-        const btnLanjut = MugenUI.el("button", { class: "btn-primary", type: "button", style: "width:100%;margin-top:16px;" }, "Lanjut ke Pembayaran →");
+        const btnLanjut = MugenUI.el("button", { class: "btn-primary", type: "button", style: "width:100%;margin-top:16px;" }, "Continue to Payment →");
         tambahkanEfekRipple(btnLanjut);
         btnLanjut.addEventListener("click", () => { fase = "metode"; gantiFase(); });
         body.appendChild(btnLanjut);
