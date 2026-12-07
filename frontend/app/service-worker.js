@@ -2090,7 +2090,17 @@
 // adalah reminder LOKAL booking_notif.js (bunyi ulang tiap 60 detik dari
 // booking lama yang belum diverifikasi), tidak berhubungan dengan push
 // yang gagal terkirim itu sama sekali.
-const ASSET_VERSION = "453";
+// v453 -> v454: BUGFIX LANJUTAN (laporan Owner: setelah fix v453 live,
+// baris booking baru sudah muncul, TAPI badge sidebar cuma muncul SEKALI
+// lalu hilang lagi begitu pindah menu, padahal booking itu masih belum
+// diverifikasi): router.js::shell() membuat ULANG elemen badge dari nol
+// (selalu tersembunyi) di SETIAP navigasi, dan booking_notif.js SENGAJA
+// tidak fetch ulang saat navigasi biasa (aturan "ZERO polling" Owner).
+// Diperbaiki TANPA fetch jaringan baru: booking_notif.js::
+// terapkanBadgeDariCache() menerapkan ulang angka terakhir yang sudah
+// diketahui ke badge baru itu, dipanggil router.js::shell() tiap
+// navigasi -- pola sama seperti MugenBrand.applyToDom() di situ.
+const ASSET_VERSION = "454";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --

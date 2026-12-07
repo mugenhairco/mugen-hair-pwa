@@ -288,6 +288,15 @@ const MugenRouter = (() => {
     // Data terbaru sudah cukup di-refresh() SEKALI saat app.js boot + SEKALI
     // lagi tepat setelah login berhasil (lihat login.js).
     MugenBrand.applyToDom();
+    // BUGFIX (laporan Owner: badge Booking cuma muncul sekali lalu hilang
+    // lagi begitu pindah menu): shell() di atas membuat ULANG elemen
+    // <span id="booking-badge"> dari nol (selalu tersembunyi di awal,
+    // lihat nav.js) -- terapkan ULANG angka yang SUDAH diketahui
+    // (lastCount, lihat booking_notif.js) ke badge baru itu, pola SAMA
+    // seperti MugenBrand.applyToDom() di atas (dari cache, BUKAN fetch
+    // jaringan baru -- konsisten dengan aturan "ZERO polling saat
+    // navigasi" di booking_notif.js).
+    if (typeof MugenBookingNotif !== "undefined") MugenBookingNotif.terapkanBadgeDariCache();
     return main;
   }
 
