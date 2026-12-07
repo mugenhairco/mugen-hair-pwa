@@ -2134,7 +2134,13 @@
 // v458 -> v459: BUGFIX (laporan Owner): tombol "Lanjut ke Pembayaran"
 // di fase Checkout Summary masih Bahasa Indonesia, padahal sisa fase
 // wizard sudah Inggris -- diganti "Continue to Payment".
-const ASSET_VERSION = "459";
+// v459 -> v460: REDESIGN (PERMINTAAN Owner) kartu Payment Method --
+// tiap opsi sekarang ikon badge + judul + deskripsi singkat (Inggris)
+// + indikator radio BULAT (ganti border-highlight polos), TANPA
+// pengelompokan "online"/"di toko" (opsiMetode() tetap flat seperti
+// semula). Checkbox Choose Service juga diganti bulat penuh (konsisten
+// dengan radio Payment Method baru).
+const ASSET_VERSION = "460";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
