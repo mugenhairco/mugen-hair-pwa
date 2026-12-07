@@ -83,9 +83,29 @@ const PageBooking = (() => {
     const entriTersentuh = [];
     for (const key of Object.keys(_cacheBookingList)) {
       const entry = _cacheBookingList[key];
+      const idx = entry.rows.findIndex((r) => r.id === baris.id);
+      // BUGFIX Anti Stale-Push (PERMINTAAN Owner: push "booking_berubah"
+      // dikirim lewat thread terpisah per aksi di backend -- URUTAN
+      // KEDATANGAN di browser TIDAK terjamin sama dengan urutan mutasi
+      // SEBENARNYA di database, push utk aksi yang SEBENARNYA lebih lama
+      // bisa tiba LEBIH BELAKANGAN). Kalau baris yang SUDAH ada di cache
+      // ini punya `versi` (lihat booking_versi_migrasi.py -- dinaikkan
+      // backend SETIAP transisi nyata, dalam _kunci_booking() jadi
+      // SELALU serial) >= `versi` payload yang baru masuk, payload ini
+      // STALE atau tidak punya info versi yang bisa dipercaya -- lewati
+      // entry ini SAMA SEKALI (baik upsert maupun "buang karena pindah
+      // filter"), JANGAN pernah menimpa data yang sudah lebih baru.
+      // created_at/waktu kedatangan SENGAJA TIDAK dipakai sebagai acuan
+      // urutan (jam device/jaringan tidak bisa dipercaya sinkron).
+      if (idx >= 0) {
+        const versiLama = Number(entry.rows[idx].versi);
+        const versiBaru = Number(baris.versi);
+        if (Number.isFinite(versiLama) && (!Number.isFinite(versiBaru) || versiBaru <= versiLama)) {
+          continue;
+        }
+      }
       const cocok = tahunBaris === entry.tahun && bulanBaris === entry.bulan &&
         (!entry.barberId || Number(baris.barber_id) === entry.barberId);
-      const idx = entry.rows.findIndex((r) => r.id === baris.id);
       if (cocok) {
         if (idx >= 0) entry.rows[idx] = baris;
         else entry.rows.push(baris);

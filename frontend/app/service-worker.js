@@ -2110,7 +2110,18 @@
 // sini. Perubahan sesungguhnya ada di app.js (reaksi jenis baru ini) dan
 // pages/booking.js (cache _cacheBookingList level-aplikasi + stale-
 // while-revalidate utk tab Booking List).
-const ASSET_VERSION = "455";
+// v455 -> v456: TAMBAHAN WAJIB Owner (perlindungan urutan mutasi & push):
+// (1) lock _kunci_booking diuji lagi dengan 2 skenario deterministik
+// (reschedule->batalkan tetap konsisten, batalkan->reschedule ditolak
+// tanpa mengubah jadwal) -- tidak ada perubahan kode relay di sini.
+// (2) FITUR Anti Stale-Push: kolom baru `versi` di bookings (lihat
+// booking_versi_migrasi.py), dinaikkan booking_db.py setiap mutasi nyata
+// -- pages/booking.js::_perbaruiSemuaCacheBookingList() sekarang menolak
+// push "booking_baru"/"booking_berubah" yang tiba TIDAK berurutan
+// (versi lebih kecil/sama dari yang sudah di cache, ATAU payload tanpa
+// versi yang bisa dipercaya) supaya tidak pernah menimpa data yang
+// sudah lebih baru.
+const ASSET_VERSION = "456";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --

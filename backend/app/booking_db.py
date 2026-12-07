@@ -1832,7 +1832,13 @@ def batalkan_booking(booking_id: int):
         # melakukan transisi ini, BUKAN hasil baca sebelumnya.
         with get_conn() as conn:
             cur = conn.execute(
-                "UPDATE bookings SET status_booking = 'dibatalkan' WHERE id = ? AND status_booking != 'dibatalkan'",
+                # FITUR Anti Stale-Push Booking List: `versi` dinaikkan di
+                # SETIAP transisi nyata (lihat booking_versi_migrasi.py) --
+                # frontend memakainya menolak push "booking_berubah" yang
+                # tiba tidak berurutan (lihat pages/booking.js::
+                # _perbaruiSemuaCacheBookingList()).
+                "UPDATE bookings SET status_booking = 'dibatalkan', versi = versi + 1 "
+                "WHERE id = ? AND status_booking != 'dibatalkan'",
                 (booking_id,))
             menang_klaim = cur.rowcount > 0
     # BUGFIX (laporan Owner: "customer polling terus menerus walau admin
@@ -2073,8 +2079,10 @@ def verifikasi_pembayaran(booking_id: int, oleh: str = None):
         now = datetime.now().isoformat(timespec="seconds")
         with get_conn() as conn:
             cur = conn.execute(
+                # FITUR Anti Stale-Push Booking List -- lihat catatan di
+                # batalkan_booking()/booking_versi_migrasi.py.
                 "UPDATE bookings SET status_pembayaran = 'terverifikasi', pembayaran_diterima_at = ?, "
-                "pembayaran_diterima_oleh = ? WHERE id = ? AND status_pembayaran != 'terverifikasi'",
+                "pembayaran_diterima_oleh = ?, versi = versi + 1 WHERE id = ? AND status_pembayaran != 'terverifikasi'",
                 (now, (oleh or "").strip() or None, booking_id),
             )
             menang_klaim = cur.rowcount > 0
@@ -2219,8 +2227,10 @@ def reschedule_booking(booking_id: int, tenant_id: int = None, barber_id: int = 
                                      tenant_id=tenant_id, exclude_booking_id=booking_id)
             with get_conn() as conn:
                 conn.execute(
+                    # FITUR Anti Stale-Push Booking List -- lihat catatan di
+                    # batalkan_booking()/booking_versi_migrasi.py.
                     "UPDATE bookings SET barber_id = ?, tanggal = ?, jam_mulai = ?, jam_selesai = ?, "
-                    "total_harga = ?, total_durasi_menit = ? WHERE id = ?",
+                    "total_harga = ?, total_durasi_menit = ?, versi = versi + 1 WHERE id = ?",
                     (barber_baru, tanggal_baru, jam_baru, jam_selesai_baru, total_harga, total_durasi, booking_id),
                 )
                 conn.execute("DELETE FROM booking_items WHERE booking_id = ?", (booking_id,))

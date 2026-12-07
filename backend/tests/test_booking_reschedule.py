@@ -194,6 +194,61 @@ def test_lock_booking_mencegah_race_reschedule_vs_batalkan(single_tenant, monkey
         assert "dibatalkan" in hasil_reschedule["error"]
 
 
+def test_urutan_reschedule_lalu_batalkan_konsisten(single_tenant, monkeypatch):
+    """PERMINTAAN Owner (lanjutan _kunci_booking): urutan VALID #1 --
+    Reschedule berhasil DULU, baru Batalkan -- hasil akhir HARUS
+    dibatalkan PADA JADWAL BARU (bukan jadwal lama, batalkan_booking()
+    tidak menyentuh kolom jadwal sama sekali, cuma status_booking).
+    `versi` (FITUR Anti Stale-Push) harus naik di KEDUA aksi, tidak
+    pernah turun/sama."""
+    tenant_id = single_tenant["tenant_id"]
+    monkeypatch.setattr("booking_db.whatsapp_service.kirim_whatsapp_dengan_id", lambda *a, **kw: (True, None))
+    booking, barber_id, service_id = _buat_booking(tenant_id)
+    booking_db.verifikasi_pembayaran(booking["id"], oleh="admin1")
+    versi_setelah_verifikasi = booking_db.get_booking(booking["id"])["versi"]
+
+    tanggal_baru = (_hari_ini_wib() + timedelta(days=3)).isoformat()
+    hasil_reschedule = booking_db.reschedule_booking(booking["id"], tenant_id=tenant_id,
+                                                       tanggal=tanggal_baru, jam_mulai="14:00")
+    assert hasil_reschedule["tanggal"] == tanggal_baru
+    assert hasil_reschedule["jam_mulai"] == "14:00"
+    versi_setelah_reschedule = hasil_reschedule["versi"]
+    assert versi_setelah_reschedule > versi_setelah_verifikasi
+
+    booking_db.batalkan_booking(booking["id"])
+    akhir = booking_db.get_booking(booking["id"])
+    assert akhir["status_booking"] == "dibatalkan"
+    assert akhir["tanggal"] == tanggal_baru  # jadwal BARU, bukan jadwal lama
+    assert akhir["jam_mulai"] == "14:00"
+    assert akhir["versi"] > versi_setelah_reschedule
+
+
+def test_urutan_batalkan_lalu_reschedule_ditolak(single_tenant, monkeypatch):
+    """PERMINTAAN Owner (lanjutan _kunci_booking): urutan VALID #2 --
+    Batalkan berhasil DULU, Reschedule yang menyusul HARUS ditolak
+    (booking sudah dibatalkan) DAN jadwal booking TIDAK BOLEH berubah
+    sama sekali (bukti reschedule benar-benar tidak menulis apa pun saat
+    ditolak -- bukan tulis-lalu-rollback)."""
+    tenant_id = single_tenant["tenant_id"]
+    monkeypatch.setattr("booking_db.whatsapp_service.kirim_whatsapp_dengan_id", lambda *a, **kw: (True, None))
+    booking, barber_id, service_id = _buat_booking(tenant_id)
+    booking_db.verifikasi_pembayaran(booking["id"], oleh="admin1")
+    tanggal_asli, jam_asli = booking["tanggal"], booking["jam_mulai"]
+
+    booking_db.batalkan_booking(booking["id"])
+    versi_setelah_batalkan = booking_db.get_booking(booking["id"])["versi"]
+
+    import pytest
+    with pytest.raises(ValueError, match="dibatalkan"):
+        booking_db.reschedule_booking(booking["id"], tenant_id=tenant_id, jam_mulai="15:00")
+
+    akhir = booking_db.get_booking(booking["id"])
+    assert akhir["status_booking"] == "dibatalkan"
+    assert akhir["tanggal"] == tanggal_asli  # jadwal TIDAK berubah sama sekali
+    assert akhir["jam_mulai"] == jam_asli
+    assert akhir["versi"] == versi_setelah_batalkan  # reschedule yang ditolak TIDAK menaikkan versi
+
+
 def test_reschedule_service_kosong_ditolak(single_tenant, monkeypatch):
     tenant_id = single_tenant["tenant_id"]
     monkeypatch.setattr("booking_db.whatsapp_service.kirim_whatsapp_dengan_id", lambda *a, **kw: (True, None))
