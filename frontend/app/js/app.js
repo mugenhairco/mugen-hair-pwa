@@ -156,7 +156,15 @@ if ("serviceWorker" in navigator) {
   navigator.serviceWorker.addEventListener("message", (event) => {
     const data = event.data || {};
     if (data.type !== "push-notifikasi") return;
-    if (data.jenis === "booking_baru") {
+    // FITUR Auto-Refresh Booking List via Push, LANJUTAN booking_baru
+    // (PERMINTAAN Owner: "hilangkan loading penuh Booking List" --
+    // Verifikasi/Batalkan/Reschedule SEKARANG ikut mengirim push jenis
+    // "booking_berubah", lihat booking_db.py::
+    // _kirim_notifikasi_push_booking_berubah()): badge + suntik/cache
+    // berlaku utk KEDUA jenis push ini -- blok Jaring Pengaman Live Chat
+    // di bawah TETAP KHUSUS booking_baru saja (di luar scope perubahan
+    // ini, lihat blok terpisah setelah ini).
+    if (data.jenis === "booking_baru" || data.jenis === "booking_berubah") {
       if (typeof MugenBookingNotif !== "undefined") MugenBookingNotif.refreshNow();
       if (location.hash.startsWith("#/booking") && typeof PageBooking !== "undefined"
           && typeof PageBooking.refreshDiamDiam === "function") {
@@ -168,7 +176,18 @@ if ("serviceWorker" in navigator) {
         // booking.js) -- otomatis jatuh kembali ke fetch diam-diam lama
         // kalau tab aktif belum siap/payload tidak membawa data.
         PageBooking.refreshDiamDiam(data.data);
+      } else if (typeof PageBooking !== "undefined"
+          && typeof PageBooking.terapkanPushBookingList === "function") {
+        // Tab Booking List TIDAK sedang terbuka -- cache
+        // _cacheBookingList (lihat pages/booking.js) TETAP diperbarui di
+        // latar belakang, TANPA fetch jaringan apa pun, supaya begitu
+        // Owner balik ke Booking List dari menu lain, datanya sudah
+        // benar sejak awal (TIDAK menunggu fetch baru).
+        PageBooking.terapkanPushBookingList(data.data);
       }
+    }
+    if (data.jenis === "booking_berubah") return;
+    if (data.jenis === "booking_baru") {
       // FITUR Jaring Pengaman Live Chat via Push "booking_baru" (PERMINTAAN
       // Owner, GANTI timer polling lama -- lihat catatan panjang di
       // live_chat_widget.js & pages/live_chat.js): booking online baru

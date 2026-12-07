@@ -12,6 +12,7 @@ disentuh). Juga cakupan _is_advance_booking() (booking_db.py) yang dipakai
 frontend untuk highlight kuning No. Transaksi."""
 
 import itertools
+import threading
 from datetime import timedelta
 
 import booking_db
@@ -141,6 +142,56 @@ def test_reschedule_booking_dibatalkan_ditolak(single_tenant):
     import pytest
     with pytest.raises(ValueError):
         booking_db.reschedule_booking(booking["id"], tenant_id=tenant_id, jam_mulai="15:00")
+
+
+def test_lock_booking_mencegah_race_reschedule_vs_batalkan(single_tenant, monkeypatch):
+    """BUGFIX _kunci_booking (laporan Owner, fitur cache Booking List
+    lintas-navigasi): SEBELUMNYA reschedule_booking() menulis TANPA guard
+    CAS sama sekali -- kalau device lain membatalkan booking yang SAMA
+    PERSIS nyaris bersamaan, reschedule bisa "menghidupkan kembali"
+    booking yang baru saja dibatalkan (race TOCTOU murni). Jalankan
+    batalkan_booking() dan reschedule_booking() untuk booking yang SAMA
+    di dua thread sungguhan, nyaris bersamaan (via threading.Barrier),
+    dan pastikan hasil akhir SELALU konsisten: status_booking akhir
+    SELALU 'dibatalkan' (batalkan_booking tidak punya precondition,
+    pasti menang cepat atau lambat), dan reschedule_booking SELALU
+    berakhir salah satu dari dua hasil yang valid -- sukses (kalau dia
+    beres LEBIH DULU sebelum batalkan menimpa) atau ValueError "sudah
+    dibatalkan" (kalau dia menunggu lock SETELAH batalkan commit) --
+    TIDAK PERNAH exception lain/data korup."""
+    tenant_id = single_tenant["tenant_id"]
+    monkeypatch.setattr("booking_db.whatsapp_service.kirim_whatsapp_dengan_id", lambda *a, **kw: (True, None))
+    booking, barber_id, service_id = _buat_booking(tenant_id)
+    booking_db.verifikasi_pembayaran(booking["id"], oleh="admin1")
+
+    hasil_reschedule = {}
+    barrier = threading.Barrier(2)
+
+    def _jalankan_batalkan():
+        barrier.wait()
+        booking_db.batalkan_booking(booking["id"])
+
+    def _jalankan_reschedule():
+        barrier.wait()
+        try:
+            hasil_reschedule["row"] = booking_db.reschedule_booking(
+                booking["id"], tenant_id=tenant_id, jam_mulai="15:00")
+        except ValueError as e:
+            hasil_reschedule["error"] = str(e)
+
+    t1 = threading.Thread(target=_jalankan_batalkan)
+    t2 = threading.Thread(target=_jalankan_reschedule)
+    t1.start()
+    t2.start()
+    t1.join(timeout=10)
+    t2.join(timeout=10)
+    assert not t1.is_alive() and not t2.is_alive(), "thread macet -- kemungkinan deadlock pada lock baru"
+
+    akhir = booking_db.get_booking(booking["id"])
+    assert akhir["status_booking"] == "dibatalkan"
+    assert "row" in hasil_reschedule or "error" in hasil_reschedule
+    if "error" in hasil_reschedule:
+        assert "dibatalkan" in hasil_reschedule["error"]
 
 
 def test_reschedule_service_kosong_ditolak(single_tenant, monkeypatch):

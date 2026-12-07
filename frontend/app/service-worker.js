@@ -2100,7 +2100,17 @@
 // terapkanBadgeDariCache() menerapkan ulang angka terakhir yang sudah
 // diketahui ke badge baru itu, dipanggil router.js::shell() tiap
 // navigasi -- pola sama seperti MugenBrand.applyToDom() di situ.
-const ASSET_VERSION = "454";
+// v454 -> v455: PERMINTAAN Owner ("hilangkan loading penuh Booking
+// List", dengan syarat: tetap fetch server, push lintas-device utk
+// Verifikasi/Batalkan/Reschedule juga -- bukan cuma booking_baru,
+// backend validasi konflik, stale-while-revalidate). Relay push di
+// listener "push" bawah ini TIDAK berubah sama sekali (sudah generik,
+// meneruskan `jenis` apa pun apa adanya) -- jenis baru "booking_berubah"
+// (lihat booking_db.py) otomatis ikut terelai tanpa perlu kode baru di
+// sini. Perubahan sesungguhnya ada di app.js (reaksi jenis baru ini) dan
+// pages/booking.js (cache _cacheBookingList level-aplikasi + stale-
+// while-revalidate utk tab Booking List).
+const ASSET_VERSION = "455";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --

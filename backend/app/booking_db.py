@@ -80,6 +80,24 @@ _kunci_per_slot_booking: dict[tuple, threading.Lock] = defaultdict(threading.Loc
 def _kunci_slot_booking(barber_id: int, tanggal: str) -> threading.Lock:
     return _kunci_per_slot_booking[(barber_id, tanggal)]
 
+# BUGFIX (laporan Owner, fitur cache Booking List lintas-navigasi): kunci
+# SERUPA di atas, tapi per booking_id -- batalkan_booking()/
+# verifikasi_pembayaran()/reschedule_booking() di bawah masing-masing
+# HANYA punya CAS atomik pada KOLOM miliknya sendiri (status_booking vs
+# status_pembayaran vs kolom reschedule), TIDAK ADA yang mencegah DUA
+# AKSI BEDA (mis. reschedule vs batalkan) pada booking yang SAMA saling
+# menyelip dari dua device nyaris bersamaan -- reschedule_booking()
+# khususnya menulis beberapa statement TANPA guard CAS sama sekali
+# (lihat docstring-nya). Lock ini membungkus seluruh baca-cek-tulis tiap
+# fungsi supaya ketiganya tidak pernah interleave untuk booking_id yang
+# sama (sama-sama berlaku karena satu proses uvicorn tanpa --workers,
+# lihat catatan di atas).
+_kunci_per_booking: dict[int, threading.Lock] = defaultdict(threading.Lock)
+
+
+def _kunci_booking(booking_id: int) -> threading.Lock:
+    return _kunci_per_booking[booking_id]
+
 # PENYEMPURNAAN: "hari ini"/"jam sekarang" untuk keperluan slot booking HARUS
 # selalu dihitung memakai zona waktu Asia/Jakarta (WIB) -- BUKAN zona waktu
 # jam sistem server (yang di Render defaultnya UTC), dan BUKAN jam perangkat
@@ -1267,6 +1285,36 @@ def _kirim_notifikasi_push_booking_baru(booking: dict):
                       booking.get("id"), type(e).__name__, e)
 
 
+def _kirim_notifikasi_push_booking_berubah(booking: dict, judul: str, deskripsi: str):
+    """FITUR Auto-Refresh Booking List via Push, LANJUTAN booking_baru
+    (PERMINTAAN Owner, lewat diskusi "hilangkan loading penuh Booking
+    List"): push "booking_baru" HANYA menutupi booking BARU -- Verifikasi,
+    Batalkan, dan Reschedule (lihat pemanggil fungsi ini) TIDAK PERNAH
+    memberi tahu device lain sama sekali sebelum ini, satu-satunya cara
+    device lain tahu statusnya berubah adalah fetch ulang manual (pindah
+    menu lalu balik). Pola best-effort SAMA PERSIS
+    _kirim_notifikasi_push_booking_baru() -- TIDAK PERNAH melempar/
+    menggagalkan operasi booking utamanya, HANYA audiens admin/staff
+    (BUKAN barber ybs -- fitur ini lahir dari pengalaman Owner/Admin di
+    menu Booking List, di luar scope untuk diperluas ke sisi Barber).
+    `jenis="booking_berubah"` dipakai app.js/service-worker.js membedakan
+    dari "booking_baru" -- relay & suntik upsert-by-id di frontend SAMA,
+    lihat pages/booking.js::terapkanPushBookingList()."""
+    tenant_id = booking.get("tenant_id")
+    try:
+        push_service.kirim_ke_role(
+            tenant_id, ["admin", "staff"],
+            title=judul,
+            body=f"{booking.get('customer_nama') or 'Customer'} -- {deskripsi} ({booking.get('tanggal')} {booking.get('jam_mulai')}).",
+            url="/app/#/booking",
+            jenis="booking_berubah",
+            data=booking,
+        )
+    except Exception as e:
+        logger.error("Notifikasi push booking_berubah #%s GAGAL disiapkan: %s: %s",
+                      booking.get("id"), type(e).__name__, e)
+
+
 # FITUR Sinkronisasi Booking -> Rekap (PERMINTAAN Owner): sejak modul ini
 # dibuat, Booking "berdiri sendiri" -- lunas atau tidak, TIDAK PERNAH
 # tersambung ke tabel `transaksi` yang dibaca Rekap/Komisi/Slip Gaji
@@ -1762,26 +1810,31 @@ def hitung_booking_belum_dikonfirmasi(tenant_id: int = None) -> int:
 
 
 def batalkan_booking(booking_id: int):
-    booking = get_booking(booking_id)
-    if booking is None:
-        raise ValueError("Booking tidak ditemukan.")
-    # FITUR Notifikasi WhatsApp Otomatis Booking + BUGFIX (audit "susuri
-    # menyeluruh" -- notifikasi WA ke customer bisa dobel saat retry
-    # webhook): SEBELUMNYA baca status DULU lalu UPDATE adalah DUA langkah
-    # terpisah (check-then-act) -- sama seperti celah yang diperbaiki di
-    # verifikasi_pembayaran() (lihat docstring-nya) -- klik dobel Admin ATAU
-    # retry webhook Faspay (_terapkan_status() di booking_gateway_webhook.py,
-    # BENAR berjalan thread terpisah paralel lewat run_in_threadpool) untuk
-    # booking yang SAMA bisa SAMA-SAMA membaca "belum dibatalkan" sebelum
-    # salah satu menulis -> KEDUANYA mengirim pesan pembatalan. UPDATE
-    # sekarang bersyarat `AND status_booking != 'dibatalkan'` (CAS) --
-    # cur.rowcount (menang_klaim) menentukan SIAPA yang benar-benar
-    # melakukan transisi ini, BUKAN hasil baca sebelumnya.
-    with get_conn() as conn:
-        cur = conn.execute(
-            "UPDATE bookings SET status_booking = 'dibatalkan' WHERE id = ? AND status_booking != 'dibatalkan'",
-            (booking_id,))
-        menang_klaim = cur.rowcount > 0
+    # BUGFIX (lock _kunci_booking, lihat catatan panjang di definisinya):
+    # bungkus SELURUH baca-cek-tulis di bawah supaya tidak interleave
+    # dengan reschedule_booking()/verifikasi_pembayaran() untuk booking_id
+    # yang SAMA dari device lain nyaris bersamaan.
+    with _kunci_booking(booking_id):
+        booking = get_booking(booking_id)
+        if booking is None:
+            raise ValueError("Booking tidak ditemukan.")
+        # FITUR Notifikasi WhatsApp Otomatis Booking + BUGFIX (audit "susuri
+        # menyeluruh" -- notifikasi WA ke customer bisa dobel saat retry
+        # webhook): SEBELUMNYA baca status DULU lalu UPDATE adalah DUA langkah
+        # terpisah (check-then-act) -- sama seperti celah yang diperbaiki di
+        # verifikasi_pembayaran() (lihat docstring-nya) -- klik dobel Admin ATAU
+        # retry webhook Faspay (_terapkan_status() di booking_gateway_webhook.py,
+        # BENAR berjalan thread terpisah paralel lewat run_in_threadpool) untuk
+        # booking yang SAMA bisa SAMA-SAMA membaca "belum dibatalkan" sebelum
+        # salah satu menulis -> KEDUANYA mengirim pesan pembatalan. UPDATE
+        # sekarang bersyarat `AND status_booking != 'dibatalkan'` (CAS) --
+        # cur.rowcount (menang_klaim) menentukan SIAPA yang benar-benar
+        # melakukan transisi ini, BUKAN hasil baca sebelumnya.
+        with get_conn() as conn:
+            cur = conn.execute(
+                "UPDATE bookings SET status_booking = 'dibatalkan' WHERE id = ? AND status_booking != 'dibatalkan'",
+                (booking_id,))
+            menang_klaim = cur.rowcount > 0
     # BUGFIX (laporan Owner: "customer polling terus menerus walau admin
     # sudah membatalkan booking-nya"): titik ini SEBELUMNYA hanya mengubah
     # bookings.status_booking -- transaksi Payment Gateway (snap_payment_
@@ -1820,6 +1873,13 @@ def batalkan_booking(booking_id: int):
         rekap_gabungan_db.rebuild_transaksi_pos_booking_barber_hari(booking["tenant_id"], booking["barber_id"], booking["tanggal"])
     if menang_klaim:
         _jalankan_di_belakang(_kirim_notifikasi_wa_booking, get_booking(booking_id), "pembatalan")
+        # FITUR Auto-Refresh Booking List via Push (PERMINTAAN Owner,
+        # lanjutan booking_baru): device lain (admin/staff) yang sedang
+        # membuka Booking List diberi tahu REAL-TIME lewat push
+        # "booking_berubah" -- lihat catatan panjang di
+        # _kirim_notifikasi_push_booking_berubah().
+        _jalankan_di_belakang(_kirim_notifikasi_push_booking_berubah, get_booking(booking_id),
+                               "Booking Dibatalkan", "booking dibatalkan")
 
 
 def _gateway_detik_tersisa(transaksi_created_at: str) -> int:
@@ -2000,19 +2060,24 @@ def verifikasi_pembayaran(booking_id: int, oleh: str = None):
     booking_gateway_db.update_status()) -- cur.rowcount menentukan SIAPA
     yang benar-benar melakukan transisi ini (menang_klaim), BUKAN hasil baca
     sebelumnya -- HANYA pemenang klaim yang mengirim WA."""
-    booking = get_booking(booking_id)
-    if booking is None:
-        raise ValueError("Booking tidak ditemukan.")
-    if booking["status_booking"] != "aktif":
-        raise ValueError("Booking ini sudah dibatalkan.")
-    now = datetime.now().isoformat(timespec="seconds")
-    with get_conn() as conn:
-        cur = conn.execute(
-            "UPDATE bookings SET status_pembayaran = 'terverifikasi', pembayaran_diterima_at = ?, "
-            "pembayaran_diterima_oleh = ? WHERE id = ? AND status_pembayaran != 'terverifikasi'",
-            (now, (oleh or "").strip() or None, booking_id),
-        )
-        menang_klaim = cur.rowcount > 0
+    # BUGFIX (lock _kunci_booking, lihat catatan panjang di definisinya):
+    # bungkus SELURUH baca-cek-tulis di bawah supaya tidak interleave
+    # dengan batalkan_booking()/reschedule_booking() untuk booking_id yang
+    # SAMA dari device lain nyaris bersamaan.
+    with _kunci_booking(booking_id):
+        booking = get_booking(booking_id)
+        if booking is None:
+            raise ValueError("Booking tidak ditemukan.")
+        if booking["status_booking"] != "aktif":
+            raise ValueError("Booking ini sudah dibatalkan.")
+        now = datetime.now().isoformat(timespec="seconds")
+        with get_conn() as conn:
+            cur = conn.execute(
+                "UPDATE bookings SET status_pembayaran = 'terverifikasi', pembayaran_diterima_at = ?, "
+                "pembayaran_diterima_oleh = ? WHERE id = ? AND status_pembayaran != 'terverifikasi'",
+                (now, (oleh or "").strip() or None, booking_id),
+            )
+            menang_klaim = cur.rowcount > 0
     # REVISI Upload Manual Transaksi Hari Ini -> Rekap (PERMINTAAN Owner):
     # panggilan rebuild_transaksi_pos_booking_barber_hari() yang SEBELUMNYA
     # ada di sini (dipicu SETIAP kali booking ini terverifikasi, termasuk
@@ -2025,6 +2090,10 @@ def verifikasi_pembayaran(booking_id: int, oleh: str = None):
     # tidak bergantung pada rebuild ini).
     if menang_klaim:
         _jalankan_di_belakang(_kirim_notifikasi_wa_booking, get_booking(booking_id), "konfirmasi_pembayaran")
+        # FITUR Auto-Refresh Booking List via Push -- lihat catatan di
+        # batalkan_booking()/_kirim_notifikasi_push_booking_berubah().
+        _jalankan_di_belakang(_kirim_notifikasi_push_booking_berubah, get_booking(booking_id),
+                               "Booking Terverifikasi", "pembayaran terverifikasi")
 
 
 def terima_booking(booking_id: int, oleh: str = None):
@@ -2095,56 +2164,72 @@ def reschedule_booking(booking_id: int, tenant_id: int = None, barber_id: int = 
     persis seperti buat_booking(). Booking metode 'gateway' TIDAK BOLEH
     di-reschedule lewat sini -- payment gateway TIDAK BOLEH disentuh sama
     sekali (guard di routers/booking.py, DITEGAKKAN LAGI di sini sebagai
-    lapis kedua kalau endpoint ini suatu saat dipanggil dari jalur lain)."""
-    booking = get_booking(booking_id)
-    if booking is None:
-        raise ValueError("Booking tidak ditemukan.")
-    if booking["status_booking"] != "aktif":
-        raise ValueError("Booking ini sudah dibatalkan.")
-    if booking["metode_pembayaran"] == "gateway":
-        raise ValueError("Booking Payment Gateway tidak bisa dijadwal ulang manual.")
+    lapis kedua kalau endpoint ini suatu saat dipanggil dari jalur lain).
 
-    barber_baru = barber_id if barber_id is not None else booking["barber_id"]
-    tanggal_baru = tanggal if tanggal is not None else booking["tanggal"]
-    jam_baru = jam_mulai if jam_mulai is not None else booking["jam_mulai"]
-    service_ids_baru = service_ids if service_ids is not None else [it["service_id"] for it in booking["items"]]
-    if not service_ids_baru:
-        raise ValueError("Pilih minimal satu service.")
-    _validasi_tanggal(tanggal_baru)
-    _validasi_jam(jam_baru)
+    BUGFIX (lock _kunci_booking, lihat catatan panjang di definisinya):
+    SELURUH fungsi ini (termasuk baca-cek status_booking/metode_pembayaran
+    DAN tulis multi-statement di bawah) dibungkus _kunci_booking(booking_id)
+    sebagai lock TERLUAR -- SEBELUMNYA fungsi ini menulis TANPA guard CAS
+    sama sekali (polos UPDATE/DELETE/INSERT), jadi kalau device lain
+    membatalkan booking yang SAMA PERSIS saat reschedule ini sedang
+    berjalan, tulisan reschedule bisa "menghidupkan kembali" booking yang
+    baru saja dibatalkan (race TOCTOU murni). Dengan lock ini, kalau
+    pembatalan menang akuisisi lock lebih dulu, reschedule yang menunggu
+    akan membaca status 'dibatalkan' yang SUDAH TERBARU begitu lock
+    didapat & `raise ValueError` seperti biasa -- bukan menulis apa pun.
+    `_kunci_slot_booking()` (sudah ada, per barber+tanggal) TETAP nested
+    DI DALAM lock ini -- urutan akuisisi konsisten (booking dulu, baru
+    slot), tidak ada risiko deadlock baru."""
+    with _kunci_booking(booking_id):
+        booking = get_booking(booking_id)
+        if booking is None:
+            raise ValueError("Booking tidak ditemukan.")
+        if booking["status_booking"] != "aktif":
+            raise ValueError("Booking ini sudah dibatalkan.")
+        if booking["metode_pembayaran"] == "gateway":
+            raise ValueError("Booking Payment Gateway tidak bisa dijadwal ulang manual.")
 
-    barber = db.get_barber(barber_baru)
-    if barber is None or not barber.get("aktif") or (tenant_id is not None and barber.get("tenant_id") != tenant_id):
-        raise ValueError("Barber tidak ditemukan atau tidak aktif.")
+        barber_baru = barber_id if barber_id is not None else booking["barber_id"]
+        tanggal_baru = tanggal if tanggal is not None else booking["tanggal"]
+        jam_baru = jam_mulai if jam_mulai is not None else booking["jam_mulai"]
+        service_ids_baru = service_ids if service_ids is not None else [it["service_id"] for it in booking["items"]]
+        if not service_ids_baru:
+            raise ValueError("Pilih minimal satu service.")
+        _validasi_tanggal(tanggal_baru)
+        _validasi_jam(jam_baru)
 
-    items = []
-    total_harga = 0
-    total_durasi = 0
-    for sid in service_ids_baru:
-        s = db.get_service(sid)
-        if s is None or not s.get("aktif") or (tenant_id is not None and s.get("tenant_id") != tenant_id):
-            raise ValueError(f"Service #{sid} tidak ditemukan atau tidak aktif.")
-        items.append(s)
-        total_harga += int(s["harga"])
-        total_durasi += int(s.get("durasi_menit") or 60)
-    jam_selesai_baru = _ke_hhmm(_ke_menit(jam_baru) + total_durasi)
+        barber = db.get_barber(barber_baru)
+        if barber is None or not barber.get("aktif") or (tenant_id is not None and barber.get("tenant_id") != tenant_id):
+            raise ValueError("Barber tidak ditemukan atau tidak aktif.")
 
-    with _kunci_slot_booking(barber_baru, tanggal_baru):
-        _validasi_slot_tersedia(barber_baru, tanggal_baru, jam_baru, total_durasi,
-                                 tenant_id=tenant_id, exclude_booking_id=booking_id)
-        with get_conn() as conn:
-            conn.execute(
-                "UPDATE bookings SET barber_id = ?, tanggal = ?, jam_mulai = ?, jam_selesai = ?, "
-                "total_harga = ?, total_durasi_menit = ? WHERE id = ?",
-                (barber_baru, tanggal_baru, jam_baru, jam_selesai_baru, total_harga, total_durasi, booking_id),
-            )
-            conn.execute("DELETE FROM booking_items WHERE booking_id = ?", (booking_id,))
-            for s in items:
+        items = []
+        total_harga = 0
+        total_durasi = 0
+        for sid in service_ids_baru:
+            s = db.get_service(sid)
+            if s is None or not s.get("aktif") or (tenant_id is not None and s.get("tenant_id") != tenant_id):
+                raise ValueError(f"Service #{sid} tidak ditemukan atau tidak aktif.")
+            items.append(s)
+            total_harga += int(s["harga"])
+            total_durasi += int(s.get("durasi_menit") or 60)
+        jam_selesai_baru = _ke_hhmm(_ke_menit(jam_baru) + total_durasi)
+
+        with _kunci_slot_booking(barber_baru, tanggal_baru):
+            _validasi_slot_tersedia(barber_baru, tanggal_baru, jam_baru, total_durasi,
+                                     tenant_id=tenant_id, exclude_booking_id=booking_id)
+            with get_conn() as conn:
                 conn.execute(
-                    "INSERT INTO booking_items (booking_id, service_id, nama_service, harga, durasi_menit) "
-                    "VALUES (?, ?, ?, ?, ?)",
-                    (booking_id, s["id"], s["nama"], s["harga"], int(s.get("durasi_menit") or 60)),
+                    "UPDATE bookings SET barber_id = ?, tanggal = ?, jam_mulai = ?, jam_selesai = ?, "
+                    "total_harga = ?, total_durasi_menit = ? WHERE id = ?",
+                    (barber_baru, tanggal_baru, jam_baru, jam_selesai_baru, total_harga, total_durasi, booking_id),
                 )
+                conn.execute("DELETE FROM booking_items WHERE booking_id = ?", (booking_id,))
+                for s in items:
+                    conn.execute(
+                        "INSERT INTO booking_items (booking_id, service_id, nama_service, harga, durasi_menit) "
+                        "VALUES (?, ?, ?, ?, ?)",
+                        (booking_id, s["id"], s["nama"], s["harga"], int(s.get("durasi_menit") or 60)),
+                    )
     # FITUR Sinkronisasi Booking -> Rekap: status_pembayaran TIDAK disentuh
     # fungsi ini (tetap 'terverifikasi' apa adanya kalau sudah lunas
     # sebelumnya, lihat docstring di atas) -- tapi barber_id/tanggal/
@@ -2155,7 +2240,12 @@ def reschedule_booking(booking_id: int, tenant_id: int = None, barber_id: int = 
     if booking["status_pembayaran"] == "terverifikasi":
         rekap_gabungan_db.rebuild_transaksi_pos_booking_barber_hari(tenant_id, booking["barber_id"], booking["tanggal"])
         rekap_gabungan_db.rebuild_transaksi_pos_booking_barber_hari(tenant_id, barber_baru, tanggal_baru)
-    return get_booking(booking_id)
+    hasil = get_booking(booking_id)
+    # FITUR Auto-Refresh Booking List via Push -- lihat catatan di
+    # batalkan_booking()/_kirim_notifikasi_push_booking_berubah().
+    _jalankan_di_belakang(_kirim_notifikasi_push_booking_berubah, hasil,
+                           "Booking Dijadwalkan Ulang", f"dijadwalkan ulang ke {tanggal_baru} {jam_baru}")
+    return hasil
 
 
 def hapus_riwayat_booking(tenant_id: int, sebelum_tanggal: str = None) -> int:
