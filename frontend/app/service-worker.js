@@ -2074,27 +2074,23 @@
 // Ditambahkan listener yang SAMA PERSIS: menyegarkan diam-diam begitu
 // halaman Booking terlihat lagi (HANYA kalau menu Booking aktif & salah
 // satu tab booking sedang terbuka).
-// v450 -> v451: DIAGNOSTIK SEMENTARA (laporan Owner: setelah fix
-// visibilitychange v450 di-merge & live, bug tetap sama -- badge+suara
-// booking baru muncul normal, tapi baris baru TIDAK muncul di tabel
-// Booking List, berarti akar masalahnya BUKAN soal halaman dibekukan).
-// Ditambahkan console.log("[DEBUG-BOOKING-SUNTIK] ...") di 3 titik
-// (app.js listener push, refreshDiamDiam(), suntikBarisBookingList()) --
-// HANYA logging, TIDAK mengubah perilaku apa pun -- supaya kejadian
-// berikutnya bisa dilacak persis cabang mana yang dieksekusi dari
-// console browser Owner sendiri, bukan tebakan lagi. Log ini akan
-// dihapus lagi setelah akar masalah ketemu & diperbaiki.
-// v451 -> v452: DIAGNOSTIK SEMENTARA LANJUTAN (laporan Owner: badge angka
-// Booking JUGA tidak ikut bertambah dari push "booking_baru", bukan cuma
-// baris tabel -- jadi kemungkinan besar relay "message" dari service
-// worker ke halaman memang tidak pernah sampai sama sekali). Ditambah 2
-// log lagi: (1) app.js -- log SETIAP event "message" apa pun yang
-// diterima halaman, SEBELUM filter jenis apa pun (kalau log ini sendiri
-// tidak pernah muncul, relay-nya memang tidak sampai ke halaman). (2)
-// service-worker.js -- log di listener "push" SW sendiri (console SW
-// terpisah, bukan console halaman) mencatat clientList.length (0 berarti
-// SW tidak menemukan tab manapun untuk direlai).
-const ASSET_VERSION = "452";
+// v450 -> v452: diagnostik sementara (log console di app.js/pages/
+// booking.js/service-worker.js) sempat ditambahkan untuk melacak laporan
+// Owner "badge+baris Booking List tidak ter-update dari push booking_baru
+// walau suara muncul". AKAR MASALAH KETEMU (lihat v453 di bawah) -- log
+// diagnostik itu sudah dihapus lagi, relay SW->halaman terbukti baik-baik
+// saja sepanjang investigasi.
+// v452 -> v453: akar masalah di atas BUKAN di kode relay sama sekali --
+// dikonfirmasi lewat database produksi (push_subscriptions) & log Render:
+// (1) akun admin/staff yang diuji belum pernah mengaktifkan subscription
+// push sama sekali (opt-in, lihat push_notif.js), dan (2) setelah
+// diaktifkan, push ke endpoint notify.windows.com (WNS, dipakai Edge/
+// Windows) SELALU ditolak 400 Bad Request -- lihat BUGFIX ttl eksplisit
+// di backend push_service.py. "Suara" yang terdengar Owner selama ini
+// adalah reminder LOKAL booking_notif.js (bunyi ulang tiap 60 detik dari
+// booking lama yang belum diverifikasi), tidak berhubungan dengan push
+// yang gagal terkirim itu sama sekali.
+const ASSET_VERSION = "453";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
@@ -2318,16 +2314,6 @@ self.addEventListener("push", (event) => {
   const tampilkanNotifikasiFlag = data.notifikasi_sistem !== false;
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
-      // DIAGNOSTIK SEMENTARA (laporan Owner: badge Booking & baris tabel
-      // sama-sama tidak ter-update dari push "booking_baru" walau
-      // notifikasi/suara tetap muncul): log ini ada di console SERVICE
-      // WORKER (DevTools -> Application -> Service Workers -> "inspect"),
-      // BUKAN console halaman biasa -- menunjukkan apakah push diterima
-      // SW & berapa banyak tab/klien yang ditemukan untuk direlai
-      // postMessage-nya (clientList.length === 0 berarti SW tidak
-      // menemukan tab manapun untuk direlai, walau tab itu sedang
-      // terbuka di layar).
-      console.log("[DEBUG-BOOKING-SUNTIK] SW menerima push, jenis:", data.jenis, "| jumlah client ditemukan:", clientList.length);
       // BUGFIX (laporan Owner: app sedang dibuka tapi yang bunyi malah nada
       // notifikasi SISTEM, bukan suara kustom Live Chat): showNotification()
       // SELALU memicu nada default OS (Web Push API tidak punya opsi suara
