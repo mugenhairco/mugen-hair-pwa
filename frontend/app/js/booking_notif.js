@@ -6,16 +6,15 @@
 //
 // OPTIMASI BANDWIDTH (permintaan Owner): SEBELUMNYA polling periodik ke
 // /api/booking/belum-dikonfirmasi setiap beberapa detik SELAMA aplikasi
-// terbuka -- dashboard yang ditinggal terbuka seharian (mis. layar kasir/
-// resepsionis) menghasilkan request terus-menerus sepanjang hari walau
-// tidak ada aktivitas sama sekali. SEKARANG murni EVENT-DRIVEN (TIDAK ADA
-// setInterval/timer jaringan sama sekali, pola SAMA PERSIS izin_notif.js
-// yang sudah lebih dulu direvisi serupa) -- badge diperbarui HANYA pada
-// momen nyata: aplikasi pertama dibuka, setelah login, SETIAP kali user
-// berpindah menu (lihat router.js::handle(), "ada aksi klik" pengguna),
-// setelah aksi Verifikasi/Batalkan booking, dan saat tab ini kembali
-// terlihat setelah disembunyikan (Page Visibility API -- bukan timer,
-// murni reaksi atas tab di-switch oleh user).
+// terbuka. REVISI LANJUTAN (PERMINTAAN Owner TEGAS, konsisten dengan
+// Live Chat, lihat live_chat_widget.js): pindah menu/halaman MAUPUN tab
+// kembali terlihat TIDAK BOLEH memicu fetch jaringan sama sekali lagi --
+// badge SEKARANG diperbarui HANYA pada 3 momen: (1) SATU KALI saat app
+// pertama dibuka/login (init(), lihat di bawah), (2) push "booking_baru"
+// real-time (app.js, SATU-SATUNYA jaring pengaman untuk booking yang
+// masuk selagi admin tidak melakukan apa pun), (3) setelah admin sendiri
+// melakukan aksi Verifikasi/Batalkan booking (booking.js -- ini reaksi
+// atas aksi admin sendiri, BUKAN "polling").
 //
 // Suara pengingat: karena tidak ada akses legal untuk menyertakan file suara
 // asli iPhone (aset berhak cipta Apple), suara di sini disintesis LANGSUNG
@@ -157,28 +156,23 @@ const MugenBookingNotif = (() => {
     }
   }
 
-  // Dipanggil router.js (tiap pindah menu) dan booking.js (setelah aksi
-  // Verifikasi/Batalkan) supaya badge langsung ter-update saat itu juga --
-  // SATU-SATUNYA jalur badge ini diperbarui sekarang (lihat init()).
+  // Dipanggil app.js (push "booking_baru") dan booking.js (setelah aksi
+  // Verifikasi/Batalkan) -- DUA-DUANYA jalur nyata ("ada booking baru" atau
+  // "admin baru saja bertindak"), BUKAN navigasi/visibility lagi (lihat
+  // catatan panjang di atas file ini).
   function refreshNow() {
     _poll();
   }
 
-  // OPTIMASI BANDWIDTH: TIDAK ADA lagi setInterval ke jaringan sama sekali
-  // -- badge diperbarui murni event-driven: sekali saat app dibuka (di
-  // sini), lagi tiap kali user berpindah menu (router.js::handle(), lihat
-  // komentar di atas file ini), setelah aksi Verifikasi/Batalkan
-  // (booking.js memanggil refreshNow()), dan saat tab ini kembali
-  // terlihat setelah disembunyikan (Page Visibility API -- reaksi atas
-  // tab di-switch oleh user, BUKAN timer). Reminder chime (playChime(),
-  // lihat _mulaiReminder()) SENGAJA TIDAK terpengaruh -- itu murni bunyi
-  // lokal dari lastCount yang sudah diketahui, tanpa request jaringan
-  // apa pun.
+  // REVISI (PERMINTAAN Owner TEGAS): HANYA SATU KALI saat app dibuka/login
+  // -- TIDAK LAGI mendaftarkan listener visibilitychange (tab kembali
+  // terlihat TIDAK memicu fetch lagi, konsisten dengan router.js yang juga
+  // sudah tidak memanggil refreshNow() lagi, lihat catatan di atas file
+  // ini). Reminder chime (playChime(), lihat _mulaiReminder()) SENGAJA
+  // TIDAK terpengaruh -- itu murni bunyi lokal dari lastCount yang sudah
+  // diketahui, tanpa request jaringan apa pun.
   function init() {
     _poll();
-    document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") _poll(); // data mungkin sudah basi selama tab disembunyikan
-    });
   }
 
   return { init, refreshNow };

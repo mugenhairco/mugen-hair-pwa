@@ -2053,7 +2053,15 @@
 // "polling", ini pesan yang memang baru terjadi), (4) push "booking_baru"
 // (jaring pengaman yang disengaja). Pindah menu/halaman berkali-kali,
 // baik widget terbuka maupun tertutup, TIDAK memicu jaringan apa pun lagi.
-const ASSET_VERSION = "448";
+// v448 -> v449: pola yang SAMA diterapkan ke badge Booking (booking_notif.js,
+// PERMINTAAN Owner: "badge booking perbarui kalau ada booking baru saja") --
+// router.js TIDAK LAGI memanggil MugenBookingNotif.refreshNow() di setiap
+// pindah menu, DAN booking_notif.js TIDAK LAGI mendaftarkan listener
+// visibilitychange (tab kembali terlihat juga tidak lagi fetch). Badge
+// Booking sekarang HANYA diperbarui: sekali saat boot/login, push
+// "booking_baru" (real-time), dan setelah admin sendiri Verifikasi/
+// Batalkan booking (aksi sendiri, bukan "polling").
+const ASSET_VERSION = "449";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
