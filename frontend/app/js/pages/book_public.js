@@ -1922,19 +1922,57 @@ const PageBookPublic = (() => {
       // bawah HANYA meratakan tampilan, satu klik langsung set state.metode
       // DAN state.channel sekaligus (dulu dua langkah terpisah lewat
       // channelBox).
+      // REDESIGN (PERMINTAAN Owner): tiap opsi sekarang bawa ikon + deskripsi
+      // singkat (Bahasa Inggris, TETAP hardcode di sini -- beda dari
+      // metodeInstruksi yang Owner atur sendiri lewat Setting, itu teks
+      // KONFIRMASI setelah dipilih, bukan deskripsi daftar ini) supaya
+      // tampil seperti kartu metode pembayaran modern (ikon + judul +
+      // keterangan + indikator radio bulat, lihat renderFaseMetode()).
+      const DESKRIPSI_CHANNEL = {
+        va: "Transfer via bank account",
+        qris: "Scan using a payment application",
+      };
+      const IKON_CHANNEL = { va: MugenIcons.bank, qris: MugenIcons.qris };
+      const DESKRIPSI_METODE = {
+        qris: "Scan using a payment application",
+        cash: "Pay directly at the barbershop",
+      };
+      const IKON_METODE = { qris: MugenIcons.qris, cash: MugenIcons.cash };
+
       function opsiMetode() {
         const snapChannelLabel = { va: "Virtual Account", qris: "QRIS" };
         const opsi = [];
         for (const m of metodeAktif) {
           if (m === "gateway") {
             for (const c of (pengaturan.snap_channel_aktif || [])) {
-              opsi.push({ metode: "gateway", channel: c, label: snapChannelLabel[c] || c });
+              opsi.push({
+                metode: "gateway", channel: c, label: snapChannelLabel[c] || c,
+                desc: DESKRIPSI_CHANNEL[c] || "", icon: IKON_CHANNEL[c] || MugenIcons.gateway,
+              });
             }
           } else {
-            opsi.push({ metode: m, channel: null, label: metodeNama[m] || m });
+            opsi.push({
+              metode: m, channel: null, label: metodeNama[m] || m,
+              desc: DESKRIPSI_METODE[m] || "", icon: IKON_METODE[m] || MugenIcons.gateway,
+            });
           }
         }
         return opsi;
+      }
+
+      // Markup SATU baris opsi (dipakai baik jalur opsi.length===1 MAUPUN
+      // banyak opsi di bawah, supaya tidak ada 2 versi markup berbeda):
+      // ikon (badge gelap, reuse .book-dlx-icon-badge dari Booking Summary)
+      // + judul/deskripsi + indikator radio bulat di kanan (BUKAN checkbox
+      // kotak, PERMINTAAN Owner -- hanya satu metode yang bisa dipilih).
+      function kontenOpsiMetode(o) {
+        const info = [MugenUI.el("div", { class: "book-metode-title" }, o.label)];
+        if (o.desc) info.push(MugenUI.el("div", { class: "book-metode-desc" }, o.desc));
+        return [
+          MugenUI.el("span", { class: "book-dlx-icon-badge", html: o.icon || "" }),
+          MugenUI.el("div", { class: "book-metode-info" }, info),
+          MugenUI.el("span", { class: "book-metode-radio" }),
+        ];
       }
 
       function renderFaseMetode() {
@@ -1979,7 +2017,7 @@ const PageBookPublic = (() => {
             type: "button",
             class: "book-metode-btn selected",
             disabled: "disabled",
-          }, opsi[0].label));
+          }, kontenOpsiMetode(opsi[0])));
           renderBankBox();
         } else {
           for (const o of opsi) {
@@ -1987,7 +2025,7 @@ const PageBookPublic = (() => {
             const btn = MugenUI.el("button", {
               type: "button",
               class: "book-metode-btn" + (dipilih ? " selected" : ""),
-            }, o.label);
+            }, kontenOpsiMetode(o));
             btn.addEventListener("click", () => {
               state.metode = o.metode;
               state.channel = o.channel;

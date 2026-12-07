@@ -47,6 +47,10 @@ const MugenIcons = (() => {
     qris: `<svg ${S}><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM19 14h2M14 19h2M19 19h2"/></svg>`,
     cash: `<svg ${S}><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 10v4M18 10v4"/></svg>`,
     gateway: `<svg ${S}><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 9.5h20"/><path d="M6 14h4"/></svg>`,
+    // FITUR BARU (PERMINTAAN Owner, redesign kartu Payment Method
+    // book_public.js): ikon "bank klasik" untuk opsi Virtual Account --
+    // atap segitiga + kolom + alas, gaya outline sama seperti ikon lain.
+    bank: `<svg ${S}><path d="M12 3 21 9H3Z"/><path d="M5 9v9M9.5 9v9M14.5 9v9M19 9v9"/><path d="M3 21h18"/></svg>`,
     bayarNanti: `<svg ${S}><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5l3.3 1.8"/></svg>`,
 
     // ---- PERMINTAAN Owner ("ikon di tiap dropdown sesuai artinya"):

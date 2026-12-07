@@ -2988,12 +2988,14 @@ body.book-public-active {
 }
 .book-service-row:hover { border-color: var(--accent); transform: translateY(-2px); box-shadow: var(--book-shadow-soft); }
 .book-service-row:has(input:checked) { border-color: var(--accent); background: rgba(51,65,85,0.05); box-shadow: var(--book-shadow-soft); }
-/* Checkbox premium: bulat solid saat dicentang + micro-pop, TETAP <input
-   type="checkbox"> asli (aksesibilitas/keyboard/logika utuh) -- hanya
-   tampilannya di-restyle total lewat appearance:none. */
+/* Checkbox premium: BULAT PENUH (PERMINTAAN Owner, konsisten dengan
+   indikator radio Payment Method -- lihat .book-metode-radio) solid saat
+   dicentang + micro-pop, TETAP <input type="checkbox"> asli (aksesibilitas/
+   keyboard/logika utuh) -- hanya tampilannya di-restyle total lewat
+   appearance:none. */
 .book-service-row input[type="checkbox"] {
   width: 22px; height: 22px; flex-shrink: 0; appearance: none; -webkit-appearance: none;
-  border: 2px solid var(--border); border-radius: 7px; background: var(--bg-card); cursor: pointer;
+  border: 2px solid var(--border); border-radius: 50%; background: var(--bg-card); cursor: pointer;
   display: flex; align-items: center; justify-content: center; position: relative;
   transition: all var(--dur-fast) var(--ease-standard);
 }
@@ -3031,7 +3033,11 @@ body.book-public-active {
 .book-sticky-bar .login-error:empty { display: none; }
 
 .book-metode-list { display: flex; flex-direction: column; gap: 10px; }
+/* REDESIGN (PERMINTAAN Owner): tiap opsi sekarang baris flex (ikon badge +
+   judul/deskripsi + indikator radio bulat di kanan) -- lihat
+   kontenOpsiMetode() di book_public.js. */
 .book-metode-btn {
+  display: flex; align-items: center; gap: 14px;
   background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--book-radius-sm); padding: 14px 16px;
   min-height: auto; box-shadow: none;
   text-align: left; color: var(--text); cursor: pointer; font-weight: 600;
@@ -3041,6 +3047,26 @@ body.book-public-active {
 .book-metode-btn:hover:not(:disabled) { border-color: var(--accent); transform: translateY(-2px); box-shadow: var(--book-shadow-soft); }
 .book-metode-btn.selected { border-color: var(--accent); background: rgba(51,65,85,0.06); box-shadow: var(--book-shadow-glow); }
 .book-metode-btn:disabled { cursor: default; opacity: 1; }
+.book-metode-info { flex: 1; min-width: 0; }
+.book-metode-title { font-weight: 700; }
+.book-metode-desc { font-weight: 400; font-size: 13px; color: var(--text-dim); margin-top: 2px; }
+/* Indikator radio BULAT (BUKAN checkbox kotak, PERMINTAAN Owner -- hanya
+   satu metode pembayaran yang bisa dipilih sekaligus): kosong = lingkaran
+   outline polos, terpilih = lingkaran solid gradasi aksen + centang putih
+   (pola sama seperti .book-service-row input[type=checkbox] di bawah,
+   HANYA border-radius 50% penuh bundar, bukan rounded-square). */
+.book-metode-radio {
+  width: 22px; height: 22px; flex-shrink: 0; border-radius: 50%;
+  border: 2px solid var(--border); background: var(--bg-card); position: relative;
+  transition: all var(--dur-fast) var(--ease-standard);
+}
+.book-metode-btn.selected .book-metode-radio {
+  background: var(--book-grad-primary); border-color: var(--accent); transform: scale(1.08);
+}
+.book-metode-btn.selected .book-metode-radio::after {
+  content: ""; position: absolute; left: 6px; top: 2px; width: 5px; height: 10px;
+  border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
 
 /* Fitur multi-bank VA (SNAP Advance): grid kartu bank -- terpisah dari
    .book-metode-btn (baris penuh, dipakai untuk pilihan metode/channel
