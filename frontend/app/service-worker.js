@@ -2061,7 +2061,20 @@
 // Booking sekarang HANYA diperbarui: sekali saat boot/login, push
 // "booking_baru" (real-time), dan setelah admin sendiri Verifikasi/
 // Batalkan booking (aksi sendiri, bukan "polling").
-const ASSET_VERSION = "449";
+// v449 -> v450: BUGFIX (laporan Owner: badge+suara booking baru muncul
+// normal, TAPI baris baru TIDAK muncul di tabel Booking List kalau
+// halaman ditinggal beberapa menit tanpa disentuh -- harus pindah menu
+// dulu baru kelihatan). Root cause: pola SAMA PERSIS bug lama Live Chat
+// (PWA/iOS membekukan JavaScript halaman begitu tidak di depan mata) --
+// listener "message" app.js yang memicu PageBooking.refreshDiamDiam()
+// saat push "booking_baru" tiba tidak sempat berjalan karena halaman
+// sedang dibekukan. pages/live_chat.js SUDAH punya penangkal (listener
+// visibilitychange, menyegarkan diam-diam begitu halaman terlihat lagi)
+// -- pages/booking.js BELUM pernah punya penangkal serupa sampai sekarang.
+// Ditambahkan listener yang SAMA PERSIS: menyegarkan diam-diam begitu
+// halaman Booking terlihat lagi (HANYA kalau menu Booking aktif & salah
+// satu tab booking sedang terbuka).
+const ASSET_VERSION = "450";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --

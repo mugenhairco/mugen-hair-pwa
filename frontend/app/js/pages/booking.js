@@ -2787,6 +2787,28 @@ const PageBooking = (() => {
     });
   }
 
+  // BUGFIX (laporan Owner: badge+suara booking baru muncul normal, TAPI
+  // baris baru TIDAK muncul di tabel Booking List kalau halaman ditinggal
+  // beberapa menit tanpa disentuh -- harus pindah menu dulu baru
+  // kelihatan): pola SAMA PERSIS pages/live_chat.js -- PWA (terutama iOS)
+  // SECARA AGRESIF membekukan JavaScript halaman begitu tidak di depan
+  // mata (layar terkunci/app dipindah ke background/minimize). Push-nya
+  // SENDIRI terkirim normal (service worker TETAP jalan, showNotification()
+  // tetap bunyi) -- tapi listener "message" di app.js yang biasanya
+  // memicu refreshDiamDiam() tidak sempat berjalan karena halamannya
+  // sedang "dibekukan" saat push itu tiba. SATU listener document-level
+  // ini didaftarkan SEKALI untuk sisa umur SPA (bukan tiap render()),
+  // menyegarkan diam-diam begitu halaman terlihat lagi -- HANYA kalau
+  // menu Booking yang sedang aktif DAN salah satu tab booking (Hari Ini/
+  // Akan Datang/Semua Booking/Booking List) yang sedang terbuka
+  // (_bookingQuietReload null kalau tab aktif Calendar/Operating Hours
+  // atau menu lain sama sekali).
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible") return;
+    if (!location.hash.startsWith("#/booking")) return;
+    if (_bookingQuietReload) _bookingQuietReload({ silent: true });
+  });
+
   return { render, refreshDiamDiam };
 })();
 
