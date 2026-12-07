@@ -3269,22 +3269,21 @@ body.book-public-active {
 .book-summary-value { font-weight: 700; margin-top: 3px; word-break: break-word; }
 
 /* ===================================================================
-   REVISI UI/UX "Dark Luxury" (PERMINTAAN Owner, spesifikasi detail
-   warna/ikon/animasi) -- awalnya Booking Summary & Booking Berhasil
-   SAJA, lalu DIPERLUAS ke halaman cek status booking (renderSudahBooking()/
-   renderStatusToken(), lewat _renderHasilCekStatus() -- lihat statusHero()/
-   kartuDetailBooking() di book_public.js) supaya SATU bahasa visual yang
-   sama dipakai di seluruh layar publik yang menampilkan detail booking.
-   Dipakai BERSAMA renderFaseCheckout() (Booking Summary), renderConfirmed()
-   (Booking Berhasil), DAN _renderHasilCekStatus() (cek status), lihat
-   apptCard()/apptSection()/apptRow()/apptTotalBox() di book_public.js --
-   kartu-kartu INI (.book-appt-card/.book-appt-total-box/.book-info-box)
-   di SELURUH codebase cuma dipakai di layar-layar itu, aman diberi warna
-   HEX TETAP (bukan var(--bg-card)/--text dkk) -- kartu ini SENGAJA tidak
-   ikut berubah kalau tema terang/gelap akun berubah (konsisten dengan
-   .book-public yang memang sudah dipaksa Light Mode, lihat catatan
-   panjang di atas), identitas visualnya sendiri. TIDAK memakai gradient/
-   neon/dekorasi berlebih sesuai permintaan eksplisit.
+   REVISI UI/UX (awalnya "Dark Luxury" -- PERMINTAAN Owner sekarang
+   mengembalikan kartu Booking Summary & Booking Berhasil ke PUTIH,
+   warna sama seperti kartu-kartu lain di halaman ini, bukan lagi kartu
+   gelap tersendiri). Dipakai BERSAMA renderFaseCheckout() (Booking
+   Summary), renderConfirmed() (Booking Berhasil), DAN
+   _renderHasilCekStatus() (cek status), lihat apptCard()/apptSection()/
+   apptRow()/apptTotalBox() di book_public.js. Warna sekarang pakai token
+   bersama (var(--bg-card)/--text/--text-dim/--border/--book-shadow-soft)
+   -- SAMA PERSIS token yang dipakai kartu lain di halaman ini (mis.
+   .book-metode-btn/.book-calendar), bukan lagi hex tetap terpisah.
+   `.book-dlx-icon-badge` (badge ikon kotak gelap di dalam kartu) SENGAJA
+   TETAP gelap -- sudah jadi pola yang sama dipakai kartu Payment Method
+   (lihat .book-metode-btn di atas), kontras bagus di atas kartu putih.
+   `.book-dlx-success-icon` (lingkaran hero hijau besar, BUKAN bagian
+   kartu -- ada di atas background halaman) TIDAK disentuh.
    `.book-selesai`/`.book-selesai-icon` TIDAK disentuh -- sekarang HANYA
    dipakai renderPayment()::renderFaseGagal()/renderFaseKedaluwarsa()
    (fase gagal/kedaluwarsa DI DALAM wizard booking baru, DI LUAR
@@ -3292,9 +3291,10 @@ body.book-public-active {
    tanpa warna/bg) TETAP dipakai di semua layar, aman untuk kedua tema. */
 .book-appt-card {
   text-align: left;
-  background: #111318; color: #FFFFFF;
+  background: var(--bg-card); color: var(--text);
+  border: 1px solid var(--border);
   border-radius: 24px; padding: 22px;
-  box-shadow: 0 1px 2px rgba(0,0,0,0.18), 0 10px 28px rgba(0,0,0,0.22);
+  box-shadow: var(--book-shadow-soft);
   animation: book-dlx-in 260ms var(--ease-standard) both;
 }
 @keyframes book-dlx-in {
@@ -3305,34 +3305,24 @@ body.book-public-active {
   .book-appt-card, .book-appt-total-box, .book-info-box { animation: none !important; }
 }
 .book-appt-section { padding: 14px 0; }
-.book-appt-section + .book-appt-section { border-top: 1px solid #343943; }
+.book-appt-section + .book-appt-section { border-top: 1px solid var(--border); }
 .book-appt-section-title {
   display: flex; align-items: center; gap: 12px;
-  font-size: 15.5px; font-weight: 700; color: #FFFFFF; margin: 0 0 12px;
+  font-size: 15.5px; font-weight: 700; color: var(--text); margin: 0 0 12px;
 }
 .book-appt-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 10px; }
 .book-appt-row:first-of-type { margin-top: 0; }
-.book-appt-row-label { font-size: 13.5px; color: #A5ADBA; }
-.book-appt-row-value { font-weight: 700; color: #FFFFFF; text-align: right; word-break: break-word; }
+.book-appt-row-label { font-size: 13.5px; color: var(--text-dim); }
+.book-appt-row-value { font-weight: 700; color: var(--text); text-align: right; word-break: break-word; }
 .book-appt-total {
   display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
-  margin-top: 14px; padding-top: 14px; border-top: 1px solid #343943;
-  font-weight: 700; color: #FFFFFF;
+  margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border);
+  font-weight: 700; color: var(--text);
 }
 .book-appt-total-value { font-weight: 800; font-size: 21px; color: #27AE60; }
-/* Kontras: `.subtitle` biasa pakai var(--text-dim) (abu medium, dirancang
-   untuk latar TERANG) -- kontrasnya lemah kalau ikut tercakup di dalam
-   kartu gelap ini (lihat kartuDetailBooking()::statusLabelEl dkk di
-   book_public.js, fase menunggu verifikasi/konfirmasi pembayaran). */
-.book-appt-card .subtitle { color: #A5ADBA; }
-/* Kontras: `.book-countdown` dasar pakai var(--accent) (navy gelap) di
-   atas background nyaris transparan -- dirancang untuk latar TERANG,
-   nyaris tidak kebaca di atas kartu gelap ini (lihat renderGatewayWaiting()
-   di book_public.js, dipakai fase menunggu_gateway halaman cek status). */
-.book-appt-card .book-countdown { color: #FFFFFF; background: rgba(255,255,255,0.08); }
-.book-appt-card .book-countdown.book-countdown-urgent { color: #FF8A80; background: rgba(226,92,92,0.18); }
 /* Badge ikon rounded-square (Lucide outline di dalamnya, lihat IKON_*
-   di book_public.js) -- SATU gaya tetap dipakai kedua kartu. */
+   di book_public.js) -- SATU gaya tetap dipakai kedua kartu, SENGAJA
+   tetap gelap di atas kartu putih (lihat catatan di atas). */
 .book-dlx-icon-badge {
   width: 47px; height: 47px; flex-shrink: 0; border-radius: 14px;
   background: #292D35; color: #FFFFFF;
@@ -3340,19 +3330,18 @@ body.book-public-active {
 }
 .book-dlx-icon-badge svg { display: block; }
 /* Kotak "Total Pembayaran" (Booking Summary SAJA, lihat apptTotalBox()
-   di book_public.js) -- TERPISAH di bawah kartu, senada (gelap juga,
-   BUKAN lagi tint warna aksen terang) supaya satu bahasa visual dengan
-   .book-appt-card di atasnya. Nominal memakai warna aksen sukses
-   (#27AE60) supaya "paling menonjol" (PERMINTAAN Owner) lewat warna +
-   ukuran, bukan dekorasi tambahan. */
+   di book_public.js) -- TERPISAH di bawah kartu, senada (putih juga)
+   supaya satu bahasa visual dengan .book-appt-card di atasnya. Nominal
+   memakai warna aksen sukses (#27AE60) supaya "paling menonjol"
+   (PERMINTAAN Owner) lewat warna + ukuran, bukan dekorasi tambahan. */
 .book-appt-total-box {
   display: flex; align-items: center; justify-content: space-between; gap: 14px;
   margin-top: 14px; padding: 18px 20px; border-radius: 24px;
-  background: #111318; box-shadow: 0 1px 2px rgba(0,0,0,0.18), 0 10px 28px rgba(0,0,0,0.22);
+  background: var(--bg-card); border: 1px solid var(--border); box-shadow: var(--book-shadow-soft);
   animation: book-dlx-in 260ms var(--ease-standard) 60ms both;
 }
-.book-appt-total-box-label { font-weight: 700; font-size: 15px; color: #FFFFFF; }
-.book-appt-total-box-subtitle { font-size: 12.5px; color: #A5ADBA; margin-top: 3px; }
+.book-appt-total-box-label { font-weight: 700; font-size: 15px; color: var(--text); }
+.book-appt-total-box-subtitle { font-size: 12.5px; color: var(--text-dim); margin-top: 3px; }
 .book-appt-total-box-value { font-weight: 800; font-size: 22px; color: #27AE60; white-space: nowrap; }
 /* Badge status hijau ("Diterima", Booking Berhasil > kartu Detail Booking).
    Modifier --neutral (abu-abu, "Menunggu") dipakai halaman cek status
@@ -3368,10 +3357,10 @@ body.book-public-active {
    _salinTeksKeClipboard()). */
 .book-appt-ref-chip {
   display: inline-flex; align-items: center; gap: 8px; margin: 2px 0 16px; padding: 8px 16px;
-  border-radius: 999px; border: 1px solid #343943; background: #111318;
-  font-size: 13px; font-weight: 600; color: #FFFFFF;
+  border-radius: 999px; border: 1px solid var(--border); background: var(--bg-card);
+  font-size: 13px; font-weight: 600; color: var(--text);
 }
-.book-appt-ref-chip svg { color: #A5ADBA; }
+.book-appt-ref-chip svg { color: var(--text-dim); }
 .book-appt-ref-chip:hover { border-color: #27AE60; }
 .book-appt-ref-chip:active { transform: scale(0.96); }
 /* Header polos (icon+judul+subjudul) Booking Berhasil -- SENGAJA BUKAN
@@ -3405,16 +3394,16 @@ body.book-public-active {
   .book-dlx-success-icon { animation: none !important; }
 }
 /* Kotak "Informasi Konfirmasi" (Booking Berhasil) -- senada kartu Detail
-   Booking di atasnya (gelap juga). */
+   Booking di atasnya (putih juga). */
 .book-info-box {
   display: flex; gap: 12px; align-items: flex-start; text-align: left;
   margin-top: 14px; padding: 16px 18px; border-radius: 20px;
-  background: #111318; box-shadow: 0 1px 2px rgba(0,0,0,0.18), 0 10px 28px rgba(0,0,0,0.22);
+  background: var(--bg-card); border: 1px solid var(--border); box-shadow: var(--book-shadow-soft);
   animation: book-dlx-in 260ms var(--ease-standard) 120ms both;
 }
-.book-info-box-icon { flex-shrink: 0; color: #A5ADBA; margin-top: 1px; display: inline-flex; }
-.book-info-box-title { font-weight: 700; font-size: 13.5px; margin-bottom: 3px; color: #FFFFFF; }
-.book-info-box-text { font-size: 13px; color: #A5ADBA; line-height: 1.5; }
+.book-info-box-icon { flex-shrink: 0; color: var(--text-dim); margin-top: 1px; display: inline-flex; }
+.book-info-box-title { font-weight: 700; font-size: 13.5px; margin-bottom: 3px; color: var(--text); }
+.book-info-box-text { font-size: 13px; color: var(--text-dim); line-height: 1.5; }
 /* Tombol "Add to Calendar" bentuk pil penuh (Booking Berhasil) -- border-
    radius lebih bulat dari tombol default, murni modifier presentasi. */
 .book-btn-pill { border-radius: 999px; }
