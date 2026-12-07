@@ -16,14 +16,23 @@
 // lihat pages/whatsapp.js) karena itu kredensial sensitif (nomor WA toko),
 // bukan percakapan sehari-hari.
 //
-// Pola permission & refresh SAMA PERSIS booking_notif.js/izin_notif.js:
-// TIDAK ADA setInterval ke jaringan sama sekali -- refreshBadge() dipanggil
-// murni event-driven (boot, tiap pindah menu lewat router.js, tab kembali
-// terlihat, push "live_chat_masuk" lewat app.js). Kelayakan tampil (login +
-// role + izin) dicek ULANG di SETIAP pemanggilan refreshBadge() (bukan
-// sekali saat init()) -- supaya widget otomatis muncul begitu user login
-// (router.js memanggil refreshBadge() di navigasi PERTAMA setelah login,
-// tanpa perlu init() ulang) dan otomatis hilang+reset begitu logout.
+// Pola permission SAMA PERSIS booking_notif.js/izin_notif.js: TIDAK ADA
+// setInterval ke jaringan sama sekali. REVISI (PERMINTAAN Owner TEGAS,
+// isu bandwidth Render: "walaupun ada aktivitas pindah halaman/menu, itu
+// JANGAN ada polling -- polling itu HANYA kalau ada booking online
+// masuk"): refreshBadge() SEKARANG murni mengatur tampil/sembunyi widget
+// (kelayakan login+role+izin, dicek ULANG tiap pemanggilan, TANPA fetch
+// jaringan apa pun) -- dipanggil tiap pindah menu lewat router.js & tab
+// kembali terlihat, SAMA SEPERTI SEBELUMNYA, TAPI TIDAK LAGI memicu
+// _muatKontak(). Fetch data kontak/badge HANYA terjadi di 4 titik: (1)
+// SATU KALI saat boot/login (lihat init() di bawah -- supaya badge unread
+// terisi sejak awal, bukan nol sampai ada push/dibentangkan), (2) sekali
+// setiap widget DIBENTANGKAN (_bukaPanel()), (3) push "live_chat_masuk"
+// (pesan masuk/keluar -- ini BUKAN "polling", ini pesan yang memang baru
+// terjadi), (4) push "booking_baru" (SATU-SATUNYA jaring pengaman yang
+// disengaja, lihat refreshKontakSaatBookingBaru() di bawah). TIDAK ADA
+// fetch lain di luar 4 titik itu -- pindah menu/halaman berkali-kali
+// selama widget terbuka maupun tertutup TIDAK memicu jaringan apa pun.
 
 const MugenLiveChatWidget = (() => {
   // Perbedaan tampilan mobile (full screen) vs desktop (panel mengambang)
@@ -465,10 +474,15 @@ const MugenLiveChatWidget = (() => {
 
   // ---- API publik ----
 
-  // Dipanggil app.js sekali saat boot, router.js tiap pindah menu (via
-  // refreshBadge langsung, lihat di bawah), dan visibilitychange --
-  // kelayakan tampil (login+role+izin) dicek ULANG setiap panggilan, lihat
-  // docstring modul di atas.
+  // Dipanggil app.js sekali saat boot, router.js tiap pindah menu, dan
+  // visibilitychange -- kelayakan tampil (login+role+izin) dicek ULANG
+  // setiap panggilan, lihat docstring modul di atas. REVISI (PERMINTAAN
+  // Owner TEGAS): fungsi ini SEKARANG HANYA mengatur tampil/sembunyi
+  // widget, TIDAK LAGI memanggil _muatKontak() -- pindah menu/halaman
+  // berkali-kali TIDAK BOLEH memicu fetch jaringan apa pun (lihat
+  // catatan panjang di deklarasi modul di atas untuk 4 titik fetch yang
+  // MASIH disengaja: boot sekali lewat init(), buka panel, push pesan
+  // masuk, push booking baru).
   async function refreshBadge() {
     if (!_bolehTampil()) {
       if (_dom) _dom.style.display = "none";
@@ -494,11 +508,15 @@ const MugenLiveChatWidget = (() => {
     }
     _bangunDomSekali();
     _dom.style.display = "";
-    _muatKontak();
   }
 
   function init() {
     refreshBadge();
+    // SATU KALI saat boot/login -- supaya badge unread terisi sejak awal
+    // (bukan nol sampai ada push/dibentangkan). SETELAH ini, refreshBadge()
+    // (dipanggil router.js tiap pindah menu) TIDAK fetch lagi sama sekali --
+    // lihat catatan panjang di deklarasi modul paling atas.
+    if (_bolehTampil()) _muatKontak();
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") refreshBadge();
     });

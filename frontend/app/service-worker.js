@@ -2040,7 +2040,20 @@
 // selama tidak ada aktivitas (booking baru ATAU pesan baru) -- sesuai
 // permintaan "saat render tidur tidak ada lagi polling, walaupun aplikasi
 // terbuka".
-const ASSET_VERSION = "447";
+// v447 -> v448: REVISI TEGAS lanjutan (Owner: "walaupun ada aktivitas
+// pindah halaman/menu, itu jangan ada polling -- polling itu HANYA kalau
+// ada booking online masuk"). Ternyata widget Live Chat (live_chat_
+// widget.js) MASIH fetch /api/live-chat/kontak setiap kali pindah menu
+// lewat router.js (fungsi refreshBadge(), dipanggil app-wide di setiap
+// navigasi, TIDAK terkait aktivitas chat/booking sama sekali) -- dihapus
+// total. refreshBadge() SEKARANG murni mengatur tampil/sembunyi widget,
+// TIDAK fetch jaringan lagi. Fetch data HANYA tersisa di 4 titik yang
+// disengaja: (1) SATU KALI saat boot/login (init()), (2) sekali tiap
+// widget dibentangkan, (3) push "live_chat_masuk" (pesan baru -- bukan
+// "polling", ini pesan yang memang baru terjadi), (4) push "booking_baru"
+// (jaring pengaman yang disengaja). Pindah menu/halaman berkali-kali,
+// baik widget terbuka maupun tertutup, TIDAK memicu jaringan apa pun lagi.
+const ASSET_VERSION = "448";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
