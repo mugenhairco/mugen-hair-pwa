@@ -988,7 +988,7 @@ const PageBookPublic = (() => {
           "Selesaikan pembayaran lalu tunggu konfirmasi dari kami."));
         body.appendChild(refChipStatus(hasil.nomor_transaksi));
         body.appendChild(kartuDetailBooking(hasil, "Menunggu", "neutral", [
-          MugenUI.el("div", { class: "book-appt-section", style: "border-top:1px solid #343943;margin-top:14px;padding-top:14px;text-align:center;" }, kontenItems),
+          MugenUI.el("div", { class: "book-appt-section", style: "border-top:1px solid var(--border);margin-top:14px;padding-top:14px;text-align:center;" }, kontenItems),
         ]));
         tombolKembali();
         return;
@@ -1050,7 +1050,7 @@ const PageBookPublic = (() => {
       }
 
       body.appendChild(kartuDetailBooking(hasil, "Menunggu", "neutral", [
-        MugenUI.el("div", { class: "book-appt-section", style: "border-top:1px solid #343943;margin-top:14px;padding-top:14px;text-align:center;" },
+        MugenUI.el("div", { class: "book-appt-section", style: "border-top:1px solid var(--border);margin-top:14px;padding-top:14px;text-align:center;" },
           [statusLabelEl, countdownEl, MugenUI.el("div", {}, [btnSudahBayar])]),
         MugenUI.el("div", { class: "book-appt-section", style: "text-align:center;" }, kontenItems),
       ]));
@@ -1877,13 +1877,14 @@ const PageBookPublic = (() => {
       // ---- fase "checkout": Booking Summary murni (Checkout) ----
       function renderFaseCheckout() {
         body.appendChild(MugenUI.el("h2", {}, "Booking Summary"));
-        // REVISI UI/UX "Dark Luxury": apptCard() sekarang SUDAH jadi kartu
-        // mandiri (background #111318 sendiri, lihat style.css) -- TIDAK
-        // lagi dibungkus div ".card.book-summary-card" (dulu perlu karena
+        // REVISI UI/UX: apptCard() sekarang SUDAH jadi kartu mandiri
+        // (background var(--bg-card) sendiri, lihat style.css -- PERMINTAAN
+        // Owner, awalnya gelap lalu dikembalikan putih) -- TIDAK lagi
+        // dibungkus div ".card.book-summary-card" (dulu perlu karena
         // apptCard() cuma berisi section polos tanpa background sendiri;
-        // membungkusnya lagi sekarang bikin kartu gelap-dalam-kartu-terang
-        // dobel). ".book-summary-card"/".book-summary-field" TIDAK dihapus
-        // dari style.css -- masih dipakai layar lain di luar scope ini.
+        // membungkusnya lagi sekarang bikin kartu-dalam-kartu dobel).
+        // ".book-summary-card"/".book-summary-field" TIDAK dihapus dari
+        // style.css -- masih dipakai layar lain di luar scope ini.
         body.appendChild(apptCard({
           sections: [
             { title: "Jadwal Booking", icon: IKON_KALENDER_SVG, rows: [

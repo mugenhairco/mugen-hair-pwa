@@ -2146,7 +2146,12 @@
 // aturan ukuran svg scoped ke .book-metode-btn. Label default "Cash
 // (Bayar di Toko)" juga disingkat jadi "Cash" saja (deskripsi "Pay
 // directly at the barbershop" sudah menjelaskan maksudnya).
-const ASSET_VERSION = "461";
+// v461 -> v462: PERMINTAAN Owner: kartu Booking Summary & Booking
+// Berhasil (.book-appt-card/.book-appt-total-box/.book-info-box/
+// .book-appt-ref-chip) dikembalikan jadi PUTIH (var(--bg-card)), bukan
+// lagi kartu gelap "Dark Luxury" -- badge ikon kotak (.book-dlx-icon-badge)
+// SENGAJA tetap gelap, kontras bagus di atas kartu putih.
+const ASSET_VERSION = "462";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
