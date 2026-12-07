@@ -175,5 +175,21 @@ const MugenBookingNotif = (() => {
     _poll();
   }
 
-  return { init, refreshNow };
+  // BUGFIX (laporan Owner: badge Booking cuma muncul SEKALI saat ada push
+  // "booking_baru" masuk, lalu hilang lagi begitu pindah menu -- padahal
+  // booking itu masih belum diverifikasi): router.js::shell() membuat
+  // ULANG elemen <span id="booking-badge"> dari nol di SETIAP navigasi
+  // (selalu tersembunyi di awal, lihat nav.js), dan refreshNow()/_poll()
+  // SENGAJA TIDAK dipanggil lagi saat navigasi biasa (lihat catatan "ZERO
+  // polling" panjang di atas file ini) -- badge baru itu jadi tidak
+  // pernah terisi lagi sampai push/aksi berikutnya. Diperbaiki TANPA
+  // menambah fetch jaringan apa pun: terapkan ULANG `lastCount` yang
+  // SUDAH diketahui ke badge baru itu -- pola sama seperti MugenBrand.
+  // applyToDom() di router.js::shell() (terapkan dari cache, bukan
+  // refresh ulang ke server).
+  function terapkanBadgeDariCache() {
+    _updateBadge(lastCount || 0);
+  }
+
+  return { init, refreshNow, terapkanBadgeDariCache };
 })();
