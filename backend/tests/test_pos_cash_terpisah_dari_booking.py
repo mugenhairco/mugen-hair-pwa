@@ -4,8 +4,10 @@ PERMINTAAN Owner: "apakah bisa mengaktifkan metode cash hanya untuk pos
 ini, jika diaktifkan yang cash untuk booking tidak otomatis aktif?" --
 `pos_cash_aktif` (pos_db.py) adalah setting TERPISAH dari `booking_
 metode_aktif` (booking_db.py) -- mengaktifkan salah satu TIDAK PERNAH
-otomatis mengaktifkan yang lain, dan label untuk Cash di POS cukup
-"Cash" (bukan "Cash (Bayar di Toko)" seperti Booking)."""
+otomatis mengaktifkan yang lain. Label defaultnya SAMA ("Cash" di kedua
+sisi, lihat REDESIGN kartu Payment Method -- "(Bayar di Toko)" dihapus
+dari default Booking), tapi tetap disimpan di key settings yang
+BERBEDA, jadi tetap independen biarpun teksnya kebetulan identik."""
 
 import auth_db
 import booking_db
@@ -52,11 +54,12 @@ def test_cash_pos_dan_cash_booking_saling_independen(single_tenant):
 
     r2b = client.get("/api/pos/pengaturan", headers=headers)
     assert "cash" in r2b.json()["metode_aktif"]
-    assert r2b.json()["metode_nama"]["cash"] == "Cash"  # label POS polos, BUKAN "Cash (Bayar di Toko)"
+    assert r2b.json()["metode_nama"]["cash"] == "Cash"  # label default POS
 
-    # Label Booking TETAP "Cash (Bayar di Toko)" -- tidak ikut berubah oleh label POS.
+    # Label Booking TETAP "Cash" (key settings terpisah dari POS) -- tidak
+    # ikut berubah oleh label POS, biarpun teksnya kebetulan sama.
     bps = booking_db.get_payment_settings(tenant_id=tenant_id)
-    assert bps["metode_nama"]["cash"] == "Cash (Bayar di Toko)"
+    assert bps["metode_nama"]["cash"] == "Cash"
 
     # Matikan Cash BOOKING -- Cash POS TETAP aktif (independen satu sama lain).
     r3 = client.put(f"/api/superadmin/tenants/{tenant_id}/payment-settings", headers=sa_headers, json={

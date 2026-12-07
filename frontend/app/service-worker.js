@@ -2140,7 +2140,13 @@
 // pengelompokan "online"/"di toko" (opsiMetode() tetap flat seperti
 // semula). Checkbox Choose Service juga diganti bulat penuh (konsisten
 // dengan radio Payment Method baru).
-const ASSET_VERSION = "460";
+// v460 -> v461: BUGFIX (laporan Owner): ikon kartu Payment Method tidak
+// muncul (MugenIcons.* sengaja tanpa width/height bawaan, beda dari
+// IKON_*_SVG lokal lain yang dipakai .book-dlx-icon-badge) -- tambah
+// aturan ukuran svg scoped ke .book-metode-btn. Label default "Cash
+// (Bayar di Toko)" juga disingkat jadi "Cash" saja (deskripsi "Pay
+// directly at the barbershop" sudah menjelaskan maksudnya).
+const ASSET_VERSION = "461";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
