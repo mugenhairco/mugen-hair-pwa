@@ -2019,12 +2019,12 @@ const PageBookPublic = (() => {
             style: "display:inline-flex;align-items:center;justify-content:center;gap:6px;width:100%;margin-top:14px;",
           }, [
             MugenUI.el("span", { style: "display:inline-flex;", html: MugenIcons.syaratKetentuan }),
-            MugenUI.el("span", {}, "Dengan melanjutkan booking, Anda menyetujui Syarat & Ketentuan Booking Online"),
+            MugenUI.el("span", {}, "By continuing with this booking, you agree to the Booking Online Terms & Conditions"),
           ]);
           linkSyarat.addEventListener("click", (e) => {
             e.preventDefault();
             MugenUI.infoModal({
-              title: "Syarat & Ketentuan Booking Online",
+              title: "Booking Online Terms & Conditions",
               body: MugenUI.el("div", { class: "book-syarat-ketentuan-body" }, syaratKetentuanBooking),
             });
           });

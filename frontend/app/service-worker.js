@@ -2127,7 +2127,11 @@
 // `syarat_ketentuan_booking` (website_content.py/routers/website.py,
 // tabel settings key-value yang sudah ada, tanpa migrasi baru). Klik
 // link -> kartu modal (MugenUI.infoModal(), sudah ada) menampilkan isinya.
-const ASSET_VERSION = "457";
+// v457 -> v458: teks link + judul modal fitur ini diterjemahkan ke
+// Bahasa Inggris (PERMINTAAN Owner) -- menyesuaikan sisa halaman
+// book_public.js yang memang berbahasa Inggris. Isi Syarat & Ketentuan
+// sendiri (textarea Website Content) tetap bebas diisi Owner.
+const ASSET_VERSION = "458";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
