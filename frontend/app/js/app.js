@@ -155,8 +155,27 @@ if ("serviceWorker" in navigator) {
   // tidak memicu apa pun kalau tidak ada push yang masuk.
   navigator.serviceWorker.addEventListener("message", (event) => {
     const data = event.data || {};
+    // DIAGNOSTIK SEMENTARA (laporan Owner LANJUTAN: badge angka Booking
+    // JUGA tidak ikut bertambah, bukan cuma baris tabel -- berarti
+    // kemungkinan besar listener "message" ini sendiri TIDAK PERNAH
+    // tereksekusi sama sekali, bukan cuma gagal di logika booking_baru
+    // secara spesifik). Log SETIAP event "message" apa pun yang diterima
+    // (sebelum filter data.type) -- kalau log ini TIDAK PERNAH muncul
+    // sama sekali saat kejadian, berarti relay dari service worker ke
+    // halaman ini memang tidak pernah sampai (lihat log tambahan di
+    // service-worker.js::addEventListener("push", ...) untuk sisi lain
+    // relay ini).
+    console.log("[DEBUG-BOOKING-SUNTIK] navigator.serviceWorker 'message' event diterima:", data);
     if (data.type !== "push-notifikasi") return;
     if (data.jenis === "booking_baru") {
+      // DIAGNOSTIK SEMENTARA (laporan Owner: baris booking baru tidak
+      // muncul di Booking List walau badge+suara normal) -- log ini akan
+      // dihapus lagi setelah akar masalah ketemu.
+      console.log("[DEBUG-BOOKING-SUNTIK] push booking_baru diterima di app.js", {
+        hash: location.hash, data_data: data.data,
+        PageBooking_ada: typeof PageBooking !== "undefined",
+        refreshDiamDiam_ada: typeof PageBooking !== "undefined" && typeof PageBooking.refreshDiamDiam === "function",
+      });
       if (typeof MugenBookingNotif !== "undefined") MugenBookingNotif.refreshNow();
       if (location.hash.startsWith("#/booking") && typeof PageBooking !== "undefined"
           && typeof PageBooking.refreshDiamDiam === "function") {
