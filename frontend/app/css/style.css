@@ -3289,14 +3289,13 @@ body.book-public-active {
    (fase gagal/kedaluwarsa DI DALAM wizard booking baru, DI LUAR
    permintaan ini); `.book-selesai-actions` (flex kolom tombol polos,
    tanpa warna/bg) TETAP dipakai di semua layar, aman untuk kedua tema. */
-.book-appt-card {
-  text-align: left;
-  background: var(--bg-card); color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 24px; padding: 22px;
-  box-shadow: var(--book-shadow-soft);
-  animation: book-dlx-in 260ms var(--ease-standard) both;
-}
+/* REVISI (PERMINTAAN Owner): kotak kartu (background/border/shadow) DIHAPUS
+   TOTAL -- isinya (ikon, judul, baris data) sekarang langsung di atas
+   background halaman, dipisah garis tipis antar bagian (sama seperti
+   `.book-appt-section + .book-appt-section` di bawah). `.book-dlx-icon-badge`
+   (dulu kotak gelap di belakang ikon) ikut dihapus kotaknya -- tinggal
+   bentuk ikonnya saja, warnanya ikut var(--accent). */
+.book-appt-card { text-align: left; animation: book-dlx-in 260ms var(--ease-standard) both; }
 @keyframes book-dlx-in {
   from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: translateY(0); }
@@ -3304,11 +3303,12 @@ body.book-public-active {
 @media (prefers-reduced-motion: reduce) {
   .book-appt-card, .book-appt-total-box, .book-info-box { animation: none !important; }
 }
-.book-appt-section { padding: 14px 0; }
+.book-appt-section { padding: 16px 0; }
+.book-appt-section:first-child { padding-top: 0; }
 .book-appt-section + .book-appt-section { border-top: 1px solid var(--border); }
 .book-appt-section-title {
-  display: flex; align-items: center; gap: 12px;
-  font-size: 15.5px; font-weight: 700; color: var(--text); margin: 0 0 12px;
+  display: flex; align-items: center; gap: 9px;
+  font-size: 15px; font-weight: 700; color: var(--text); margin: 0 0 12px;
 }
 .book-appt-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 10px; }
 .book-appt-row:first-of-type { margin-top: 0; }
@@ -3316,28 +3316,20 @@ body.book-public-active {
 .book-appt-row-value { font-weight: 700; color: var(--text); text-align: right; word-break: break-word; }
 .book-appt-total {
   display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
-  margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border);
+  margin-top: 6px; padding: 16px 0 2px; border-top: 1px solid var(--border);
   font-weight: 700; color: var(--text);
 }
 .book-appt-total-value { font-weight: 800; font-size: 21px; color: #27AE60; }
-/* Badge ikon rounded-square (Lucide outline di dalamnya, lihat IKON_*
-   di book_public.js) -- SATU gaya tetap dipakai kedua kartu, SENGAJA
-   tetap gelap di atas kartu putih (lihat catatan di atas). */
-.book-dlx-icon-badge {
-  width: 47px; height: 47px; flex-shrink: 0; border-radius: 14px;
-  background: #292D35; color: #FFFFFF;
-  display: flex; align-items: center; justify-content: center;
-}
+.book-dlx-icon-badge { display: inline-flex; flex-shrink: 0; color: var(--accent); }
 .book-dlx-icon-badge svg { display: block; }
-/* Kotak "Total Pembayaran" (Booking Summary SAJA, lihat apptTotalBox()
-   di book_public.js) -- TERPISAH di bawah kartu, senada (putih juga)
-   supaya satu bahasa visual dengan .book-appt-card di atasnya. Nominal
+/* Baris "Total Pembayaran" (Booking Summary SAJA, lihat apptTotalBox() di
+   book_public.js) -- TERPISAH dari kartu di atasnya, tanpa kotak juga,
+   dipisah garis tipis supaya tetap kebaca sebagai penutup daftar. Nominal
    memakai warna aksen sukses (#27AE60) supaya "paling menonjol"
    (PERMINTAAN Owner) lewat warna + ukuran, bukan dekorasi tambahan. */
 .book-appt-total-box {
   display: flex; align-items: center; justify-content: space-between; gap: 14px;
-  margin-top: 14px; padding: 18px 20px; border-radius: 24px;
-  background: var(--bg-card); border: 1px solid var(--border); box-shadow: var(--book-shadow-soft);
+  margin-top: 6px; padding: 16px 0 2px; border-top: 1px solid var(--border);
   animation: book-dlx-in 260ms var(--ease-standard) 60ms both;
 }
 .book-appt-total-box-label { font-weight: 700; font-size: 15px; color: var(--text); }
