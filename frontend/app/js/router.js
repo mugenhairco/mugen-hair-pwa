@@ -792,12 +792,13 @@ const MugenRouter = (() => {
     // Aman dipanggil untuk role apa pun -- modul ini sendiri yang
     // memeriksa (lewat _bolehPoll()) apakah user admin/staff.
     if (typeof MugenIzinNotif !== "undefined") MugenIzinNotif.refreshNow();
-    // OPTIMASI BANDWIDTH: badge Booking (booking_notif.js) TIDAK lagi
-    // polling periodik -- di-refresh SEKALI di sini tiap kali user
-    // berpindah menu, pola SAMA PERSIS MugenIzinNotif di atas. Aman
-    // dipanggil untuk role apa pun -- modul ini sendiri yang memeriksa
-    // (lewat _bolehPoll()) apakah user admin/staff.
-    if (typeof MugenBookingNotif !== "undefined") MugenBookingNotif.refreshNow();
+    // REVISI (PERMINTAAN Owner TEGAS, konsisten dengan Live Chat): badge
+    // Booking (booking_notif.js) TIDAK LAGI di-refresh di sini -- pindah
+    // menu TIDAK BOLEH memicu fetch jaringan sama sekali. Badge sekarang
+    // HANYA diperbarui lewat push "booking_baru" (app.js, real-time, satu-
+    // satunya jaring pengaman), sekali saat boot/login (booking_notif.js::
+    // init()), dan setelah aksi Verifikasi/Batalkan booking (booking.js --
+    // aksi admin sendiri, bukan "polling").
     // FITUR BARU Persistent Floating Live Chat: pola SAMA PERSIS dua badge
     // di atas -- kelayakan tampil (login+role+izin) dicek ULANG di dalam
     // refreshBadge() sendiri (lihat live_chat_widget.js), jadi aman
