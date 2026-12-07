@@ -16,14 +16,23 @@
 // lihat pages/whatsapp.js) karena itu kredensial sensitif (nomor WA toko),
 // bukan percakapan sehari-hari.
 //
-// Pola permission & refresh SAMA PERSIS booking_notif.js/izin_notif.js:
-// TIDAK ADA setInterval ke jaringan sama sekali -- refreshBadge() dipanggil
-// murni event-driven (boot, tiap pindah menu lewat router.js, tab kembali
-// terlihat, push "live_chat_masuk" lewat app.js). Kelayakan tampil (login +
-// role + izin) dicek ULANG di SETIAP pemanggilan refreshBadge() (bukan
-// sekali saat init()) -- supaya widget otomatis muncul begitu user login
-// (router.js memanggil refreshBadge() di navigasi PERTAMA setelah login,
-// tanpa perlu init() ulang) dan otomatis hilang+reset begitu logout.
+// Pola permission SAMA PERSIS booking_notif.js/izin_notif.js: TIDAK ADA
+// setInterval ke jaringan sama sekali. REVISI (PERMINTAAN Owner TEGAS,
+// isu bandwidth Render: "walaupun ada aktivitas pindah halaman/menu, itu
+// JANGAN ada polling -- polling itu HANYA kalau ada booking online
+// masuk"): refreshBadge() SEKARANG murni mengatur tampil/sembunyi widget
+// (kelayakan login+role+izin, dicek ULANG tiap pemanggilan, TANPA fetch
+// jaringan apa pun) -- dipanggil tiap pindah menu lewat router.js & tab
+// kembali terlihat, SAMA SEPERTI SEBELUMNYA, TAPI TIDAK LAGI memicu
+// _muatKontak(). Fetch data kontak/badge HANYA terjadi di 4 titik: (1)
+// SATU KALI saat boot/login (lihat init() di bawah -- supaya badge unread
+// terisi sejak awal, bukan nol sampai ada push/dibentangkan), (2) sekali
+// setiap widget DIBENTANGKAN (_bukaPanel()), (3) push "live_chat_masuk"
+// (pesan masuk/keluar -- ini BUKAN "polling", ini pesan yang memang baru
+// terjadi), (4) push "booking_baru" (SATU-SATUNYA jaring pengaman yang
+// disengaja, lihat refreshKontakSaatBookingBaru() di bawah). TIDAK ADA
+// fetch lain di luar 4 titik itu -- pindah menu/halaman berkali-kali
+// selama widget terbuka maupun tertutup TIDAK memicu jaringan apa pun.
 
 const MugenLiveChatWidget = (() => {
   // Perbedaan tampilan mobile (full screen) vs desktop (panel mengambang)
@@ -53,10 +62,17 @@ const MugenLiveChatWidget = (() => {
   // tab "Semua"/"Belum Dibaca"/"Penting" -- MURNI client-side.
   let _filterAktif = "semua";
   // FITUR BARU Real-Time Update Live Chat (PERMINTAAN Owner, SAMA PERSIS
-  // pages/live_chat.js): jaring pengaman push -- polling ringan HANYA
-  // selagi layar thread ini sedang terlihat (panel terbuka & _screen ===
-  // "thread"), berhenti sendiri begitu pindah layar/tutup panel.
-  let _pollTimer = null;
+  // pages/live_chat.js): pesan masuk/keluar SELALU real-time lewat push
+  // "live_chat_masuk" (lihat suntikPesanMasuk() di bawah -- app.js
+  // meneruskannya TANPA SYARAT panel terbuka atau tidak). REVISI (laporan
+  // Owner, isu bandwidth Render): timer setInterval yang SEBELUMNYA jadi
+  // jaring pengaman untuk status "sudah dibaca di WA asli" (tidak ada push
+  // khusus untuk itu) DIHAPUS TOTAL -- jaring pengamannya SEKARANG dipicu
+  // push "booking_baru" yang SUDAH ADA (lihat refreshKontakSaatBookingBaru()
+  // di bawah, dipanggil app.js) -- Owner menilai booking online baru
+  // biasanya diikuti pesan WA customer juga, jadi momen itu dipakai
+  // sekalian mengecek ulang kontak, TANPA timer jaringan apa pun yang jalan
+  // sendiri selagi tidak ada aktivitas.
   let _idPesanTerakhir = null;
 
   // FITUR BARU Suara Notifikasi Pesan Masuk (PERMINTAAN Owner, file nada
@@ -208,8 +224,9 @@ const MugenLiveChatWidget = (() => {
   function _renderListScreen() {
     if (!_elemList) return;
     // Posisi scroll disimpan & dipulihkan -- daftar ini ikut disegarkan
-    // tiap tick polling (lihat _pollTick()), tanpa ini admin yang sedang
-    // scroll akan "dilempar" balik ke atas tiap 3 detik.
+    // setiap _muatKontak() dipanggil ulang (push pesan masuk/keluar,
+    // refreshKontakSaatBookingBaru(), dst), tanpa ini admin yang sedang
+    // scroll akan "dilempar" balik ke atas.
     const scrollSebelum = _elemList.scrollTop;
     _elemList.innerHTML = "";
     const terfilter = _kontakList.filter(_lolosFilter);
@@ -299,52 +316,14 @@ const MugenLiveChatWidget = (() => {
     _idPesanTerakhir = pesanList.length ? pesanList[pesanList.length - 1].id : null;
   }
 
-  function _hentikanPolling() {
-    if (_pollTimer) { clearInterval(_pollTimer); _pollTimer = null; }
-  }
-
-  // Jaring pengaman real-time -- jalan TERUS selagi panel ini terbuka
-  // (bukan cuma selagi layar thread terlihat, lihat PERMINTAAN Owner
-  // "Sinkronisasi Status Pesan Belum Dibaca": status harus tersinkron
-  // real-time walau admin cuma sedang melihat daftar kontak) -- berhenti
-  // sendiri begitu panel ditutup/diminimize atau widget hilang dari DOM.
-  function _mulaiPolling() {
-    _hentikanPolling();
-    _pollTimer = setInterval(_pollTick, 3000);
-  }
-
-  async function _pollTick() {
-    if (!_isOpenPanel || !_dom || !document.body.contains(_dom)) {
-      _hentikanPolling();
-      return;
-    }
-    // Selalu segarkan daftar kontak -- inilah yang membuat status "Belum
-    // Dibaca" ikut tersinkron real-time (dibalas via Rivoir/WA asli ATAU
-    // dibaca lewat WA asli, lihat live_chat_db.py::tandai_dibaca_wa_asli())
-    // tanpa perlu pesan baru sama sekali.
-    await _muatKontak();
-    if (_screen === "thread" && _nomorAktif) await _pollThreadBaru(_nomorAktif);
-  }
-
-  // HANYA menambah pesan BARU (id > _idPesanTerakhir) ke bawah thread yang
-  // sedang terbuka, TIDAK render ulang semuanya (gambar yang sudah tampil
-  // tidak diunduh ulang tiap tick, posisi scroll tidak lompat kalau tidak
-  // ada yang baru).
-  async function _pollThreadBaru(nomor) {
-    let pesan;
-    try {
-      pesan = await MugenApi.get(`/api/live-chat/pesan/${encodeURIComponent(nomor)}`);
-    } catch (e) {
-      return; // diam -- koneksi sempat gagal, dicoba lagi tick berikutnya
-    }
-    if (_nomorAktif !== nomor) return; // user sudah pindah kontak selagi fetch berjalan
-    const baruSaja = pesan.filter((p) => _idPesanTerakhir === null || p.id > _idPesanTerakhir);
-    if (!baruSaja.length) return;
-    for (const p of baruSaja) {
-      _elemThread.appendChild(await _bangunBubble(p));
-    }
-    _idPesanTerakhir = pesan[pesan.length - 1].id;
-    _elemThread.scrollTop = _elemThread.scrollHeight;
+  // FITUR Jaring Pengaman Live Chat via Push "booking_baru" (GANTI timer
+  // polling lama -- lihat catatan panjang di deklarasi _idPesanTerakhir di
+  // atas): dipanggil app.js setiap push "booking_baru" diterima (event
+  // sudah ada, TIDAK menambah trafik jaringan baru apa pun sendiri). HANYA
+  // memicu _muatKontak() kalau panel SEDANG terbuka -- kalau tertutup,
+  // no-op total (sama seperti sebelum fitur ini ada).
+  function refreshKontakSaatBookingBaru() {
+    if (_isOpenPanel && _dom && document.body.contains(_dom)) _muatKontak();
   }
 
   // Dipanggil setelah _kirimBalasan() menyuntik bubble optimis -- supaya
@@ -419,7 +398,6 @@ const MugenLiveChatWidget = (() => {
     else _gantiLayar("list");
     _muatKontak();
     if (_screen === "thread" && _nomorAktif) _bukaThread(_nomorAktif);
-    _mulaiPolling();
   }
 
   // Dipakai tombol Minimize MAUPUN Close (desktop) serta tombol kembali/
@@ -434,7 +412,6 @@ const MugenLiveChatWidget = (() => {
     if (_dom) _dom.classList.remove("is-open");
     document.body.classList.remove("rfc-panel-open");
     document.documentElement.classList.remove("rfc-panel-open");
-    _hentikanPolling();
   }
 
   function _togglePanel() {
@@ -497,10 +474,15 @@ const MugenLiveChatWidget = (() => {
 
   // ---- API publik ----
 
-  // Dipanggil app.js sekali saat boot, router.js tiap pindah menu (via
-  // refreshBadge langsung, lihat di bawah), dan visibilitychange --
-  // kelayakan tampil (login+role+izin) dicek ULANG setiap panggilan, lihat
-  // docstring modul di atas.
+  // Dipanggil app.js sekali saat boot, router.js tiap pindah menu, dan
+  // visibilitychange -- kelayakan tampil (login+role+izin) dicek ULANG
+  // setiap panggilan, lihat docstring modul di atas. REVISI (PERMINTAAN
+  // Owner TEGAS): fungsi ini SEKARANG HANYA mengatur tampil/sembunyi
+  // widget, TIDAK LAGI memanggil _muatKontak() -- pindah menu/halaman
+  // berkali-kali TIDAK BOLEH memicu fetch jaringan apa pun (lihat
+  // catatan panjang di deklarasi modul di atas untuk 4 titik fetch yang
+  // MASIH disengaja: boot sekali lewat init(), buka panel, push pesan
+  // masuk, push booking baru).
   async function refreshBadge() {
     if (!_bolehTampil()) {
       if (_dom) _dom.style.display = "none";
@@ -526,11 +508,15 @@ const MugenLiveChatWidget = (() => {
     }
     _bangunDomSekali();
     _dom.style.display = "";
-    _muatKontak();
   }
 
   function init() {
     refreshBadge();
+    // SATU KALI saat boot/login -- supaya badge unread terisi sejak awal
+    // (bukan nol sampai ada push/dibentangkan). SETELAH ini, refreshBadge()
+    // (dipanggil router.js tiap pindah menu) TIDAK fetch lagi sama sekali --
+    // lihat catatan panjang di deklarasi modul paling atas.
+    if (_bolehTampil()) _muatKontak();
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") refreshBadge();
     });
@@ -564,7 +550,7 @@ const MugenLiveChatWidget = (() => {
     }
   }
 
-  return { init, refreshBadge, suntikPesanMasuk, bukaKontak, mainkanSuaraPesanMasuk };
+  return { init, refreshBadge, suntikPesanMasuk, bukaKontak, mainkanSuaraPesanMasuk, refreshKontakSaatBookingBaru };
 })();
 
 // PERBAIKAN PERFORMA: modul ini dimuat NON-lazy lewat <script> biasa di

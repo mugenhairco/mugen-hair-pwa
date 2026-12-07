@@ -30,17 +30,18 @@ const PageLiveChat = (() => {
   // "Penting" -- MURNI client-side (daftar kontak sudah lengkap di memori
   // lewat _muatKontak(), filter ulang di sini TIDAK perlu fetch lagi).
   let _filterAktif = "semua";
-  // FITUR BARU Real-Time Update Live Chat (PERMINTAAN Owner: pesan masuk
-  // MAUPUN balasan dari WhatsApp asli toko harus langsung muncul di thread
-  // yang sedang terbuka, TANPA pindah halaman/refresh/minimize). Push
-  // ("live_chat_masuk", lihat suntikPesanMasuk() di bawah) sudah menyuntik
-  // INSTAN begitu diterima -- polling ringan ini SEKADAR jaring pengaman,
-  // karena pengiriman Web Push TIDAK selalu instan/terjamin di semua
-  // perangkat (throttle baterai, dsb). HANYA aktif selagi ADA thread
-  // terbuka (bukan app-wide) -- berhenti sendiri begitu halaman ini
-  // ditinggalkan (dicek tiap tick, pola SAMA PERSIS listener
-  // visibilitychange di bawah) atau thread ditutup.
-  let _pollTimer = null;
+  // FITUR BARU Real-Time Update Live Chat (PERMINTAAN Owner, SAMA PERSIS
+  // live_chat_widget.js): pesan masuk/keluar SELALU real-time lewat push
+  // "live_chat_masuk" (lihat suntikPesanMasuk() di bawah -- app.js
+  // meneruskannya TANPA SYARAT halaman ini terbuka atau tidak). REVISI
+  // (laporan Owner, isu bandwidth Render): timer setInterval yang
+  // SEBELUMNYA jadi jaring pengaman untuk status "sudah dibaca di WA asli"
+  // (tidak ada push khusus untuk itu) DIHAPUS TOTAL -- jaring pengamannya
+  // SEKARANG dipicu push "booking_baru" yang SUDAH ADA (lihat
+  // refreshKontakSaatBookingBaru() di bawah, dipanggil app.js) -- Owner
+  // menilai booking online baru biasanya diikuti pesan WA customer juga,
+  // jadi momen itu dipakai sekalian mengecek ulang kontak, TANPA timer
+  // jaringan apa pun yang jalan sendiri selagi tidak ada aktivitas.
   let _idPesanTerakhir = null;
 
   function _formatWaktu(iso) {
@@ -102,10 +103,10 @@ const PageLiveChat = (() => {
   }
 
   function _renderKontakList() {
-    // Posisi scroll disimpan & dipulihkan -- sejak daftar ini ikut
-    // disegarkan tiap tick polling (lihat _pollTick()), tanpa ini admin
-    // yang sedang scroll ke bawah daftar panjang akan "dilempar" balik ke
-    // atas tiap 3 detik.
+    // Posisi scroll disimpan & dipulihkan -- daftar ini ikut disegarkan
+    // setiap _muatKontak() dipanggil ulang (push pesan masuk/keluar,
+    // refreshKontakSaatBookingBaru(), dst), tanpa ini admin yang sedang
+    // scroll ke bawah daftar panjang akan "dilempar" balik ke atas.
     const scrollSebelum = _elemKontakList.scrollTop;
     _elemKontakList.innerHTML = "";
     const terfilter = _kontakList.filter(_lolosFilter);
@@ -210,53 +211,14 @@ const PageLiveChat = (() => {
     _idPesanTerakhir = pesanList.length ? pesanList[pesanList.length - 1].id : null;
   }
 
-  function _hentikanPolling() {
-    if (_pollTimer) { clearInterval(_pollTimer); _pollTimer = null; }
-  }
-
-  // Jaring pengaman real-time -- jalan TERUS selagi halaman Live Chat ini
-  // terbuka (bukan cuma saat ada thread aktif, lihat PERMINTAAN Owner
-  // "Sinkronisasi Status Pesan Belum Dibaca": status harus tersinkron
-  // real-time walau admin cuma sedang melihat daftar kontak, belum tentu
-  // membuka thread mana pun) -- berhenti sendiri begitu halaman ditinggalkan
-  // (dicek tiap tick, pola SAMA PERSIS listener visibilitychange di bawah).
-  function _mulaiPolling() {
-    _hentikanPolling();
-    _pollTimer = setInterval(_pollTick, 3000);
-  }
-
-  async function _pollTick() {
-    if (!_elemKontakList || !document.body.contains(_elemKontakList)) {
-      _hentikanPolling();
-      return;
-    }
-    // Selalu segarkan daftar kontak -- inilah yang membuat status "Belum
-    // Dibaca" ikut tersinkron real-time (dibalas via Rivoir/WA asli ATAU
-    // dibaca lewat WA asli, lihat live_chat_db.py::tandai_dibaca_wa_asli())
-    // tanpa perlu pesan baru sama sekali.
-    await _muatKontak();
-    if (_nomorAktif) await _pollThreadBaru(_nomorAktif);
-  }
-
-  // HANYA menambah pesan BARU (id > _idPesanTerakhir) ke bawah thread yang
-  // sedang terbuka, TIDAK render ulang semuanya (supaya gambar yang sudah
-  // tampil tidak diunduh ulang tiap tick & posisi scroll tidak lompat kalau
-  // tidak ada yang baru).
-  async function _pollThreadBaru(nomor) {
-    let pesan;
-    try {
-      pesan = await MugenApi.get(`/api/live-chat/pesan/${encodeURIComponent(nomor)}`);
-    } catch (e) {
-      return; // diam -- koneksi sempat gagal, dicoba lagi tick berikutnya
-    }
-    if (_nomorAktif !== nomor) return; // user sudah pindah kontak selagi fetch berjalan
-    const baruSaja = pesan.filter((p) => _idPesanTerakhir === null || p.id > _idPesanTerakhir);
-    if (!baruSaja.length) return;
-    for (const p of baruSaja) {
-      _elemThread.appendChild(await _bangunBubble(p));
-    }
-    _idPesanTerakhir = pesan[pesan.length - 1].id;
-    _elemThread.scrollTop = _elemThread.scrollHeight;
+  // FITUR Jaring Pengaman Live Chat via Push "booking_baru" (GANTI timer
+  // polling lama -- lihat catatan panjang di deklarasi _idPesanTerakhir di
+  // atas): dipanggil app.js setiap push "booking_baru" diterima (event
+  // sudah ada, TIDAK menambah trafik jaringan baru apa pun sendiri). HANYA
+  // memicu _muatKontak() kalau halaman Live Chat ini SEDANG terbuka --
+  // kalau tertutup, no-op total (sama seperti sebelum fitur ini ada).
+  function refreshKontakSaatBookingBaru() {
+    if (_elemKontakList && document.body.contains(_elemKontakList)) _muatKontak();
   }
 
   // Dipanggil setelah _kirimBalasan() menyuntik bubble optimis -- supaya
@@ -360,7 +322,6 @@ const PageLiveChat = (() => {
 
     _nomorAktif = null;
     await _muatKontak();
-    _mulaiPolling();
   }
 
   // BUGFIX (laporan Owner: pesan baru tidak langsung muncul walau halaman
@@ -385,6 +346,6 @@ const PageLiveChat = (() => {
     if (_nomorAktif) _bukaThread(_nomorAktif);
   });
 
-  return { render, suntikPesanMasuk };
+  return { render, suntikPesanMasuk, refreshKontakSaatBookingBaru };
 })();
 window.PageLiveChat = PageLiveChat;

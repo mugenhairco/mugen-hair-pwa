@@ -2010,7 +2010,50 @@
 // dikait-klik pakai pola SAMA PERSIS seperti ikon judul "Rekap" (class
 // "page-title-icon--clickable", lihat router.js::_sinkronTopbar()) --
 // ui.js::pageTitle() sendiri TIDAK diubah.
-const ASSET_VERSION = "445";
+// v445 -> v446: BUGFIX pemakaian bandwidth Render (laporan Owner "bandwidth
+// 700MB baru tanggal 7") -- dikonfirmasi LANGSUNG lewat log produksi:
+// GET /api/live-chat/kontak terus dipanggil setiap 3 detik oleh
+// pages/live_chat.js (halaman Inbox) MAUPUN live_chat_widget.js (widget
+// mengambang), TANPA PERNAH berhenti walau tab/window sedang TIDAK dilihat
+// (document.visibilityState != "visible") -- cuma berhenti kalau
+// halaman/panel-nya sendiri ditutup. Diperbaiki DUA lapis di kedua file:
+// (1) interval 3s -> 6s, (2) _pollTick() sekarang skip fetch-nya sendiri
+// (timer TETAP hidup, BUKAN diberhentikan) selama tab tidak visible --
+// listener visibilitychange yang SUDAH ADA di kedua file tetap memicu
+// refresh instan begitu tab dilihat lagi, jadi tidak ada delay tambahan
+// yang terasa saat benar-benar dipakai. TIDAK ada perubahan data/tampilan
+// apa pun (daftar kontak, status dibaca, dst semua identik) -- murni
+// mengurangi frekuensi fetch saat halaman ditinggal terbuka tanpa dilihat.
+// v446 -> v447: REVISI lanjutan bandwidth Render (keputusan Owner, setelah
+// diskusi panjang): timer setInterval polling Live Chat (sisa dari v446 di
+// atas) DIHAPUS TOTAL dari pages/live_chat.js DAN live_chat_widget.js --
+// bukan cuma diperlambat lagi. Alasan: pesan masuk/keluar SUDAH SEPENUHNYA
+// real-time lewat push "live_chat_masuk" yang sudah ada (dua arah, lihat
+// live_chat_baileys.py), jadi timer itu sebetulnya cuma jaring pengaman
+// untuk status "sudah dibaca di WA asli" + fallback kalau push gagal --
+// nilainya kecil dibanding biaya bandwidth-nya. Jaring pengaman itu
+// SEKARANG dipicu push "booking_baru" yang SUDAH ADA (app.js memanggil
+// MugenLiveChatWidget.refreshKontakSaatBookingBaru()/PageLiveChat yang
+// sama, HANYA kalau widget/halaman Live Chat sedang terbuka) -- Owner
+// menilai booking online baru biasanya diikuti pesan WA customer juga.
+// Hasilnya: TIDAK ADA LAGI trafik jaringan berkala apa pun dari Live Chat
+// selama tidak ada aktivitas (booking baru ATAU pesan baru) -- sesuai
+// permintaan "saat render tidur tidak ada lagi polling, walaupun aplikasi
+// terbuka".
+// v447 -> v448: REVISI TEGAS lanjutan (Owner: "walaupun ada aktivitas
+// pindah halaman/menu, itu jangan ada polling -- polling itu HANYA kalau
+// ada booking online masuk"). Ternyata widget Live Chat (live_chat_
+// widget.js) MASIH fetch /api/live-chat/kontak setiap kali pindah menu
+// lewat router.js (fungsi refreshBadge(), dipanggil app-wide di setiap
+// navigasi, TIDAK terkait aktivitas chat/booking sama sekali) -- dihapus
+// total. refreshBadge() SEKARANG murni mengatur tampil/sembunyi widget,
+// TIDAK fetch jaringan lagi. Fetch data HANYA tersisa di 4 titik yang
+// disengaja: (1) SATU KALI saat boot/login (init()), (2) sekali tiap
+// widget dibentangkan, (3) push "live_chat_masuk" (pesan baru -- bukan
+// "polling", ini pesan yang memang baru terjadi), (4) push "booking_baru"
+// (jaring pengaman yang disengaja). Pindah menu/halaman berkali-kali,
+// baik widget terbuka maupun tertutup, TIDAK memicu jaringan apa pun lagi.
+const ASSET_VERSION = "448";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
