@@ -2647,6 +2647,21 @@ body.book-public-active {
 .book-cta-btn { width: 100%; max-width: 320px; margin-top: 16px; }
 .book-sudah-booking-link { display: block; margin-top: 14px; font-size: 13.5px; color: var(--text-dim); text-decoration: underline; }
 
+/* FITUR BARU (PERMINTAAN Owner): isi kartu modal Syarat & Ketentuan Booking
+   Online -- teks polos dari textarea Website Content, white-space:pre-line
+   supaya baris baru Owner tetap tampil tanpa perlu markup apa pun, font
+   tegas/profesional + line-height lega untuk teks panjang, scroll internal
+   kalau isinya lebih tinggi dari layar (BUKAN modal-box yang discroll). */
+.book-syarat-ketentuan-body {
+  white-space: pre-line;
+  font-size: 14.5px;
+  line-height: 1.7;
+  color: var(--text);
+  max-height: 55vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
 /* PERMINTAAN Owner: kuota booking bulanan paket habis -- muncul LANGSUNG di
    bawah foto hero (lihat book_public.js, section ".book-maintenance" HANYA
    dirender kalau content.booking_kuota_habis true), menggantikan SELURUH

@@ -1254,6 +1254,11 @@ const PageBookPublic = (() => {
     let step = 1;
     const TOTAL_STEP = 6; // Choose Barber, Choose Service, Select Date, Select Time, Your Details, Payment
     let pengaturan = null, barbers = [], services = [];
+    // FITUR BARU (PERMINTAAN Owner): Syarat & Ketentuan Booking Online --
+    // best-effort, SAMA POLA seperti whatsappToko di renderStatusToken()
+    // (lihat atas): gagal dimuat TIDAK BOLEH menghalangi wizard booking,
+    // link-nya cukup tidak tampil (lihat renderFaseMetode()).
+    let syaratKetentuanBooking = null;
     let calendarShown = new Date(); // bulan yang lagi ditampilkan di kalender
     const state = {
       barberId: null, barberNama: "",
@@ -1302,6 +1307,11 @@ const PageBookPublic = (() => {
       body.appendChild(MugenUI.el("div", { class: "card" }, "Booking online belum tersedia untuk toko ini."));
       return;
     }
+
+    try {
+      const content = await MugenApi.get("/api/website/content");
+      syaratKetentuanBooking = content.syarat_ketentuan_booking || null;
+    } catch (e) { /* lewati -- link Syarat & Ketentuan cukup tidak tampil */ }
 
     try {
       [barbers, services] = await Promise.all([
@@ -1996,6 +2006,30 @@ const PageBookPublic = (() => {
           MugenUI.el("button", { type: "button", onclick: () => { fase = "checkout"; gantiFase(); } }, "< Back"),
         ]));
         body.appendChild(paginationDots(6, TOTAL_STEP));
+
+        // FITUR BARU (PERMINTAAN Owner): link "Syarat & Ketentuan Booking
+        // Online", gaya SAMA PERSIS link "Lupa Kata Sandi?"/"Ada kendala
+        // pembayaran?" (.book-sudah-booking-link) + icon kecil supaya
+        // mudah dikenali. Kosong (Owner belum isi di Website Content) =
+        // link TIDAK ditampilkan sama sekali, pola sama seperti
+        // tambahkanLinkBantuanWa() (_renderHasilCekStatus()).
+        if (syaratKetentuanBooking) {
+          const linkSyarat = MugenUI.el("a", {
+            href: "#", class: "book-sudah-booking-link",
+            style: "display:inline-flex;align-items:center;justify-content:center;gap:6px;width:100%;margin-top:14px;",
+          }, [
+            MugenUI.el("span", { style: "display:inline-flex;", html: MugenIcons.syaratKetentuan }),
+            MugenUI.el("span", {}, "Dengan melanjutkan booking, Anda menyetujui Syarat & Ketentuan Booking Online"),
+          ]);
+          linkSyarat.addEventListener("click", (e) => {
+            e.preventDefault();
+            MugenUI.infoModal({
+              title: "Syarat & Ketentuan Booking Online",
+              body: MugenUI.el("div", { class: "book-syarat-ketentuan-body" }, syaratKetentuanBooking),
+            });
+          });
+          body.appendChild(linkSyarat);
+        }
 
         const btnKonfirmasi = MugenUI.el("button", { class: "btn-primary", type: "button", style: "width:100%;margin-top:16px;" }, "Confirm");
         tambahkanEfekRipple(btnKonfirmasi);

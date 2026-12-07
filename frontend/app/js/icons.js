@@ -97,6 +97,12 @@ const MugenIcons = (() => {
     // langsung lewat tombol teks terpisah).
     keranjang: `<svg ${S}><path d="M3 4h2.2l2.1 11.2a2 2 0 0 0 2 1.6h8.6a2 2 0 0 0 2-1.6L21 8H6.5"/><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/></svg>`,
 
+    // FITUR BARU (PERMINTAAN Owner): link "Syarat & Ketentuan Booking
+    // Online" di fase Pembayaran book_public.js -- dokumen + centang
+    // (menyampaikan "ketentuan yang disetujui"), gaya outline sama seperti
+    // ikon lain di atas (BUKAN aset luar).
+    syaratKetentuan: `<svg ${S}><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="m8.5 14.2 2 2 4-4.4"/></svg>`,
+
     // PERMINTAAN Owner (klik "No. Transaksi" di Booking List mematikan
     // notifikasi suara booking itu secara permanen): lonceng + garis
     // silang -- indikator kecil di samping nomor yang sudah dimatikan,
