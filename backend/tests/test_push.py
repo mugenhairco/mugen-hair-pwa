@@ -13,6 +13,8 @@ SEMUA test memonkeypatch push_service -- TIDAK PERNAH memanggil provider
 push (Google FCM/Apple/Mozilla) sungguhan."""
 
 import itertools
+import sys
+import types
 
 import booking_db
 import database as db
@@ -148,6 +150,35 @@ def test_kirim_service_gagal_tidak_melempar_exception(single_tenant, monkeypatch
     # pemanggil (booking_db.py/izin_cuti_db.py) tetap aman WALAU helper
     # internal ini di-monkeypatch jadi meledak, lewat test end-to-end di
     # bawah, bukan di sini (di sini murni dokumentasi kontrak).
+
+
+def test_kirim_ke_satu_subscription_mengisi_ttl_eksplisit(monkeypatch):
+    """BUGFIX (laporan Owner: push ke endpoint notify.windows.com -- WNS,
+    dipakai Edge/Windows -- SELALU 400 Bad Request, dikonfirmasi lewat log
+    Render): pywebpush TIDAK mengirim header "ttl" sama sekali kecuali
+    diisi eksplisit (default ttl=0, yang ditolak WNS). Pastikan
+    _kirim_ke_satu_subscription() SELALU memanggil webpush() dengan ttl > 0.
+
+    pywebpush TIDAK terpasang di environment test ini (lihat IS_ENABLED
+    default False di atas -- SEMUA test lain menghindari impor pywebpush
+    sungguhan dengan memonkeypatch _kirim_ke_satu_subscription() itu
+    sendiri) -- di sini kita pasang modul palsu ke sys.modules supaya
+    `from pywebpush import ...` di dalam fungsi yang diuji berhasil tanpa
+    perlu pywebpush sungguhan terpasang."""
+    panggilan = {}
+
+    def _fake_webpush(**kwargs):
+        panggilan.update(kwargs)
+
+    fake_module = types.ModuleType("pywebpush")
+    fake_module.webpush = _fake_webpush
+    fake_module.WebPushException = type("WebPushException", (Exception,), {})
+    monkeypatch.setitem(sys.modules, "pywebpush", fake_module)
+
+    sub = {"endpoint": "https://wns2-x.notify.windows.com/w/?token=x", "p256dh": "p", "auth": "a", "user_id": 1}
+    hasil = push_service._kirim_ke_satu_subscription(sub, {"title": "Judul", "body": "Isi"})
+    assert hasil is True
+    assert panggilan.get("ttl") == 60
 
 
 # ---------------------------------------------------------------------------

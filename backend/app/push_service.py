@@ -58,6 +58,18 @@ def _kirim_ke_satu_subscription(sub: dict, payload: dict) -> bool:
             data=json.dumps(payload),
             vapid_private_key=VAPID_PRIVATE_KEY,
             vapid_claims={"sub": VAPID_SUBJECT},
+            # BUGFIX (laporan Owner: push ke endpoint notify.windows.com --
+            # WNS, dipakai Edge/Windows -- SELALU 400 Bad Request, body
+            # kosong, log Render mengonfirmasi): pywebpush TIDAK mengirim
+            # header "ttl" sama sekali kecuali diisi eksplisit -- defaultnya
+            # `ttl=0` ("kirim sekarang atau buang"). FCM/Mozilla/Apple
+            # menerima ttl=0 dengan baik, TAPI WNS menolaknya mentah-mentah
+            # dengan 400 tanpa body (dikonfirmasi laporan pengguna pywebpush
+            # lain yang mengalami gejala identik, HANYA di Edge/WNS). Isi
+            # eksplisit supaya header "ttl" terkirim dengan nilai wajar --
+            # 60 detik cukup untuk push yang memang dimaksud real-time
+            # (booking baru, dst), TIDAK mengubah perilaku provider lain.
+            ttl=60,
             timeout=10,
         )
         return True
@@ -66,13 +78,10 @@ def _kirim_ke_satu_subscription(sub: dict, payload: dict) -> bool:
         if status in (404, 410):
             push_db.hapus_subscription(sub["endpoint"])
         else:
-            # DIAGNOSTIK SEMENTARA (laporan Owner: push ke endpoint
-            # notify.windows.com -- WNS, dipakai Edge/Windows -- SELALU 400
-            # Bad Request sejak berhari-hari, HANYA akun ini, akun lain di
-            # endpoint FCM/Mozilla aman): status code HTTP saja tidak cukup
-            # buat tahu PERSIS kenapa WNS menolak -- body balasannya (kalau
-            # ada) biasanya mengandung kode error spesifik. Dicatat di sini
-            # supaya bisa dibaca dari log Render, BUKAN ditebak.
+            # Status code HTTP saja tidak cukup buat tahu PERSIS kenapa
+            # provider menolak -- body balasannya (kalau ada) biasanya
+            # mengandung kode error spesifik. Dicatat di sini supaya bisa
+            # dibaca dari log Render, BUKAN ditebak.
             body = getattr(e.response, "text", None)
             logger.warning("Push ke user_id=%s gagal (HTTP %s): %s | endpoint=%s | body=%s",
                             sub.get("user_id"), status, e, sub.get("endpoint"), body)
