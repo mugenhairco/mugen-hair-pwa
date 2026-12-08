@@ -75,22 +75,14 @@ def kirim_pesan_lewat_baileys(tenant_id: int, nomor_wa: str, pesan: str) -> str:
 
 @authed_router.get("/status")
 def ambil_status(user: dict = Depends(require_permission("izin_live_chat_lihat"))):
-    # BUGFIX (lihat catatan panjang di baileys_client.py soal TIMEOUT_DETIK/
-    # PERCOBAAN_MAKS): frontend
-    # (pages/live_chat.js::_renderKartuBaileys()) memanggil endpoint ini
-    # SETIAP ~3 DETIK selama halaman Live Chat terbuka -- dipakai SEKALIAN
-    # untuk memancing baileys-service tetap bangun (atau membangunkannya
-    # kalau sedang tidur) di thread terpisah (baileys_client.py::
-    # pancing_bangun_di_latar(), lihat docstring fungsi itu kenapa
-    # dipindah ke modul top-level), TIDAK menunggu hasilnya (status yang
-    # dibalas ke frontend tetap dari database, instan, tidak ikut
-    # tertahan nunggu Render selesai cold start). Efeknya: selama Owner
-    # membuka halaman Live Chat, service PRAKTIS tidak akan pernah
-    # tertidur (dipancing tiap 3 detik, jauh di bawah ambang tidur Render
-    # ~15 menit) -- kalau memang sedang tidur (baru dibuka lagi setelah
-    # lama), percobaan bangun ini sudah berjalan DULUAN di background
-    # sebelum Owner sempat klik kirim sama sekali.
-    baileys_client.pancing_bangun_di_latar()
+    # PERMINTAAN Owner: baileys-service SEKARANG selalu bangun (plan/
+    # konfigurasinya tidak lagi auto-tidur) -- pancingan "pancing_bangun_
+    # di_latar()" yang sebelumnya dipanggil di sini pada SETIAP polling ~3
+    # detik dari frontend (pages/whatsapp.js) DIHAPUS, tidak ada lagi
+    # alasan membangunkannya. Kalau suatu saat baileys-service auto-tidur
+    # lagi, request_baileys_retry() (baileys_client.py) tetap jadi jaring
+    # pengaman REAKTIF untuk kirim pesan (coba ulang kalau 502/503) --
+    # endpoint ini TIDAK perlu memancingnya lagi secara proaktif.
     return live_chat_baileys_db.get_status(user["tenant_id"])
 
 

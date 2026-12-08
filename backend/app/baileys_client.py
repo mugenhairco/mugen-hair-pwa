@@ -22,7 +22,6 @@ harus SEGERA terjadi, bukan menunggu sidecar yang mungkin sedang tertidur
 (Render free-tier)."""
 
 import os
-import threading
 import time
 import uuid
 
@@ -70,35 +69,6 @@ def request_baileys_retry(method: str, path: str, *, percobaan_maks: int = PERCO
             continue
         return resp
     raise error_terakhir or RuntimeError("Gagal menghubungi service Baileys setelah beberapa percobaan.")
-
-
-def _ping_bangun_latar():
-    """Best-effort, TIDAK PERNAH melempar -- paling buruk service masih/
-    tetap tidur, bukan error yang terlihat pemanggil mana pun."""
-    try:
-        requests.get(f"{BAILEYS_SERVICE_URL}/health", timeout=TIMEOUT_DETIK)
-    except Exception:
-        pass
-
-
-def pancing_bangun_di_latar():
-    """DIEKSTRAK dari routers/live_chat_baileys.py::ambil_status() (dipakai
-    SEJAK AWAL di sana -- frontend Live Chat memanggil endpoint itu tiap ~3
-    detik selama halamannya terbuka, memancing baileys-service tetap/segera
-    bangun). Dipindah ke modul top-level ini (BUKAN tetap di routers/
-    live_chat_baileys.py) supaya BISA dipakai juga dari routers/booking.py
-    (PERMINTAAN Owner: halaman booking PUBLIK yang dibuka customer --
-    dari mana pun sumber trafiknya, mis. link di bio Instagram -- ikut
-    memancing baileys-service bangun, BUKAN cuma halaman admin Live Chat
-    yang Owner buka) tanpa membuat routers.* saling impor satu sama lain
-    (arah impor modul top-level TIDAK PERNAH dari routers.*, konsisten
-    seluruh repo ini -- lihat docstring modul).
-
-    Jalan di thread terpisah (daemon), TIDAK PERNAH menunggu/menahan
-    respons endpoint pemanggilnya -- kalau BAILEYS_SERVICE_URL belum
-    dikonfigurasi, no-op (tidak ada thread yang dibuat sama sekali)."""
-    if BAILEYS_SERVICE_URL:
-        threading.Thread(target=_ping_bangun_latar, daemon=True).start()
 
 
 def kirim_pesan_lewat_baileys(tenant_id: int, nomor_wa: str, pesan: str, *,
