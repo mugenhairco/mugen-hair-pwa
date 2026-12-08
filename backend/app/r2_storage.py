@@ -38,6 +38,7 @@ masa depan, tapi TIDAK dipakai di jalur kode manapun saat ini.
 
 import logging
 import os
+import time
 import uuid
 
 import boto3
@@ -176,8 +177,21 @@ def get_bytes(object_key: str):
         )
         return None, None
     try:
+        mulai = time.perf_counter()
         obj = _get_client().get_object(Bucket=R2_BUCKET_NAME, Key=object_key)
-        return obj["Body"].read(), obj.get("ContentType") or "application/octet-stream"
+        konten = obj["Body"].read()
+        # PERMINTAAN Owner (investigasi "kenapa foto barber lambat"):
+        # ukuran bytes + durasi panggilan R2 ini SATU-SATUNYA cara memastikan
+        # apakah lambatnya karena file masih berukuran besar (belum lewat
+        # _perkecil_foto_barber(), yang HANYA berlaku untuk upload baru,
+        # tidak retroaktif) atau murni latensi R2/compute instance ini
+        # (lihat docstring modul soal plan Render free, 0.15 vCPU) --
+        # TIDAK bisa dipastikan dari luar (R2 private, tidak ada endpoint
+        # listing ukuran objek). Sementara, dicabut/dikecilkan lagi kalau
+        # sudah tidak diperlukan.
+        logger.info("R2 get_object OK key=%s bytes=%s durasi=%.1fms",
+                     object_key, len(konten), (time.perf_counter() - mulai) * 1000)
+        return konten, obj.get("ContentType") or "application/octet-stream"
     except ClientError as e:
         kode = e.response.get("Error", {}).get("Code", "")
         if kode in ("NoSuchKey", "404"):

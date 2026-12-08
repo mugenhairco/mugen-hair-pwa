@@ -67,6 +67,24 @@ _PROVIDER_VALID = {PROVIDER_FONNTE, PROVIDER_BAILEYS}
 _BAILEYS_PERCOBAAN_MAKS = 1
 _BAILEYS_TIMEOUT_DETIK = 10
 
+# PERMINTAAN Owner (laporan: reminder absensi Romen diterima DOBEL --
+# "Sent via fonnte.com" + satu lagi TANPA tag itu beberapa saat kemudian.
+# Ketemu di log: Baileys ReadTimeout persis di _BAILEYS_TIMEOUT_DETIK=10
+# detik, lalu fallback Fonnte terkirim -- TAPI request Baileys yang
+# "ditinggal" itu rupanya tetap diproses sidecar & pesannya tetap
+# nyangkut terkirim juga, belakangan, lewat sesi WA asli. 10 detik
+# ternyata kurang dari waktu sidecar benar-benar butuh untuk membalas
+# saat lagi lambat (BUKAN benar-benar mati) -- menunggu lebih lama
+# sebelum fallback mengurangi kejadian "dua-duanya ternyata berhasil".
+# HANYA dipakai jalur yang TIDAK menahan respons HTTP ke user (notifikasi
+# booking lewat booking_db.py::_jalankan_di_belakang() -- thread
+# terpisah --, dan reminder absensi lewat cron eksternal, lihat
+# absensi_reminder_db.py) -- SENGAJA TIDAK dipakai OTP (routers/
+# auth_router.py) maupun tombol Tes WhatsApp (routers/pengaturan.py),
+# keduanya jalan LANGSUNG di jalur request, user tidak boleh menunggu
+# sampai 120 detik sebelum dapat respons.
+BAILEYS_TIMEOUT_DETIK_LATAR = 120
+
 # REVISI: teks pesan bisa diatur sendiri per tenant (lihat whatsapp_templates.py
 # untuk placeholder & default) -- SATU key settings per jenis pesan, kosong
 # berarti "belum diubah, pakai default".
@@ -155,7 +173,8 @@ def normalisasi_nomor_wa(nomor: str) -> str:
     return nomor
 
 
-def kirim_whatsapp(nomor_tujuan: str, pesan: str, tenant_id: int = None) -> bool:
+def kirim_whatsapp(nomor_tujuan: str, pesan: str, tenant_id: int = None,
+                    baileys_timeout_detik: int = None) -> bool:
     """Kirim SATU pesan teks WhatsApp, memakai provider pilihan TENANT ini
     (get_provider() -- default "fonnte"). SELALU aman dipanggil -- TIDAK
     PERNAH melempar exception ke pemanggil (booking_db.py dst), mengembalikan
@@ -174,14 +193,21 @@ def kirim_whatsapp(nomor_tujuan: str, pesan: str, tenant_id: int = None) -> bool
     per panggilan -- begitu satu berhasil, yang lain TIDAK PERNAH dipanggil
     (lihat docstring modul soal garansi tidak kirim dobel).
 
+    baileys_timeout_detik: override _BAILEYS_TIMEOUT_DETIK (10 detik) --
+    HANYA diisi pemanggil yang jalan di BACKGROUND (lihat
+    BAILEYS_TIMEOUT_DETIK_LATAR), default None aman untuk jalur sinkron
+    (OTP, tombol Tes WhatsApp) yang TIDAK BOLEH ikut berubah.
+
     Wrapper tipis di atas kirim_whatsapp_dengan_id() (lihat fungsi itu) --
     SEMUA pemanggil lama yang cuma butuh bool (absensi_reminder_db.py, OTP,
     dst) TIDAK PERLU berubah sama sekali."""
-    terkirim, _ = kirim_whatsapp_dengan_id(nomor_tujuan, pesan, tenant_id=tenant_id)
+    terkirim, _ = kirim_whatsapp_dengan_id(nomor_tujuan, pesan, tenant_id=tenant_id,
+                                            baileys_timeout_detik=baileys_timeout_detik)
     return terkirim
 
 
-def kirim_whatsapp_dengan_id(nomor_tujuan: str, pesan: str, tenant_id: int = None) -> tuple:
+def kirim_whatsapp_dengan_id(nomor_tujuan: str, pesan: str, tenant_id: int = None,
+                              baileys_timeout_detik: int = None) -> tuple:
     """Sama PERSIS kirim_whatsapp() di atas (SATU-SATUNYA badan asli, lihat
     fungsi itu) -- BEDANYA mengembalikan tuple (berhasil, baileys_msg_id)
     alih-alih bool saja. baileys_msg_id hanya terisi kalau pengiriman
@@ -203,7 +229,8 @@ def kirim_whatsapp_dengan_id(nomor_tujuan: str, pesan: str, tenant_id: int = Non
     routers/live_chat.py::kirim_balasan() (balasan manual Live Chat) yang
     dari awal SUDAH benar mengambil & menyertakan ID ini."""
     if get_provider(tenant_id) == PROVIDER_BAILEYS:
-        baileys_msg_id = _kirim_via_baileys(nomor_tujuan, pesan, tenant_id)
+        baileys_msg_id = _kirim_via_baileys(nomor_tujuan, pesan, tenant_id,
+                                             timeout_detik=baileys_timeout_detik)
         if baileys_msg_id:
             return True, baileys_msg_id
         logger.warning("Baileys gagal/tidak tersedia KE %s (tenant_id=%s) -- fallback ke Fonnte.",
@@ -240,12 +267,17 @@ def _kirim_via_fonnte(nomor_tujuan: str, pesan: str, tenant_id: int = None) -> b
         return False
 
 
-def _kirim_via_baileys(nomor_tujuan: str, pesan: str, tenant_id: int = None) -> str | None:
+def _kirim_via_baileys(nomor_tujuan: str, pesan: str, tenant_id: int = None,
+                        timeout_detik: int = None) -> str | None:
     """Coba kirim lewat sesi Baileys (WhatsApp Web) milik tenant ini --
     SATU percobaan saja (fast-fail, lihat _BAILEYS_PERCOBAAN_MAKS), TIDAK
     pernah raise ke pemanggil (sama pola best-effort seperti _kirim_via_
     fonnte()). Skip LANGSUNG (tanpa mencoba HTTP sama sekali) kalau sesi
     belum tersambung -- menghindari 1 panggilan jaringan yang pasti gagal.
+
+    timeout_detik: None berarti pakai default _BAILEYS_TIMEOUT_DETIK (10
+    detik, jalur sinkron) -- pemanggil background mengisi eksplisit lewat
+    BAILEYS_TIMEOUT_DETIK_LATAR (lihat docstring kirim_whatsapp()).
 
     Return baileys_msg_id (truthy) kalau sukses, None kalau gagal/dilewati
     -- BUKAN bool lagi (lihat kirim_whatsapp_dengan_id() untuk alasan ID
@@ -258,7 +290,7 @@ def _kirim_via_baileys(nomor_tujuan: str, pesan: str, tenant_id: int = None) -> 
     try:
         baileys_msg_id = baileys_client.kirim_pesan_lewat_baileys(
             tenant_id, normalisasi_nomor_wa(nomor_tujuan), pesan,
-            percobaan_maks=_BAILEYS_PERCOBAAN_MAKS, timeout_detik=_BAILEYS_TIMEOUT_DETIK)
+            percobaan_maks=_BAILEYS_PERCOBAAN_MAKS, timeout_detik=timeout_detik or _BAILEYS_TIMEOUT_DETIK)
         logger.info("WhatsApp KE %s terkirim lewat Baileys (tenant_id=%s).", nomor_tujuan, tenant_id)
         return baileys_msg_id
     except Exception as e:

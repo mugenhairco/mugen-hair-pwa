@@ -57,10 +57,16 @@ def _insert_log(barber_id, tenant_id, tanggal, check_in=True, check_out=False):
 
 
 def _mock_wa(monkeypatch, berhasil=True):
+    """PERMINTAAN Owner (reminder Check In dobel -- lihat whatsapp_service.
+    BAILEYS_TIMEOUT_DETIK_LATAR): absensi_reminder_db.py sekarang SELALU
+    menyertakan kwarg baileys_timeout_detik -- ditangkap juga supaya
+    test_checkin_dan_checkout_pakai_timeout_baileys_latar() bisa
+    memverifikasinya."""
     terkirim = []
 
-    def _fake(nomor, pesan, tenant_id=None):
-        terkirim.append({"nomor": nomor, "pesan": pesan, "tenant_id": tenant_id})
+    def _fake(nomor, pesan, tenant_id=None, baileys_timeout_detik=None):
+        terkirim.append({"nomor": nomor, "pesan": pesan, "tenant_id": tenant_id,
+                          "baileys_timeout_detik": baileys_timeout_detik})
         return berhasil
 
     monkeypatch.setattr(whatsapp_service, "kirim_whatsapp", _fake)
@@ -90,6 +96,35 @@ def test_checkin_terkirim_sekali_lalu_idempoten(single_tenant, monkeypatch):
     hasil2 = absensi_reminder_db.jalankan_pengecekan()
     assert hasil2["checkin_terkirim"] == 0
     assert len(terkirim) == 1
+
+
+def test_checkin_dan_checkout_pakai_timeout_baileys_latar(single_tenant, monkeypatch):
+    """PERMINTAAN Owner (laporan: reminder Check In Romen dobel -- "Sent via
+    fonnte.com" + satu lagi TANPA tag itu ~1 menit kemudian, akar masalah di
+    whatsapp_service.BAILEYS_TIMEOUT_DETIK_LATAR): endpoint pemicu modul ini
+    (routers/cron_reminder.py) TIDAK menahan respons ke user mana pun --
+    HARUS mengisi baileys_timeout_detik=BAILEYS_TIMEOUT_DETIK_LATAR (120
+    detik, BUKAN default 10 detik yang dipakai jalur sinkron seperti OTP),
+    untuk checkin MAUPUN checkout."""
+    tenant_id = single_tenant["tenant_id"]
+    _siapkan(tenant_id)
+    barber_checkin = _tambah_barber(tenant_id, "Budi", nomor_whatsapp="081234567890")
+    barber_checkout = _tambah_barber(tenant_id, "Indra", nomor_whatsapp="081234567891")
+    _insert_log(barber_checkout, tenant_id, _hari_ini(), check_in=True, check_out=False)
+    terkirim = _mock_wa(monkeypatch)
+
+    _patch_now(monkeypatch, _jam("11:00"))
+    hasil_checkin = absensi_reminder_db.jalankan_pengecekan()
+    assert hasil_checkin["checkin_terkirim"] == 1
+
+    _patch_now(monkeypatch, _jam("21:01"))
+    hasil_checkout = absensi_reminder_db.jalankan_pengecekan()
+    assert hasil_checkout["checkout_terkirim"] == 1
+
+    assert len(terkirim) == 2
+    for panggilan in terkirim:
+        assert panggilan["baileys_timeout_detik"] == whatsapp_service.BAILEYS_TIMEOUT_DETIK_LATAR
+        assert whatsapp_service.BAILEYS_TIMEOUT_DETIK_LATAR > whatsapp_service._BAILEYS_TIMEOUT_DETIK
 
 
 def test_checkin_tidak_dikirim_kalau_sudah_checkin(single_tenant, monkeypatch):
