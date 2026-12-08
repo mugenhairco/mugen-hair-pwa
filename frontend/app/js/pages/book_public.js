@@ -69,7 +69,7 @@ const PageBookPublic = (() => {
       script.onload = () => resolve();
       script.onerror = () => {
         _pgwScriptLoadPromise = null;
-        reject(new Error("Gagal memuat modul pembayaran."));
+        reject(new Error("Failed to load payment module."));
       };
       document.head.appendChild(script);
     });
@@ -431,7 +431,7 @@ const PageBookPublic = (() => {
   async function unduhGambar(url, namaFile) {
     try {
       const resp = await fetch(url);
-      if (!resp.ok) throw new Error("gagal mengambil gambar");
+      if (!resp.ok) throw new Error("failed to fetch image");
       const blob = await resp.blob();
       const blobUrl = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -490,9 +490,9 @@ const PageBookPublic = (() => {
     root.appendChild(page);
     const hero = MugenUI.el("section", { class: "book-hero" });
     const heroContent = MugenUI.el("div", { class: "book-hero-content" });
-    heroContent.appendChild(MugenUI.el("h1", {}, "Pembayaran Sedang Diproses"));
+    heroContent.appendChild(MugenUI.el("h1", {}, "Payment Is Being Processed"));
     heroContent.appendChild(MugenUI.el("div", { class: "book-hero-tagline" },
-      "Kami sedang memverifikasi pembayaran Anda. Status booking akan diperbarui secara otomatis begitu pembayaran dikonfirmasi -- Anda tidak perlu melakukan apa pun lagi di halaman ini."));
+      "We are verifying your payment. Your booking status will update automatically once the payment is confirmed -- you don't need to do anything else on this page."));
     hero.appendChild(heroContent);
     page.appendChild(hero);
   }
@@ -592,9 +592,9 @@ const PageBookPublic = (() => {
     root.appendChild(page);
     const hero = MugenUI.el("section", { class: "book-hero" });
     const heroContent = MugenUI.el("div", { class: "book-hero-content" });
-    heroContent.appendChild(MugenUI.el("h1", {}, "Booking Tidak Tersedia"));
+    heroContent.appendChild(MugenUI.el("h1", {}, "Booking Unavailable"));
     heroContent.appendChild(MugenUI.el("div", { class: "book-hero-tagline" },
-      "Halaman booking toko ini sedang tidak tersedia. Hubungi pemilik toko untuk informasi lebih lanjut."));
+      "This store's booking page is currently unavailable. Please contact the store owner for more information."));
     hero.appendChild(heroContent);
     page.appendChild(hero);
   }
@@ -664,18 +664,18 @@ const PageBookPublic = (() => {
     if (kuotaHabis) {
       const maint = MugenUI.el("section", { class: "book-section book-maintenance book-reveal" });
       const box = MugenUI.el("div", { class: "book-maintenance-box" }, [
-        MugenUI.el("p", {}, "Booking online sedang dalam pemeliharaan. Silakan hubungi kami untuk membuat janji temu."),
+        MugenUI.el("p", {}, "Online booking is currently under maintenance. Please contact us to make an appointment."),
       ]);
       if (content.whatsapp) {
         const btnWa = MugenUI.el("a", {
           class: "book-maintenance-wa",
           href: `https://wa.me/${nomorKeFormatInternasional(content.whatsapp)}`,
           target: "_blank", rel: "noopener noreferrer",
-        }, [MugenUI.el("span", { class: "nav-icon", html: IKON_WHATSAPP_SVG }), "Hubungi via WhatsApp"]);
+        }, [MugenUI.el("span", { class: "nav-icon", html: IKON_WHATSAPP_SVG }), "Contact via WhatsApp"]);
         box.appendChild(btnWa);
       }
       maint.appendChild(box);
-      const linkSudahBookingAtas = MugenUI.el("a", { href: "#", class: "book-sudah-booking-link" }, "Sudah booking? Cek status di sini");
+      const linkSudahBookingAtas = MugenUI.el("a", { href: "#", class: "book-sudah-booking-link" }, "Already booked? Check status here");
       linkSudahBookingAtas.addEventListener("click", (e) => {
         e.preventDefault();
         root.innerHTML = "";
@@ -778,7 +778,7 @@ const PageBookPublic = (() => {
     // FITUR resiliensi "Sudah Booking?": link kecil di bawah tombol utama --
     // customer yang tidak sengaja menutup tab saat proses bayar bisa kembali
     // lewat sini (lihat renderSudahBooking() di atas).
-    const linkSudahBooking = MugenUI.el("a", { href: "#", class: "book-sudah-booking-link" }, "Sudah booking? Cek status di sini");
+    const linkSudahBooking = MugenUI.el("a", { href: "#", class: "book-sudah-booking-link" }, "Already booked? Check status here");
     linkSudahBooking.addEventListener("click", (e) => {
       e.preventDefault();
       root.innerHTML = "";
@@ -832,9 +832,9 @@ const PageBookPublic = (() => {
   function _salinTeksKeClipboard(teks) {
     try {
       navigator.clipboard.writeText(teks);
-      MugenUI.toast("Disalin.", "success");
+      MugenUI.toast("Copied.", "success");
     } catch (e) {
-      MugenUI.toast("Gagal menyalin -- salin manual.", "error");
+      MugenUI.toast("Failed to copy -- please copy manually.", "error");
     }
   }
 
@@ -865,7 +865,7 @@ const PageBookPublic = (() => {
       if (tampilkanTombolNavigasi) {
         const actions = MugenUI.el("div", { class: "book-selesai-actions" });
         if (tawarkanBookingBaru) {
-          const btnBaru = MugenUI.el("button", { class: "btn-primary", type: "button" }, "Booking Baru");
+          const btnBaru = MugenUI.el("button", { class: "btn-primary", type: "button" }, "New Booking");
           tambahkanEfekRipple(btnBaru);
           btnBaru.addEventListener("click", kembaliKeBeranda);
           actions.appendChild(btnBaru);
@@ -893,7 +893,7 @@ const PageBookPublic = (() => {
         style: "display:inline-flex;align-items:center;justify-content:center;gap:6px;width:100%;margin-top:14px;",
       }, [
         MugenUI.el("span", { style: "display:inline-flex;", html: IKON_WHATSAPP_SVG }),
-        MugenUI.el("span", {}, "Ada kendala pembayaran? Hubungi kami"),
+        MugenUI.el("span", {}, "Having trouble with payment? Contact us"),
       ]));
     }
 
@@ -947,17 +947,17 @@ const PageBookPublic = (() => {
       return MugenUI.el("div", { class: "book-appt-card" }, [
         MugenUI.el("div", { class: "book-appt-section-title" }, [
           MugenUI.el("span", { class: "book-dlx-icon-badge", html: IKON_KALENDER_SVG }),
-          MugenUI.el("span", { style: "flex:1;" }, "Detail Booking"),
+          MugenUI.el("span", { style: "flex:1;" }, "Booking Details"),
           labelStatus
             ? MugenUI.el("span", { class: "book-status-badge" + (varianBadge ? ` book-status-badge--${varianBadge}` : "") }, labelStatus)
             : null,
         ]),
         apptSection(null, [
           apptRow("Barber", hasil.nama_barber),
-          apptRow("Tanggal", MugenUI.formatTanggal(hasil.tanggal)),
-          apptRow("Waktu", hasil.jam_mulai),
+          apptRow("Date", MugenUI.formatTanggal(hasil.tanggal)),
+          apptRow("Time", hasil.jam_mulai),
         ]),
-        apptSection("Layanan", [apptRow(hasil.daftar_service, `${jumlahLayanan} layanan`)], IKON_RAZOR_SVG),
+        apptSection("Service", [apptRow(hasil.daftar_service, `${jumlahLayanan} service${jumlahLayanan > 1 ? "s" : ""}`)], IKON_RAZOR_SVG),
         MugenUI.el("div", { class: "book-appt-total" }, [
           MugenUI.el("span", {}, "Total"),
           MugenUI.el("span", { class: "book-appt-total-value" }, MugenUI.formatRupiah(hasil.total_harga)),
@@ -969,20 +969,20 @@ const PageBookPublic = (() => {
     function renderHasil(hasil) {
       body.innerHTML = "";
       if (!hasil.ditemukan) {
-        body.appendChild(statusHero(IKON_INFO_SVG, "neutral", "Booking Tidak Ditemukan",
-          "Tidak ditemukan booking untuk nomor WhatsApp/link tersebut."));
+        body.appendChild(statusHero(IKON_INFO_SVG, "neutral", "Booking Not Found",
+          "No booking was found for that WhatsApp number/link."));
         tombolKembali();
         return;
       }
       if (hasil.fase === "dibatalkan") {
-        body.appendChild(statusHero(IKON_SILANG_SVG, "danger", "Booking Dibatalkan",
-          "Booking ini sudah dibatalkan. Silakan booking ulang."));
+        body.appendChild(statusHero(IKON_SILANG_SVG, "danger", "Booking Cancelled",
+          "This booking has been cancelled. Please make a new booking."));
         tombolKembali(true);
         return;
       }
       if (hasil.fase === "lewat") {
-        body.appendChild(statusHero(IKON_KALENDER_CENTANG_SVG, "neutral", "Appointment Sudah Selesai",
-          "Jadwal booking ini sudah lewat. Ingin booking baru?"));
+        body.appendChild(statusHero(IKON_KALENDER_CENTANG_SVG, "neutral", "Appointment Completed",
+          "This booking's schedule has passed. Want to make a new booking?"));
         tombolKembali(true);
         return;
       }
@@ -994,10 +994,10 @@ const PageBookPublic = (() => {
         }
         if (hasil.qris_merchant_nama) kontenItems.push(MugenUI.el("div", { style: "margin-top:8px;" }, hasil.qris_merchant_nama));
         if (hasil.metode_instruksi) kontenItems.push(MugenUI.el("div", { class: "subtitle", style: "margin-top:4px;" }, hasil.metode_instruksi));
-        body.appendChild(statusHero(IKON_DOMPET_SVG, "neutral", "Menunggu Verifikasi Pembayaran",
-          "Selesaikan pembayaran lalu tunggu konfirmasi dari kami."));
+        body.appendChild(statusHero(IKON_DOMPET_SVG, "neutral", "Awaiting Payment Verification",
+          "Complete the payment, then wait for our confirmation."));
         body.appendChild(refChipStatus(hasil.nomor_transaksi));
-        body.appendChild(kartuDetailBooking(hasil, "Menunggu", "neutral", [
+        body.appendChild(kartuDetailBooking(hasil, "Pending", "neutral", [
           MugenUI.el("div", { class: "book-appt-section", style: "border-top:1px solid var(--border);margin-top:14px;padding-top:14px;text-align:center;" }, kontenItems),
         ]));
         tombolKembali();
@@ -1009,9 +1009,9 @@ const PageBookPublic = (() => {
       }
       // fase === "selesai" (sudah diverifikasi/dibayar, metode apa pun)
       body.appendChild(statusHero(IKON_KALENDER_CENTANG_SVG, null, "Booking Confirmed",
-        "Booking Anda sudah dikonfirmasi."));
+        "Your booking has been confirmed."));
       body.appendChild(refChipStatus(hasil.nomor_transaksi));
-      body.appendChild(kartuDetailBooking(hasil, "Diterima", null));
+      body.appendChild(kartuDetailBooking(hasil, "Accepted", null));
       tombolKembali();
     }
 
@@ -1020,14 +1020,14 @@ const PageBookPublic = (() => {
     // supaya countdown TIDAK reset walau customer baru kembali lewat sini.
     function renderGatewayWaiting(hasil) {
       body.innerHTML = "";
-      body.appendChild(statusHero(IKON_DOMPET_SVG, "neutral", "Menunggu Konfirmasi Pembayaran",
-        "Selesaikan pembayaran memakai info di bawah."));
+      body.appendChild(statusHero(IKON_DOMPET_SVG, "neutral", "Awaiting Payment Confirmation",
+        "Complete the payment using the info below."));
       body.appendChild(refChipStatus(hasil.nomor_transaksi));
-      const statusLabelEl = MugenUI.el("div", { class: "subtitle" }, "Pembayaran sedang menunggu diselesaikan.");
+      const statusLabelEl = MugenUI.el("div", { class: "subtitle" }, "Waiting for payment to be completed.");
       const sisaAwal = Math.max(0, hasil.gateway_detik_tersisa || 0);
       const countdownEl = MugenUI.el("div", { class: "book-countdown" },
         `${String(Math.floor(sisaAwal / 60)).padStart(2, "0")}:${String(sisaAwal % 60).padStart(2, "0")}`);
-      const btnSudahBayar = MugenUI.el("button", { type: "button", class: "book-btn-pill", style: "margin-top:12px;" }, "Saya Sudah Bayar");
+      const btnSudahBayar = MugenUI.el("button", { type: "button", class: "book-btn-pill", style: "margin-top:12px;" }, "I've Paid");
       tambahkanEfekRipple(btnSudahBayar);
 
       const kontenItems = [];
@@ -1037,29 +1037,29 @@ const PageBookPublic = (() => {
         const nomorRow = MugenUI.el("div", { style: "display:flex;align-items:center;gap:8px;justify-content:center;margin-top:4px;" }, [
           MugenUI.el("div", { style: "font-size:22px;font-weight:700;letter-spacing:1px;" }, hasil.va_number || "-"),
         ]);
-        const btnSalin = MugenUI.el("button", { type: "button", class: "book-download-qris-btn" }, "Salin Nomor");
+        const btnSalin = MugenUI.el("button", { type: "button", class: "book-download-qris-btn" }, "Copy Number");
         tambahkanEfekRipple(btnSalin);
         btnSalin.addEventListener("click", () => _salinTeksKeClipboard(hasil.va_number || ""));
         nomorRow.appendChild(btnSalin);
         kontenItems.push(nomorRow);
         kontenItems.push(MugenUI.el("div", { class: "subtitle", style: "margin-top:8px;" },
-          "Transfer PERSIS sejumlah Total Payment di bawah ke nomor Virtual Account ini lewat m-banking/ATM."));
+          "Transfer the EXACT Total Payment amount below to this Virtual Account number via m-banking/ATM."));
       } else if (hasil.channel === "qris") {
         if (hasil.qr_url) {
           kontenItems.push(MugenUI.qrisGatewayFrame(hasil.qr_url, MugenBrand.get().nama_barbershop));
           kontenItems.push(MugenUI.el("div", { class: "subtitle", style: "margin-top:8px;" },
-            "Scan kode QR di atas lewat app e-wallet/m-banking mana pun yang mendukung QRIS."));
+            "Scan the QR code above using any e-wallet/m-banking app that supports QRIS."));
         } else if (hasil.qr_content) {
-          const btnBukaQris = MugenUI.el("button", { type: "button", class: "book-download-qris-btn" }, "Buka Halaman QRIS");
+          const btnBukaQris = MugenUI.el("button", { type: "button", class: "book-download-qris-btn" }, "Open QRIS Page");
           tambahkanEfekRipple(btnBukaQris);
           btnBukaQris.addEventListener("click", () => window.open(hasil.qr_content, "_blank"));
           kontenItems.push(btnBukaQris);
           kontenItems.push(MugenUI.el("div", { class: "subtitle", style: "margin-top:8px;" },
-            "Klik tombol di atas untuk membuka halaman pembayaran QRIS dari provider, lalu scan kode QR-nya lewat app e-wallet/m-banking mana pun yang mendukung QRIS."));
+            "Click the button above to open the provider's QRIS payment page, then scan the QR code using any e-wallet/m-banking app that supports QRIS."));
         }
       }
 
-      body.appendChild(kartuDetailBooking(hasil, "Menunggu", "neutral", [
+      body.appendChild(kartuDetailBooking(hasil, "Pending", "neutral", [
         MugenUI.el("div", { class: "book-appt-section", style: "border-top:1px solid var(--border);margin-top:14px;padding-top:14px;text-align:center;" },
           [statusLabelEl, countdownEl, MugenUI.el("div", {}, [btnSudahBayar])]),
         MugenUI.el("div", { class: "book-appt-section", style: "text-align:center;" }, kontenItems),
@@ -1069,7 +1069,7 @@ const PageBookPublic = (() => {
       function terapkanStatusTerbaru(status) {
         if (status.status === "PAID") {
           clearInterval(pollTimer); clearInterval(countdownTimer);
-          MugenUI.toast("Pembayaran berhasil.", "success", { force: true });
+          MugenUI.toast("Payment successful.", "success", { force: true });
           renderHasil({ ...hasil, fase: "selesai" });
           return true;
         }
@@ -1101,7 +1101,7 @@ const PageBookPublic = (() => {
           return;
         }
         if (!terapkanStatusTerbaru(status) && status.status === "PENDING") {
-          statusLabelEl.textContent = "Pembayaran sedang diproses provider…";
+          statusLabelEl.textContent = "Payment is being processed by the provider…";
         }
       }, 3000);
 
@@ -1111,7 +1111,7 @@ const PageBookPublic = (() => {
           const status = await MugenUI.withButtonLoading(btnSudahBayar,
             () => MugenApi.post(`/api/public/booking/snap-cek-ulang/${hasil.payment_reference}`));
           if (!terapkanStatusTerbaru(status)) {
-            statusLabelEl.textContent = "Pembayaran belum terdeteksi -- coba lagi setelah Anda menyelesaikan pembayaran.";
+            statusLabelEl.textContent = "Payment not detected yet -- try again after you've completed the payment.";
           }
         } catch (e) {
           MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
@@ -1154,19 +1154,19 @@ const PageBookPublic = (() => {
 
     function renderForm() {
       body.innerHTML = "";
-      body.appendChild(MugenUI.el("h2", {}, "Cek Status Booking"));
+      body.appendChild(MugenUI.el("h2", {}, "Check Booking Status"));
       body.appendChild(MugenUI.el("div", { class: "subtitle" },
-        "Masukkan nomor WhatsApp yang Anda gunakan saat booking."));
+        "Enter the WhatsApp number you used when booking."));
       const inputWa = MugenUI.el("input", { type: "tel", placeholder: "+62 8xx-xxxx-xxxx" });
       const errorBox = MugenUI.el("div", { class: "login-error" });
       body.appendChild(MugenUI.el("label", {}, "WhatsApp Number"));
       body.appendChild(inputWa);
       body.appendChild(errorBox);
-      const btnCek = MugenUI.el("button", { class: "btn-primary", type: "button", style: "width:100%;margin-top:16px;" }, "Cek Status");
+      const btnCek = MugenUI.el("button", { class: "btn-primary", type: "button", style: "width:100%;margin-top:16px;" }, "Check Status");
       tambahkanEfekRipple(btnCek);
       btnCek.addEventListener("click", async () => {
         errorBox.textContent = "";
-        if (!inputWa.value.trim()) { errorBox.textContent = "Nomor WhatsApp wajib diisi."; return; }
+        if (!inputWa.value.trim()) { errorBox.textContent = "WhatsApp number is required."; return; }
         try {
           const hasil = await MugenUI.withButtonLoading(btnCek,
             () => MugenApi.post("/api/public/booking/cek-status", { whatsapp: inputWa.value.trim() }));
@@ -1257,7 +1257,7 @@ const PageBookPublic = (() => {
     const pesanServerLambatTimer = setTimeout(() => {
       body.appendChild(MugenUI.el("div", {
         style: "text-align:center;color:var(--text-dim);font-size:13px;margin-top:12px;padding:0 16px;",
-      }, "Loading lebih lambat di luar jam operasional. Mohon tunggu sebentar hingga server kembali normal."));
+      }, "Loading is slower outside operating hours. Please wait a moment for the server to return to normal."));
     }, 3000);
 
     // ---- state ----
@@ -1314,7 +1314,7 @@ const PageBookPublic = (() => {
     // tampilkan pesan ramah alih-alih lanjut ke Step 1 (Choose Barber).
     if (pengaturan.booking_online === false) {
       body.innerHTML = ""; // buang skeleton sebelum tampilkan pesan
-      body.appendChild(MugenUI.el("div", { class: "card" }, "Booking online belum tersedia untuk toko ini."));
+      body.appendChild(MugenUI.el("div", { class: "card" }, "Online booking is not yet available for this store."));
       return;
     }
 
@@ -1897,22 +1897,22 @@ const PageBookPublic = (() => {
         // style.css -- masih dipakai layar lain di luar scope ini.
         body.appendChild(apptCard({
           sections: [
-            { title: "Jadwal Booking", icon: IKON_KALENDER_SVG, rows: [
+            { title: "Booking Schedule", icon: IKON_KALENDER_SVG, rows: [
               apptRow("Barber", state.barberNama),
-              apptRow("Tanggal", MugenUI.formatTanggal(state.tanggal)),
-              apptRow("Jam", state.jam),
-              apptRow("Durasi", `± ${totalDurasi} menit`),
+              apptRow("Date", MugenUI.formatTanggal(state.tanggal)),
+              apptRow("Time", state.jam),
+              apptRow("Duration", `± ${totalDurasi} min`),
             ] },
-            { title: "Layanan", icon: IKON_RAZOR_SVG, rows: [
-              apptRow(dipilih.map((s) => s.nama).join(", "), `${dipilih.length} layanan`),
+            { title: "Service", icon: IKON_RAZOR_SVG, rows: [
+              apptRow(dipilih.map((s) => s.nama).join(", "), `${dipilih.length} service${dipilih.length > 1 ? "s" : ""}`),
             ] },
-            { title: "Detail Customer", icon: IKON_ORANG_SVG, rows: [
-              apptRow("Nama", state.nama),
+            { title: "Customer Details", icon: IKON_ORANG_SVG, rows: [
+              apptRow("Name", state.nama),
               apptRow("WhatsApp", state.whatsapp),
             ] },
           ],
         }));
-        body.appendChild(apptTotalBox("Total Pembayaran", "Nominal yang harus dibayarkan", MugenUI.formatRupiah(totalHarga), IKON_DOMPET_SVG));
+        body.appendChild(apptTotalBox("Total Payment", "Amount to be paid", MugenUI.formatRupiah(totalHarga), IKON_DOMPET_SVG));
         body.appendChild(MugenUI.el("div", { class: "book-nav-row" }, [
           MugenUI.el("button", { type: "button", onclick: () => goto(5) }, "< Back"),
         ]));
@@ -2113,7 +2113,7 @@ const PageBookPublic = (() => {
               gantiFase();
               return;
             }
-            MugenUI.toast("Booking berhasil dikonfirmasi.", "success", { force: true }); // toast konfirmasi tambahan, fase "bayar" tetap tampil seperti biasa
+            MugenUI.toast("Booking successfully confirmed.", "success", { force: true }); // toast konfirmasi tambahan, fase "bayar" tetap tampil seperti biasa
             fase = "bayar";
             gantiFase();
           } catch (e) {
@@ -2146,9 +2146,9 @@ const PageBookPublic = (() => {
       function salinTeks(teks, btn) {
         try {
           navigator.clipboard.writeText(teks);
-          MugenUI.toast("Disalin.", "success");
+          MugenUI.toast("Copied.", "success");
         } catch (e) {
-          MugenUI.toast("Gagal menyalin -- salin manual.", "error");
+          MugenUI.toast("Failed to copy -- please copy manually.", "error");
         }
       }
 
@@ -2167,18 +2167,18 @@ const PageBookPublic = (() => {
           const nomorRow = MugenUI.el("div", { style: "display:flex;align-items:center;gap:8px;justify-content:center;margin-top:4px;" }, [
             MugenUI.el("div", { style: "font-size:22px;font-weight:700;letter-spacing:1px;" }, r.va_number || "-"),
           ]);
-          const btnSalin = MugenUI.el("button", { type: "button", class: "book-download-qris-btn" }, "Salin Nomor");
+          const btnSalin = MugenUI.el("button", { type: "button", class: "book-download-qris-btn" }, "Copy Number");
           tambahkanEfekRipple(btnSalin);
           btnSalin.addEventListener("click", () => salinTeks(r.va_number || "", btnSalin));
           nomorRow.appendChild(btnSalin);
           items.push(nomorRow);
           items.push(MugenUI.el("div", { class: "subtitle", style: "margin-top:8px;" },
-            "Transfer PERSIS sejumlah Total Payment di bawah ke nomor Virtual Account ini lewat m-banking/ATM."));
+            "Transfer the EXACT Total Payment amount below to this Virtual Account number via m-banking/ATM."));
         } else if (r.channel === "qris") {
           if (r.qr_url) {
             items.push(MugenUI.qrisGatewayFrame(r.qr_url, MugenBrand.get().nama_barbershop));
             items.push(MugenUI.el("div", { class: "subtitle", style: "margin-top:8px;" },
-              "Scan kode QR di atas lewat app e-wallet/m-banking mana pun yang mendukung QRIS."));
+              "Scan the QR code above using any e-wallet/m-banking app that supports QRIS."));
           } else if (r.qr_content) {
             // PERBAIKAN BUG: akun Faspay SNAP Advance non-"direct merchant"
             // TIDAK PERNAH mengisi qrUrl (lihat snap_advance_client.py::
@@ -2188,12 +2188,12 @@ const PageBookPublic = (() => {
             // sehingga customer tenant non-direct-merchant tidak pernah
             // melihat cara bayar QRIS apa pun (halaman kosong, cuma teks
             // instruksi tanpa QR/link apa-apa).
-            const btnBukaQris = MugenUI.el("button", { type: "button", class: "book-download-qris-btn" }, "Buka Halaman QRIS");
+            const btnBukaQris = MugenUI.el("button", { type: "button", class: "book-download-qris-btn" }, "Open QRIS Page");
             tambahkanEfekRipple(btnBukaQris);
             btnBukaQris.addEventListener("click", () => window.open(r.qr_content, "_blank"));
             items.push(btnBukaQris);
             items.push(MugenUI.el("div", { class: "subtitle", style: "margin-top:8px;" },
-              "Klik tombol di atas untuk membuka halaman pembayaran QRIS dari provider, lalu scan kode QR-nya lewat app e-wallet/m-banking mana pun yang mendukung QRIS."));
+              "Click the button above to open the provider's QRIS payment page, then scan the QR code using any e-wallet/m-banking app that supports QRIS."));
           }
         }
         return items;
@@ -2211,8 +2211,8 @@ const PageBookPublic = (() => {
           identitas.nama_barbershop,
         );
         const paymentReference = state.bookingResult.payment_reference;
-        body.appendChild(MugenUI.el("h2", {}, "Menunggu Konfirmasi Pembayaran"));
-        const statusLabelEl = MugenUI.el("div", { class: "subtitle" }, "Selesaikan pembayaran memakai info di bawah.");
+        body.appendChild(MugenUI.el("h2", {}, "Awaiting Payment Confirmation"));
+        const statusLabelEl = MugenUI.el("div", { class: "subtitle" }, "Complete the payment using the info below.");
         const sisaAwal = Math.max(0, state.bookingResult.gateway_detik_tersisa || 0);
         const countdownEl = MugenUI.el("div", { class: "book-countdown" },
           `${String(Math.floor(sisaAwal / 60)).padStart(2, "0")}:${String(sisaAwal % 60).padStart(2, "0")}`);
@@ -2224,7 +2224,7 @@ const PageBookPublic = (() => {
         // konsisten dengan hierarki tombol app) supaya proporsional -- tidak
         // bersaing dengan CTA utama halaman lain, tapi tetap mudah ditemukan
         // karena ditaruh langsung di bawah countdown.
-        const btnSudahBayar = MugenUI.el("button", { type: "button", style: "margin-top:12px;" }, "Saya Sudah Bayar");
+        const btnSudahBayar = MugenUI.el("button", { type: "button", style: "margin-top:12px;" }, "I've Paid");
         tambahkanEfekRipple(btnSudahBayar);
         body.appendChild(MugenUI.el("div", { class: "card" }, [
           MugenUI.el("div", { style: "text-align:center;" }, [
@@ -2235,15 +2235,15 @@ const PageBookPublic = (() => {
           MugenUI.el("hr"),
           MugenUI.el("div", { style: "text-align:center;" }, isiKontenSnapWaiting()),
           MugenUI.el("hr"),
-          seksiInfo("No. Invoice", invoiceRef),
-          seksiInfo("Nama Customer", state.nama),
+          seksiInfo("Invoice No.", invoiceRef),
+          seksiInfo("Customer Name", state.nama),
           seksiInfo("Barber", state.barberNama),
-          seksiInfo("Layanan", dipilih.map((s) => s.nama).join(", ")),
+          seksiInfo("Service", dipilih.map((s) => s.nama).join(", ")),
           MugenUI.el("hr"),
           baris("Total Payment", MugenUI.formatRupiah(totalHarga), true),
         ]));
         body.appendChild(MugenUI.el("div", { class: "subtitle", style: "text-align:center;margin-bottom:8px;" },
-          "Status di halaman ini otomatis diperbarui begitu pembayaran Anda dikonfirmasi resmi oleh provider -- tidak perlu refresh manual."));
+          "The status on this page updates automatically once your payment is officially confirmed by the provider -- no need to refresh manually."));
 
         // Satu titik penerap status SATU-SATUNYA -- dipakai polling otomatis
         // DAN tombol "Saya Sudah Bayar" di bawah, supaya perilaku transisi
@@ -2253,7 +2253,7 @@ const PageBookPublic = (() => {
         function terapkanStatusTerbaru(status) {
           if (status.status === "PAID") {
             clearInterval(pollTimer);
-            MugenUI.toast("Pembayaran berhasil.", "success", { force: true });
+            MugenUI.toast("Payment successful.", "success", { force: true });
             goto(7);
             return true;
           }
@@ -2290,7 +2290,7 @@ const PageBookPublic = (() => {
             return; // hiccup jaringan sesaat -- coba lagi di tick berikutnya
           }
           if (!terapkanStatusTerbaru(status) && status.status === "PENDING") {
-            statusLabelEl.textContent = "Pembayaran sedang diproses provider…";
+            statusLabelEl.textContent = "Payment is being processed by the provider…";
           }
         }, POLLING_INTERVAL_MS);
 
@@ -2307,7 +2307,7 @@ const PageBookPublic = (() => {
             const status = await MugenUI.withButtonLoading(btnSudahBayar,
               () => MugenApi.post(`/api/public/booking/snap-cek-ulang/${paymentReference}`));
             if (!terapkanStatusTerbaru(status)) {
-              statusLabelEl.textContent = "Pembayaran belum terdeteksi -- coba lagi setelah Anda menyelesaikan pembayaran.";
+              statusLabelEl.textContent = "Payment not detected yet -- try again after you've completed the payment.";
             }
           } catch (e) {
             MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
@@ -2348,9 +2348,9 @@ const PageBookPublic = (() => {
         body.appendChild(MugenUI.el("div", { class: "card book-selesai" }, [
           MugenUI.el("div", { class: "book-selesai-icon book-selesai-icon-gagal" }, "✕"),
           MugenUI.el("h2", {}, "Payment Failed"),
-          MugenUI.el("div", { class: "subtitle" }, "Pembayaran gagal atau dibatalkan. Silakan buat pemesanan baru untuk mencoba lagi."),
+          MugenUI.el("div", { class: "subtitle" }, "Payment failed or was cancelled. Please make a new booking to try again."),
         ]));
-        const btnUlang = MugenUI.el("button", { class: "btn-primary", type: "button", style: "width:100%;margin-top:16px;" }, "Coba Lagi");
+        const btnUlang = MugenUI.el("button", { class: "btn-primary", type: "button", style: "width:100%;margin-top:16px;" }, "Try Again");
         tambahkanEfekRipple(btnUlang);
         btnUlang.addEventListener("click", () => { fase = "metode"; gantiFase(); });
         body.appendChild(btnUlang);
@@ -2361,9 +2361,9 @@ const PageBookPublic = (() => {
         body.appendChild(MugenUI.el("div", { class: "card book-selesai" }, [
           MugenUI.el("div", { class: "book-selesai-icon book-selesai-icon-gagal" }, "⏱"),
           MugenUI.el("h2", {}, "Payment Expired"),
-          MugenUI.el("div", { class: "subtitle" }, "Batas waktu pembayaran sudah lewat. Silakan buat pembayaran baru."),
+          MugenUI.el("div", { class: "subtitle" }, "The payment deadline has passed. Please make a new payment."),
         ]));
-        const btnBaru = MugenUI.el("button", { class: "btn-primary", type: "button", style: "width:100%;margin-top:16px;" }, "Buat Pembayaran Baru");
+        const btnBaru = MugenUI.el("button", { class: "btn-primary", type: "button", style: "width:100%;margin-top:16px;" }, "Make New Payment");
         tambahkanEfekRipple(btnBaru);
         btnBaru.addEventListener("click", () => { fase = "metode"; gantiFase(); });
         body.appendChild(btnBaru);
@@ -2395,8 +2395,8 @@ const PageBookPublic = (() => {
     // ASLI milik tenant, TIDAK PERNAH hardcode 10:00/20:00).
     function pesanPenutupFinal(r) {
       if (r.dibuat_di_luar_jam_operasional) {
-        return `Booking Anda telah diterima. Saat ini ${identitas.nama_barbershop} sudah di luar jam operasional. `
-          + `Tim kami akan menghubungi Anda untuk konfirmasi pada jam operasional berikutnya, mulai pukul ${pengaturan.jam_buka}.`;
+        return `Your booking has been received. ${identitas.nama_barbershop} is currently outside operating hours. `
+          + `Our team will contact you to confirm during our next operating hours, starting at ${pengaturan.jam_buka}.`;
       }
       return pengaturan.pesan_penutup || "Thank you! We'll reach out to you on WhatsApp shortly to confirm.";
     }
@@ -2427,8 +2427,8 @@ const PageBookPublic = (() => {
 
       body.appendChild(MugenUI.el("div", { class: "book-confirmed-hero" }, [
         MugenUI.el("div", { class: "book-dlx-success-icon", html: IKON_KALENDER_CENTANG_SVG }),
-        MugenUI.el("h2", {}, "Booking Berhasil!"),
-        MugenUI.el("div", { class: "subtitle" }, "Terima kasih, booking Anda telah diterima."),
+        MugenUI.el("h2", {}, "Booking Successful!"),
+        MugenUI.el("div", { class: "subtitle" }, "Thank you, your booking has been received."),
       ]));
 
       // Chip nomor referensi -- klik untuk menyalin (reuse
@@ -2444,15 +2444,15 @@ const PageBookPublic = (() => {
       body.appendChild(MugenUI.el("div", { class: "book-appt-card" }, [
         MugenUI.el("div", { class: "book-appt-section-title" }, [
           MugenUI.el("span", { class: "book-dlx-icon-badge", html: IKON_KALENDER_SVG }),
-          MugenUI.el("span", { style: "flex:1;" }, "Detail Booking"),
-          MugenUI.el("span", { class: "book-status-badge" }, "Diterima"),
+          MugenUI.el("span", { style: "flex:1;" }, "Booking Details"),
+          MugenUI.el("span", { class: "book-status-badge" }, "Accepted"),
         ]),
         apptSection(null, [
           apptRow("Barber", r.nama_barber),
-          apptRow("Tanggal", MugenUI.formatTanggal(r.tanggal)),
-          apptRow("Waktu", r.jam_mulai),
+          apptRow("Date", MugenUI.formatTanggal(r.tanggal)),
+          apptRow("Time", r.jam_mulai),
         ]),
-        apptSection("Layanan", [apptRow(r.daftar_service, `${jumlahLayanan} layanan`)], IKON_RAZOR_SVG),
+        apptSection("Service", [apptRow(r.daftar_service, `${jumlahLayanan} service${jumlahLayanan > 1 ? "s" : ""}`)], IKON_RAZOR_SVG),
         MugenUI.el("div", { class: "book-appt-total" }, [
           MugenUI.el("span", {}, "Total"),
           MugenUI.el("span", { class: "book-appt-total-value" }, MugenUI.formatRupiah(r.total_harga)),
@@ -2462,7 +2462,7 @@ const PageBookPublic = (() => {
       body.appendChild(MugenUI.el("div", { class: "book-info-box" }, [
         MugenUI.el("span", { class: "book-info-box-icon", html: IKON_INFO_SVG }),
         MugenUI.el("div", {}, [
-          MugenUI.el("div", { class: "book-info-box-title" }, "Informasi Konfirmasi"),
+          MugenUI.el("div", { class: "book-info-box-title" }, "Confirmation Information"),
           MugenUI.el("div", { class: "book-info-box-text" }, pesanPenutupFinal(r)),
         ]),
       ]));
@@ -2489,7 +2489,7 @@ const PageBookPublic = (() => {
       // customer yang mau booking lagi tinggal buka halaman booking dari awal).
       const btnBeranda = MugenUI.el("button", { class: "btn-primary", type: "button" }, [
         MugenUI.el("span", { class: "book-icon-inline", html: IKON_RUMAH_SVG }),
-        "Kembali ke Beranda",
+        "Back to Home",
       ]);
       tambahkanEfekRipple(btnBeranda);
       btnBeranda.addEventListener("click", () => {

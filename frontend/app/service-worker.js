@@ -2157,7 +2157,7 @@
 // dipisah garis tipis antar bagian. Badge ikon kotak (.book-dlx-icon-badge)
 // ikut dihapus kotaknya, tinggal bentuk ikonnya saja (warna var(--accent)).
 // Icon Layanan TETAP gunting (tidak diganti clipper/razor).
-const ASSET_VERSION = "465";
+const ASSET_VERSION = "466";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
