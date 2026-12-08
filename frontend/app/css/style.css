@@ -3310,7 +3310,14 @@ body.book-public-active {
   display: flex; align-items: center; gap: 9px;
   font-size: 15px; font-weight: 700; color: var(--text); margin: 0 0 12px;
 }
-.book-appt-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 10px; }
+/* PERMINTAAN Owner: baris Barber/Tanggal/Waktu/Layanan digeser ke kanan
+   supaya sejajar TEPAT dengan awal teks judul section ("Detail Booking"/
+   "Layanan"), bukan sejajar ikon badge di depannya -- 32px = lebar ikon
+   .book-dlx-icon-badge (23px) + gap .book-appt-section-title (9px).
+   REVISI Owner: nilainya (Romen/tanggal/jam/"2 layanan") TETAP mentok ke
+   tepi kanan seperti semula -- percobaan menggeser ke kiri (padding-right)
+   DIBATALKAN, cukup label yang digeser. */
+.book-appt-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 10px; padding-left: 32px; }
 .book-appt-row:first-of-type { margin-top: 0; }
 .book-appt-row-label { font-size: 13.5px; color: var(--text-dim); }
 .book-appt-row-value { font-weight: 700; color: var(--text); text-align: right; word-break: break-word; }
