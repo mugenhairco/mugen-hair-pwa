@@ -934,7 +934,14 @@ const PageBookPublic = (() => {
     // menampilkan QRIS/VA).
     function kartuDetailBooking(hasil, labelStatus, varianBadge, ekstra) {
       const jumlahLayanan = hitungJumlahLayanan(hasil.daftar_service);
-      return MugenUI.el("div", { class: "card book-appt-card" }, [
+      // PERMINTAAN Owner (kartu "Detail Booking" masih muncul berkotak
+      // walau PR penghilangan kartu sudah jalan): class generik "card"
+      // (lihat style.css::.card -- background/border/shadow/padding
+      // SENDIRI, terpisah dari .book-appt-card) ketinggalan di sini,
+      // jadi kotaknya tetap kepasang walau .book-appt-card sendiri sudah
+      // polos. Dihapus -- SAMA PERSIS perlakuan apptCard() (Booking
+      // Summary) yang dari awal TIDAK pernah pakai class "card" ini.
+      return MugenUI.el("div", { class: "book-appt-card" }, [
         MugenUI.el("div", { class: "book-appt-section-title" }, [
           MugenUI.el("span", { class: "book-dlx-icon-badge", html: IKON_KALENDER_SVG }),
           MugenUI.el("span", { style: "flex:1;" }, "Detail Booking"),
@@ -2431,7 +2438,7 @@ const PageBookPublic = (() => {
       refChip.addEventListener("click", () => _salinTeksKeClipboard(nomorTransaksi));
       body.appendChild(MugenUI.el("div", { style: "text-align:center;" }, [refChip]));
 
-      body.appendChild(MugenUI.el("div", { class: "card book-appt-card" }, [
+      body.appendChild(MugenUI.el("div", { class: "book-appt-card" }, [
         MugenUI.el("div", { class: "book-appt-section-title" }, [
           MugenUI.el("span", { class: "book-dlx-icon-badge", html: IKON_KALENDER_SVG }),
           MugenUI.el("span", { style: "flex:1;" }, "Detail Booking"),
