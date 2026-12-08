@@ -351,11 +351,14 @@ const PageBookPublic = (() => {
     'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="4" rx="2"/>' +
     '<line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/>' +
     '<path d="M8 14h.01"/><path d="M12 14h.01"/><path d="M16 14h.01"/><path d="M8 18h.01"/><path d="M12 18h.01"/></svg>';
-  // Lucide "scissors" (badge "Layanan").
-  const IKON_GUNTING_SVG =
+  // PERMINTAAN Owner: ganti icon "Layanan" dari gunting ke razor blade --
+  // Lucide Lab "razor-blade" (ekstensi resmi Lucide, BUKAN gambar bebas),
+  // disamakan stroke-width (1.8, bukan 2 bawaan aslinya) supaya konsisten
+  // dengan icon Lucide lain di file ini.
+  const IKON_RAZOR_SVG =
     '<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" ' +
-    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"/>' +
-    '<path d="M8.12 8.12 12 12"/><path d="M20 4 8.12 15.88"/><circle cx="6" cy="18" r="3"/><path d="M14.8 14.8 20 20"/></svg>';
+    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 8h-2V6H4v2H2v8h2v2h16v-2h2Z"/>' +
+    '<path d="M6 11v2"/><path d="M10 12H6"/><circle cx="12" cy="12" r="2"/><path d="M18 12h-4"/><path d="M18 11v2"/></svg>';
   // Lucide "user-round" (badge "Detail Customer").
   const IKON_ORANG_SVG =
     '<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" ' +
@@ -954,7 +957,7 @@ const PageBookPublic = (() => {
           apptRow("Tanggal", MugenUI.formatTanggal(hasil.tanggal)),
           apptRow("Waktu", hasil.jam_mulai),
         ]),
-        apptSection("Layanan", [apptRow(hasil.daftar_service, `${jumlahLayanan} layanan`)], IKON_GUNTING_SVG),
+        apptSection("Layanan", [apptRow(hasil.daftar_service, `${jumlahLayanan} layanan`)], IKON_RAZOR_SVG),
         MugenUI.el("div", { class: "book-appt-total" }, [
           MugenUI.el("span", {}, "Total"),
           MugenUI.el("span", { class: "book-appt-total-value" }, MugenUI.formatRupiah(hasil.total_harga)),
@@ -1900,7 +1903,7 @@ const PageBookPublic = (() => {
               apptRow("Jam", state.jam),
               apptRow("Durasi", `± ${totalDurasi} menit`),
             ] },
-            { title: "Layanan", icon: IKON_GUNTING_SVG, rows: [
+            { title: "Layanan", icon: IKON_RAZOR_SVG, rows: [
               apptRow(dipilih.map((s) => s.nama).join(", "), `${dipilih.length} layanan`),
             ] },
             { title: "Detail Customer", icon: IKON_ORANG_SVG, rows: [
@@ -2449,7 +2452,7 @@ const PageBookPublic = (() => {
           apptRow("Tanggal", MugenUI.formatTanggal(r.tanggal)),
           apptRow("Waktu", r.jam_mulai),
         ]),
-        apptSection("Layanan", [apptRow(r.daftar_service, `${jumlahLayanan} layanan`)], IKON_GUNTING_SVG),
+        apptSection("Layanan", [apptRow(r.daftar_service, `${jumlahLayanan} layanan`)], IKON_RAZOR_SVG),
         MugenUI.el("div", { class: "book-appt-total" }, [
           MugenUI.el("span", {}, "Total"),
           MugenUI.el("span", { class: "book-appt-total-value" }, MugenUI.formatRupiah(r.total_harga)),
