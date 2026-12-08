@@ -1184,8 +1184,15 @@ def _kirim_notifikasi_wa_booking(booking: dict, jenis: str):
         except Exception as e:
             logger.error("Link status booking #%s GAGAL dibentuk: %s: %s", booking.get("id"), type(e).__name__, e)
         pesan = whatsapp_templates.render(jenis, booking, nama_toko, template_text, link_status=link_status)
+        # PERMINTAAN Owner: fungsi ini SELALU dipanggil lewat
+        # _jalankan_di_belakang() (thread terpisah, lihat docstring fungsi
+        # itu) -- AMAN menunggu Baileys lebih lama (BAILEYS_TIMEOUT_DETIK_LATAR)
+        # sebelum fallback ke Fonnte, supaya kasus "Baileys lambat (bukan
+        # benar-benar mati) tapi ternyata tetap terkirim" tidak berujung
+        # pesan dobel ke customer (lihat docstring konstanta itu).
         terkirim, baileys_msg_id = whatsapp_service.kirim_whatsapp_dengan_id(
-            booking["customer_whatsapp"], pesan, tenant_id=tenant_id)
+            booking["customer_whatsapp"], pesan, tenant_id=tenant_id,
+            baileys_timeout_detik=whatsapp_service.BAILEYS_TIMEOUT_DETIK_LATAR)
         # BUGFIX (laporan Owner: "pesan WA yang dikirim dari toko ke
         # customer tidak muncul di Live Chat, yang muncul hanya chat dari
         # customer"): notifikasi booking otomatis ini SELALU lewat jalur

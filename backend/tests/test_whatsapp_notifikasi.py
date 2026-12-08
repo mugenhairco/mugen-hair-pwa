@@ -213,10 +213,17 @@ def _pasang_penangkap_wa(monkeypatch):
     (BUKAN kirim_whatsapp() lagi) supaya baileys_msg_id ikut tercatat ke
     Live Chat -- monkeypatch target & bentuk return (tuple) disesuaikan,
     TIDAK ada perubahan pada apa yang diuji (tetap menangkap nomor/pesan/
-    tenant_id yang sama persis)."""
+    tenant_id yang sama persis).
+
+    PERMINTAAN Owner (reminder absensi dobel -- lihat whatsapp_service.
+    BAILEYS_TIMEOUT_DETIK_LATAR): booking_db.py sekarang SELALU menyertakan
+    kwarg baileys_timeout_detik -- ditangkap juga (bukan cuma diterima diam-
+    diam) supaya test_booking_pakai_timeout_baileys_latar() di bawah bisa
+    memverifikasinya."""
     panggilan = []
-    def _tangkap(nomor, pesan, tenant_id=None):
-        panggilan.append({"nomor": nomor, "pesan": pesan, "tenant_id": tenant_id})
+    def _tangkap(nomor, pesan, tenant_id=None, baileys_timeout_detik=None):
+        panggilan.append({"nomor": nomor, "pesan": pesan, "tenant_id": tenant_id,
+                           "baileys_timeout_detik": baileys_timeout_detik})
         return True, None
     monkeypatch.setattr("booking_db.whatsapp_service.kirim_whatsapp_dengan_id", _tangkap)
     return panggilan
@@ -238,6 +245,11 @@ def test_buat_booking_qris_mengirim_reminder(single_tenant, monkeypatch):
     assert panggilan[0]["nomor"] == booking["customer_whatsapp"]
     assert panggilan[0]["tenant_id"] == tenant_id
     assert "segera" in panggilan[0]["pesan"].lower() or "silakan selesaikan pembayaran" in panggilan[0]["pesan"].lower()
+    # PERMINTAAN Owner (reminder absensi dobel -- lihat whatsapp_service.
+    # BAILEYS_TIMEOUT_DETIK_LATAR): notifikasi booking SELALU dipanggil lewat
+    # _jalankan_di_belakang() (thread terpisah, TIDAK menahan respons booking
+    # ke customer) -- aman & WAJIB memakai timeout Baileys yang lebih lama.
+    assert panggilan[0]["baileys_timeout_detik"] == whatsapp_service.BAILEYS_TIMEOUT_DETIK_LATAR
 
 
 # ---------------------------------------------------------------------------

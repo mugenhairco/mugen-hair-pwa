@@ -40,7 +40,7 @@ def _pasang_penangkap_wa(monkeypatch):
     (tuple) disesuaikan, TIDAK ada perubahan pada apa yang diuji."""
     panggilan = []
 
-    def _tangkap(nomor, pesan, tenant_id=None):
+    def _tangkap(nomor, pesan, tenant_id=None, baileys_timeout_detik=None):
         panggilan.append({"nomor": nomor, "pesan": pesan, "tenant_id": tenant_id})
         return True, None
 

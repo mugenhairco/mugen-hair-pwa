@@ -277,7 +277,15 @@ def jalankan_pengecekan() -> dict:
                     and not _sudah_diingatkan(b["id"], tanggal, "checkin")
                     and _klaim_pengingat(tenant_id, b["id"], tanggal, "checkin")):
                 pesan = render("checkin", nilai, templates.get("checkin"))
-                if whatsapp_service.kirim_whatsapp(nomor, pesan, tenant_id=tenant_id):
+                # PERMINTAAN Owner (laporan: reminder Check In Romen dobel --
+                # lihat docstring whatsapp_service.BAILEYS_TIMEOUT_DETIK_LATAR):
+                # endpoint pemicu modul ini (routers/cron_reminder.py) TIDAK
+                # dipakai siapa pun untuk menunggu respons langsung (dipicu
+                # cron eksternal), jadi aman menunggu Baileys lebih lama
+                # sebelum fallback Fonnte.
+                if whatsapp_service.kirim_whatsapp(
+                        nomor, pesan, tenant_id=tenant_id,
+                        baileys_timeout_detik=whatsapp_service.BAILEYS_TIMEOUT_DETIK_LATAR):
                     ringkasan["checkin_terkirim"] += 1
                 else:
                     _lepas_klaim_pengingat(b["id"], tanggal, "checkin")
@@ -286,7 +294,9 @@ def jalankan_pengecekan() -> dict:
                     and not _sudah_diingatkan(b["id"], tanggal, "checkout")
                     and _klaim_pengingat(tenant_id, b["id"], tanggal, "checkout")):
                 pesan = render("checkout", nilai, templates.get("checkout"))
-                if whatsapp_service.kirim_whatsapp(nomor, pesan, tenant_id=tenant_id):
+                if whatsapp_service.kirim_whatsapp(
+                        nomor, pesan, tenant_id=tenant_id,
+                        baileys_timeout_detik=whatsapp_service.BAILEYS_TIMEOUT_DETIK_LATAR):
                     ringkasan["checkout_terkirim"] += 1
                 else:
                     _lepas_klaim_pengingat(b["id"], tanggal, "checkout")

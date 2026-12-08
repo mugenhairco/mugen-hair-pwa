@@ -59,7 +59,7 @@ def _pasang_penangkap_wa(monkeypatch):
     Live Chat -- monkeypatch target & bentuk return (tuple) disesuaikan,
     TIDAK ada perubahan pada apa yang diuji."""
     panggilan = []
-    def _tangkap(nomor, pesan, tenant_id=None):
+    def _tangkap(nomor, pesan, tenant_id=None, baileys_timeout_detik=None):
         panggilan.append({"nomor": nomor, "pesan": pesan, "tenant_id": tenant_id})
         return True, None
     monkeypatch.setattr("booking_db.whatsapp_service.kirim_whatsapp_dengan_id", _tangkap)
