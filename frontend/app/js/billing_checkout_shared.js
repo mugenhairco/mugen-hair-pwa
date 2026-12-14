@@ -211,7 +211,11 @@ const MugenBillingCheckout = (() => {
       }
     });
 
-    let sisaPercobaan = 150; // ~150 x 4 detik = 10 menit
+    // PERMINTAAN Owner (audit polling, batasi semua jadi 10 kali
+    // percobaan): interval TIDAK berubah (4 detik) -- tombol "Saya Sudah
+    // Bayar" manual (btnSudahBayar di atas) TETAP tersedia kalau belum
+    // terdeteksi dalam 10 percobaan itu.
+    let sisaPercobaan = 10;
     const pollTimer = setInterval(async () => {
       if (btnPemicu && !document.body.contains(btnPemicu)) { clearInterval(pollTimer); return; }
       sisaPercobaan -= 1;

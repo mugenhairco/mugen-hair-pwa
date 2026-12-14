@@ -1089,7 +1089,18 @@ def get_transaksi_hari_ini(tenant_id: int, tanggal: str) -> dict:
         tanggal_bayar = booking_db.tanggal_wib_dari_timestamp(b.get("pembayaran_diterima_at"))
         dibayar_tanggal_lain = tanggal_bayar if tanggal_bayar and tanggal_bayar != tanggal else None
         service_items.append({
-            "sumber": "booking", "jam": b["jam_mulai"],
+            # BUGFIX (laporan Owner: "booking yang sudah dihapus masih
+            # muncul di POS"): pages/pos.js::hapusBookingDariPos()/
+            # suntikBookingLunas() mencari/menghapus baris lewat
+            # `s.booking_id === booking.id` -- field ini SEBELUMNYA TIDAK
+            # PERNAH dikirim di sini, cuma ditambahkan sisi KLIEN saat
+            # suntikBookingLunas() menyuntik baris baru live. Baris yang
+            # datang dari fetch AWAL (bukan hasil suntik sesi ini, mis.
+            # setelah buka tab ini atau refresh) jadi punya booking_id
+            # `undefined` -- findIndex() di pos.js TIDAK PERNAH cocok,
+            # hapus tidak pernah menemukan barisnya, baris nyangkut sampai
+            # F5 manual.
+            "sumber": "booking", "booking_id": b["id"], "jam": b["jam_mulai"],
             "barber_id": b["barber_id"], "nama_barber": b["nama_barber"],
             "daftar_service": b["daftar_service"], "nominal": b["total_harga"],
             # PERMINTAAN Owner: tampilkan nama customer di Transaksi Hari Ini
@@ -1124,8 +1135,13 @@ def get_transaksi_hari_ini(tenant_id: int, tanggal: str) -> dict:
         metode_b = b.get("metode_pembayaran")
         rincian_metode[metode_b] = rincian_metode.get(metode_b, 0) + (b.get("total_harga") or 0)
         if b["tanggal"] != tanggal:
+            # BUGFIX (lihat catatan booking_id di service_items.append() di
+            # atas): hapusBookingDariPos() mencari entri "tambah" ini lewat
+            # `p.booking_id === booking.id` saat booking yang DIBATALKAN
+            # tanggal layanannya beda dari hari ini -- tanpa field ini,
+            # baris penyesuaian juga nyangkut sampai F5.
             penyesuaian.append({
-                "arah": "tambah", "nominal": b["total_harga"],
+                "arah": "tambah", "nominal": b["total_harga"], "booking_id": b["id"],
                 "label": f"{b.get('customer_nama') or b['nama_barber']} -- booking tanggal {b['tanggal']}",
             })
 

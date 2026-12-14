@@ -1110,8 +1110,24 @@ const PagePos = (() => {
         return false;
       }
 
+      // PERMINTAAN Owner (audit polling POS boros resource -- loop ini
+      // SEBELUMNYA jalan tiap 3 detik SELAMANYA tanpa batas percobaan,
+      // beda dari polling booking publik/admin yang sudah dibatasi,
+      // lihat MAKS_PERCOBAAN_POLL di booking.js/book_public.js): Kasir
+      // berdiri menunggu SAAT ITU JUGA (beda dari booking publik yang
+      // bisa ditinggal customer 15 menit) -- auto-poll cukup 10 kali
+      // (~40 detik) untuk kasus umum (customer langsung scan & bayar),
+      // sesudahnya Kasir pakai tombol "Konfirmasi Pembayaran" (sudah ada,
+      // endpoint /cek-ulang) secara manual kalau memang belum terdeteksi.
+      let percobaanPoll = 0;
+      const MAKS_PERCOBAAN_POLL = 10;
       const pollTimer = setInterval(async () => {
         if (!document.body.contains(statusLabelEl)) { clearInterval(pollTimer); return; }
+        if (++percobaanPoll > MAKS_PERCOBAAN_POLL) {
+          clearInterval(pollTimer);
+          statusLabelEl.textContent = "Belum terdeteksi otomatis -- klik \"Konfirmasi Pembayaran\" setelah customer selesai bayar.";
+          return;
+        }
         let status;
         try {
           status = await MugenApi.get(`/api/pos/transaksi/${r.id}/status`);
@@ -1121,7 +1137,7 @@ const PagePos = (() => {
         if (!terapkanStatus(status) && status.status === "PENDING") {
           statusLabelEl.textContent = "Pembayaran sedang diproses provider…";
         }
-      }, 3000);
+      }, 4000);
 
       btnSudahBayar.addEventListener("click", async () => {
         if (!document.body.contains(statusLabelEl)) return;
@@ -1903,8 +1919,24 @@ const PagePos = (() => {
         return false;
       }
 
+      // PERMINTAAN Owner (audit polling POS boros resource -- loop ini
+      // SEBELUMNYA jalan tiap 3 detik SELAMANYA tanpa batas percobaan,
+      // beda dari polling booking publik/admin yang sudah dibatasi,
+      // lihat MAKS_PERCOBAAN_POLL di booking.js/book_public.js): Kasir
+      // berdiri menunggu SAAT ITU JUGA (beda dari booking publik yang
+      // bisa ditinggal customer 15 menit) -- auto-poll cukup 10 kali
+      // (~40 detik) untuk kasus umum (customer langsung scan & bayar),
+      // sesudahnya Kasir pakai tombol "Konfirmasi Pembayaran" (sudah ada,
+      // endpoint /cek-ulang) secara manual kalau memang belum terdeteksi.
+      let percobaanPoll = 0;
+      const MAKS_PERCOBAAN_POLL = 10;
       const pollTimer = setInterval(async () => {
         if (!document.body.contains(statusLabelEl)) { clearInterval(pollTimer); return; }
+        if (++percobaanPoll > MAKS_PERCOBAAN_POLL) {
+          clearInterval(pollTimer);
+          statusLabelEl.textContent = "Belum terdeteksi otomatis -- klik \"Konfirmasi Pembayaran\" setelah customer selesai bayar.";
+          return;
+        }
         let status;
         try {
           status = await MugenApi.get(`/api/pos/transaksi/${r.id}/status`);
@@ -1914,7 +1946,7 @@ const PagePos = (() => {
         if (!terapkanStatus(status) && status.status === "PENDING") {
           statusLabelEl.textContent = "Pembayaran sedang diproses provider…";
         }
-      }, 3000);
+      }, 4000);
 
       btnSudahBayar.addEventListener("click", async () => {
         if (!document.body.contains(statusLabelEl)) return;
