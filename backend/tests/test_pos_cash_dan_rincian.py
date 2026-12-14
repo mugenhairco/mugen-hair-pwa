@@ -167,6 +167,55 @@ def test_nama_customer_hanya_terisi_untuk_baris_sumber_booking(single_tenant, mo
     assert baris_booking["nama_customer"] == "Rudi Pelanggan"
 
 
+def test_baris_booking_di_transaksi_hari_ini_punya_booking_id(single_tenant, monkeypatch):
+    """BUGFIX (laporan Owner: "booking yang sudah dihapus masih muncul di
+    POS"): akar masalahnya -- baris sumber="booking" dari
+    get_transaksi_hari_ini() TIDAK PERNAH mengirim field booking_id,
+    padahal pages/pos.js::hapusBookingDariPos()/suntikBookingLunas() mencari/
+    menghapus baris lewat `s.booking_id === booking.id`. Baris yang datang
+    dari fetch AWAL (bukan hasil suntik sesi ini) jadi tidak pernah cocok,
+    hapus booking tidak pernah menemukan barisnya di cache POS. Test ini
+    memastikan field itu SEKARANG ada dan BENAR, baik di baris service
+    (booking dibayar DAN layanannya hari ini) maupun di entri penyesuaian
+    "tambah" (booking dibayar hari ini TAPI layanannya tanggal lain)."""
+    monkeypatch.setattr(booking_db, "_sekarang_wib",
+                         lambda: datetime.now(WIB).replace(hour=12, minute=0, second=0, microsecond=0))
+    tenant_id = single_tenant["tenant_id"]
+    barber_a = db.add_barber("Barber Booking Id", tenant_id=tenant_id)
+    svc = db.add_service("Dry Cut Booking Id", 50000, tenant_id=tenant_id)
+    booking_db.update_payment_settings(metode_aktif=["cash"], tenant_id=tenant_id)
+
+    # Kasus 1: booking dibayar DAN layanannya hari ini -- harus masuk
+    # hasil["service"], baris-nya harus punya booking_id yang benar.
+    tanggal_hari_ini = booking_db._sekarang_wib().strftime("%Y-%m-%d")
+    booking_hari_ini = booking_db.buat_booking(
+        barber_id=barber_a, tanggal=tanggal_hari_ini, jam_mulai="15:00", service_ids=[svc],
+        customer_nama="Budi Hari Ini", customer_whatsapp="081234567891",
+        metode_pembayaran="cash", tenant_id=tenant_id, sumber="kasir_mandiri",
+    )
+    booking_db.verifikasi_pembayaran(booking_hari_ini["id"], oleh="smoke")
+
+    # Kasus 2: booking dibayar hari ini TAPI layanannya besok -- harus masuk
+    # hasil["penyesuaian"] (arah "tambah"), entrinya harus punya booking_id.
+    from datetime import timedelta
+    y, m, d = (int(x) for x in tanggal_hari_ini.split("-"))
+    tanggal_besok = (datetime(y, m, d) + timedelta(days=1)).strftime("%Y-%m-%d")
+    booking_db.update_booking_settings(hari_operasional=list(booking_db.HARI_LIST), tenant_id=tenant_id)
+    booking_besok = booking_db.buat_booking(
+        barber_id=barber_a, tanggal=tanggal_besok, jam_mulai="11:00", service_ids=[svc],
+        customer_nama="Budi Besok", customer_whatsapp="081234567892",
+        metode_pembayaran="cash", tenant_id=tenant_id, sumber="kasir_mandiri",
+    )
+    booking_db.verifikasi_pembayaran(booking_besok["id"], oleh="smoke")
+
+    hasil = pos_db.get_transaksi_hari_ini(tenant_id, tanggal_hari_ini)
+    baris_booking = next(s for s in hasil["service"] if s["sumber"] == "booking")
+    assert baris_booking["booking_id"] == booking_hari_ini["id"]
+
+    entri_tambah = next(p for p in hasil["penyesuaian"] if p["arah"] == "tambah")
+    assert entri_tambah["booking_id"] == booking_besok["id"]
+
+
 def test_endpoint_bayar_cash_pos(single_tenant):
     client, headers, tenant_id = single_tenant["client"], single_tenant["headers"], single_tenant["tenant_id"]
     barber_a = db.add_barber("Barber Cash D", tenant_id=tenant_id)

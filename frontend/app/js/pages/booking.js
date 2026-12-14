@@ -1168,6 +1168,30 @@ const PageBooking = (() => {
         qrisBox.appendChild(btnBuka);
       }
       qrisBox.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-top:8px;" }, "Tunjukkan ke customer untuk scan/transfer -- status diperbarui otomatis."));
+      // PERMINTAAN Owner (audit polling, batasi semua jadi 10 kali
+      // percobaan -- ~40 detik, lihat MAKS_PERCOBAAN_POLL di bawah): beda
+      // dari booking publik/POS, jalur ini SEBELUMNYA TIDAK PUNYA tombol
+      // cek manual sama sekali -- begitu auto-poll berhenti, Kasir tidak
+      // punya cara lain selain tutup-buka ulang kartu ini. Tombol ini
+      // memanggil ULANG endpoint yang SAMA dipakai auto-poll (GET booking),
+      // bukan endpoint baru.
+      const btnCekStatus = MugenUI.el("button", { type: "button", style: "margin-top:8px;" }, "Cek Status");
+      btnCekStatus.addEventListener("click", async () => {
+        try {
+          const terbaru = await MugenUI.withButtonLoading(btnCekStatus, () => MugenApi.get(`/api/booking/${booking.id}`));
+          if (terbaru.status_pembayaran === "terverifikasi") {
+            qrisBox.innerHTML = "";
+            qrisBox.appendChild(MugenUI.el("div", { style: "font-weight:700;color:var(--accent);" }, "Pembayaran diterima."));
+            _suntikBookingLunasKeHalamanLain(terbaru);
+          } else if (terbaru.status_booking !== "aktif") {
+            qrisBox.innerHTML = "";
+            qrisBox.appendChild(MugenUI.el("div", { class: "login-error" }, "Booking ini dibatalkan (kedaluwarsa/dibatalkan)."));
+          } else {
+            MugenUI.toast("Pembayaran belum terdeteksi.", "error");
+          }
+        } catch (e) { MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error"); }
+      });
+      qrisBox.appendChild(btnCekStatus);
     }
     renderQris();
     // BUGFIX (ditemukan saat audit "apa saja yang memanggil server terus
@@ -1186,12 +1210,15 @@ const PageBooking = (() => {
     // ini tetap jalan selamanya setiap 4 detik TANPA batas -- booking
     // gateway kedaluwarsa 15 menit (GATEWAY_EXPIRE_MENIT) setelahnya pun
     // tidak otomatis menghentikan polling kalau tidak ada aksi lain yang
-    // memicu batalkan_booking_gateway_kedaluwarsa() di server. Batas 300
-    // percobaan (~20 menit di interval 4 detik, melebihi jendela 15 menit
-    // itu sendiri) sebagai jaring pengaman, BUKAN mengubah kapan booking
-    // dianggap kedaluwarsa (itu tetap murni keputusan server).
+    // memicu batalkan_booking_gateway_kedaluwarsa() di server.
+    // REVISI (PERMINTAAN Owner, audit polling lanjutan): batas percobaan
+    // diturunkan dari 300 (~20 menit) jadi 10 (~40 detik) SAMA SEPERTI
+    // jalur polling lain (POS/billing) -- tombol "Cek Status" manual di
+    // atas (baru ditambahkan) jadi fallback begitu auto-poll berhenti,
+    // BUKAN mengubah kapan booking dianggap kedaluwarsa (itu tetap murni
+    // keputusan server).
     let percobaanPoll = 0;
-    const MAKS_PERCOBAAN_POLL = 300;
+    const MAKS_PERCOBAAN_POLL = 10;
     const pollTimer = setInterval(async () => {
       if (!document.body.contains(qrisBox)) { clearInterval(pollTimer); return; }
       if (++percobaanPoll > MAKS_PERCOBAAN_POLL) { clearInterval(pollTimer); return; }

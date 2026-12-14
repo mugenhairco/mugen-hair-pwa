@@ -1090,7 +1090,11 @@ const PageBookPublic = (() => {
       // mengubah kapan transaksi dianggap kedaluwarsa (itu tetap murni
       // keputusan server).
       let percobaanPollGateway = 0;
-      const MAKS_PERCOBAAN_POLL_GATEWAY = 400;
+      // PERMINTAAN Owner (audit polling, batasi semua jadi 10 kali
+      // percobaan): interval TIDAK berubah (3 detik) -- countdown 15
+      // menit + tombol "I've Paid" manual TETAP jalan seperti biasa
+      // walau auto-poll berhenti lebih awal.
+      const MAKS_PERCOBAAN_POLL_GATEWAY = 10;
       const pollTimer = setInterval(async () => {
         if (!document.body.contains(countdownEl)) { clearInterval(pollTimer); return; }
         if (++percobaanPollGateway > MAKS_PERCOBAAN_POLL_GATEWAY) { clearInterval(pollTimer); return; }
@@ -2279,7 +2283,11 @@ const PageBookPublic = (() => {
         // di polling frontend"): pola & alasan SAMA PERSIS renderGatewayWaiting()
         // di atas.
         let percobaanPollWizard = 0;
-        const MAKS_PERCOBAAN_POLL_WIZARD = 400;
+        // PERMINTAAN Owner (audit polling, batasi semua jadi 10 kali
+        // percobaan): interval TIDAK berubah (3 detik) -- countdown 15
+        // menit + tombol "I've Paid" manual TETAP jalan seperti biasa
+        // walau auto-poll berhenti lebih awal.
+        const MAKS_PERCOBAAN_POLL_WIZARD = 10;
         const pollTimer = setInterval(async () => {
           if (!document.body.contains(countdownEl)) { clearInterval(pollTimer); return; }
           if (++percobaanPollWizard > MAKS_PERCOBAAN_POLL_WIZARD) { clearInterval(pollTimer); return; }
