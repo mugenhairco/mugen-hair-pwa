@@ -243,7 +243,12 @@ if ("serviceWorker" in navigator) {
       // "keluar", sudah tidak ada notifikasi sistemnya juga, lihat push_
       // service.py::notifikasi_sistem). Berbunyi TANPA SYARAT halaman/widget
       // Live Chat sedang terbuka atau tidak (lihat live_chat_widget.js::
-      // mainkanSuaraPesanMasuk()).
+      // mainkanSuaraPesanMasuk()). BUGFIX Audio Ducking: panggilan di sini
+      // SENGAJA tidak dibungkus cek login -- mainkanSuaraPesanMasuk() sendiri
+      // yang memeriksa status login/role sebelum play() (lihat fungsi itu +
+      // _aktifkanMekanismeSuara()/_nonaktifkanMekanismeSuara() di
+      // live_chat_widget.js), supaya push yang tiba saat user belum/tidak
+      // lagi login tidak pernah memutar suara.
       if (data.data && data.data.arah === "masuk" && typeof MugenLiveChatWidget !== "undefined"
           && typeof MugenLiveChatWidget.mainkanSuaraPesanMasuk === "function") {
         MugenLiveChatWidget.mainkanSuaraPesanMasuk();
