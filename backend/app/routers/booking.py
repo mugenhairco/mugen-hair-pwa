@@ -390,10 +390,20 @@ def _checkout_gateway_booking(booking: dict, channel: str, bank_code: str | None
     gateway_client_base.GatewayError ke atas kalau provider gagal
     (pemanggil WAJIB membalas 502 dengan pesan jelas, lihat kedua
     endpoint)."""
+    # BUGFIX (audit payment gateway, Temuan #4): untuk QRIS, snapshot
+    # channel_code AKTIF SAAT INI (sumber SAMA PERSIS dengan yang akan
+    # dipakai snap_advance_client.py::buat_transaksi_qris() sesaat lagi
+    # di bawah) ke baris transaksi -- supaya rekonsiliasi transaksi lama
+    # nanti bisa memakai channel code SAAT TRANSAKSI DIBUAT, BUKAN
+    # konfigurasi Super Admin yang mungkin sudah berubah (lihat
+    # snap_webhook.py::rekonsiliasi_manual()). VA TIDAK berubah (sudah
+    # snapshot channel_code=bank_code sejak fitur multi-bank).
+    channel_code_qris = snap_advance_db.get_config_internal().get("snap_qris_channel_code") \
+        if channel == "qris" else None
     row = snap_payment_db.buat_transaksi(
         snap_payment_db.TRANSACTION_TYPE_BOOKING, tenant_id, booking["total_harga"],
         booking_id=booking["id"], channel=channel,
-        channel_code=bank_code if channel == "va" else None,
+        channel_code=bank_code if channel == "va" else channel_code_qris,
     )
     customer_details = {"nama": booking["customer_nama"][:128], "whatsapp": booking["customer_whatsapp"]}
     try:
@@ -401,6 +411,22 @@ def _checkout_gateway_booking(booking: dict, channel: str, bank_code: str | None
             channel, row["payment_reference"], booking["total_harga"], customer_details,
             channel_code=bank_code if channel == "va" else None,
         )
+    except gateway_client_base.GatewayTimeoutError:
+        # BUGFIX (audit payment gateway, Temuan #1): timeout TIDAK berarti
+        # Faspay menolak -- request create-transaction bisa saja SUDAH
+        # diterima/diproses di sisi provider, kita cuma tidak sempat
+        # membaca responsnya (pola SAMA PERSIS pos_db.py::buat_transaksi(),
+        # lihat except Exception di sana -- GatewayTimeoutError SENGAJA
+        # dipisah dari GatewayNotConfiguredError/GatewayRequestError yang
+        # genuinely tidak ambigu). JANGAN tandai FAILED/batalkan booking di
+        # sini -- transaksi SNAP tetap berstatus CREATED (non-final,
+        # snap_payment_db.update_status() tetap mengizinkan transisi
+        # CREATED->PAID kalau webhook Faspay TETAP datang nanti), booking
+        # tetap menunggu_verifikasi (slot TIDAK dilepas) -- rekonsiliasi
+        # (webhook terlambat ATAU kedaluwarsa otomatis 15 menit, lihat
+        # booking_db.py::batalkan_booking_gateway_kedaluwarsa()) yang
+        # menentukan nasib akhirnya, BUKAN ditebak gagal di sini.
+        raise
     except gateway_client_base.GatewayError:
         snap_payment_db.update_status(row["id"], "FAILED", sumber="create_gagal")
         booking_db.batalkan_booking(booking["id"])

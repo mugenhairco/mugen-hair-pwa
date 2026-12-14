@@ -352,6 +352,62 @@ def test_duplikat_paid_snap_billing_hanya_extend_sekali(single_tenant):
     assert subscription_db.get_subscription(tenant_id)["periode_selesai"] == periode_selesai_setelah_5x
 
 
+def test_webhook_duplikat_paid_booking_melanjutkan_cascade_yang_terputus(single_tenant):
+    """REVISI (audit payment gateway, Temuan #3): simulasikan worker crash
+    SETELAH snap_payment_db.update_status() menulis PAID TAPI SEBELUM
+    _cascade_booking() sempat jalan -- booking TERTINGGAL di
+    menunggu_verifikasi walau transaksi SNAP-nya sendiri sudah PAID
+    (dibuat langsung lewat update_status(), BUKAN lewat
+    terapkan_status_transaksi(), supaya cascade benar-benar belum pernah
+    dipanggil). SEBELUM perbaikan ini, webhook PAID berikutnya (status
+    baru == status lama -> short-circuit) akan cuma return tanpa mencoba
+    cascade lagi, booking SELAMANYA tidak pernah terverifikasi. Sesudah
+    perbaikan, short-circuit itu kini mencoba ulang cascade untuk SEMUA
+    transaction_type (bukan cuma POS)."""
+    tenant_id = single_tenant["tenant_id"]
+    booking = _siapkan_booking(tenant_id, metode="qris")
+    transaksi = snap_payment_db.buat_transaksi("BOOKING", tenant_id, booking["total_harga"], booking_id=booking["id"])
+
+    snap_payment_db.update_status(transaksi["id"], "PAID", sumber="webhook")
+    assert booking_db.get_booking(booking["id"])["status_pembayaran"] == "menunggu_verifikasi"  # cascade belum jalan
+
+    hasil = snap_webhook.terapkan_status_transaksi(snap_payment_db.get_transaksi(transaksi["id"]), "PAID", sumber="webhook")
+
+    assert hasil["status"] == "PAID"
+    assert booking_db.get_booking(booking["id"])["status_pembayaran"] == "terverifikasi"  # cascade yang terputus selesai
+
+    # dipanggil lagi (webhook duplikat SETELAH cascade selesai) -- tidak menggandakan efek.
+    tercatat = booking_db.get_booking(booking["id"])["pembayaran_diterima_at"]
+    snap_webhook.terapkan_status_transaksi(snap_payment_db.get_transaksi(transaksi["id"]), "PAID", sumber="webhook")
+    assert booking_db.get_booking(booking["id"])["pembayaran_diterima_at"] == tercatat
+
+
+def test_webhook_duplikat_paid_saas_billing_melanjutkan_cascade_yang_terputus(single_tenant):
+    """Sama seperti test_webhook_duplikat_paid_booking_melanjutkan_cascade_yang_terputus()
+    di atas, untuk jalur SAAS_BILLING -- invoice+subscription TERTINGGAL
+    "pending"/belum aktif walau transaksi SNAP sudah PAID, webhook PAID
+    berikutnya (duplikat) harus melanjutkan aktivasi, bukan cuma no-op."""
+    tenant_id = single_tenant["tenant_id"]
+    invoice = _siapkan_invoice(tenant_id, nominal=150000)
+    transaksi = snap_payment_db.buat_transaksi("SAAS_BILLING", tenant_id, 150000,
+                                                subscription_invoice_id=invoice["id"])
+
+    snap_payment_db.update_status(transaksi["id"], "PAID", sumber="webhook")
+    assert billing_invoice_db.get_invoice(invoice["id"])["status"] == "pending"  # cascade belum jalan
+
+    snap_webhook.terapkan_status_transaksi(snap_payment_db.get_transaksi(transaksi["id"]), "PAID", sumber="webhook")
+
+    invoice_setelah = billing_invoice_db.get_invoice(invoice["id"])
+    assert invoice_setelah["status"] == "paid"  # cascade yang terputus selesai
+    langganan = subscription_db.get_subscription(tenant_id)
+    assert langganan["status"] == "active"
+
+    # webhook duplikat SETELAH cascade selesai -- tidak extend/aktivasi dobel.
+    periode_selesai = langganan["periode_selesai"]
+    snap_webhook.terapkan_status_transaksi(snap_payment_db.get_transaksi(transaksi["id"]), "PAID", sumber="webhook")
+    assert subscription_db.get_subscription(tenant_id)["periode_selesai"] == periode_selesai
+
+
 def test_cross_domain_isolation_booking_tidak_pernah_sentuh_invoice(single_tenant):
     """SESUAI instruksi migrasi #14: "Booking payment tidak pernah dapat
     mengubah SaaS invoice"."""
@@ -1162,6 +1218,7 @@ def test_proses_notifikasi_idempoten_signature_valid_dikirim_dua_kali(single_ten
     private_faspay, public_faspay = _buat_keypair_rsa()
     snap_advance_db.update_config(sandbox_faspay_public_key=public_faspay)
     payload = {"trxId": transaksi["payment_reference"],
+               "paidAmount": {"value": f"{booking['total_harga']:.2f}", "currency": "IDR"},
                "additionalInfo": {"latestTransactionStatus": "00", "paymentDate": "2026-08-21 10:00:00"}}
     raw_body = json.dumps(payload)
 
@@ -1187,6 +1244,7 @@ def test_endpoint_webhook_signature_valid_balas_200_dan_transisi_paid(app_client
     private_faspay, public_faspay = _buat_keypair_rsa()
     snap_advance_db.update_config(sandbox_faspay_public_key=public_faspay)
     payload = {"trxId": transaksi["payment_reference"],
+               "paidAmount": {"value": f"{booking['total_harga']:.2f}", "currency": "IDR"},
                "additionalInfo": {"latestTransactionStatus": "00", "paymentDate": "2026-08-21 10:00:00"}}
     raw_body = json.dumps(payload)
     signature, ts = _tandatangani_notifikasi(raw_body, private_faspay, "/v1.0/transfer-va/payment")
@@ -1200,6 +1258,84 @@ def test_endpoint_webhook_signature_valid_balas_200_dan_transisi_paid(app_client
     assert r.status_code == 200, r.text
     assert r.json()["responseCode"] == "2002500"
     assert booking_db.get_booking(booking["id"])["status_pembayaran"] == "terverifikasi"
+
+
+def _siapkan_transaksi_webhook_va(tenant_id):
+    """Helper SAMA PERSIS setup awal test_endpoint_webhook_signature_valid_balas_200_dan_transisi_paid()
+    di atas -- dipakai tiap test Temuan #2 di bawah supaya tidak duplikasi."""
+    booking = _siapkan_booking(tenant_id, metode="qris")
+    transaksi = snap_payment_db.buat_transaksi("BOOKING", tenant_id, booking["total_harga"],
+                                                booking_id=booking["id"], channel="va")
+    private_faspay, public_faspay = _buat_keypair_rsa()
+    snap_advance_db.update_config(sandbox_faspay_public_key=public_faspay)
+    return booking, transaksi, private_faspay
+
+
+def test_webhook_paid_tanpa_nominal_ditolak(single_tenant):
+    """REVISI (audit payment gateway, Temuan #2): notifikasi PAID ("00")
+    TANPA field paidAmount sama sekali -- dulu lolos tanpa validasi
+    (_ekstrak_amount() return None, caller lama SKIP pengecekan kalau
+    None), SEKARANG wajib ditolak khusus untuk status PAID. Booking TIDAK
+    boleh ikut terverifikasi."""
+    tenant_id = single_tenant["tenant_id"]
+    booking, transaksi, private_faspay = _siapkan_transaksi_webhook_va(tenant_id)
+    payload = {"trxId": transaksi["payment_reference"],
+               "additionalInfo": {"latestTransactionStatus": "00", "paymentDate": "2026-08-21 10:00:00"}}
+    raw_body = json.dumps(payload)
+    signature, ts = _tandatangani_notifikasi(raw_body, private_faspay, "/v1.0/transfer-va/payment")
+
+    with pytest.raises(ValueError, match="tanpa nominal"):
+        snap_webhook.proses_notifikasi(raw_body, signature, ts, "va", "/v1.0/transfer-va/payment")
+    assert booking_db.get_booking(booking["id"])["status_pembayaran"] == "menunggu_verifikasi"
+
+
+def test_webhook_paid_currency_bukan_idr_ditolak(single_tenant):
+    """REVISI (audit payment gateway, Temuan #2): notifikasi PAID dengan
+    currency selain IDR WAJIB ditolak, walau nilai nominalnya kebetulan
+    cocok."""
+    tenant_id = single_tenant["tenant_id"]
+    booking, transaksi, private_faspay = _siapkan_transaksi_webhook_va(tenant_id)
+    payload = {"trxId": transaksi["payment_reference"],
+               "paidAmount": {"value": f"{booking['total_harga']:.2f}", "currency": "USD"},
+               "additionalInfo": {"latestTransactionStatus": "00", "paymentDate": "2026-08-21 10:00:00"}}
+    raw_body = json.dumps(payload)
+    signature, ts = _tandatangani_notifikasi(raw_body, private_faspay, "/v1.0/transfer-va/payment")
+
+    with pytest.raises(ValueError, match="bukan IDR"):
+        snap_webhook.proses_notifikasi(raw_body, signature, ts, "va", "/v1.0/transfer-va/payment")
+    assert booking_db.get_booking(booking["id"])["status_pembayaran"] == "menunggu_verifikasi"
+
+
+def test_webhook_paid_nominal_tidak_cocok_ditolak(single_tenant):
+    """Perilaku lama dipertahankan (SEKARANG ikut tercakup cabang status
+    PAID yang diwajibkan, bukan cabang opsional) -- nominal payload beda
+    dari nominal transaksi tersimpan tetap ditolak."""
+    tenant_id = single_tenant["tenant_id"]
+    booking, transaksi, private_faspay = _siapkan_transaksi_webhook_va(tenant_id)
+    payload = {"trxId": transaksi["payment_reference"],
+               "paidAmount": {"value": f"{booking['total_harga'] + 1000:.2f}", "currency": "IDR"},
+               "additionalInfo": {"latestTransactionStatus": "00", "paymentDate": "2026-08-21 10:00:00"}}
+    raw_body = json.dumps(payload)
+    signature, ts = _tandatangani_notifikasi(raw_body, private_faspay, "/v1.0/transfer-va/payment")
+
+    with pytest.raises(ValueError, match="tidak cocok"):
+        snap_webhook.proses_notifikasi(raw_body, signature, ts, "va", "/v1.0/transfer-va/payment")
+    assert booking_db.get_booking(booking["id"])["status_pembayaran"] == "menunggu_verifikasi"
+
+
+def test_webhook_pending_tanpa_nominal_tetap_diterima(single_tenant):
+    """Status NON-FINAL (mis. "01" Initiated/PENDING) TETAP permisif
+    seperti sebelumnya -- TIDAK semua notifikasi mewajibkan nominal,
+    HANYA PAID (lihat tiga test di atas)."""
+    tenant_id = single_tenant["tenant_id"]
+    booking, transaksi, private_faspay = _siapkan_transaksi_webhook_va(tenant_id)
+    payload = {"trxId": transaksi["payment_reference"],
+               "additionalInfo": {"latestTransactionStatus": "01", "paymentDate": "2026-08-21 10:00:00"}}
+    raw_body = json.dumps(payload)
+    signature, ts = _tandatangani_notifikasi(raw_body, private_faspay, "/v1.0/transfer-va/payment")
+
+    hasil = snap_webhook.proses_notifikasi(raw_body, signature, ts, "va", "/v1.0/transfer-va/payment")
+    assert hasil["status"] == "PENDING"
 
 
 def test_endpoint_webhook_qris_path_resmi_balas_200_dan_transisi_paid(app_client, single_tenant):
@@ -1457,6 +1593,59 @@ def test_rekonsiliasi_manual_booking_snap_va_belum_dibayar_tetap_pending_tanpa_e
 
     hasil = snap_webhook.rekonsiliasi_manual(row["id"], tenant_id=single_tenant["tenant_id"])
     assert hasil["status"] == "PENDING"
+
+
+def test_rekonsiliasi_manual_booking_snap_qris_pakai_channel_code_snapshot(single_tenant, monkeypatch):
+    """BUGFIX (audit payment gateway, Temuan #4): channel_code QRIS yang
+    dikirim ke snap_advance_client.cek_status_transaksi() WAJIB snapshot
+    baris transaksi ini SENDIRI (channel code SAAT TRANSAKSI DIBUAT),
+    BUKAN config Super Admin SAAT INI -- pola SAMA PERSIS cabang VA (lihat
+    test_rekonsiliasi_manual_booking_snap_va_menerapkan_status() di atas).
+    Config sengaja diset BEDA dari snapshot supaya kalau kode masih salah
+    (baca config), test ini gagal."""
+    tenant_id = single_tenant["tenant_id"]
+    snap_advance_db.update_config(qris_channel_code="715")  # config Super Admin SAAT INI (BEDA dari snapshot)
+    booking = _siapkan_booking(tenant_id, metode="gateway")
+    row = snap_payment_db.buat_transaksi(
+        "BOOKING", tenant_id, booking["total_harga"], booking_id=booking["id"],
+        channel="qris", channel_code="711",  # snapshot SAAT transaksi dibuat
+    )
+    snap_payment_db.catat_hasil_create_transaction(row["id"], provider_transaction_id="trx-qris-1", status="PENDING")
+
+    channel_code_dipakai = {}
+    def _fake(ref, channel=None, **kw):
+        channel_code_dipakai["nilai"] = kw.get("channel_code")
+        return {"latestTransactionStatus": "00"}
+    monkeypatch.setattr(snap_advance_client, "cek_status_transaksi", _fake)
+
+    hasil = snap_webhook.rekonsiliasi_manual(row["id"], tenant_id=tenant_id)
+    assert hasil["status"] == "PAID"
+    assert channel_code_dipakai["nilai"] == "711"  # snapshot, BUKAN "715" dari config
+
+
+def test_rekonsiliasi_manual_booking_snap_qris_lama_fallback_ke_config(single_tenant, monkeypatch):
+    """Baris QRIS LAMA (dibuat SEBELUM perbaikan Temuan #4, channel_code
+    masih NULL) harus TETAP bisa direkonsiliasi -- fallback ke config
+    Super Admin SAAT INI, bukan tiba-tiba error, supaya transaksi lama
+    tidak jadi tidak bisa diperiksa sama sekali."""
+    tenant_id = single_tenant["tenant_id"]
+    snap_advance_db.update_config(qris_channel_code="715")
+    booking = _siapkan_booking(tenant_id, metode="gateway")
+    row = snap_payment_db.buat_transaksi(
+        "BOOKING", tenant_id, booking["total_harga"], booking_id=booking["id"],
+        channel="qris",  # channel_code TIDAK diisi -- simulasi baris lama pra-perbaikan
+    )
+    snap_payment_db.catat_hasil_create_transaction(row["id"], provider_transaction_id="trx-qris-2", status="PENDING")
+
+    channel_code_dipakai = {}
+    def _fake(ref, channel=None, **kw):
+        channel_code_dipakai["nilai"] = kw.get("channel_code")
+        return {"latestTransactionStatus": "00"}
+    monkeypatch.setattr(snap_advance_client, "cek_status_transaksi", _fake)
+
+    hasil = snap_webhook.rekonsiliasi_manual(row["id"], tenant_id=tenant_id)
+    assert hasil["status"] == "PAID"
+    assert channel_code_dipakai["nilai"] == "715"  # fallback ke config
 
 
 def test_rekonsiliasi_manual_channel_tidak_didukung_ditolak(single_tenant):

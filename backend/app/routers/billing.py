@@ -210,10 +210,17 @@ def _proses_checkout(user: dict, body: CheckoutBody) -> dict:
     jumlah_bulan = {"bulanan": 1, "6bulan": 6, "tahunan": 12}[body.siklus]
     order_id = billing_invoice_db.buat_order_id(user["tenant_id"])
     invoice = billing_invoice_db.buat_invoice(order_id, user["tenant_id"], paket, jumlah_bulan=jumlah_bulan)
+    # BUGFIX (audit payment gateway, Temuan #4) -- lihat catatan lengkap di
+    # routers/booking.py::_checkout_gateway_booking(): snapshot channel_code
+    # QRIS AKTIF SAAT INI ke baris transaksi, supaya rekonsiliasi transaksi
+    # lama nanti pakai channel code saat transaksi dibuat, bukan config
+    # Super Admin terbaru (lihat snap_webhook.py::rekonsiliasi_manual()).
+    channel_code_qris = snap_advance_db.get_config_internal().get("snap_qris_channel_code") \
+        if body.channel == "qris" else None
     row = snap_payment_db.buat_transaksi(
         snap_payment_db.TRANSACTION_TYPE_SAAS_BILLING, user["tenant_id"], paket["harga"],
         subscription_invoice_id=invoice["id"], channel=body.channel,
-        channel_code=body.bank_code if body.channel == "va" else None,
+        channel_code=body.bank_code if body.channel == "va" else channel_code_qris,
     )
     customer_details = {
         "nama": (tenant["nama_barbershop"] if tenant else "Owner")[:128],
@@ -224,6 +231,15 @@ def _proses_checkout(user: dict, body: CheckoutBody) -> dict:
             body.channel, row["payment_reference"], paket["harga"], customer_details,
             channel_code=body.bank_code if body.channel == "va" else None,
         )
+    except gateway_client_base.GatewayTimeoutError as e:
+        # BUGFIX (audit payment gateway, Temuan #1) -- lihat catatan
+        # lengkap di routers/booking.py::_checkout_gateway_booking() (pola
+        # SAMA PERSIS, pembanding pos_db.py::buat_transaksi()): timeout
+        # TIDAK berarti Faspay menolak -- JANGAN tandai FAILED/invoice
+        # "denied" di sini, biarkan KEDUANYA tetap non-final supaya webhook
+        # yang terlambat (atau rekonsiliasi manual) tetap bisa
+        # menyelesaikannya dengan benar nanti, bukan ditebak gagal duluan.
+        raise HTTPException(status_code=502, detail=f"Gagal membuat transaksi pembayaran: {e}")
     except gateway_client_base.GatewayError as e:
         snap_payment_db.update_status(row["id"], "FAILED", sumber="create_gagal")
         billing_invoice_db.update_invoice(invoice["id"], status="denied")

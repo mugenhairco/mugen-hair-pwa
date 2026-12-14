@@ -176,16 +176,16 @@ def test_checkout_gateway_sukses(app_client, monkeypatch):
     assert transaksi["amount"] == hasil["total_harga"]
 
 
-def test_checkout_gateway_gagal_membatalkan_booking_otomatis(app_client, monkeypatch):
-    """Provider gagal dihubungi/menolak -> booking yang SUDAH tersimpan
-    (mengisi slot) dibatalkan otomatis, TIDAK menggantung tanpa jalan bayar.
-    Migrasi Faspay SNAP Advance: lihat _aktifkan_snap()."""
+def test_checkout_gateway_ditolak_eksplisit_membatalkan_booking_otomatis(app_client, monkeypatch):
+    """Provider MENOLAK EKSPLISIT (bukan timeout) -> booking yang SUDAH
+    tersimpan (mengisi slot) dibatalkan otomatis, TIDAK menggantung tanpa
+    jalan bayar. Migrasi Faspay SNAP Advance: lihat _aktifkan_snap()."""
     _aktifkan_snap()
     tenant = _tenant_default()
     barber_id, service_id = _siapkan_barber_dan_service(tenant["id"])
 
     def _gagal(*a, **kw):
-        raise gateway_client_base.GatewayTimeoutError("Provider timeout.")
+        raise gateway_client_base.GatewayRequestError("Provider menolak transaksi.")
     monkeypatch.setattr(payment_provider_client, "buat_transaksi", _gagal)
 
     tanggal = (_hari_ini_wib() + timedelta(days=1)).isoformat()
@@ -201,6 +201,38 @@ def test_checkout_gateway_gagal_membatalkan_booking_otomatis(app_client, monkeyp
     body2 = dict(body, metode_pembayaran="qris")
     r2 = app_client.post("/api/public/booking", params={"tenant": "mugen-hair-co"}, json=body2)
     assert r2.status_code == 200, r2.text
+
+
+def test_checkout_gateway_timeout_ambigu_slot_tetap_tertahan(app_client, monkeypatch):
+    """BUGFIX (audit payment gateway, Temuan #1): timeout SETELAH request
+    dikirim ke Faspay AMBIGU -- provider bisa saja SUDAH memproses
+    transaksinya. Beda dengan penolakan EKSPLISIT di atas
+    (test_checkout_gateway_ditolak_eksplisit_membatalkan_booking_otomatis),
+    booking TIDAK dibatalkan dan slot TIDAK dilepas di sini -- mencegah
+    double-booking kalau pembayaran yang "ambigu" itu ternyata sebenarnya
+    berhasil. Rekonsiliasi (webhook terlambat atau kedaluwarsa otomatis)
+    yang menentukan nasib akhirnya."""
+    _aktifkan_snap()
+    tenant = _tenant_default()
+    barber_id, service_id = _siapkan_barber_dan_service(tenant["id"])
+
+    def _timeout(*a, **kw):
+        raise gateway_client_base.GatewayTimeoutError("Provider timeout.")
+    monkeypatch.setattr(payment_provider_client, "buat_transaksi", _timeout)
+
+    tanggal = (_hari_ini_wib() + timedelta(days=1)).isoformat()
+    body = {
+        "barber_id": barber_id, "tanggal": tanggal, "jam_mulai": "10:00",
+        "service_ids": [service_id], "customer_nama": "Budi", "customer_whatsapp": "081234567890",
+        "metode_pembayaran": "gateway", "channel": "va", "bank_code": "702",
+    }
+    r = app_client.post("/api/public/booking", params={"tenant": "mugen-hair-co"}, json=body)
+    assert r.status_code == 502
+
+    # Slot MASIH tertahan -- booking lain di jam/tanggal yang sama harus ditolak.
+    body2 = dict(body, metode_pembayaran="qris")
+    r2 = app_client.post("/api/public/booking", params={"tenant": "mugen-hair-co"}, json=body2)
+    assert r2.status_code == 422, r2.text
 
 
 # ============================= Webhook: validasi keamanan =============================
