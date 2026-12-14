@@ -93,6 +93,17 @@ const PagePos = (() => {
   // ditampilkan "nanti" begitu tab-nya dibuka lagi.
   let _transaksiHariIniTampilUlang = null;
 
+  // PERBAIKAN Tombol "Saya Sudah Bayar" (konsisten di seluruh alur
+  // pembayaran): layar "Menunggu Pembayaran" (renderWaitingGateway()/variant
+  // draft di bawah) mendaftarkan callback-nya sendiri di sini SELAMA layar
+  // itu masih terbuka -- supaya begitu webhook Faspay mengonfirmasi lunas
+  // (push "pos_transaksi_lunas" di bawah) SEMENTARA Kasir masih menatap
+  // layar menunggu ini, transaksinya langsung dianggap lunas (sama seperti
+  // auto-poll mendeteksinya sendiri) TANPA menunggu tick poll berikutnya
+  // atau klik manual -- tombol otomatis TIDAK PERNAH sempat muncul kalau
+  // webhook sempat lebih dulu. null kalau tidak ada layar menunggu terbuka.
+  let _transaksiMenungguPushCb = null;
+
   // Dipanggil app.js begitu push "pos_transaksi_lunas" masuk (lihat
   // catatan push_service.py/pos_db.py::_kirim_notifikasi_push_pos_lunas())
   // -- `pos` baris POS lengkap (SAMA PERSIS bentuk yang sudah dipakai
@@ -101,6 +112,7 @@ const PagePos = (() => {
   function suntikTransaksiLunas(pos) {
     _suntikTransaksiBaru(pos);
     if (typeof _transaksiHariIniTampilUlang === "function") _transaksiHariIniTampilUlang();
+    if (typeof _transaksiMenungguPushCb === "function") _transaksiMenungguPushCb(pos);
   }
 
   // BUGFIX (dilaporkan Owner: "Rincian Service kosong padahal ada
@@ -1067,7 +1079,12 @@ const PagePos = (() => {
         items.push(btnBuka);
       }
 
-      const btnSudahBayar = MugenUI.el("button", { type: "button", style: "margin-top:12px;" }, "Konfirmasi Pembayaran");
+      // PERBAIKAN Tombol "Saya Sudah Bayar" (konsisten di seluruh alur
+      // pembayaran): disembunyikan DEFAULT -- selama auto-poll di bawah
+      // masih berjalan, tombol manual TIDAK perlu tampil. Baru ditampilkan
+      // (lihat pollTimer di bawah) kalau 10x percobaan habis DAN status
+      // terbaru dicek ULANG sesaat sebelumnya masih PENDING (bukan asumsi).
+      const btnSudahBayar = MugenUI.el("button", { type: "button", style: "margin-top:12px;display:none;" }, "Konfirmasi Pembayaran");
       // PERMINTAAN Owner (antisipasi Kasir salah input sebelum customer
       // sempat scan & bayar): tombol Batalkan -- TIDAK ada di booking
       // publik (customer bisa ditinggal, ada countdown 15 menit terpisah),
@@ -1093,6 +1110,7 @@ const PagePos = (() => {
       function terapkanStatus(status) {
         if (status.status === "PAID") {
           clearInterval(pollTimer);
+          _transaksiMenungguPushCb = null;
           _suntikTransaksiBaru(r);
           suntikKeRekap(status.rekap_transaksi_ids);
           _selesaikanCheckout(r.id);
@@ -1102,6 +1120,7 @@ const PagePos = (() => {
         }
         if (["FAILED", "CANCELLED", "EXPIRED"].includes(status.status)) {
           clearInterval(pollTimer);
+          _transaksiMenungguPushCb = null;
           _selesaikanCheckout(r.id);
           MugenUI.toast("Pembayaran gagal/dibatalkan.", "error", { force: true });
           fase = "pilih"; gantiFase();
@@ -1109,6 +1128,19 @@ const PagePos = (() => {
         }
         return false;
       }
+
+      // PERBAIKAN Tombol "Saya Sudah Bayar": kalau webhook Faspay (push
+      // "pos_transaksi_lunas", lihat suntikTransaksiLunas() di atas)
+      // mengonfirmasi transaksi INI lunas SELAGI layar menunggu ini masih
+      // terbuka, terapkan langsung -- sama seperti auto-poll mendeteksinya
+      // sendiri, TANPA menunggu tick berikutnya. Mencegah tombol manual
+      // sempat muncul kalau webhook sudah lebih dulu mengonfirmasi.
+      _transaksiMenungguPushCb = (pos) => {
+        if (!document.body.contains(statusLabelEl)) { _transaksiMenungguPushCb = null; return; }
+        if (pos && String(pos.id) === String(r.id)) {
+          terapkanStatus({ status: "PAID", rekap_transaksi_ids: pos.rekap_transaksi_ids });
+        }
+      };
 
       // PERMINTAAN Owner (audit polling POS boros resource -- loop ini
       // SEBELUMNYA jalan tiap 3 detik SELAMANYA tanpa batas percobaan,
@@ -1119,23 +1151,40 @@ const PagePos = (() => {
       // (~40 detik) untuk kasus umum (customer langsung scan & bayar),
       // sesudahnya Kasir pakai tombol "Konfirmasi Pembayaran" (sudah ada,
       // endpoint /cek-ulang) secara manual kalau memang belum terdeteksi.
+      // PERBAIKAN (konsistensi tombol manual + anti request bertumpuk):
+      // isPolling mencegah tick INI jalan lagi kalau fetch tick SEBELUMNYA
+      // belum selesai (mis. jaringan lambat) -- fetch status TIDAK pernah
+      // dobel. Pada tick ke-11 (sudah habis), tombol HANYA ditampilkan
+      // kalau cek status TERBARU (bukan asumsi/cache lama) masih PENDING.
       let percobaanPoll = 0;
       const MAKS_PERCOBAAN_POLL = 10;
+      let isPolling = false;
       const pollTimer = setInterval(async () => {
         if (!document.body.contains(statusLabelEl)) { clearInterval(pollTimer); return; }
-        if (++percobaanPoll > MAKS_PERCOBAAN_POLL) {
-          clearInterval(pollTimer);
-          statusLabelEl.textContent = "Belum terdeteksi otomatis -- klik \"Konfirmasi Pembayaran\" setelah customer selesai bayar.";
-          return;
-        }
-        let status;
+        if (isPolling) return;
+        isPolling = true;
         try {
-          status = await MugenApi.get(`/api/pos/transaksi/${r.id}/status`);
-        } catch (e) {
-          return; // hiccup jaringan sesaat -- coba lagi di tick berikutnya
-        }
-        if (!terapkanStatus(status) && status.status === "PENDING") {
-          statusLabelEl.textContent = "Pembayaran sedang diproses provider…";
+          const sudahHabis = ++percobaanPoll > MAKS_PERCOBAAN_POLL;
+          if (sudahHabis) clearInterval(pollTimer);
+          let status;
+          try {
+            status = await MugenApi.get(`/api/pos/transaksi/${r.id}/status`);
+          } catch (e) {
+            if (sudahHabis) {
+              statusLabelEl.textContent = "Belum terdeteksi otomatis -- klik \"Konfirmasi Pembayaran\" di bawah setelah customer selesai bayar.";
+              btnSudahBayar.style.display = "";
+            }
+            return; // hiccup jaringan sesaat -- coba lagi di tick berikutnya (atau sudah berhenti kalau habis)
+          }
+          if (terapkanStatus(status)) return; // PAID/terminal -- fase sudah pindah, tombol otomatis ikut hilang
+          if (sudahHabis) {
+            statusLabelEl.textContent = "Belum terdeteksi otomatis -- klik \"Konfirmasi Pembayaran\" di bawah setelah customer selesai bayar.";
+            btnSudahBayar.style.display = "";
+          } else if (status.status === "PENDING") {
+            statusLabelEl.textContent = "Pembayaran sedang diproses provider…";
+          }
+        } finally {
+          isPolling = false;
         }
       }, 4000);
 
@@ -1160,6 +1209,7 @@ const PagePos = (() => {
           const hasil = await MugenUI.withButtonLoading(btnBatalkan,
             () => MugenApi.post(`/api/pos/transaksi/${r.id}/batalkan`));
           clearInterval(pollTimer);
+          _transaksiMenungguPushCb = null;
           if (hasil.status === "lunas") {
             // Race jarang: customer sempat bayar tepat sebelum Kasir klik
             // Batalkan -- pembayaran TETAP sah, TIDAK dibatalkan.
@@ -1885,7 +1935,11 @@ const PagePos = (() => {
         btnBuka.addEventListener("click", () => window.open(r.qr_content, "_blank"));
         items.push(btnBuka);
       }
-      const btnSudahBayar = MugenUI.el("button", { type: "button", style: "margin-top:12px;" }, "Konfirmasi Pembayaran");
+      // PERBAIKAN Tombol "Saya Sudah Bayar" -- lihat komentar lengkap di
+      // renderWaitingGateway() non-draft di atas: disembunyikan default,
+      // baru tampil setelah 10x poll habis DAN status terbaru dicek ulang
+      // masih PENDING.
+      const btnSudahBayar = MugenUI.el("button", { type: "button", style: "margin-top:12px;display:none;" }, "Konfirmasi Pembayaran");
       const btnBatalkanTx = MugenUI.el("button", { type: "button", style: "margin-top:12px;margin-left:8px;" }, "Batalkan");
       // PERMINTAAN Owner -- lihat komentar lengkap di renderWaitingGateway()
       // non-draft di atas: dikunci sampai Kasir cek status ke provider dulu,
@@ -1902,6 +1956,7 @@ const PagePos = (() => {
       function terapkanStatus(status) {
         if (status.status === "PAID") {
           clearInterval(pollTimer);
+          _transaksiMenungguPushCb = null;
           _suntikTransaksiBaru(r);
           suntikKeRekap(status.rekap_transaksi_ids);
           _selesaikanCheckout(r.id);
@@ -1911,6 +1966,7 @@ const PagePos = (() => {
         }
         if (["FAILED", "CANCELLED", "EXPIRED"].includes(status.status)) {
           clearInterval(pollTimer);
+          _transaksiMenungguPushCb = null;
           _selesaikanCheckout(r.id);
           MugenUI.toast("Pembayaran gagal/dibatalkan.", "error", { force: true });
           fase = "isi"; gantiFase();
@@ -1918,6 +1974,17 @@ const PagePos = (() => {
         }
         return false;
       }
+
+      // PERBAIKAN Tombol "Saya Sudah Bayar" -- lihat komentar lengkap di
+      // renderWaitingGateway() non-draft di atas: terapkan langsung kalau
+      // webhook Faspay (push "pos_transaksi_lunas") mengonfirmasi lunas
+      // SELAGI layar draft ini masih terbuka.
+      _transaksiMenungguPushCb = (pos) => {
+        if (!document.body.contains(statusLabelEl)) { _transaksiMenungguPushCb = null; return; }
+        if (pos && String(pos.id) === String(r.id)) {
+          terapkanStatus({ status: "PAID", rekap_transaksi_ids: pos.rekap_transaksi_ids });
+        }
+      };
 
       // PERMINTAAN Owner (audit polling POS boros resource -- loop ini
       // SEBELUMNYA jalan tiap 3 detik SELAMANYA tanpa batas percobaan,
@@ -1928,23 +1995,39 @@ const PagePos = (() => {
       // (~40 detik) untuk kasus umum (customer langsung scan & bayar),
       // sesudahnya Kasir pakai tombol "Konfirmasi Pembayaran" (sudah ada,
       // endpoint /cek-ulang) secara manual kalau memang belum terdeteksi.
+      // PERBAIKAN (konsistensi tombol manual + anti request bertumpuk):
+      // isPolling mencegah tick ini tumpang tindih kalau fetch sebelumnya
+      // belum selesai. Tombol HANYA ditampilkan setelah cek status TERBARU
+      // (bukan asumsi) masih PENDING, tepat di tick ke-11 (sudah habis).
       let percobaanPoll = 0;
       const MAKS_PERCOBAAN_POLL = 10;
+      let isPolling = false;
       const pollTimer = setInterval(async () => {
         if (!document.body.contains(statusLabelEl)) { clearInterval(pollTimer); return; }
-        if (++percobaanPoll > MAKS_PERCOBAAN_POLL) {
-          clearInterval(pollTimer);
-          statusLabelEl.textContent = "Belum terdeteksi otomatis -- klik \"Konfirmasi Pembayaran\" setelah customer selesai bayar.";
-          return;
-        }
-        let status;
+        if (isPolling) return;
+        isPolling = true;
         try {
-          status = await MugenApi.get(`/api/pos/transaksi/${r.id}/status`);
-        } catch (e) {
-          return; // hiccup jaringan sesaat -- coba lagi di tick berikutnya
-        }
-        if (!terapkanStatus(status) && status.status === "PENDING") {
-          statusLabelEl.textContent = "Pembayaran sedang diproses provider…";
+          const sudahHabis = ++percobaanPoll > MAKS_PERCOBAAN_POLL;
+          if (sudahHabis) clearInterval(pollTimer);
+          let status;
+          try {
+            status = await MugenApi.get(`/api/pos/transaksi/${r.id}/status`);
+          } catch (e) {
+            if (sudahHabis) {
+              statusLabelEl.textContent = "Belum terdeteksi otomatis -- klik \"Konfirmasi Pembayaran\" di bawah setelah customer selesai bayar.";
+              btnSudahBayar.style.display = "";
+            }
+            return; // hiccup jaringan sesaat -- coba lagi di tick berikutnya (atau sudah berhenti kalau habis)
+          }
+          if (terapkanStatus(status)) return; // PAID/terminal -- fase sudah pindah, tombol otomatis ikut hilang
+          if (sudahHabis) {
+            statusLabelEl.textContent = "Belum terdeteksi otomatis -- klik \"Konfirmasi Pembayaran\" di bawah setelah customer selesai bayar.";
+            btnSudahBayar.style.display = "";
+          } else if (status.status === "PENDING") {
+            statusLabelEl.textContent = "Pembayaran sedang diproses provider…";
+          }
+        } finally {
+          isPolling = false;
         }
       }, 4000);
 
@@ -1969,6 +2052,7 @@ const PagePos = (() => {
           const hasil = await MugenUI.withButtonLoading(btnBatalkanTx,
             () => MugenApi.post(`/api/pos/transaksi/${r.id}/batalkan`));
           clearInterval(pollTimer);
+          _transaksiMenungguPushCb = null;
           if (hasil.status === "lunas") {
             MugenUI.toast("Pembayaran ternyata sudah diterima -- transaksi TIDAK dibatalkan.", "error", { force: true });
             state.transaksi = hasil;

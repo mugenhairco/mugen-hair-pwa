@@ -1027,7 +1027,12 @@ const PageBookPublic = (() => {
       const sisaAwal = Math.max(0, hasil.gateway_detik_tersisa || 0);
       const countdownEl = MugenUI.el("div", { class: "book-countdown" },
         `${String(Math.floor(sisaAwal / 60)).padStart(2, "0")}:${String(sisaAwal % 60).padStart(2, "0")}`);
-      const btnSudahBayar = MugenUI.el("button", { type: "button", class: "book-btn-pill", style: "margin-top:12px;" }, "I've Paid");
+      // PERBAIKAN Tombol "I've Paid" (konsisten di seluruh alur
+      // pembayaran): disembunyikan DEFAULT -- selama auto-poll di bawah
+      // masih berjalan, tombol manual tidak perlu tampil. Baru ditampilkan
+      // (lihat pollTimer di bawah) kalau 10x percobaan habis DAN status
+      // terbaru dicek ULANG sesaat sebelumnya masih PENDING.
+      const btnSudahBayar = MugenUI.el("button", { type: "button", class: "book-btn-pill", style: "margin-top:12px;display:none;" }, "I've Paid");
       tambahkanEfekRipple(btnSudahBayar);
 
       const kontenItems = [];
@@ -1092,20 +1097,39 @@ const PageBookPublic = (() => {
       let percobaanPollGateway = 0;
       // PERMINTAAN Owner (audit polling, batasi semua jadi 10 kali
       // percobaan): interval TIDAK berubah (3 detik) -- countdown 15
-      // menit + tombol "I've Paid" manual TETAP jalan seperti biasa
-      // walau auto-poll berhenti lebih awal.
+      // menit TETAP jalan seperti biasa walau auto-poll berhenti lebih
+      // awal; tombol manual "I've Paid" (disembunyikan default, lihat di
+      // atas) baru ditampilkan begitu 10x ini habis.
+      // PERBAIKAN (anti request bertumpuk): isPollingGateway mencegah tick
+      // ini jalan dobel kalau fetch tick sebelumnya belum selesai.
       const MAKS_PERCOBAAN_POLL_GATEWAY = 10;
+      let isPollingGateway = false;
       const pollTimer = setInterval(async () => {
         if (!document.body.contains(countdownEl)) { clearInterval(pollTimer); return; }
-        if (++percobaanPollGateway > MAKS_PERCOBAAN_POLL_GATEWAY) { clearInterval(pollTimer); return; }
-        let status;
+        if (isPollingGateway) return;
+        isPollingGateway = true;
         try {
-          status = await MugenApi.get(`/api/public/booking/snap-status/${hasil.payment_reference}`);
-        } catch (e) {
-          return;
-        }
-        if (!terapkanStatusTerbaru(status) && status.status === "PENDING") {
-          statusLabelEl.textContent = "Payment is being processed by the provider…";
+          const sudahHabis = ++percobaanPollGateway > MAKS_PERCOBAAN_POLL_GATEWAY;
+          if (sudahHabis) clearInterval(pollTimer);
+          let status;
+          try {
+            status = await MugenApi.get(`/api/public/booking/snap-status/${hasil.payment_reference}`);
+          } catch (e) {
+            if (sudahHabis) {
+              statusLabelEl.textContent = "Not detected automatically yet -- click \"I've Paid\" below after you've completed the payment.";
+              btnSudahBayar.style.display = "";
+            }
+            return;
+          }
+          if (terapkanStatusTerbaru(status)) return; // PAID/terminal -- sudah pindah fase, tombol otomatis hilang
+          if (sudahHabis) {
+            statusLabelEl.textContent = "Not detected automatically yet -- click \"I've Paid\" below after you've completed the payment.";
+            btnSudahBayar.style.display = "";
+          } else if (status.status === "PENDING") {
+            statusLabelEl.textContent = "Payment is being processed by the provider…";
+          }
+        } finally {
+          isPollingGateway = false;
         }
       }, 3000);
 
@@ -2228,7 +2252,11 @@ const PageBookPublic = (() => {
         // konsisten dengan hierarki tombol app) supaya proporsional -- tidak
         // bersaing dengan CTA utama halaman lain, tapi tetap mudah ditemukan
         // karena ditaruh langsung di bawah countdown.
-        const btnSudahBayar = MugenUI.el("button", { type: "button", style: "margin-top:12px;" }, "I've Paid");
+        // PERBAIKAN Tombol "I've Paid" (konsisten di seluruh alur
+        // pembayaran): disembunyikan DEFAULT -- lihat pollTimer di bawah,
+        // baru ditampilkan setelah 10x percobaan habis DAN status terbaru
+        // dicek ULANG masih PENDING.
+        const btnSudahBayar = MugenUI.el("button", { type: "button", style: "margin-top:12px;display:none;" }, "I've Paid");
         tambahkanEfekRipple(btnSudahBayar);
         body.appendChild(MugenUI.el("div", { class: "card" }, [
           MugenUI.el("div", { style: "text-align:center;" }, [
@@ -2285,20 +2313,39 @@ const PageBookPublic = (() => {
         let percobaanPollWizard = 0;
         // PERMINTAAN Owner (audit polling, batasi semua jadi 10 kali
         // percobaan): interval TIDAK berubah (3 detik) -- countdown 15
-        // menit + tombol "I've Paid" manual TETAP jalan seperti biasa
-        // walau auto-poll berhenti lebih awal.
+        // menit TETAP jalan seperti biasa walau auto-poll berhenti lebih
+        // awal; tombol manual "I've Paid" (disembunyikan default, lihat
+        // di atas) baru ditampilkan begitu 10x ini habis.
+        // PERBAIKAN (anti request bertumpuk): isPollingWizard mencegah
+        // tick ini jalan dobel kalau fetch tick sebelumnya belum selesai.
         const MAKS_PERCOBAAN_POLL_WIZARD = 10;
+        let isPollingWizard = false;
         const pollTimer = setInterval(async () => {
           if (!document.body.contains(countdownEl)) { clearInterval(pollTimer); return; }
-          if (++percobaanPollWizard > MAKS_PERCOBAAN_POLL_WIZARD) { clearInterval(pollTimer); return; }
-          let status;
+          if (isPollingWizard) return;
+          isPollingWizard = true;
           try {
-            status = await MugenApi.get(`/api/public/booking/snap-status/${paymentReference}`);
-          } catch (e) {
-            return; // hiccup jaringan sesaat -- coba lagi di tick berikutnya
-          }
-          if (!terapkanStatusTerbaru(status) && status.status === "PENDING") {
-            statusLabelEl.textContent = "Payment is being processed by the provider…";
+            const sudahHabis = ++percobaanPollWizard > MAKS_PERCOBAAN_POLL_WIZARD;
+            if (sudahHabis) clearInterval(pollTimer);
+            let status;
+            try {
+              status = await MugenApi.get(`/api/public/booking/snap-status/${paymentReference}`);
+            } catch (e) {
+              if (sudahHabis) {
+                statusLabelEl.textContent = "Not detected automatically yet -- click \"I've Paid\" below after you've completed the payment.";
+                btnSudahBayar.style.display = "";
+              }
+              return;
+            }
+            if (terapkanStatusTerbaru(status)) return; // PAID/terminal -- sudah pindah fase, tombol otomatis hilang
+            if (sudahHabis) {
+              statusLabelEl.textContent = "Not detected automatically yet -- click \"I've Paid\" below after you've completed the payment.";
+              btnSudahBayar.style.display = "";
+            } else if (status.status === "PENDING") {
+              statusLabelEl.textContent = "Payment is being processed by the provider…";
+            }
+          } finally {
+            isPollingWizard = false;
           }
         }, POLLING_INTERVAL_MS);
 

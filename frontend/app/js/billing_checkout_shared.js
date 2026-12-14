@@ -153,7 +153,11 @@ const MugenBillingCheckout = (() => {
 
     const countdownEl = MugenUI.el("div", { class: "book-countdown", style: "margin:12px auto 0;" }, "15:00");
     const statusLabelEl = MugenUI.el("div", { class: "subtitle", style: "margin-top:8px;min-height:18px;" }, "");
-    const btnSudahBayar = MugenUI.el("button", { type: "button", style: "margin-top:6px;" }, "Saya Sudah Bayar");
+    // PERBAIKAN Tombol "Saya Sudah Bayar" (konsisten di seluruh alur
+    // pembayaran): disembunyikan DEFAULT -- lihat pollTimer di bawah, baru
+    // ditampilkan setelah 10x percobaan habis DAN status terbaru dicek
+    // ULANG masih pending.
+    const btnSudahBayar = MugenUI.el("button", { type: "button", style: "margin-top:6px;display:none;" }, "Saya Sudah Bayar");
     kontenModal.push(MugenUI.el("div", { style: "margin-top:6px;" }, [countdownEl, statusLabelEl, btnSudahBayar]));
 
     const modalRef = MugenUI.infoModal({ title: "Selesaikan Pembayaran", body: MugenUI.el("div", { style: "text-align:center;" }, kontenModal) });
@@ -213,20 +217,35 @@ const MugenBillingCheckout = (() => {
 
     // PERMINTAAN Owner (audit polling, batasi semua jadi 10 kali
     // percobaan): interval TIDAK berubah (4 detik) -- tombol "Saya Sudah
-    // Bayar" manual (btnSudahBayar di atas) TETAP tersedia kalau belum
-    // terdeteksi dalam 10 percobaan itu.
+    // Bayar" manual (btnSudahBayar di atas, disembunyikan default) baru
+    // ditampilkan begitu 10 percobaan itu habis.
+    // PERBAIKAN (anti request bertumpuk): isPolling mencegah tick ini
+    // jalan dobel kalau fetch tick sebelumnya belum selesai.
     let sisaPercobaan = 10;
+    let isPolling = false;
     const pollTimer = setInterval(async () => {
       if (btnPemicu && !document.body.contains(btnPemicu)) { clearInterval(pollTimer); return; }
-      sisaPercobaan -= 1;
-      if (sisaPercobaan <= 0) { clearInterval(pollTimer); return; }
-      let terbaru;
+      if (isPolling) return;
+      isPolling = true;
       try {
-        terbaru = await MugenApi.get(`/api/billing/invoices/${invoice.id}`);
-      } catch (e) {
-        return;
+        sisaPercobaan -= 1;
+        const sudahHabis = sisaPercobaan <= 0;
+        if (sudahHabis) clearInterval(pollTimer);
+        let terbaru;
+        try {
+          terbaru = await MugenApi.get(`/api/billing/invoices/${invoice.id}`);
+        } catch (e) {
+          if (sudahHabis) btnSudahBayar.style.display = "";
+          return;
+        }
+        if (terapkanStatusInvoice(terbaru.status)) return; // sudah final -- modal sudah ditutup, tombol otomatis ikut hilang
+        if (sudahHabis) {
+          statusLabelEl.textContent = "Belum terdeteksi otomatis -- klik \"Saya Sudah Bayar\" di bawah setelah Anda selesai bayar.";
+          btnSudahBayar.style.display = "";
+        }
+      } finally {
+        isPolling = false;
       }
-      terapkanStatusInvoice(terbaru.status);
     }, 4000);
   }
 
