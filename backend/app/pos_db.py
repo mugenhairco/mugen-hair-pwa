@@ -1025,6 +1025,22 @@ def get_transaksi_hari_ini(tenant_id: int, tanggal: str) -> dict:
         a["jumlah"] += 1
         a["nominal"] += harga
 
+    # FITUR BARU Rincian Per Barber (PERMINTAAN Owner, kartu "Detail
+    # Transaksi" pages/pos.js::bukaDetailTransaksi()): sama seperti
+    # agregat_service di atas, TAPI dikelompokkan per barber dulu --
+    # {barber_id: {"nama_barber": str, "layanan": {nama_service: {jumlah,
+    # nominal}}}}. Diisi dari SUMBER YANG SAMA PERSIS seperti
+    # agregat_service (loop POS di bawah + item_rows booking di bawah),
+    # TIDAK ada query/endpoint baru -- murni pengelompokan tambahan dari
+    # data yang sudah dihitung.
+    agregat_per_barber = {}
+
+    def _tambah_per_barber(barber_id, nama_barber, nama_service, harga):
+        entri = agregat_per_barber.setdefault(barber_id, {"nama_barber": nama_barber, "layanan": {}})
+        a = entri["layanan"].setdefault(nama_service, {"jumlah": 0, "nominal": 0})
+        a["jumlah"] += 1
+        a["nominal"] += harga
+
     with get_conn() as conn:
         pos_rows = [dict(r) for r in conn.execute(
             "SELECT * FROM pos_transaksi WHERE tenant_id = ? AND tanggal = ? AND status = 'lunas' ORDER BY jam ASC",
@@ -1046,6 +1062,7 @@ def get_transaksi_hari_ini(tenant_id: int, tanggal: str) -> dict:
                 continue
             for s in b["daftar_service"]:
                 _tambah_agregat(s["nama"], s["harga"])
+                _tambah_per_barber(b["barber_id"], b["nama"], s["nama"], s["harga"])
             total_tips += b["tips"]
             service_items.append({
                 "sumber": "pos", "pos_id": pos["id"], "jam": pos["jam"],
@@ -1082,10 +1099,17 @@ def get_transaksi_hari_ini(tenant_id: int, tanggal: str) -> dict:
     # tidak dihitung dua kali.
     penyesuaian = []  # [{"arah": "tambah"|"kurang", "nominal": int, "label": str}]
     booking_ids_untuk_rincian = []  # dipakai query booking_items itemized di bawah
+    # Rincian Per Barber (lihat agregat_per_barber di atas): booking hanya
+    # punya SATU barber per booking (beda dari POS yang bisa multi-barber
+    # dalam satu transaksi) -- peta booking_id -> (barber_id, nama_barber)
+    # ini dipakai di bawah untuk mengaitkan tiap baris booking_items balik
+    # ke barber yang mengerjakannya.
+    booking_barber_map = {}
     for b in booking_db.get_booking_list(tenant_id=tenant_id, tanggal=tanggal, status_booking="aktif"):
         if b.get("status_pembayaran") != "terverifikasi":
             continue
         booking_ids_untuk_rincian.append(b["id"])
+        booking_barber_map[b["id"]] = (b["barber_id"], b["nama_barber"])
         tanggal_bayar = booking_db.tanggal_wib_dari_timestamp(b.get("pembayaran_diterima_at"))
         dibayar_tanggal_lain = tanggal_bayar if tanggal_bayar and tanggal_bayar != tanggal else None
         service_items.append({
@@ -1150,19 +1174,42 @@ def get_transaksi_hari_ini(tenant_id: int, tanggal: str) -> dict:
     # string gabungan tanpa harga per item, lihat daftar_service di atas)
     # -- satu query batch untuk seluruh booking yang masuk service_items
     # hari ini, digabung ke agregat_service yang sama dengan Kasir/POS.
+    # `booking_id` ikut di-SELECT (Rincian Per Barber) supaya tiap baris
+    # bisa dikaitkan balik ke barber-nya lewat booking_barber_map di atas.
     if booking_ids_untuk_rincian:
         placeholder = ", ".join("?" for _ in booking_ids_untuk_rincian)
         with get_conn() as conn:
             item_rows = conn.execute(
-                f"SELECT nama_service, harga FROM booking_items WHERE booking_id IN ({placeholder})",
+                f"SELECT booking_id, nama_service, harga FROM booking_items WHERE booking_id IN ({placeholder})",
                 booking_ids_untuk_rincian,
             ).fetchall()
         for it in item_rows:
             _tambah_agregat(it["nama_service"], it["harga"])
+            bid, bnama = booking_barber_map.get(it["booking_id"], (None, None))
+            _tambah_per_barber(bid, bnama, it["nama_service"], it["harga"])
 
     rincian_service = sorted(
         [{"nama": nama, "jumlah": v["jumlah"], "nominal": v["nominal"]} for nama, v in agregat_service.items()],
         key=lambda x: -x["nominal"],
+    )
+    # Rincian Per Barber: ubah agregat_per_barber (dict sementara) jadi
+    # list siap-tampil, diurut nama barber -- tiap barber punya daftar
+    # layanan (diurut nominal terbesar, SAMA PERSIS rincian_service di
+    # atas) + total_nominal barber itu sendiri (dipakai pages/pos.js).
+    rincian_per_barber = sorted(
+        [
+            {
+                "barber_id": bid,
+                "nama_barber": entri["nama_barber"] or "(barber terhapus)",
+                "layanan": sorted(
+                    [{"nama": nama, "jumlah": v["jumlah"], "nominal": v["nominal"]} for nama, v in entri["layanan"].items()],
+                    key=lambda x: -x["nominal"],
+                ),
+                "total_nominal": sum(v["nominal"] for v in entri["layanan"].values()),
+            }
+            for bid, entri in agregat_per_barber.items()
+        ],
+        key=lambda x: x["nama_barber"],
     )
     total_produk = sum(p["nominal"] for p in produk_items)
 
@@ -1174,6 +1221,7 @@ def get_transaksi_hari_ini(tenant_id: int, tanggal: str) -> dict:
         "total_keseluruhan": sum(rincian_metode.values()),
         "penyesuaian": penyesuaian,
         "rincian_service": rincian_service,
+        "rincian_per_barber": rincian_per_barber,
         "total_tips": total_tips,
         "total_produk": total_produk,
         # FITUR BARU Upload Manual Transaksi Hari Ini -> Rekap (PERMINTAAN

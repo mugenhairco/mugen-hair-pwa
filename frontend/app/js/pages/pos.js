@@ -128,6 +128,25 @@ const PagePos = (() => {
     else data.rincian_service.push({ nama, jumlah: 1, nominal: harga });
   }
 
+  // FITUR BARU Rincian Per Barber (PERMINTAAN Owner, kartu "Detail
+  // Transaksi" -- lihat bukaDetailTransaksi() di bawah): pola SAMA PERSIS
+  // _tambahRincianService() di atas (dan alasan yang SAMA -- jaga supaya
+  // transaksi yang baru checkout SESI INI langsung benar di modal Detail,
+  // tidak perlu tunggu fetch ulang penuh), hanya dikelompokkan per barber
+  // dulu sebelum per nama service.
+  function _tambahRincianPerBarber(data, barberId, namaBarber, nama, harga) {
+    data.rincian_per_barber = data.rincian_per_barber || [];
+    let entriBarber = data.rincian_per_barber.find((b) => b.barber_id === barberId);
+    if (!entriBarber) {
+      entriBarber = { barber_id: barberId, nama_barber: namaBarber || "(barber terhapus)", layanan: [], total_nominal: 0 };
+      data.rincian_per_barber.push(entriBarber);
+    }
+    const existing = entriBarber.layanan.find((r) => r.nama === nama);
+    if (existing) { existing.jumlah += 1; existing.nominal += harga; }
+    else entriBarber.layanan.push({ nama, jumlah: 1, nominal: harga });
+    entriBarber.total_nominal += harga;
+  }
+
   // Simpan sebelum mengirim: respons hilang, reload, dan error gateway 422
   // semuanya dapat terjadi setelah transaksi tersimpan di server.
   const _checkoutSending = new Set();
@@ -267,7 +286,10 @@ const PagePos = (() => {
         nominal: b.daftar_service.reduce((sum, s) => sum + s.harga, 0),
         tips: b.tips,
       });
-      for (const s of b.daftar_service) _tambahRincianService(data, s.nama, s.harga);
+      for (const s of b.daftar_service) {
+        _tambahRincianService(data, s.nama, s.harga);
+        _tambahRincianPerBarber(data, b.barber_id, b.nama, s.nama, s.harga);
+      }
       data.total_tips = (data.total_tips || 0) + (b.tips || 0);
     }
     for (const p of pos.daftar_produk || []) {
@@ -337,7 +359,10 @@ const PagePos = (() => {
     // kalau ada -- caller yang memanggil method ini dengan objek booking
     // PENUH (hasil POST /api/booking/mandiri atau GET /api/booking/{id}
     // setelah verifikasi) selalu punya field ini.
-    for (const it of booking.items || []) _tambahRincianService(data, it.nama_service, it.harga);
+    for (const it of booking.items || []) {
+      _tambahRincianService(data, it.nama_service, it.harga);
+      _tambahRincianPerBarber(data, booking.barber_id, booking.nama_barber, it.nama_service, it.harga);
+    }
   }
 
   // BUGFIX "Transaksi Hari Ini POS tidak langsung update saat booking yang
@@ -2238,6 +2263,12 @@ const PagePos = (() => {
 
       function bukaDetailTransaksi() {
         const rincianService = hasil.rincian_service || [];
+        // FITUR BARU Rincian Per Barber (PERMINTAAN Owner): tambahan di
+        // BAWAH "Rincian Service" yang sudah ada (gabungan semua barber) --
+        // daftar ini SENGAJA TIDAK menggantikannya, cuma memecah per barber
+        // siapa mengerjakan apa & berapa kali (data sumbernya SAMA PERSIS,
+        // lihat pos_db.py::get_transaksi_hari_ini()::rincian_per_barber).
+        const rincianPerBarber = hasil.rincian_per_barber || [];
         MugenUI.infoModal({
           title: `Detail Transaksi ${MugenUI.namaTanggalIndo(tanggalHariIni)}`,
           body: [
@@ -2249,6 +2280,19 @@ const PagePos = (() => {
                   MugenUI.el("span", {}, `${s.nama} ${s.jumlah}×`),
                   MugenUI.el("span", {}, MugenUI.formatRupiah(s.nominal)),
                 ]))
+              : [MugenUI.el("div", { class: "subtitle" }, "Belum ada service hari ini.")]),
+            MugenUI.el("hr"),
+            MugenUI.el("div", { style: "font-weight:700;margin-bottom:4px;" }, "Rincian Per Barber"),
+            ...(rincianPerBarber.length
+              ? rincianPerBarber.flatMap((b) => [
+                  MugenUI.el("div", { style: "font-weight:600;margin-top:6px;" }, b.nama_barber),
+                  ...b.layanan.map((s) => MugenUI.el("div", {
+                    style: "display:flex;justify-content:space-between;padding-left:10px;",
+                  }, [
+                    MugenUI.el("span", {}, `${s.nama} ${s.jumlah}×`),
+                    MugenUI.el("span", {}, MugenUI.formatRupiah(s.nominal)),
+                  ])),
+                ])
               : [MugenUI.el("div", { class: "subtitle" }, "Belum ada service hari ini.")]),
             MugenUI.el("hr"),
             barisRincian("Total Tips", hasil.total_tips),

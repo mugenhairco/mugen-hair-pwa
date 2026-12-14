@@ -216,6 +216,68 @@ def test_baris_booking_di_transaksi_hari_ini_punya_booking_id(single_tenant, mon
     assert entri_tambah["booking_id"] == booking_besok["id"]
 
 
+def test_rincian_per_barber_transaksi_hari_ini(single_tenant, monkeypatch):
+    """FITUR BARU Rincian Per Barber (PERMINTAAN Owner, kartu "Detail
+    Transaksi" pages/pos.js::bukaDetailTransaksi()): get_transaksi_hari_ini()
+    sekarang JUGA mengelompokkan service per barber (nama service + jumlah +
+    nominal), digabung dari KEDUA sumber (POS walk-in + booking terverifikasi
+    hari ini) -- SAMA PERSIS rincian_service yang sudah ada, hanya ditambah
+    satu level pengelompokan per barber di depannya."""
+    monkeypatch.setattr(booking_db, "_sekarang_wib",
+                         lambda: datetime.now(WIB).replace(hour=12, minute=0, second=0, microsecond=0))
+    tenant_id = single_tenant["tenant_id"]
+    barber_pos = db.add_barber("Barber Rincian POS", tenant_id=tenant_id)
+    barber_booking = db.add_barber("Barber Rincian Booking", tenant_id=tenant_id)
+    svc = db.add_service("Dry Cut Rincian Barber", 50000, tenant_id=tenant_id)
+    svc_lain = db.add_service("Keramas Rincian Barber", 20000, tenant_id=tenant_id)
+    booking_db.update_payment_settings(metode_aktif=["cash"], tenant_id=tenant_id)
+
+    # Barber POS: 2x service yang SAMA (Dry Cut) + 1x service lain (Keramas)
+    # -- dalam SATU transaksi, lewat metode cash.
+    pos_cash = pos_db.buat_transaksi(
+        tenant_id,
+        jasa_items=[{"barber_id": barber_pos, "service_ids": [svc, svc, svc_lain]}],
+        produk_items=[], metode_pembayaran="cash", dibuat_oleh="smoke",
+    )
+    pos_cash = pos_db.bayar_cash(pos_cash["id"], tenant_id, pos_cash["total_harga"])
+
+    # Barber Booking: booking terverifikasi hari ini, 1x Dry Cut.
+    tanggal_hari_ini = booking_db._sekarang_wib().strftime("%Y-%m-%d")
+    booking_hari_ini = booking_db.buat_booking(
+        barber_id=barber_booking, tanggal=tanggal_hari_ini, jam_mulai="16:00", service_ids=[svc],
+        customer_nama="Rincian Barber Customer", customer_whatsapp="081234567893",
+        metode_pembayaran="cash", tenant_id=tenant_id, sumber="kasir_mandiri",
+    )
+    booking_db.verifikasi_pembayaran(booking_hari_ini["id"], oleh="smoke")
+
+    hasil = pos_db.get_transaksi_hari_ini(tenant_id, tanggal_hari_ini)
+    rincian = hasil["rincian_per_barber"]
+    assert len(rincian) == 2
+
+    entri_pos = next(b for b in rincian if b["barber_id"] == barber_pos)
+    assert entri_pos["nama_barber"] == "Barber Rincian POS"
+    layanan_pos = {l["nama"]: l for l in entri_pos["layanan"]}
+    assert layanan_pos["Dry Cut Rincian Barber"]["jumlah"] == 2
+    assert layanan_pos["Dry Cut Rincian Barber"]["nominal"] == 100000
+    assert layanan_pos["Keramas Rincian Barber"]["jumlah"] == 1
+    assert layanan_pos["Keramas Rincian Barber"]["nominal"] == 20000
+    assert entri_pos["total_nominal"] == 120000
+
+    entri_booking = next(b for b in rincian if b["barber_id"] == barber_booking)
+    assert entri_booking["nama_barber"] == "Barber Rincian Booking"
+    assert len(entri_booking["layanan"]) == 1
+    assert entri_booking["layanan"][0]["nama"] == "Dry Cut Rincian Barber"
+    assert entri_booking["layanan"][0]["jumlah"] == 1
+    assert entri_booking["layanan"][0]["nominal"] == 50000
+    assert entri_booking["total_nominal"] == 50000
+
+    # rincian_service (gabungan semua barber) TETAP benar/tidak terganggu --
+    # Dry Cut Rincian Barber dari KEDUA barber digabung jadi satu baris.
+    rincian_gabungan = {s["nama"]: s for s in hasil["rincian_service"]}
+    assert rincian_gabungan["Dry Cut Rincian Barber"]["jumlah"] == 3
+    assert rincian_gabungan["Dry Cut Rincian Barber"]["nominal"] == 150000
+
+
 def test_endpoint_bayar_cash_pos(single_tenant):
     client, headers, tenant_id = single_tenant["client"], single_tenant["headers"], single_tenant["tenant_id"]
     barber_a = db.add_barber("Barber Cash D", tenant_id=tenant_id)
