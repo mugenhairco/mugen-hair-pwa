@@ -82,36 +82,106 @@ const MugenLiveChatWidget = (() => {
   // "masuk" (pesan customer BARU, BUKAN pesan yang dikirim manual dari HP
   // toko sendiri -- lihat routers/live_chat_baileys.py, field `arah` di
   // payload `data`) -- jalan SELAMA app ini punya minimal satu tab/instance
-  // terbuka (foreground ATAU background), TIDAK terikat sama sekali ke
-  // widget/halaman Live Chat sedang dibuka atau tidak (lihat app.js, listener
-  // push "live_chat_masuk"). KETERBATASAN PLATFORM (tidak bisa diakali dari
-  // kode PWA): kalau app BENAR-BENAR tertutup total (tidak ada tab/instance
-  // sama sekali), suara kustom ini TIDAK bisa diputar -- hanya nada default
-  // sistem HP yang berbunyi (Web Push API tidak punya opsi "sound" sama
-  // sekali, baik iOS maupun Android/Chrome, beda dari aplikasi native).
+  // terbuka (foreground ATAU background) DAN user SEDANG login (lihat
+  // _bolehTampil() di bawah) -- TIDAK terikat ke widget/halaman Live Chat
+  // sedang dibuka atau tidak (lihat app.js, listener push "live_chat_masuk").
+  // KETERBATASAN PLATFORM (tidak bisa diakali dari kode PWA): kalau app
+  // BENAR-BENAR tertutup total (tidak ada tab/instance sama sekali), suara
+  // kustom ini TIDAK bisa diputar -- hanya nada default sistem HP yang
+  // berbunyi (Web Push API tidak punya opsi "sound" sama sekali, baik iOS
+  // maupun Android/Chrome, beda dari aplikasi native).
+  //
+  // BUGFIX (laporan Owner: musik app lain tetap mengecil lama -- audio
+  // ducking -- walau masih di halaman Login/belum login, di HP maupun
+  // Mac, sampai Rivoir ditutup total): akar masalahnya DULU listener
+  // unlock pointerdown/keydown dipasang TANPA SYARAT begitu script ini
+  // dimuat (termasuk di halaman Login, SEBELUM ada sesi sama sekali) --
+  // sentuhan/ketikan pertama APA PUN di halaman Login sudah memicu
+  // play()+pause() sekali, cukup untuk membuat OS (terutama Safari/macOS)
+  // menahan audio session tetap aktif selama tab ini masih hidup, padahal
+  // user belum tentu login/punya akses Live Chat sama sekali. SEKARANG:
+  // listener unlock HANYA dipasang setelah _bolehTampil() true (lihat
+  // _aktifkanMekanismeSuara()/_nonaktifkanMekanismeSuara() di bawah,
+  // dipanggil dari refreshBadge() -- satu-satunya titik "cek ulang
+  // kelayakan" yang SUDAH dipanggil di tiap navigasi SPA, termasuk tepat
+  // setelah login berhasil/logout/sesi kedaluwarsa, lihat router.js baris
+  // ~815 dan login.js yang memanggil MugenRouter.handle() langsung setelah
+  // setSession()) -- dan mainkanSuaraPesanMasuk() sendiri MEMERIKSA ULANG
+  // _bolehTampil() sebelum play() sebagai lapis kedua (push bisa saja
+  // sudah "in flight" tepat saat logout terjadi).
   let _audioPesanMasuk = null;
+  let _listenerUnlockTerpasang = false;
 
   function _audioPesanMasukEl() {
     if (!_audioPesanMasuk) {
       _audioPesanMasuk = new Audio("sounds/live_chat_masuk.mp3");
       _audioPesanMasuk.preload = "auto";
+      // Lifecycle (REVISI, permintaan Owner): pastikan elemen benar-benar
+      // berhenti (bukan cuma sampai ke akhir durasi lalu "menggantung" di
+      // state ended) begitu pemutaran selesai -- pause() eksplisit + reset
+      // posisi, supaya tidak ada sisa audio session yang menggantung lebih
+      // lama dari durasi suara itu sendiri, dan pemutaran berikutnya selalu
+      // mulai bersih dari awal (tidak pernah ada dua pemutaran bertumpuk
+      // karena cuma ada SATU elemen Audio yang dipakai ulang).
+      _audioPesanMasuk.addEventListener("ended", () => {
+        _audioPesanMasuk.pause();
+        _audioPesanMasuk.currentTime = 0;
+      });
     }
     return _audioPesanMasuk;
+  }
+
+  function _bolehTampil() {
+    if (typeof MugenState === "undefined" || !MugenState.isLoggedIn()) return false;
+    const user = MugenState.getUser();
+    return !!user && (user.role === "admin" || user.role === "staff");
   }
 
   // Kebijakan autoplay browser modern (termasuk Safari iOS) memblokir audio
   // SEBELUM ada interaksi user sama sekali -- "pemanasan" sekali di sini
   // (play+pause instan) melepas kuncinya untuk pemutaran berikutnya yang
   // dipicu non-interaktif (push masuk saat user sedang di menu lain), pola
-  // SAMA PERSIS booking_notif.js::_unlockAudio().
+  // SAMA PERSIS booking_notif.js::_unlockAudio(). BUGFIX: dipanggil sebagai
+  // listener HANYA kalau _aktifkanMekanismeSuara() sudah memasangnya (lihat
+  // di bawah) -- tapi tetap jaga-jaga cek ulang _bolehTampil() di sini juga
+  // (lapis kedua, andai listener sempat terpicu persis saat logout).
   function _unlockAudioPesanMasuk() {
+    if (!_bolehTampil()) return;
     const el = _audioPesanMasukEl();
     el.play().then(() => { el.pause(); el.currentTime = 0; }).catch(() => {});
   }
-  ["pointerdown", "keydown"].forEach((ev) =>
-    document.addEventListener(ev, _unlockAudioPesanMasuk, { once: true, passive: true }));
+
+  // Pasang listener unlock HANYA setelah login+role terverifikasi (lihat
+  // catatan panjang di atas) -- aman dipanggil berkali-kali (mis. tiap
+  // navigasi lewat refreshBadge()), guard _listenerUnlockTerpasang
+  // mencegah listener dobel terpasang selama sesi yang sama.
+  function _aktifkanMekanismeSuara() {
+    if (_listenerUnlockTerpasang || !_bolehTampil()) return;
+    _listenerUnlockTerpasang = true;
+    ["pointerdown", "keydown"].forEach((ev) =>
+      document.addEventListener(ev, _unlockAudioPesanMasuk, { once: true, passive: true }));
+  }
+
+  // Dipanggil begitu _bolehTampil() berubah jadi false (logout/sesi
+  // kedaluwarsa, lihat refreshBadge()) -- hentikan pemutaran yang mungkin
+  // sedang berjalan dan lepas listener unlock yang belum sempat terpicu
+  // (kalau listener SUDAH terpicu duluan karena {once:true}, removeEventListener
+  // di sini aman/no-op). Re-login berikutnya akan memasangnya lagi dari nol
+  // lewat _aktifkanMekanismeSuara() di atas.
+  function _nonaktifkanMekanismeSuara() {
+    if (_audioPesanMasuk) {
+      try { _audioPesanMasuk.pause(); _audioPesanMasuk.currentTime = 0; } catch (e) {}
+    }
+    ["pointerdown", "keydown"].forEach((ev) =>
+      document.removeEventListener(ev, _unlockAudioPesanMasuk));
+    _listenerUnlockTerpasang = false;
+  }
 
   function mainkanSuaraPesanMasuk() {
+    // BUGFIX: wajib login+role (admin/staff) -- push "live_chat_masuk" yang
+    // tiba saat user belum login (mis. masih di halaman Login) atau sudah
+    // logout TIDAK boleh memutar suara sama sekali.
+    if (!_bolehTampil()) return;
     try {
       const el = _audioPesanMasukEl();
       el.currentTime = 0;
@@ -119,12 +189,6 @@ const MugenLiveChatWidget = (() => {
     } catch (e) {
       // aset tidak termuat/format tidak didukung -- jangan sampai mengganggu alur push lain
     }
-  }
-
-  function _bolehTampil() {
-    if (typeof MugenState === "undefined" || !MugenState.isLoggedIn()) return false;
-    const user = MugenState.getUser();
-    return !!user && (user.role === "admin" || user.role === "staff");
   }
 
   function _formatWaktu(iso) {
@@ -485,10 +549,25 @@ const MugenLiveChatWidget = (() => {
   // masuk, push booking baru).
   async function refreshBadge() {
     if (!_bolehTampil()) {
+      // BUGFIX Audio Ducking: belum/tidak lagi login -- pastikan mekanisme
+      // suara (listener unlock + pemutaran yang mungkin sedang berjalan)
+      // benar-benar nonaktif. Titik ini dipanggil app.js sekali saat boot
+      // (termasuk saat masih di halaman Login) dan router.js di SETIAP
+      // navigasi SPA, termasuk tepat setelah logout/sesi kedaluwarsa
+      // (nav.js/api.js mengubah location.hash ke "#/login", memicu
+      // handle() -> refreshBadge() ini).
+      _nonaktifkanMekanismeSuara();
       if (_dom) _dom.style.display = "none";
       if (_isOpenPanel) _tutupPanel();
       return;
     }
+    // BUGFIX Audio Ducking: login+role terverifikasi -- (re)aktifkan
+    // mekanisme suara di sini, BUKAN di init()/module-load, supaya aktif
+    // lagi tepat setelah login berhasil tanpa harus membuka halaman Live
+    // Chat (login.js memanggil MugenRouter.handle() langsung setelah
+    // setSession(), yang memanggil refreshBadge() ini pada navigasi
+    // pertama ke Dashboard).
+    _aktifkanMekanismeSuara();
     const user = MugenState.getUser();
     if (user.role === "staff") {
       // PENTING: ini MURNI kenyamanan UI (sembunyikan tombol kalau memang
