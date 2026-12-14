@@ -407,9 +407,16 @@ def _checkout_gateway_booking(booking: dict, channel: str, bank_code: str | None
     )
     customer_details = {"nama": booking["customer_nama"][:128], "whatsapp": booking["customer_whatsapp"]}
     try:
+        # BUGFIX (audit payment gateway, Temuan #2): teruskan channel_code
+        # QRIS yang SAMA (channel_code_qris, sudah di-snapshot ke baris DB
+        # di atas) ke payment_provider_client.buat_transaksi() -- SEBELUMNYA
+        # selalu None untuk QRIS di sini, membuat snap_advance_client.py
+        # baca ULANG config Super Admin SAAT INI untuk payload Faspay,
+        # berpotensi BEDA dari yang baru saja disnapshot ke DB kalau Super
+        # Admin mengganti config di antara dua baris ini.
         hasil = payment_provider_client.buat_transaksi(
             channel, row["payment_reference"], booking["total_harga"], customer_details,
-            channel_code=bank_code if channel == "va" else None,
+            channel_code=bank_code if channel == "va" else channel_code_qris,
         )
     except gateway_client_base.GatewayTimeoutError:
         # BUGFIX (audit payment gateway, Temuan #1): timeout TIDAK berarti
@@ -424,9 +431,36 @@ def _checkout_gateway_booking(booking: dict, channel: str, bank_code: str | None
         # CREATED->PAID kalau webhook Faspay TETAP datang nanti), booking
         # tetap menunggu_verifikasi (slot TIDAK dilepas) -- rekonsiliasi
         # (webhook terlambat ATAU kedaluwarsa otomatis 15 menit, lihat
-        # booking_db.py::batalkan_booking_gateway_kedaluwarsa()) yang
-        # menentukan nasib akhirnya, BUKAN ditebak gagal di sini.
-        raise
+        # booking_db.py::batalkan_booking_gateway_kedaluwarsa(), yang
+        # SEKARANG mengecualikan baris ambigu seperti ini) yang menentukan
+        # nasib akhirnya, BUKAN ditebak gagal di sini.
+        #
+        # REVISI (audit payment gateway lanjutan, Temuan #1): sebelumnya
+        # exception ini di-raise ulang -- caller (public_buat_booking())
+        # mengubahnya jadi HTTP 502 generik yang MEMBUANG payment_reference
+        # booking ini sama sekali, padahal baris SNAP (row, status CREATED)
+        # DAN booking sudah tersimpan. Customer kehilangan satu-satunya
+        # pegangan untuk "melanjutkan" transaksi yang sama (tidak ada VA/QR
+        # untuk ditampilkan, TAPI payment_reference tetap valid untuk
+        # polling snap-status/cek-ulang & untuk Faspay mencocokkan webhook
+        # yang mungkin tetap datang) -- SEKARANG dikembalikan 200 dengan
+        # bentuk SAMA seperti checkout sukses (va_number/qr_* kosong,
+        # frontend SUDAH menangani field kosong ini apa adanya, lihat
+        # book_public.js::isiKontenSnapWaiting()/booking.js render QRIS
+        # Booking Mandiri -- TIDAK ADA perubahan UI) -- SATU-SATUNYA cara
+        # ini "dilanjutkan pakai payment_reference yang sama" TANPA
+        # membuat transaksi/booking baru.
+        booking["payment_reference"] = row["payment_reference"]
+        booking["channel"] = channel
+        booking["va_number"] = None
+        booking["channel_code"] = None
+        booking["va_bank_label"] = None
+        booking["qr_url"] = None
+        booking["qr_content"] = None
+        booking["expired_at"] = None
+        booking["gateway_detik_tersisa"] = booking_db._gateway_detik_tersisa(row["created_at"])
+        booking["gateway_channel"] = channel
+        return booking
     except gateway_client_base.GatewayError:
         snap_payment_db.update_status(row["id"], "FAILED", sumber="create_gagal")
         booking_db.batalkan_booking(booking["id"])

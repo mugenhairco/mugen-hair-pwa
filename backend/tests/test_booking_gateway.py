@@ -18,7 +18,7 @@ sendiri dengan signature dihitung manual, panggilan provider di-monkeypatch
 
 import hashlib
 import itertools
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import booking_db
 import booking_gateway_db
@@ -211,7 +211,12 @@ def test_checkout_gateway_timeout_ambigu_slot_tetap_tertahan(app_client, monkeyp
     booking TIDAK dibatalkan dan slot TIDAK dilepas di sini -- mencegah
     double-booking kalau pembayaran yang "ambigu" itu ternyata sebenarnya
     berhasil. Rekonsiliasi (webhook terlambat atau kedaluwarsa otomatis)
-    yang menentukan nasib akhirnya."""
+    yang menentukan nasib akhirnya.
+
+    REVISI (audit payment gateway lanjutan, Temuan #1): respons SEKARANG
+    200 (BUKAN 502) dengan payment_reference & field VA/QR kosong --
+    SEBELUMNYA 502 membuang payment_reference sama sekali, padahal booking
+    + baris SNAP (CREATED) sudah tersimpan dan bisa "dilanjutkan"."""
     _aktifkan_snap()
     tenant = _tenant_default()
     barber_id, service_id = _siapkan_barber_dan_service(tenant["id"])
@@ -227,12 +232,77 @@ def test_checkout_gateway_timeout_ambigu_slot_tetap_tertahan(app_client, monkeyp
         "metode_pembayaran": "gateway", "channel": "va", "bank_code": "702",
     }
     r = app_client.post("/api/public/booking", params={"tenant": "mugen-hair-co"}, json=body)
-    assert r.status_code == 502
+    assert r.status_code == 200, r.text
+    data = r.json()
+    assert data["payment_reference"]
+    assert data["va_number"] is None
+
+    transaksi = snap_payment_db.get_transaksi_by_reference(data["payment_reference"])
+    assert transaksi["status"] == "CREATED"  # bukan FAILED -- tetap bisa direkonsiliasi
 
     # Slot MASIH tertahan -- booking lain di jam/tanggal yang sama harus ditolak.
     body2 = dict(body, metode_pembayaran="qris")
     r2 = app_client.post("/api/public/booking", params={"tenant": "mugen-hair-co"}, json=body2)
     assert r2.status_code == 422, r2.text
+
+
+def _mundurkan_created_at_snap(snap_id, menit):
+    with booking_db.get_conn() as conn:
+        baru = (datetime.now() - timedelta(minutes=menit)).isoformat(timespec="seconds")
+        conn.execute("UPDATE snap_payment_transactions SET created_at = ? WHERE id = ?", (baru, snap_id))
+
+
+def test_batalkan_booking_gateway_kedaluwarsa_kecualikan_transaksi_ambigu(app_client, monkeypatch):
+    """BUGFIX (audit payment gateway, Temuan #1): booking_db.py::
+    batalkan_booking_gateway_kedaluwarsa() SEBELUMNYA membatalkan SEMUA
+    baris SNAP booking berstatus CREATED/PENDING yang lebih tua dari
+    GATEWAY_EXPIRE_MENIT, TANPA PEDULI apakah create-transaction-nya
+    sungguh terkonfirmasi (va_number/provider_transaction_id terisi) atau
+    masih genuinely ambigu (timeout, keduanya NULL) -- booking yang
+    pembayarannya BELUM TENTU gagal bisa ikut dibatalkan begitu saja.
+    SEKARANG baris ambigu (va_number DAN provider_transaction_id NULL)
+    DIKECUALIKAN dari sapuan ini; baris PENDING normal (customer sungguh
+    belum bayar, va_number/provider_transaction_id SUDAH terisi) TETAP
+    kedaluwarsa seperti biasa -- TIDAK ADA perubahan perilaku untuk itu."""
+    _aktifkan_snap()
+    tenant = _tenant_default()
+    barber_id, service_id = _siapkan_barber_dan_service(tenant["id"])
+    tanggal = (_hari_ini_wib() + timedelta(days=1)).isoformat()
+
+    # Booking #1: create-transaction TIMEOUT (ambigu, va_number NULL).
+    def _timeout(*a, **kw):
+        raise gateway_client_base.GatewayTimeoutError("Provider timeout.")
+    monkeypatch.setattr(payment_provider_client, "buat_transaksi", _timeout)
+    body_ambigu = {
+        "barber_id": barber_id, "tanggal": tanggal, "jam_mulai": "14:00",
+        "service_ids": [service_id], "customer_nama": "Ambigu", "customer_whatsapp": "081234567891",
+        "metode_pembayaran": "gateway", "channel": "va", "bank_code": "702",
+    }
+    r_ambigu = app_client.post("/api/public/booking", params={"tenant": "mugen-hair-co"}, json=body_ambigu)
+    assert r_ambigu.status_code == 200, r_ambigu.text
+    transaksi_ambigu = snap_payment_db.get_transaksi_by_reference(r_ambigu.json()["payment_reference"])
+    booking_ambigu_id = r_ambigu.json()["id"]
+
+    # Booking #2: create-transaction SUKSES normal (va_number terisi),
+    # customer belum bayar -- pembanding, HARUS tetap kedaluwarsa.
+    monkeypatch.setattr(payment_provider_client, "buat_transaksi",
+                         lambda *a, **kw: {"va_number": "70212345678902", "channel_code": "702"})
+    body_normal = dict(body_ambigu, jam_mulai="15:00", customer_nama="Normal", customer_whatsapp="081234567892")
+    r_normal = app_client.post("/api/public/booking", params={"tenant": "mugen-hair-co"}, json=body_normal)
+    assert r_normal.status_code == 200, r_normal.text
+    transaksi_normal = snap_payment_db.get_transaksi_by_reference(r_normal.json()["payment_reference"])
+    booking_normal_id = r_normal.json()["id"]
+
+    _mundurkan_created_at_snap(transaksi_ambigu["id"], booking_db.GATEWAY_EXPIRE_MENIT + 1)
+    _mundurkan_created_at_snap(transaksi_normal["id"], booking_db.GATEWAY_EXPIRE_MENIT + 1)
+
+    jumlah = booking_db.batalkan_booking_gateway_kedaluwarsa(tenant_id=tenant["id"])
+    assert jumlah == 1  # HANYA yang normal/terkonfirmasi
+
+    assert booking_db.get_booking(booking_ambigu_id)["status_booking"] == "aktif"  # TIDAK dibatalkan
+    assert snap_payment_db.get_transaksi(transaksi_ambigu["id"])["status"] == "CREATED"
+    assert booking_db.get_booking(booking_normal_id)["status_booking"] == "dibatalkan"
+    assert snap_payment_db.get_transaksi(transaksi_normal["id"])["status"] == "EXPIRED"
 
 
 # ============================= Webhook: validasi keamanan =============================

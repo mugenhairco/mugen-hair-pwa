@@ -40,14 +40,34 @@ def test_dispatch_va_tanpa_channel_code_raise_valueerror():
 def test_dispatch_qris_memanggil_snap_advance_client_buat_transaksi_qris(monkeypatch):
     dipanggil = {}
 
-    def _fake(payment_reference, amount, customer_details):
-        dipanggil["args"] = (payment_reference, amount, customer_details)
+    def _fake(payment_reference, amount, customer_details, *, channel_code=None):
+        dipanggil["args"] = (payment_reference, amount, customer_details, channel_code)
         return {"qr_url": "https://example.test/qr.png"}
     monkeypatch.setattr(snap_advance_client, "buat_transaksi_qris", _fake)
 
     hasil = payment_provider_client.buat_transaksi("qris", "BOOKING-1-1-abc", 100000, {"whatsapp": "081234567890"})
     assert hasil == {"qr_url": "https://example.test/qr.png"}
-    assert dipanggil["args"] == ("BOOKING-1-1-abc", 100000, {"whatsapp": "081234567890"})
+    assert dipanggil["args"] == ("BOOKING-1-1-abc", 100000, {"whatsapp": "081234567890"}, None)
+
+
+def test_dispatch_qris_meneruskan_channel_code_apa_adanya(monkeypatch):
+    """BUGFIX (audit payment gateway, Temuan #2): channel_code yang
+    diberikan pemanggil (sudah snapshot ke DB oleh routers/booking.py atau
+    routers/billing.py) WAJIB diteruskan APA ADANYA ke
+    snap_advance_client.buat_transaksi_qris() -- BUKAN dijatuhkan jadi
+    None di seam ini, supaya nilai yang dikirim ke Faspay sama persis
+    dengan snapshot DB."""
+    dipanggil = {}
+
+    def _fake(payment_reference, amount, customer_details, *, channel_code=None):
+        dipanggil["channel_code"] = channel_code
+        return {"qr_url": "https://example.test/qr.png", "channel_code": channel_code}
+    monkeypatch.setattr(snap_advance_client, "buat_transaksi_qris", _fake)
+
+    hasil = payment_provider_client.buat_transaksi("qris", "BOOKING-1-1-abc", 100000,
+                                                     {"whatsapp": "081234567890"}, channel_code="711")
+    assert dipanggil["channel_code"] == "711"
+    assert hasil["channel_code"] == "711"
 
 
 def test_dispatch_direct_debit_melempar_pending_faspay():

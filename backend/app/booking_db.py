@@ -1934,13 +1934,32 @@ def batalkan_booking_gateway_kedaluwarsa(tenant_id: int = None, barber_id: int =
          setiap kunjungan ke halaman booking publik toko itu (apa pun
          yang dilakukan pengunjungnya setelah itu).
       3. Endpoint publik khusus saat countdown di layar customer SENDIRI
-         habis -- scoped SATU payment_reference saja (paling presisi)."""
+         habis -- scoped SATU payment_reference saja (paling presisi).
+
+    BUGFIX (audit payment gateway, Temuan #1): request create-transaction
+    yang TIMEOUT (routers/booking.py::_checkout_gateway_booking(),
+    GatewayTimeoutError) meninggalkan baris SNAP tetap berstatus CREATED
+    TANPA va_number/provider_transaction_id -- hasilnya GENUINELY ambigu
+    (Faspay mungkin SUDAH memproses, kita cuma tidak sempat membaca
+    responsnya; TIDAK ADA cara inquiry status ke Faspay tanpa salah satu
+    identifier itu, lihat snap_advance_client.py::inquiry_status_va()/
+    query_payment_qris() -- KEDUANYA mewajibkan identifier dari respons
+    create yang belum pernah kita terima). Baris seperti ini DIKECUALIKAN
+    dari sapuan kedaluwarsa otomatis di bawah (`AND (s.va_number IS NOT
+    NULL OR s.provider_transaction_id IS NOT NULL)`) -- booking TIDAK
+    dibatalkan hanya karena status request gateway-nya belum diketahui,
+    hanya webhook terlambat (atau pembatalan manual Admin) yang bisa
+    menyelesaikannya. Baris PENDING normal (va_number/provider_transaction_id
+    SUDAH terisi, customer sungguh belum bayar dalam waktu yang diberikan)
+    TETAP kedaluwarsa seperti biasa -- TIDAK ADA perubahan perilaku untuk
+    kasus itu."""
     import snap_webhook  # import lokal: hindari import siklik (snap_webhook -> booking_db)
     batas = (datetime.now() - timedelta(minutes=GATEWAY_EXPIRE_MENIT)).isoformat(timespec="seconds")
     q = ("SELECT s.id AS snap_id FROM snap_payment_transactions s "
          "JOIN bookings b ON b.id = s.booking_id "
          "WHERE s.transaction_type = ? AND s.status IN (?, ?) AND s.created_at < ? "
-         "AND b.status_booking = 'aktif'")
+         "AND b.status_booking = 'aktif' "
+         "AND (s.va_number IS NOT NULL OR s.provider_transaction_id IS NOT NULL)")
     params = [snap_payment_db.TRANSACTION_TYPE_BOOKING, snap_payment_db.STATUS_CREATED,
               snap_payment_db.STATUS_PENDING, batas]
     if tenant_id is not None:
@@ -2097,6 +2116,25 @@ def verifikasi_pembayaran(booking_id: int, oleh: str = None):
                 (now, (oleh or "").strip() or None, booking_id),
             )
             menang_klaim = cur.rowcount > 0
+            # BUGFIX (audit payment gateway lanjutan, Temuan #3C): klaim
+            # TERPISAH (CAS kedua, INDEPENDEN dari transisi status di atas)
+            # untuk notifikasi WA/push -- lihat booking_notifikasi_pembayaran_
+            # migrasi.py utk penjelasan lengkap. Sebelumnya notifikasi HANYA
+            # dikirim saat menang_klaim status (transisi PERTAMA) -- kalau
+            # proses server terhenti TEPAT di antara transisi itu tersimpan
+            # dan background thread pengirim sempat jalan, notifikasi HILANG
+            # SELAMANYA karena retry berikutnya (webhook/cascade duplikat)
+            # menemukan status SUDAH 'terverifikasi' (menang_klaim=False) dan
+            # tidak pernah mencoba lagi. Klaim kedua ini berlaku TERLEPAS
+            # dari menang_klaim status -- booking yang SUDAH terverifikasi
+            # sebelumnya (retry) TETAP bisa mengklaim & mengirim notifikasi
+            # kalau percobaan sebelumnya belum sempat terjadi.
+            cur_notif = conn.execute(
+                "UPDATE bookings SET notifikasi_pembayaran_terkirim_at = ? "
+                "WHERE id = ? AND status_pembayaran = 'terverifikasi' AND notifikasi_pembayaran_terkirim_at IS NULL",
+                (now, booking_id),
+            )
+            menang_klaim_notifikasi = cur_notif.rowcount > 0
     # REVISI Upload Manual Transaksi Hari Ini -> Rekap (PERMINTAAN Owner):
     # panggilan rebuild_transaksi_pos_booking_barber_hari() yang SEBELUMNYA
     # ada di sini (dipicu SETIAP kali booking ini terverifikasi, termasuk
@@ -2107,7 +2145,7 @@ def verifikasi_pembayaran(booking_id: int, oleh: str = None):
     # ::upload_transaksi_hari_ini(). Booking ini TETAP langsung tampil di
     # tab itu (pos_db.get_transaksi_hari_ini() baca langsung dari bookings,
     # tidak bergantung pada rebuild ini).
-    if menang_klaim:
+    if menang_klaim_notifikasi:
         _jalankan_di_belakang(_kirim_notifikasi_wa_booking, get_booking(booking_id), "konfirmasi_pembayaran")
         # FITUR Auto-Refresh Booking List via Push -- lihat catatan di
         # batalkan_booking()/_kirim_notifikasi_push_booking_berubah().

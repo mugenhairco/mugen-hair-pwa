@@ -197,6 +197,28 @@ def _terapkan_status_invoice(invoice: dict, status_baru: str, sumber: str,
         # diubah lagi (lihat catatan IDEMPOTEN di docstring modul), TERMASUK
         # TIDAK menambah baris status_log (log hanya mencatat TRANSISI
         # sungguhan, bukan notifikasi yang diam-diam sama).
+        #
+        # BUGFIX (audit payment gateway lanjutan, Temuan #3): PENGECUALIAN
+        # untuk PAID -- worker bisa saja crash SETELAH update_invoice() di
+        # bawah menulis status='paid' TAPI SEBELUM _aktifkan_subscription()/
+        # sales_db.catat_komisi_dari_invoice() sempat jalan, meninggalkan
+        # invoice "paid" tapi subscription TETAP belum aktif/komisi belum
+        # tercatat. Notifikasi PAID BERIKUTNYA (status sama -> short-circuit
+        # ini) SEKARANG mencoba ULANG keduanya -- AMAN dipanggil berkali-kali:
+        # _aktifkan_subscription() menulis periode dari invoice["periode_mulai"/
+        # "periode_selesai"] yang SUDAH tersimpan (nilai SAMA, bukan dihitung
+        # ulang -- tidak menggandakan perpanjangan), dan
+        # catat_komisi_dari_invoice() dijaga UNIQUE(sumber_tabel, sumber_id)
+        # di sales_db.py::_buat_baris_komisi() (IntegrityError -> kembalikan
+        # baris lama, bukan komisi baru). INI pemeriksaan PENYELESAIAN EFEK
+        # SAMPING, TERPISAH dari pemeriksaan TRANSISI status di atas/bawah --
+        # guard status final & CAS update_invoice() TIDAK disentuh.
+        if status_baru == STATUS_PAID:
+            _aktifkan_subscription(invoice["tenant_id"], invoice["package_kode"],
+                                    periode_mulai=invoice.get("periode_mulai"),
+                                    periode_selesai=invoice.get("periode_selesai"))
+            import sales_db
+            sales_db.catat_komisi_dari_invoice(invoice)
         return invoice
 
     if invoice["status"] in STATUS_FINAL:

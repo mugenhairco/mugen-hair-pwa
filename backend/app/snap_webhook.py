@@ -46,6 +46,7 @@ _terapkan_status() vs proses_notifikasi()):
    HTTP/signature -- BUKAN lagi karena salah satunya masih PENDING FASPAY."""
 
 import json
+from decimal import Decimal, InvalidOperation
 
 import billing_invoice_db
 import billing_webhook
@@ -329,7 +330,19 @@ def _ekstrak_amount(payload: dict, jenis: str) -> tuple[int | None, str | None]:
     sekarang `currency` JUGA diekstrak (dulu tidak pernah dibaca walau
     sudah ada di docstring), dan proses_notifikasi() di bawah MEWAJIBKAN
     keduanya valid+cocok KHUSUS status PAID (lihat di sana) -- status
-    non-final TETAP permisif seperti sebelumnya."""
+    non-final TETAP permisif seperti sebelumnya.
+
+    BUGFIX (audit payment gateway lanjutan, Temuan #4): dulu memakai
+    `round(float(nilai))` -- float BUKAN representasi presisi untuk
+    nominal desimal (mis. "99999.6" bisa jadi genap/ganjil tergantung
+    representasi biner-nya), dan round() MEMBULATKAN nominal pecahan jadi
+    bilangan bulat yang BISA KEBETULAN cocok dengan nominal transaksi yang
+    SEBENARNYA BEDA (mis. transaksi 100000, payload "99999.6" dibulatkan
+    jadi 100000 -> LOLOS validasi padahal nominal sungguhan BEDA). IDR
+    TIDAK PUNYA pecahan sama sekali -- nominal pecahan APA PUN SEKARANG
+    ditolak TEGAS (diperlakukan sama seperti nilai tidak valid/tidak bisa
+    diparsing, BUKAN dibulatkan) lewat Decimal (presisi EXACT dari string
+    payload, bukan biner float) + pengecekan `to_integral_value()`."""
     field = payload.get("paidAmount") if jenis == "va" else payload.get("amount")
     if not isinstance(field, dict):
         return None, None
@@ -338,9 +351,12 @@ def _ekstrak_amount(payload: dict, jenis: str) -> tuple[int | None, str | None]:
     if nilai is None:
         return None, currency
     try:
-        return round(float(nilai)), currency
-    except (TypeError, ValueError):
+        desimal = Decimal(str(nilai))
+    except (InvalidOperation, ValueError, TypeError):
         return None, currency
+    if desimal != desimal.to_integral_value():
+        return None, currency  # nominal pecahan -- TOLAK, JANGAN dibulatkan
+    return int(desimal), currency
 
 
 def balas_notifikasi(jenis: str, payload: dict) -> dict:
@@ -466,7 +482,18 @@ def rekonsiliasi_manual(transaksi_id: int, tenant_id: int) -> dict:
         return terapkan_status_transaksi(transaksi, transaksi["status"], sumber="rekonsiliasi_manual")
 
     if transaksi["channel"] == "va":
-        if transaksi["transaction_type"] == snap_payment_db.TRANSACTION_TYPE_POS and not transaksi.get("va_number"):
+        # BUGFIX (audit payment gateway lanjutan, Temuan #1): guard ini
+        # SEBELUMNYA hanya berlaku untuk TRANSACTION_TYPE_POS -- untuk
+        # BOOKING/SAAS_BILLING yang create-transaction-nya TIMEOUT
+        # (va_number TIDAK PERNAH tersimpan, lihat routers/booking.py::
+        # _checkout_gateway_booking()/routers/billing.py::_proses_checkout()),
+        # kode di bawah akan memanggil virtual_account_no[:8] dengan
+        # va_number=None dan CRASH (TypeError), BUKAN error yang jelas.
+        # Inquiry Status VA Faspay (dokumen resmi, lihat
+        # snap_advance_client.py::inquiry_status_va()) WAJIB virtualAccountNo
+        # -- TIDAK ADA cara mengecek status tanpanya -- jadi guard ini
+        # SEKARANG berlaku untuk SEMUA transaction_type, bukan cuma POS.
+        if not transaksi.get("va_number"):
             raise ValueError("Nomor VA belum tersedia; status pembayaran tidak dapat diperiksa otomatis. Hubungi operator.")
         # Fitur multi-bank VA: channel_code WAJIB dari baris transaksi ini
         # SENDIRI (bank yang benar-benar dipakai saat dibuat), BUKAN config
@@ -482,7 +509,15 @@ def rekonsiliasi_manual(transaksi_id: int, tenant_id: int) -> dict:
         # webhook notifikasi, beda respons/beda endpoint).
         status_baru = _map_payment_flag_status(hasil_provider.get("paymentFlagStatus"))
     elif transaksi["channel"] == "qris":
-        if transaksi["transaction_type"] == snap_payment_db.TRANSACTION_TYPE_POS and not transaksi.get("provider_transaction_id"):
+        # BUGFIX (audit payment gateway lanjutan, Temuan #1): sama seperti
+        # cabang VA di atas -- guard ini SEKARANG berlaku untuk SEMUA
+        # transaction_type (bukan cuma POS). Query Payment QRIS Faspay
+        # (dokumen resmi, snap_advance_client.py::query_payment_qris())
+        # WAJIB originalReferenceNo (provider_transaction_id) -- TIDAK ADA
+        # cara mengecek status QRIS yang create-transaction-nya timeout
+        # (provider_transaction_id TIDAK PERNAH tersimpan) hanya dengan
+        # payment_reference saja.
+        if not transaksi.get("provider_transaction_id"):
             raise ValueError("Referensi provider belum tersedia; status pembayaran tidak dapat diperiksa otomatis. Hubungi operator.")
         # BUGFIX (audit payment gateway, Temuan #4): channel_code QRIS
         # WAJIB dari baris transaksi ini SENDIRI (snapshot saat transaksi

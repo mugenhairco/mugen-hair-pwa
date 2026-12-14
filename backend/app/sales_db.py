@@ -537,6 +537,21 @@ def tandai_status_lifetime(id_: int, payment_status: str) -> dict:
     if purchase is None:
         raise ValueError("Transaksi Lifetime tidak ditemukan.")
     if purchase["payment_status"] in PAYMENT_STATUS_FINAL:
+        # BUGFIX (audit payment gateway lanjutan, Temuan #3): PENGECUALIAN
+        # SEMPIT -- kalau baris ini SUDAH 'paid' dan status yang diminta
+        # LAGI-LAGI 'paid' (notifikasi duplikat, BUKAN transisi final->final
+        # lain seperti 'cancelled'->'paid' yang TETAP harus ditolak di atas,
+        # lihat docstring), worker bisa saja crash SETELAH UPDATE di bawah
+        # menulis payment_status='paid' TAPI SEBELUM subscription_db/
+        # catat_komisi_dari_lifetime() sempat jalan. Coba ULANG keduanya di
+        # sini -- AMAN dipanggil berkali-kali (update_package()/
+        # update_status() set nilai yang SAMA, catat_komisi_dari_lifetime()
+        # dijaga UNIQUE(sumber_tabel, sumber_id) di _buat_baris_komisi()).
+        if purchase["payment_status"] == payment_status == "paid":
+            import subscription_db
+            subscription_db.update_package(purchase["tenant_id"], purchase["package_kode"])
+            subscription_db.update_status(purchase["tenant_id"], "lifetime")
+            catat_komisi_dari_lifetime(purchase)
         return purchase
     paid_at = _now() if payment_status == "paid" else purchase.get("paid_at")
     with get_conn() as conn:

@@ -351,26 +351,42 @@ def test_checkout_gateway_ditolak_502_invoice_ditandai_denied(app_client, monkey
     assert invoices[0]["status"] == "denied"
 
 
-def test_checkout_gateway_timeout_502_invoice_tetap_pending(app_client, monkeypatch):
+def test_checkout_gateway_timeout_invoice_tetap_pending(app_client, monkeypatch):
     """BUGFIX (audit payment gateway, Temuan #1): timeout SETELAH request
     dikirim ke Faspay AMBIGU -- provider bisa saja SUDAH memproses
     transaksinya, cuma kita tidak sempat membaca responsnya. Beda dengan
     penolakan EKSPLISIT di atas (test_checkout_gateway_ditolak_502_invoice_ditandai_denied),
     di sini invoice TIDAK boleh langsung ditandai "denied" -- tetap
     "pending" supaya rekonsiliasi/webhook yang terlambat masih bisa
-    menyelesaikannya dengan benar, bukan ditebak gagal duluan."""
+    menyelesaikannya dengan benar, bukan ditebak gagal duluan.
+
+    REVISI (audit payment gateway lanjutan, Temuan #1): respons SEKARANG
+    200 (BUKAN 502) dengan payment_reference & field VA/QR kosong --
+    SEBELUMNYA 502 membuang payment_reference sama sekali, padahal invoice
+    + baris SNAP (CREATED) sudah tersimpan dan bisa "dilanjutkan"."""
     tenant, headers = _owner_login(app_client)
     _aktifkan_snap_billing(monkeypatch, gagal="timeout")
     pro = billing_db.get_package_by_kode("pro")
 
     r = app_client.post("/api/billing/checkout", headers=headers, json={"package_id": pro["id"], "channel": "va", "bank_code": "702"})
-    assert r.status_code == 502
+    assert r.status_code == 200, r.text
+    data = r.json()
+    assert data["payment_reference"]
+    assert data["va_number"] is None
     invoices = billing_invoice_db.list_invoices(tenant_id=tenant["id"])
     assert len(invoices) == 1
     assert invoices[0]["status"] == "pending"
 
     transaksi = snap_payment_db.get_transaksi_terkini_untuk_subscription_invoice(invoices[0]["id"])
     assert transaksi["status"] == "CREATED"  # bukan FAILED -- tetap bisa direkonsiliasi
+
+    # BUGFIX (Temuan #1): checkout LAGI (Owner klik "Bayar" lagi) TIDAK
+    # boleh membuat invoice/transaksi BARU selama yang lama masih ambigu --
+    # payment_reference yang SAMA dikembalikan lagi.
+    r2 = app_client.post("/api/billing/checkout", headers=headers, json={"package_id": pro["id"], "channel": "va", "bank_code": "702"})
+    assert r2.status_code == 200, r2.text
+    assert r2.json()["payment_reference"] == data["payment_reference"]
+    assert len(billing_invoice_db.list_invoices(tenant_id=tenant["id"])) == 1  # TIDAK ada invoice baru
 
 
 # ============================= Riwayat invoice Owner =============================
