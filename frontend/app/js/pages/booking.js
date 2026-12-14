@@ -1155,6 +1155,10 @@ const PageBooking = (() => {
     if (booking.metode_pembayaran !== "gateway") return;
     const qrisBox = MugenUI.el("div", { class: "card", style: "margin-top:10px;text-align:center;" });
     hasilBox.appendChild(qrisBox);
+    // Dideklarasikan di scope luar (BUKAN const di dalam renderQris())
+    // supaya pollTimer di bawah bisa menampilkan tombol ini begitu 10x
+    // percobaan habis -- lihat PERBAIKAN Tombol "Saya Sudah Bayar" di bawah.
+    let btnCekStatus;
     function renderQris() {
       qrisBox.innerHTML = "";
       if (booking.channel === "va") {
@@ -1175,23 +1179,42 @@ const PageBooking = (() => {
       // punya cara lain selain tutup-buka ulang kartu ini. Tombol ini
       // memanggil ULANG endpoint yang SAMA dipakai auto-poll (GET booking),
       // bukan endpoint baru.
-      const btnCekStatus = MugenUI.el("button", { type: "button", style: "margin-top:8px;" }, "Cek Status");
+      // PERBAIKAN Tombol "Saya Sudah Bayar" (konsisten di seluruh alur
+      // pembayaran): disembunyikan DEFAULT -- selama auto-poll di bawah
+      // masih berjalan, tombol manual tidak perlu tampil. Baru ditampilkan
+      // (lihat pollTimer di bawah) kalau 10x percobaan habis DAN status
+      // terbaru dicek ULANG masih belum terverifikasi/aktif.
+      btnCekStatus = MugenUI.el("button", { type: "button", style: "margin-top:8px;display:none;" }, "Cek Status");
       btnCekStatus.addEventListener("click", async () => {
         try {
           const terbaru = await MugenUI.withButtonLoading(btnCekStatus, () => MugenApi.get(`/api/booking/${booking.id}`));
-          if (terbaru.status_pembayaran === "terverifikasi") {
-            qrisBox.innerHTML = "";
-            qrisBox.appendChild(MugenUI.el("div", { style: "font-weight:700;color:var(--accent);" }, "Pembayaran diterima."));
-            _suntikBookingLunasKeHalamanLain(terbaru);
-          } else if (terbaru.status_booking !== "aktif") {
-            qrisBox.innerHTML = "";
-            qrisBox.appendChild(MugenUI.el("div", { class: "login-error" }, "Booking ini dibatalkan (kedaluwarsa/dibatalkan)."));
-          } else {
+          if (!terapkanStatus(terbaru)) {
             MugenUI.toast("Pembayaran belum terdeteksi.", "error");
           }
         } catch (e) { MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error"); }
       });
       qrisBox.appendChild(btnCekStatus);
+    }
+    // Satu titik penerap status SATU-SATUNYA -- dipakai auto-poll DAN
+    // tombol "Cek Status" manual, supaya transisi PAID/dibatalkan PERSIS
+    // sama dari kedua jalur (pola SAMA PERSIS book_public.js/pos.js).
+    // Return true kalau statusnya sudah final (booking tidak lagi aktif
+    // menunggu) -- pemanggil TIDAK perlu berbuat apa-apa lagi setelah ini.
+    function terapkanStatus(terbaru) {
+      if (terbaru.status_pembayaran === "terverifikasi") {
+        clearInterval(pollTimer);
+        qrisBox.innerHTML = "";
+        qrisBox.appendChild(MugenUI.el("div", { style: "font-weight:700;color:var(--accent);" }, "Pembayaran diterima."));
+        _suntikBookingLunasKeHalamanLain(terbaru);
+        return true;
+      }
+      if (terbaru.status_booking !== "aktif") {
+        clearInterval(pollTimer);
+        qrisBox.innerHTML = "";
+        qrisBox.appendChild(MugenUI.el("div", { class: "login-error" }, "Booking ini dibatalkan (kedaluwarsa/dibatalkan)."));
+        return true;
+      }
+      return false;
     }
     renderQris();
     // BUGFIX (ditemukan saat audit "apa saja yang memanggil server terus
@@ -1219,22 +1242,30 @@ const PageBooking = (() => {
     // keputusan server).
     let percobaanPoll = 0;
     const MAKS_PERCOBAAN_POLL = 10;
+    // PERBAIKAN (anti request bertumpuk): isPolling mencegah tick ini
+    // jalan dobel kalau fetch tick sebelumnya belum selesai. Tombol "Cek
+    // Status" HANYA ditampilkan setelah cek status TERBARU (bukan asumsi)
+    // tepat di tick ke-11 (sudah habis) masih menunggu/aktif.
+    let isPolling = false;
     const pollTimer = setInterval(async () => {
       if (!document.body.contains(qrisBox)) { clearInterval(pollTimer); return; }
-      if (++percobaanPoll > MAKS_PERCOBAAN_POLL) { clearInterval(pollTimer); return; }
+      if (isPolling) return;
+      isPolling = true;
       try {
-        const terbaru = await MugenApi.get(`/api/booking/${booking.id}`);
-        if (terbaru.status_pembayaran === "terverifikasi") {
-          clearInterval(pollTimer);
-          qrisBox.innerHTML = "";
-          qrisBox.appendChild(MugenUI.el("div", { style: "font-weight:700;color:var(--accent);" }, "Pembayaran diterima."));
-          _suntikBookingLunasKeHalamanLain(terbaru);
-        } else if (terbaru.status_booking !== "aktif") {
-          clearInterval(pollTimer);
-          qrisBox.innerHTML = "";
-          qrisBox.appendChild(MugenUI.el("div", { class: "login-error" }, "Booking ini dibatalkan (kedaluwarsa/dibatalkan)."));
+        const sudahHabis = ++percobaanPoll > MAKS_PERCOBAAN_POLL;
+        if (sudahHabis) clearInterval(pollTimer);
+        let terbaru;
+        try {
+          terbaru = await MugenApi.get(`/api/booking/${booking.id}`);
+        } catch (e) {
+          if (sudahHabis && btnCekStatus) btnCekStatus.style.display = "";
+          return; // abaikan, coba lagi di polling berikutnya (atau sudah berhenti kalau habis)
         }
-      } catch (e) { /* abaikan, coba lagi di polling berikutnya */ }
+        if (terapkanStatus(terbaru)) return; // sudah final -- qrisBox sudah diganti, tombol otomatis ikut hilang
+        if (sudahHabis && btnCekStatus) btnCekStatus.style.display = "";
+      } finally {
+        isPolling = false;
+      }
     }, 4000);
   }
 

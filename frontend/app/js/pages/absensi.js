@@ -427,10 +427,46 @@ const PageAbsensi = (() => {
   }
 
   // ================= BARBER: Check In/Out + Riwayat milik sendiri =================
+  // REVISI UI/UX (PERMINTAAN Owner): tampilan Barber sebelumnya SATU
+  // halaman panjang (semua kartu ditumpuk) -- sekarang dipecah jadi 3 tab
+  // ("Absensi", "Riwayat Koreksi Saya", "Riwayat Absensi Saya"), pola tab
+  // SAMA PERSIS renderAdminView() di bawah (lihat tabItems/tabsWidget di
+  // sana): murni perubahan TATA LETAK, SEMUA data tetap dimuat SEKALI di
+  // awal seperti sebelumnya (tab tinggal menyembunyikan/menampilkan panel
+  // via display:none), TIDAK ADA fetch ulang saat pindah tab, dan TIDAK
+  // ADA perubahan ke endpoint/aturan absensi apa pun. Tampilan role lain
+  // (renderAdminView()) SAMA SEKALI tidak disentuh.
   async function renderBarberView(root) {
-    await renderSaldoKuota(root);
+    const tabItemsBarber = [
+      { key: "absensi", label: "Absensi" },
+      { key: "riwayat-koreksi", label: "Riwayat Koreksi Saya" },
+      { key: "riwayat-absensi", label: "Riwayat Absensi Saya" },
+    ];
+    const panelsBarber = {};
+    for (const item of tabItemsBarber) {
+      panelsBarber[item.key] = MugenUI.el("div", { style: item.key === tabItemsBarber[0].key ? "" : "display:none;" });
+    }
+    const tabsWidgetBarber = MugenUI.tabs(tabItemsBarber, {
+      onChange: (key) => {
+        for (const k in panelsBarber) panelsBarber[k].style.display = k === key ? "" : "none";
+      },
+    });
+    root.appendChild(tabsWidgetBarber.bar);
+    for (const item of tabItemsBarber) root.appendChild(panelsBarber[item.key]);
+    tabsWidgetBarber.moveIndicator();
+
+    // Tab "Absensi": Check In/Out hari ini + Ajukan Koreksi (digabung satu
+    // tab, PERMINTAAN Owner) -- plus kartu pendukung yang sudah ada
+    // sebelumnya (Sisa Kuota Cuti/Izin, Sisa Limit Bulan Ini, Rincian Uang
+    // Harian kalau tenant opt-in), semuanya tetap tentang status/aksi HARI
+    // INI, bukan riwayat.
+    const panelAbsensi = panelsBarber.absensi;
+    const panelRiwayatKoreksi = panelsBarber["riwayat-koreksi"];
+    const panelRiwayatAbsensi = panelsBarber["riwayat-absensi"];
+
+    await renderSaldoKuota(panelAbsensi);
     const card = MugenUI.el("div", { class: "card" });
-    root.appendChild(card);
+    panelAbsensi.appendChild(card);
     card.appendChild(MugenUI.el("h2", {}, "Absensi Hari Ini"));
     const body = MugenUI.el("div");
     card.appendChild(body);
@@ -556,7 +592,7 @@ const PageAbsensi = (() => {
     load();
 
     const historyCard = MugenUI.el("div", { class: "card" });
-    root.appendChild(historyCard);
+    panelRiwayatAbsensi.appendChild(historyCard);
     historyCard.appendChild(MugenUI.el("h2", {}, "Riwayat Absensi Saya"));
     const historyBody = MugenUI.el("div");
     historyCard.appendChild(historyBody);
@@ -583,7 +619,7 @@ const PageAbsensi = (() => {
 
     // ---- Sisa Limit Keterlambatan & Pulang Lebih Awal (bulan berjalan) ----
     const limitCard = MugenUI.el("div", { class: "card" });
-    root.appendChild(limitCard);
+    panelAbsensi.appendChild(limitCard);
     limitCard.appendChild(MugenUI.el("h2", {}, "Sisa Limit Bulan Ini"));
     const limitSubtitle = MugenUI.el("div", { class: "subtitle", style: "margin-bottom:10px;" },
       "Keterlambatan & Pulang Lebih Awal masing-masing punya limit menit/bulan (diatur Owner/Admin), otomatis reset tiap tanggal 1. Limit habis TIDAK menghalangi Check In/Out, hanya tercatat di Keterangan.");
@@ -621,7 +657,7 @@ const PageAbsensi = (() => {
       if (!cfg.aktif) return;
 
       const rincianCard = MugenUI.el("div", { class: "card" });
-      root.appendChild(rincianCard);
+      panelAbsensi.appendChild(rincianCard);
       rincianCard.appendChild(MugenUI.el("h2", {}, "Rincian Uang Harian"));
       rincianCard.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-bottom:10px;" },
         "Toko ini memakai Uang Harian Dinamis (mengikuti Absensi) -- cek rincian perhitungan Uang Harian " +
@@ -646,9 +682,13 @@ const PageAbsensi = (() => {
       });
     })();
 
-    // ---- Ajukan Koreksi (lupa Check In/Check Out) ----
+    // ---- Ajukan Koreksi (lupa Check In/Check Out) -- SATU TAB dengan
+    // Absensi Hari Ini di atas (PERMINTAAN Owner, lihat catatan tab di
+    // awal fungsi ini). Riwayat pengajuannya SENDIRI sekarang kartu
+    // terpisah di tab "Riwayat Koreksi Saya" (lihat koreksiHistCard di
+    // bawah) -- SEBELUMNYA nested di dalam kartu ini juga. ----
     const koreksiCard = MugenUI.el("div", { class: "card" });
-    root.appendChild(koreksiCard);
+    panelAbsensi.appendChild(koreksiCard);
     koreksiCard.appendChild(MugenUI.el("h2", {}, "Ajukan Koreksi Absensi"));
     koreksiCard.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-bottom:10px;" },
       "Lupa Check In atau Check Out? Ajukan koreksi jam yang seharusnya di sini -- akan diproses (disetujui/ditolak) oleh Admin/Owner."));
@@ -674,9 +714,15 @@ const PageAbsensi = (() => {
     koreksiCard.appendChild(kAlasan);
     koreksiCard.appendChild(MugenUI.el("div", { class: "row", style: "flex:none;margin-top:12px;" }, [kBtn]));
 
+    // Tab "Riwayat Koreksi Saya" (PERMINTAAN Owner): SEBELUMNYA nested di
+    // dalam kartu "Ajukan Koreksi Absensi" di atas -- sekarang kartu
+    // terpisah di tabnya sendiri, data/logika pemuatan (loadKoreksiSaya()
+    // di bawah) SAMA SEKALI TIDAK diubah, hanya dipindah ke panel lain.
+    const koreksiHistCard = MugenUI.el("div", { class: "card" });
+    panelRiwayatKoreksi.appendChild(koreksiHistCard);
+    koreksiHistCard.appendChild(MugenUI.el("h2", {}, "Riwayat Koreksi Saya"));
     const koreksiListBody = MugenUI.el("div");
-    koreksiCard.appendChild(MugenUI.el("h2", { style: "margin-top:24px;" }, "Riwayat Koreksi Saya"));
-    koreksiCard.appendChild(koreksiListBody);
+    koreksiHistCard.appendChild(koreksiListBody);
 
     async function loadKoreksiSaya() {
       await MugenUI.refreshInto(koreksiListBody, async () => {
@@ -734,7 +780,7 @@ const PageAbsensi = (() => {
       box.appendChild(MugenUI.el("div", { style: "font-weight:600;margin-bottom:6px;" },
         `${koreksiPendingList.length} pengajuan koreksi belum terkonfirmasi tersimpan di server.`));
       box.appendChild(MugenUI.el("div", { style: "margin-bottom:8px;color:var(--text-muted);" },
-        'Cek dulu di "Riwayat Koreksi Saya" di bawah -- kalau sudah muncul di sana, klik "Sudah Ada, Buang" (jangan Kirim Ulang supaya tidak dobel).'));
+        'Cek dulu di tab "Riwayat Koreksi Saya" -- kalau sudah muncul di sana, klik "Sudah Ada, Buang" (jangan Kirim Ulang supaya tidak dobel).'));
       for (const entry of koreksiPendingList) {
         const row = MugenUI.el("div", { class: "row", style: "align-items:center;margin-bottom:4px;flex-wrap:wrap;gap:8px;" });
         row.appendChild(MugenUI.el("div", { style: "flex:1;" }, entry.label));
