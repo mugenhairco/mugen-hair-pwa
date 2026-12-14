@@ -1322,10 +1322,20 @@ def _kirim_notifikasi_push_booking_berubah(booking: dict, judul: str, deskripsi:
     menu Booking List, di luar scope untuk diperluas ke sisi Barber).
     `jenis="booking_berubah"` dipakai app.js/service-worker.js membedakan
     dari "booking_baru" -- relay & suntik upsert-by-id di frontend SAMA,
-    lihat pages/booking.js::terapkanPushBookingList()."""
+    lihat pages/booking.js::terapkanPushBookingList().
+
+    BUGFIX (audit notifikasi pembayaran lanjutan): return value (`bool`)
+    BARU ditambahkan -- dipakai KHUSUS
+    _kirim_notifikasi_push_pembayaran_booking() di bawah (penanda idempoten
+    notifikasi pembayaran, pola SAMA PERSIS _kirim_notifikasi_wa_booking())
+    untuk tahu apakah push SUNGGUHAN terkirim ke MINIMAL satu device (True)
+    atau tidak (False, TERMASUK exception/VAPID belum dikonfigurasi/tidak
+    ada yang subscribe). Pemanggil LAMA (buat_booking()/batalkan_booking()/
+    reschedule_booking(), lewat _jalankan_di_belakang() yang mengabaikan
+    return value) TIDAK terdampak sama sekali."""
     tenant_id = booking.get("tenant_id")
     try:
-        push_service.kirim_ke_role(
+        terkirim = push_service.kirim_ke_role(
             tenant_id, ["admin", "staff"],
             title=judul,
             body=f"{booking.get('customer_nama') or 'Customer'} -- {deskripsi} ({booking.get('tanggal')} {booking.get('jam_mulai')}).",
@@ -1333,9 +1343,11 @@ def _kirim_notifikasi_push_booking_berubah(booking: dict, judul: str, deskripsi:
             jenis="booking_berubah",
             data=booking,
         )
+        return terkirim > 0
     except Exception as e:
         logger.error("Notifikasi push booking_berubah #%s GAGAL disiapkan: %s: %s",
                       booking.get("id"), type(e).__name__, e)
+        return False
 
 
 def _kirim_notifikasi_wa_pembayaran_booking(booking_id: int):
@@ -1395,11 +1407,18 @@ def _kirim_notifikasi_push_pembayaran_booking(booking_id: int):
     boleh menahan yang lain, SESUAI permintaan Owner "pisahkan status WA
     dan push").
 
-    _kirim_notifikasi_push_booking_berubah() sendiri TIDAK PERNAH melempar
-    (semua exception sudah ditangkap di dalamnya, lihat docstring-nya) --
-    jumlah penerima 0 (belum ada yang subscribe push) dianggap SUKSES
-    (percobaan sudah selesai dijalankan, BUKAN kegagalan yang perlu dicoba
-    ulang -- beda dari WA yang kegagalannya genuinely bisa diulang)."""
+    BUGFIX (audit notifikasi pembayaran lanjutan -- celah yang ditemukan:
+    push TIDAK PERNAH melepas klaim sama sekali walau gagal total, BEDA
+    dari WA di atas yang sudah punya pelepasan klaim -- klaim push yang
+    SUDAH terlanjur tertulis tapi pengiriman genuinely gagal/proses mati
+    di tengah jalan sebelumnya TIDAK PERNAH dicoba ulang lagi oleh
+    pemanggilan verifikasi_pembayaran() berikutnya, mis. retry webhook
+    gateway/duplikat). SEKARANG disamakan PERSIS pola WA: klaim DILEPAS
+    (dikembalikan NULL) kalau _kirim_notifikasi_push_booking_berubah()
+    mengembalikan False (genuinely tidak terkirim ke device mana pun --
+    termasuk 0 yang subscribe/VAPID belum dikonfigurasi/exception) supaya
+    percobaan BERIKUTNYA (kalau ada) tetap mencoba lagi, BUKAN dianggap
+    selesai selamanya."""
     booking = get_booking(booking_id)
     if booking is None or booking["status_pembayaran"] != "terverifikasi":
         return
@@ -1413,7 +1432,14 @@ def _kirim_notifikasi_push_pembayaran_booking(booking_id: int):
         menang_klaim = cur.rowcount > 0
     if not menang_klaim:
         return
-    _kirim_notifikasi_push_booking_berubah(booking, "Booking Terverifikasi", "pembayaran terverifikasi")
+    terkirim = _kirim_notifikasi_push_booking_berubah(booking, "Booking Terverifikasi", "pembayaran terverifikasi")
+    if not terkirim:
+        with get_conn() as conn:
+            conn.execute(
+                "UPDATE bookings SET notifikasi_push_pembayaran_terkirim_at = NULL "
+                "WHERE id = ? AND notifikasi_push_pembayaran_terkirim_at = ?",
+                (booking_id, now),
+            )
 
 
 # FITUR Sinkronisasi Booking -> Rekap (PERMINTAAN Owner): sejak modul ini
