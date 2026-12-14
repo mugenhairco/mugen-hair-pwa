@@ -284,12 +284,12 @@ def test_webhook_duplikat_paid_booking_melanjutkan_notifikasi_yang_terputus(sing
     """BUGFIX (audit payment gateway lanjutan, Temuan #3C): simulasikan
     worker crash SETELAH booking_db.verifikasi_pembayaran() menulis
     status_pembayaran='terverifikasi' TAPI SEBELUM WA/push konfirmasi
-    sempat terkirim (notifikasi_pembayaran_terkirim_at TETAP NULL --
-    ditulis LANGSUNG via SQL, BUKAN lewat verifikasi_pembayaran(), supaya
-    klaim notifikasi belum pernah terjadi sama sekali). Webhook PAID
-    BERIKUTNYA (duplikat) harus melanjutkan pengiriman notifikasi yang
-    terputus, BUKAN dilewati hanya karena status_pembayaran sudah
-    'terverifikasi'."""
+    sempat terkirim (notifikasi_wa_pembayaran_terkirim_at/
+    notifikasi_push_pembayaran_terkirim_at TETAP NULL -- ditulis LANGSUNG
+    via SQL, BUKAN lewat verifikasi_pembayaran(), supaya klaim notifikasi
+    belum pernah terjadi sama sekali). Webhook PAID BERIKUTNYA (duplikat)
+    harus melanjutkan pengiriman notifikasi yang terputus, BUKAN dilewati
+    hanya karena status_pembayaran sudah 'terverifikasi'."""
     tenant_id = single_tenant["tenant_id"]
     booking = _siapkan_booking(tenant_id, metode="qris")
     transaksi = snap_payment_db.buat_transaksi("BOOKING", tenant_id, booking["total_harga"], booking_id=booking["id"])
@@ -300,7 +300,7 @@ def test_webhook_duplikat_paid_booking_melanjutkan_notifikasi_yang_terputus(sing
 
     # Simulasikan interupsi: status_pembayaran ditandai 'terverifikasi'
     # TANPA lewat verifikasi_pembayaran() (klaim notifikasi belum pernah
-    # terjadi -- notifikasi_pembayaran_terkirim_at TETAP NULL).
+    # terjadi -- kedua kolom notifikasi_*_pembayaran_terkirim_at TETAP NULL).
     with db.get_conn() as conn:
         conn.execute("UPDATE bookings SET status_pembayaran = 'terverifikasi' WHERE id = ?", (booking["id"],))
     snap_payment_db.update_status(transaksi["id"], "PAID", sumber="webhook")
@@ -309,10 +309,59 @@ def test_webhook_duplikat_paid_booking_melanjutkan_notifikasi_yang_terputus(sing
 
     snap_webhook.terapkan_status_transaksi(snap_payment_db.get_transaksi(transaksi["id"]), "PAID", sumber="webhook")
     assert len(panggilan_wa) == 1  # notifikasi yang terputus SEKARANG terkirim
+    assert booking_db.get_booking(booking["id"])["notifikasi_wa_pembayaran_terkirim_at"] is not None
 
     # Webhook duplikat SETELAH notifikasi terkirim -- TIDAK terkirim lagi.
     snap_webhook.terapkan_status_transaksi(snap_payment_db.get_transaksi(transaksi["id"]), "PAID", sumber="webhook")
     assert len(panggilan_wa) == 1
+
+
+def test_notifikasi_wa_pembayaran_gagal_dilepas_klaimnya_bisa_dicoba_ulang(single_tenant, monkeypatch):
+    """BUGFIX (audit payment gateway lanjutan, Temuan #3C): kalau
+    percobaan pengiriman WA GAGAL (whatsapp_service.
+    kirim_whatsapp_dengan_id() return False -- mis. Fonnte menolak),
+    notifikasi_wa_pembayaran_terkirim_at TIDAK boleh tetap terisi --
+    harus dilepas (NULL lagi) supaya retry berikutnya BENAR-BENAR mencoba
+    kirim lagi, bukan dianggap "sudah dicoba, selesai selamanya"."""
+    tenant_id = single_tenant["tenant_id"]
+    booking = _siapkan_booking(tenant_id, metode="qris")
+
+    panggilan_wa = []
+    def _gagal(*a, **kw):
+        panggilan_wa.append(1)
+        return False, None
+    monkeypatch.setattr("booking_db.whatsapp_service.kirim_whatsapp_dengan_id", _gagal)
+
+    booking_db.verifikasi_pembayaran(booking["id"])
+    assert len(panggilan_wa) == 1
+    assert booking_db.get_booking(booking["id"])["notifikasi_wa_pembayaran_terkirim_at"] is None  # klaim DILEPAS
+
+    # Percobaan kedua (retry duplikat) -- berhasil kali ini, klaim tertulis.
+    def _berhasil(*a, **kw):
+        panggilan_wa.append(1)
+        return True, None
+    monkeypatch.setattr("booking_db.whatsapp_service.kirim_whatsapp_dengan_id", _berhasil)
+    booking_db._kirim_notifikasi_wa_pembayaran_booking(booking["id"])
+    assert len(panggilan_wa) == 2  # BENAR-BENAR dicoba lagi, bukan diam-diam dilewati
+    assert booking_db.get_booking(booking["id"])["notifikasi_wa_pembayaran_terkirim_at"] is not None
+
+
+def test_notifikasi_wa_dan_push_pembayaran_terpisah_total(single_tenant, monkeypatch):
+    """PERMINTAAN Owner: "pisahkan status pengiriman WhatsApp dan push" --
+    kolom notifikasi_wa_pembayaran_terkirim_at dan
+    notifikasi_push_pembayaran_terkirim_at harus independen. Simulasikan
+    WA gagal (klaim dilepas, tetap NULL) sementara push (tidak dikonfigurasi
+    di lingkungan test -- IS_ENABLED False, tetap dianggap "selesai
+    dijalankan") berhasil mengklaim -- satu gagal TIDAK menahan yang lain."""
+    tenant_id = single_tenant["tenant_id"]
+    booking = _siapkan_booking(tenant_id, metode="qris")
+    monkeypatch.setattr("booking_db.whatsapp_service.kirim_whatsapp_dengan_id", lambda *a, **kw: (False, None))
+
+    booking_db.verifikasi_pembayaran(booking["id"])
+
+    hasil = booking_db.get_booking(booking["id"])
+    assert hasil["notifikasi_wa_pembayaran_terkirim_at"] is None  # gagal -- klaim dilepas, tetap retryable
+    assert hasil["notifikasi_push_pembayaran_terkirim_at"] is not None  # TIDAK terikat ke kegagalan WA
 
 
 def test_cascade_saas_billing_paid_mengaktifkan_subscription(single_tenant):
@@ -394,6 +443,44 @@ def test_webhook_duplikat_paid_saas_billing_melanjutkan_aktivasi_yang_terputus(s
     langganan_sesudah = subscription_db.get_subscription(tenant_id)
     assert langganan_sesudah["package"] == "basic"  # aktivasi yang terputus SEKARANG selesai
     assert langganan_sesudah["periode_selesai"] == "2026-02-01T00:00:00"
+
+
+def test_webhook_duplikat_invoice_lama_tidak_memundurkan_periode_yang_lebih_baru(single_tenant):
+    """BUGFIX (audit payment gateway lanjutan, Temuan #2 billing_webhook):
+    invoice A (lebih lama) diproses LEBIH DULU (periode_selesai jadi P1).
+    Invoice B (lebih baru, mis. perpanjangan siklus berikutnya) diproses
+    SETELAHNYA (periode_selesai diperpanjang jadi P2 > P1) -- SAMA PERSIS
+    perilaku existing (anchor SELALU dibaca fresh dari subscription saat
+    itu, lihat _hitung_periode_baru()), TIDAK diubah.
+
+    Webhook DUPLIKAT utk invoice A yang terlambat tiba (retry provider,
+    mis. Faspay resmi mendokumentasikan retry) harus TETAP di-short-circuit
+    seperti biasa -- periode_selesai subscription (P2, LEBIH BARU dari
+    snapshot invoice A) TIDAK BOLEH ikut mundur ke P1 hanya karena webhook
+    invoice LAMA itu diproses ulang."""
+    tenant_id = single_tenant["tenant_id"]
+    invoice_a = _siapkan_invoice(tenant_id, nominal=150000)
+    transaksi_a = snap_payment_db.buat_transaksi("SAAS_BILLING", tenant_id, 150000,
+                                                  subscription_invoice_id=invoice_a["id"])
+    snap_webhook.terapkan_status_transaksi(transaksi_a, "PAID", sumber="webhook")
+    periode_selesai_p1 = subscription_db.get_subscription(tenant_id)["periode_selesai"]
+
+    paket_basic = billing_db.get_package_by_kode("basic")
+    order_id_b = billing_invoice_db.buat_order_id(tenant_id)
+    invoice_b = billing_invoice_db.buat_invoice(order_id_b, tenant_id, paket_basic)
+    transaksi_b = snap_payment_db.buat_transaksi("SAAS_BILLING", tenant_id, invoice_b["jumlah"],
+                                                  subscription_invoice_id=invoice_b["id"])
+    snap_webhook.terapkan_status_transaksi(transaksi_b, "PAID", sumber="webhook")
+    periode_selesai_p2 = subscription_db.get_subscription(tenant_id)["periode_selesai"]
+    assert periode_selesai_p2 > periode_selesai_p1  # invoice B memperpanjang LEBIH JAUH, SESUAI desain existing
+
+    # Webhook DUPLIKAT invoice A (terlambat/retry provider) -- short-circuit
+    # idempoten SEPERTI BIASA, TAPI (sebelum perbaikan ini) repair cascade
+    # akan memanggil _aktifkan_subscription() dengan snapshot periode LAMA
+    # invoice A (P1) dan MENIMPA periode_selesai yang SUDAH P2.
+    snap_webhook.terapkan_status_transaksi(snap_payment_db.get_transaksi(transaksi_a["id"]), "PAID", sumber="webhook")
+
+    assert subscription_db.get_subscription(tenant_id)["periode_selesai"] == periode_selesai_p2  # TIDAK mundur
 
 
 def test_duplikat_paid_snap_billing_hanya_extend_sekali(single_tenant):

@@ -1783,16 +1783,20 @@ ALTER TABLE bookings ADD COLUMN IF NOT EXISTS notif_suara_dimatikan INTEGER NOT 
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS versi INTEGER NOT NULL DEFAULT 1;
 
 -- BUGFIX audit payment gateway (Temuan #3C, lihat booking_notifikasi_
--- pembayaran_migrasi.py utk penjelasan lengkap jalur SQLite): penanda
--- idempoten pengiriman WA/push konfirmasi pembayaran booking, diklaim CAS
--- (WHERE notifikasi_pembayaran_terkirim_at IS NULL) oleh booking_db.py::
--- verifikasi_pembayaran() -- INDEPENDEN dari transisi status_pembayaran,
--- supaya retry webhook/cascade duplikat bisa melanjutkan pengiriman
--- notifikasi yang sebelumnya gagal terkirim (proses terhenti) tanpa
--- menggandakan transisi status itu sendiri. Backfill baris LAMA ada di
+-- pembayaran_migrasi.py utk penjelasan lengkap jalur SQLite): dua penanda
+-- idempoten TERPISAH (WA dan push, PERMINTAAN Owner "pisahkan status
+-- pengiriman WhatsApp dan push") utk pengiriman notifikasi konfirmasi
+-- pembayaran booking -- masing-masing diklaim CAS (WHERE kolom IS NULL)
+-- DAN ditulis DI DALAM fungsi pengirimnya sendiri (booking_db.py::
+-- _kirim_notifikasi_wa_pembayaran_booking()/_kirim_notifikasi_push_
+-- pembayaran_booking()) SETELAH percobaan pengiriman benar-benar
+-- berjalan (BUKAN sebelum) -- supaya retry webhook/cascade duplikat bisa
+-- melanjutkan pengiriman yang gagal/terhenti (proses mati) tanpa
+-- menggandakan yang sudah berhasil. Backfill baris LAMA ada di
 -- _migrasi_notifikasi_pembayaran_booking() di bawah (dipanggil dari
 -- create_all()), BUKAN di sini.
-ALTER TABLE bookings ADD COLUMN IF NOT EXISTS notifikasi_pembayaran_terkirim_at TEXT;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS notifikasi_wa_pembayaran_terkirim_at TEXT;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS notifikasi_push_pembayaran_terkirim_at TEXT;
 
 -- FITUR BARU Upload Manual Transaksi Hari Ini -> Rekap (PERMINTAAN Owner,
 -- booking_upload_rekap_migrasi.py jalur SQLite): booking yang baru
@@ -2741,18 +2745,23 @@ def _migrasi_upload_rekap(conn):
 def _migrasi_notifikasi_pembayaran_booking(conn):
     """BUGFIX audit payment gateway (Temuan #3C) -- versi PostgreSQL, SAMA
     PERSIS backfill di booking_notifikasi_pembayaran_migrasi.py (jalur
-    SQLite): booking yang SUDAH 'terverifikasi' SEBELUM kolom
-    notifikasi_pembayaran_terkirim_at ada dianggap "sudah pernah dikirim"
-    apa adanya (TIDAK ada cara mengetahui retroaktif apakah pengiriman
-    ASLI-nya sungguh sukses, dan mengirim ulang WA ke SELURUH riwayat
-    booking lama jelas BUKAN perilaku yang diinginkan). TIDAK PERLU flag
-    run-once (beda dari _migrasi_upload_rekap() di atas) -- WHERE di bawah
-    sudah SECARA ALAMI jadi no-op setelah baris pertama kali diisi (kolom
-    tidak lagi NULL), aman dijalankan ulang tiap startup."""
+    SQLite): booking yang SUDAH 'terverifikasi' SEBELUM kedua kolom ini ada
+    dianggap "sudah pernah dikirim" apa adanya (TIDAK ada cara mengetahui
+    retroaktif apakah pengiriman ASLI-nya sungguh sukses, dan mengirim
+    ulang WA/push ke SELURUH riwayat booking lama jelas BUKAN perilaku
+    yang diinginkan). TIDAK PERLU flag run-once (beda dari
+    _migrasi_upload_rekap() di atas) -- WHERE di bawah sudah SECARA ALAMI
+    jadi no-op setelah baris pertama kali diisi (kolom tidak lagi NULL),
+    aman dijalankan ulang tiap startup."""
     conn.execute(
-        "UPDATE bookings SET notifikasi_pembayaran_terkirim_at = pembayaran_diterima_at "
+        "UPDATE bookings SET notifikasi_wa_pembayaran_terkirim_at = pembayaran_diterima_at "
         "WHERE status_pembayaran = 'terverifikasi' AND pembayaran_diterima_at IS NOT NULL "
-        "AND notifikasi_pembayaran_terkirim_at IS NULL"
+        "AND notifikasi_wa_pembayaran_terkirim_at IS NULL"
+    )
+    conn.execute(
+        "UPDATE bookings SET notifikasi_push_pembayaran_terkirim_at = pembayaran_diterima_at "
+        "WHERE status_pembayaran = 'terverifikasi' AND pembayaran_diterima_at IS NOT NULL "
+        "AND notifikasi_push_pembayaran_terkirim_at IS NULL"
     )
 
 
