@@ -299,8 +299,56 @@ def upload_transaksi_hari_ini(user: dict = Depends(require_permission("izin_pos_
     rekap_gabungan_db.upload_transaksi_hari_ini() untuk logika lengkap
     (idempotent, aman dipanggil berkali-kali sehari). `rekap_transaksi_ids`
     dipakai frontend suntik diam-diam ke Rekap (pola SAMA PERSIS payment
-    POS biasa, lihat get_rekap_transaksi_ids())."""
+    POS biasa, lihat get_rekap_transaksi_ids()).
+
+    FITUR BARU Penguncian Upload Rekap (PERMINTAAN Owner): ditolak 422
+    SELAMA masih ada booking "overdue" (menunggu_verifikasi, dibuat sebelum
+    hari ini -- metode manual, lihat booking_db.get_booking_overdue_
+    verifikasi()) -- Kasir/Admin/Owner WAJIB menjawab dialog Ya/Tidak untuk
+    SEMUA booking itu dulu (GET/POST /booking-overdue di bawah) sebelum
+    Upload bisa dipakai lagi, SUPAYA tidak ada kontribusi booking yang
+    terlewat dari Rekap."""
+    overdue = booking_db.get_booking_overdue_verifikasi(user["tenant_id"])
+    if overdue:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Masih ada {len(overdue)} booking yang belum diverifikasi/dibatalkan (overdue). "
+                   "Selesaikan dulu semua booking yang menggantung sebelum Upload.",
+        )
     tanggal = _hari_ini_wib()
     hasil = rekap_gabungan_db.upload_transaksi_hari_ini(user["tenant_id"], tanggal)
     rekap_transaksi_ids = pos_db.get_rekap_transaksi_ids_untuk_barber(tanggal, hasil["barber_ids"])
     return {"ok": True, **hasil, "rekap_transaksi_ids": rekap_transaksi_ids}
+
+
+@router.get("/booking-overdue")
+def booking_overdue_list(user: dict = Depends(require_menu_read("pos"))):
+    """FITUR BARU Penguncian Upload Rekap (PERMINTAAN Owner): daftar booking
+    "overdue" (menunggu_verifikasi, dibuat sebelum hari ini WIB, metode
+    manual) milik tenant ini -- dipakai pages/pos.js untuk menampilkan
+    dialog konfirmasi Ya/Tidak satu per satu SEBELUM layar POS bisa dipakai.
+    Lihat booking_db.get_booking_overdue_verifikasi()."""
+    return booking_db.get_booking_overdue_verifikasi(user["tenant_id"])
+
+
+class ResolveBookingOverdueBody(BaseModel):
+    sudah_bayar: bool
+
+
+@router.post("/booking-overdue/{booking_id}/resolve")
+def booking_overdue_resolve(booking_id: int, body: ResolveBookingOverdueBody,
+                             user: dict = Depends(require_permission("izin_pos_kelola"))):
+    """Jawaban dialog "apakah customer ini sudah membayar [tanggal booking
+    dibuat]?" untuk SATU booking overdue (lihat booking_overdue_list() di
+    atas) -- `sudah_bayar=True` ("Ya") memverifikasi dengan tanggal
+    pembayaran = tanggal booking itu dibuat + langsung masuk Rekap;
+    `sudah_bayar=False` ("Tidak") membatalkan booking (notifikasi WA tetap
+    terkirim). Lihat booking_db.resolve_booking_overdue()."""
+    booking = booking_db.get_booking(booking_id)
+    if booking is None or booking.get("tenant_id") != user.get("tenant_id"):
+        raise HTTPException(status_code=404, detail="Booking tidak ditemukan.")
+    try:
+        hasil = booking_db.resolve_booking_overdue(booking_id, body.sudah_bayar, oleh=user.get("username"))
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    return hasil
