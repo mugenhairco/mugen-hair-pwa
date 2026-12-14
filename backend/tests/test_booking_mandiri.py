@@ -21,6 +21,8 @@ from datetime import timedelta
 
 import booking_db
 import database as db
+import snap_advance_db
+import snap_payment_db
 from booking_db import _hari_ini_wib
 
 _urutan_unik = itertools.count(1)
@@ -243,6 +245,43 @@ def test_endpoint_buat_booking_mandiri_gateway_checkout(single_tenant, monkeypat
     data = r.json()
     assert data["qr_content"] == "00020101QRDATA"
     assert data["status_pembayaran"] == "menunggu_verifikasi"
+
+
+def test_endpoint_buat_booking_mandiri_gateway_qris_snapshot_channel_code(single_tenant, monkeypatch):
+    """BUGFIX (audit payment gateway, Temuan #4): channel_code QRIS yang
+    AKTIF SAAT TRANSAKSI DIBUAT harus tersimpan di baris
+    snap_payment_transactions-nya SENDIRI -- supaya rekonsiliasi transaksi
+    lama nanti (lihat snap_webhook.py::rekonsiliasi_manual()) tidak
+    tiba-tiba memakai channel code config Super Admin yang BERBEDA kalau
+    config itu diganti belakangan."""
+    client, headers, tenant_id = single_tenant["client"], single_tenant["headers"], single_tenant["tenant_id"]
+    booking_db.update_payment_settings(metode_aktif=["gateway"], tenant_id=tenant_id)
+    barber_id, service_id = _siapkan_barber_dan_service(tenant_id)
+    tanggal = (_hari_ini_wib() + timedelta(days=1)).isoformat()
+    snap_advance_db.update_config(qris_channel_code="711")
+
+    monkeypatch.setattr("payment_provider_client.is_enabled", lambda: True)
+    monkeypatch.setattr("payment_provider_client.channel_aktif", lambda: ["qris"])
+    monkeypatch.setattr("payment_provider_client.va_bank_aktif", lambda: {})
+    monkeypatch.setattr("payment_provider_client.buat_transaksi", lambda *a, **k: {
+        "provider_transaction_id": "TX124", "qr_content": "00020101QRDATA2", "qr_url": None,
+        "expired_at": "2026-01-01T23:59:59+07:00", "provider_response": "{}", "channel_code": None,
+    })
+
+    r = client.post("/api/booking/mandiri", json={
+        "barber_id": barber_id, "tanggal": tanggal, "jam_mulai": "12:30", "service_ids": [service_id],
+        "customer_nama": "Walk In Gateway Snapshot", "customer_whatsapp": "081234567890",
+        "metode_pembayaran": "gateway", "channel": "qris",
+    }, headers=headers)
+    assert r.status_code == 200, r.text
+
+    transaksi = snap_payment_db.get_transaksi_by_reference(r.json()["payment_reference"])
+    assert transaksi["channel_code"] == "711"
+
+    # Super Admin ganti config SETELAHNYA -- baris transaksi yang SUDAH
+    # dibuat TIDAK boleh ikut berubah (snapshot, bukan pointer ke config).
+    snap_advance_db.update_config(qris_channel_code="715")
+    assert snap_payment_db.get_transaksi_by_reference(r.json()["payment_reference"])["channel_code"] == "711"
 
 
 def test_endpoint_buat_booking_mandiri_gateway_qris_wajib_wa(single_tenant, monkeypatch):

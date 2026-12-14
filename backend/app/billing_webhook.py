@@ -157,13 +157,42 @@ def _aktifkan_subscription(tenant_id: int, package_kode: str, periode_mulai: str
     pembayaran (lihat _hitung_periode_baru() di atas), dan ini juga yang
     membuat requirement poin 12/13 (un-suspend otomatis setelah bayar,
     anchor tetap dari periode lama) berjalan TANPA kode tambahan: status
-    selalu kembali 'active' di sini, terlepas dari status sebelumnya."""
-    if subscription_db.get_subscription(tenant_id) is None:
+    selalu kembali 'active' di sini, terlepas dari status sebelumnya.
+
+    BUGFIX (audit payment gateway lanjutan, Temuan #2 billing_webhook):
+    `periode_selesai` TIDAK PERNAH ditulis MUNDUR -- dibandingkan dulu
+    dengan tenant_subscriptions.periode_selesai TERSIMPAN SAAT INI
+    (`sub_terkini`, sudah dibaca di atas untuk keputusan create/update).
+    Ini melindungi KHUSUS jalur repair _terapkan_status_invoice() (webhook
+    PAID DUPLIKAT yang melanjutkan aktivasi yang terputus, lihat di sana)
+    -- repair itu memanggil fungsi ini dengan periode_mulai/periode_selesai
+    hasil SNAPSHOT invoice itu SENDIRI (dihitung saat invoice itu PERTAMA
+    diproses) -- snapshot itu BISA SUDAH BASI kalau invoice LAIN milik
+    tenant yang sama sempat dibayar & diproses DI ANTARANYA, memperpanjang
+    periode LEBIH JAUH. Tanpa guard ini, repair utk invoice LAMA yang
+    terlambat diproses bisa menimpa balik periode yang sudah diperpanjang
+    invoice LEBIH BARU. Jalur NORMAL (transisi PERTAMA suatu invoice,
+    _hitung_periode_baru() membaca anchor FRESH dari subscription SAAT ITU,
+    SELALU di bawah lock _kunci_tenant() yang sama) TIDAK PERNAH kena guard
+    ini -- anchor-nya otomatis >= periode_selesai tersimpan karena memang
+    DIHITUNG dari situ, idempotensi & mekanisme perpanjangan existing
+    (billing_periode.tambah_bulan_kalender() dkk) TIDAK disentuh sama
+    sekali."""
+    sub_terkini = subscription_db.get_subscription(tenant_id)
+    if sub_terkini is None:
         subscription_db.create_default_subscription(tenant_id, package=package_kode, status="active")
     else:
         subscription_db.update_package(tenant_id, package_kode)
         subscription_db.update_status(tenant_id, "active")
     if periode_mulai and periode_selesai:
+        periode_selesai_terkini = sub_terkini.get("periode_selesai") if sub_terkini else None
+        if periode_selesai_terkini:
+            try:
+                mundur = datetime.fromisoformat(periode_selesai) < datetime.fromisoformat(periode_selesai_terkini)
+            except (TypeError, ValueError):
+                mundur = False  # tidak bisa dibandingkan -- jangan blokir, fallback aman apa adanya
+            if mundur:
+                return
         subscription_db.set_periode(tenant_id, periode_mulai, periode_selesai)
 
 
@@ -197,6 +226,28 @@ def _terapkan_status_invoice(invoice: dict, status_baru: str, sumber: str,
         # diubah lagi (lihat catatan IDEMPOTEN di docstring modul), TERMASUK
         # TIDAK menambah baris status_log (log hanya mencatat TRANSISI
         # sungguhan, bukan notifikasi yang diam-diam sama).
+        #
+        # BUGFIX (audit payment gateway lanjutan, Temuan #3): PENGECUALIAN
+        # untuk PAID -- worker bisa saja crash SETELAH update_invoice() di
+        # bawah menulis status='paid' TAPI SEBELUM _aktifkan_subscription()/
+        # sales_db.catat_komisi_dari_invoice() sempat jalan, meninggalkan
+        # invoice "paid" tapi subscription TETAP belum aktif/komisi belum
+        # tercatat. Notifikasi PAID BERIKUTNYA (status sama -> short-circuit
+        # ini) SEKARANG mencoba ULANG keduanya -- AMAN dipanggil berkali-kali:
+        # _aktifkan_subscription() menulis periode dari invoice["periode_mulai"/
+        # "periode_selesai"] yang SUDAH tersimpan (nilai SAMA, bukan dihitung
+        # ulang -- tidak menggandakan perpanjangan), dan
+        # catat_komisi_dari_invoice() dijaga UNIQUE(sumber_tabel, sumber_id)
+        # di sales_db.py::_buat_baris_komisi() (IntegrityError -> kembalikan
+        # baris lama, bukan komisi baru). INI pemeriksaan PENYELESAIAN EFEK
+        # SAMPING, TERPISAH dari pemeriksaan TRANSISI status di atas/bawah --
+        # guard status final & CAS update_invoice() TIDAK disentuh.
+        if status_baru == STATUS_PAID:
+            _aktifkan_subscription(invoice["tenant_id"], invoice["package_kode"],
+                                    periode_mulai=invoice.get("periode_mulai"),
+                                    periode_selesai=invoice.get("periode_selesai"))
+            import sales_db
+            sales_db.catat_komisi_dari_invoice(invoice)
         return invoice
 
     if invoice["status"] in STATUS_FINAL:

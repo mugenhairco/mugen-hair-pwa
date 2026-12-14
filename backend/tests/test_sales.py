@@ -284,6 +284,52 @@ def test_lifetime_purchase_bayar_lewat_snap_lalu_webhook_upgrade_tenant_dan_cata
     assert komisi[0]["nominal_komisi"] == 6000000  # 30% dari 20jt
 
 
+def test_lifetime_webhook_duplikat_paid_melanjutkan_upgrade_dan_komisi_yang_terputus(app_client, monkeypatch):
+    """BUGFIX (audit payment gateway lanjutan, Temuan #3B): simulasikan
+    worker crash SETELAH payment_status transaksi Lifetime ditandai 'paid'
+    TAPI SEBELUM subscription_db.update_package/update_status() dan
+    catat_komisi_dari_lifetime() sempat jalan (ditulis LANGSUNG via SQL,
+    BUKAN lewat sales_db.tandai_status_lifetime(), supaya upgrade+komisi
+    belum pernah dipanggil sama sekali). Webhook PAID BERIKUTNYA (duplikat,
+    status SNAP sudah PAID) harus melanjutkan upgrade+komisi yang terputus,
+    BUKAN dilewati hanya karena payment_status sudah final ('paid')."""
+    headers = _buat_superadmin_dan_login(app_client)
+    kode = _buat_sales_via_api(app_client, headers)
+    tenant = tenant_db.get_tenant_by_slug("mugen-hair-co")
+    _aktifkan_snap_lifetime(monkeypatch, va_number="70211112223")
+
+    r = app_client.post("/api/superadmin/sales/lifetime", headers=headers, json={
+        "tenant_id": tenant["id"], "package_kode": "enterprise", "amount": 20000000,
+        "channel": "va", "bank_code": "702", "referral_code_id": kode["id"],
+    })
+    assert r.status_code == 200, r.text
+    purchase = r.json()
+    transaksi = snap_payment_db.get_transaksi_terkini_untuk_lifetime_purchase(purchase["id"])
+
+    # Simulasikan interupsi: payment_status ditandai 'paid' TANPA lewat
+    # tandai_status_lifetime() (upgrade+komisi TIDAK PERNAH dipanggil).
+    with get_conn() as conn:
+        conn.execute("UPDATE tenant_lifetime_purchases SET payment_status = 'paid' WHERE id = ?", (purchase["id"],))
+    snap_payment_db.update_status(transaksi["id"], "PAID", sumber="webhook")
+
+    sub_sebelum = subscription_db.get_subscription(tenant["id"])
+    assert sub_sebelum["status"] != "lifetime"  # BELUM diupgrade -- cascade terputus
+    assert sales_db.list_komisi_by_referral_code(kode["id"]) == []  # komisi BELUM tercatat
+
+    snap_webhook.terapkan_status_transaksi(snap_payment_db.get_transaksi(transaksi["id"]), "PAID", sumber="webhook")
+
+    sub_sesudah = subscription_db.get_subscription(tenant["id"])
+    assert sub_sesudah["status"] == "lifetime"  # upgrade yang terputus SEKARANG selesai
+    assert sub_sesudah["package"] == "enterprise"
+    komisi = sales_db.list_komisi_by_referral_code(kode["id"])
+    assert len(komisi) == 1
+    assert komisi[0]["nominal_komisi"] == 6000000
+
+    # Webhook duplikat SETELAH repair selesai -- tidak menggandakan komisi.
+    snap_webhook.terapkan_status_transaksi(snap_payment_db.get_transaksi(transaksi["id"]), "PAID", sumber="webhook")
+    assert len(sales_db.list_komisi_by_referral_code(kode["id"])) == 1
+
+
 def test_lifetime_purchase_tanpa_referral_tidak_catat_komisi(app_client, monkeypatch):
     headers = _buat_superadmin_dan_login(app_client)
     tenant = tenant_db.get_tenant_by_slug("mugen-hair-co")

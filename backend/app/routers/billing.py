@@ -196,6 +196,27 @@ def _proses_checkout(user: dict, body: CheckoutBody) -> dict:
     if body.channel == "qris" and not (tenant and tenant.get("whatsapp")):
         raise HTTPException(status_code=422, detail="Nomor WhatsApp toko wajib diisi untuk pembayaran QRIS -- lengkapi di Pengaturan.")
 
+    # BUGFIX (audit payment gateway, Temuan #1): kalau invoice PENDING milik
+    # tenant ini masih punya transaksi SNAP yang AMBIGU (status CREATED,
+    # TANPA va_number/provider_transaction_id -- create-transaction
+    # sebelumnya timeout, lihat except GatewayTimeoutError di bawah),
+    # JANGAN buat invoice+transaksi gateway BARU di sini (double checkout
+    # -- Owner klik "Bayar" lagi setelah 502/reload) -- payment_reference
+    # yang SAMA tetap dikembalikan supaya bisa "dilanjutkan" (webhook
+    # terlambat ATAU rekonsiliasi manual yang menyelesaikannya, BUKAN
+    # ditimpa percobaan checkout kedua yang nasibnya juga tidak pasti).
+    for inv in billing_invoice_db.list_invoices(tenant_id=user["tenant_id"]):
+        if inv["status"] != "pending":
+            continue
+        transaksi_ambigu = snap_payment_db.get_transaksi_terkini_untuk_subscription_invoice(inv["id"])
+        if (transaksi_ambigu and transaksi_ambigu["status"] == snap_payment_db.STATUS_CREATED
+                and not transaksi_ambigu.get("va_number") and not transaksi_ambigu.get("provider_transaction_id")):
+            return {
+                **inv, "channel": transaksi_ambigu["channel"], "payment_reference": transaksi_ambigu["payment_reference"],
+                "va_number": None, "channel_code": None, "va_bank_label": None,
+                "qr_url": None, "qr_content": None, "expired_at": None,
+            }
+
     # Migrasi Faspay SNAP Advance: invoice dibuat LEBIH DULU (BUKAN setelah
     # panggilan provider sukses seperti Xpress dulu) -- snap_payment_db.buat_transaksi()
     # butuh subscription_invoice_id yang sudah ada. snap_token/snap_redirect_url
@@ -210,20 +231,56 @@ def _proses_checkout(user: dict, body: CheckoutBody) -> dict:
     jumlah_bulan = {"bulanan": 1, "6bulan": 6, "tahunan": 12}[body.siklus]
     order_id = billing_invoice_db.buat_order_id(user["tenant_id"])
     invoice = billing_invoice_db.buat_invoice(order_id, user["tenant_id"], paket, jumlah_bulan=jumlah_bulan)
+    # BUGFIX (audit payment gateway, Temuan #4) -- lihat catatan lengkap di
+    # routers/booking.py::_checkout_gateway_booking(): snapshot channel_code
+    # QRIS AKTIF SAAT INI ke baris transaksi, supaya rekonsiliasi transaksi
+    # lama nanti pakai channel code saat transaksi dibuat, bukan config
+    # Super Admin terbaru (lihat snap_webhook.py::rekonsiliasi_manual()).
+    channel_code_qris = snap_advance_db.get_config_internal().get("snap_qris_channel_code") \
+        if body.channel == "qris" else None
     row = snap_payment_db.buat_transaksi(
         snap_payment_db.TRANSACTION_TYPE_SAAS_BILLING, user["tenant_id"], paket["harga"],
         subscription_invoice_id=invoice["id"], channel=body.channel,
-        channel_code=body.bank_code if body.channel == "va" else None,
+        channel_code=body.bank_code if body.channel == "va" else channel_code_qris,
     )
     customer_details = {
         "nama": (tenant["nama_barbershop"] if tenant else "Owner")[:128],
         "whatsapp": tenant.get("whatsapp") if tenant else None,
     }
     try:
+        # BUGFIX (audit payment gateway, Temuan #2) -- lihat catatan lengkap
+        # di routers/booking.py::_checkout_gateway_booking(): teruskan
+        # channel_code_qris yang SAMA (sudah disnapshot ke baris DB di
+        # atas) ke payment_provider_client.buat_transaksi(), BUKAN None.
         hasil = payment_provider_client.buat_transaksi(
             body.channel, row["payment_reference"], paket["harga"], customer_details,
-            channel_code=body.bank_code if body.channel == "va" else None,
+            channel_code=body.bank_code if body.channel == "va" else channel_code_qris,
         )
+    except gateway_client_base.GatewayTimeoutError:
+        # BUGFIX (audit payment gateway, Temuan #1) -- lihat catatan
+        # lengkap di routers/booking.py::_checkout_gateway_booking() (pola
+        # SAMA PERSIS, pembanding pos_db.py::buat_transaksi()): timeout
+        # TIDAK berarti Faspay menolak -- JANGAN tandai FAILED/invoice
+        # "denied" di sini, biarkan KEDUANYA tetap non-final supaya webhook
+        # yang terlambat (atau rekonsiliasi manual) tetap bisa
+        # menyelesaikannya dengan benar nanti, bukan ditebak gagal duluan.
+        #
+        # REVISI (audit payment gateway lanjutan, Temuan #1): sebelumnya
+        # melempar HTTPException 502 yang MEMBUANG payment_reference
+        # invoice ini -- padahal invoice+baris SNAP (row, status CREATED)
+        # SUDAH tersimpan. SEKARANG dikembalikan 200 dengan bentuk SAMA
+        # seperti checkout sukses (va_number/qr_* kosong -- frontend SUDAH
+        # menangani field kosong ini apa adanya, lihat
+        # billing_checkout_shared.js/billing.js, TIDAK ADA perubahan UI)
+        # supaya transaksi yang sama bisa "dilanjutkan" (payment_reference
+        # tetap valid utk polling/cek-ulang & utk Faspay mencocokkan
+        # webhook yang mungkin tetap datang) TANPA membuat invoice/
+        # transaksi baru.
+        return {
+            **invoice, "channel": body.channel, "payment_reference": row["payment_reference"],
+            "va_number": None, "channel_code": None, "va_bank_label": None,
+            "qr_url": None, "qr_content": None, "expired_at": None,
+        }
     except gateway_client_base.GatewayError as e:
         snap_payment_db.update_status(row["id"], "FAILED", sumber="create_gagal")
         billing_invoice_db.update_invoice(invoice["id"], status="denied")

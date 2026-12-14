@@ -181,17 +181,30 @@ def test_payment_diterima_tanpa_verifikasi_booking_dulu(single_tenant, monkeypat
 
 
 def test_payment_diterima_idempoten_tidak_timpa_catatan_pertama(single_tenant, monkeypatch):
+    """BUGFIX (audit payment gateway lanjutan, Temuan #3C): mock WA WAJIB
+    dipasang SEBELUM panggilan PERTAMA juga -- SEBELUMNYA dipasang
+    SETELAHNYA, jadi panggilan pertama memakai whatsapp_service ASLI yang
+    GAGAL (token Fonnte belum diisi di lingkungan test). Sejak notifikasi
+    pembayaran dibuat retry-safe (klaim dilepas kalau gagal supaya bisa
+    dicoba ulang, lihat booking_db.py::_kirim_notifikasi_wa_pembayaran_booking()),
+    kegagalan PALSU itu membuat panggilan KEDUA ("klik dobel") di bawah
+    MENCOBA KIRIM LAGI (klaim masih NULL) alih-alih skip -- BUKAN bug baru,
+    pola retry itu memang disengaja, test ini saja yang perlu
+    merepresentasikan panggilan pertama SUKSES (seperti kasus nyata,
+    token Fonnte SELALU terisi di produksi) sebelum menguji "klik dobel
+    SETELAH sukses"."""
     tenant_id = single_tenant["tenant_id"]
     _beri_fitur_whatsapp_reminder(tenant_id)
     booking = _buat_booking(tenant_id, "qris")
-    booking_db.verifikasi_pembayaran(booking["id"], oleh="admin1")
-    tercatat_pertama = booking_db.get_booking(booking["id"])["pembayaran_diterima_at"]
     panggilan = _pasang_penangkap_wa(monkeypatch)
+    booking_db.verifikasi_pembayaran(booking["id"], oleh="admin1")
+    assert len(panggilan) == 1  # panggilan PERTAMA berhasil kirim WA
+    tercatat_pertama = booking_db.get_booking(booking["id"])["pembayaran_diterima_at"]
 
     booking_db.verifikasi_pembayaran(booking["id"], oleh="admin2")  # klik dobel
 
     hasil = booking_db.get_booking(booking["id"])
-    assert len(panggilan) == 0  # TIDAK kirim WA kedua kalinya
+    assert len(panggilan) == 1  # TIDAK kirim WA kedua kalinya
     assert hasil["pembayaran_diterima_oleh"] == "admin1"  # TIDAK ditimpa
     assert hasil["pembayaran_diterima_at"] == tercatat_pertama
 

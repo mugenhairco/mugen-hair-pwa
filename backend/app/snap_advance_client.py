@@ -310,21 +310,31 @@ def inquiry_status_va(payment_reference: str, virtual_account_no: str, channel_c
     return resp["virtualAccountData"]
 
 
-def buat_transaksi_qris(payment_reference: str, amount: int, customer_details: dict = None) -> dict:
+def buat_transaksi_qris(payment_reference: str, amount: int, customer_details: dict = None,
+                         *, channel_code: str = None) -> dict:
     """Generate QRIS -- POST {base}/v1.0/qr/qr-mpm-generate (servis 47,
     dokumen resmi Faspay). `phoneNo` WAJIB per dokumen (beda dari VA yang
     opsional) -- melempar ValueError jelas kalau `customer_details` tidak
     berisi nomor WhatsApp, BUKAN mengirim field kosong ke Faspay.
-    `channelCode` (715=LinkAja QRIS/711=ShopeePay QRIS/842=CIMB QRIS) diambil
-    dari config `snap_qris_channel_code` -- MASIH satu default tunggal (beda
-    dari buat_transaksi_va() yang sekarang multi-bank, channel_code dikirim
-    pemanggil, bukan dibaca dari config)."""
+
+    BUGFIX (audit payment gateway, Temuan #2): `channel_code` SEKARANG
+    parameter opsional -- kalau diisi PEMANGGIL (routers/booking.py/
+    routers/billing.py, yang SUDAH snapshot channel_code QRIS ke DB SAAT
+    checkout dimulai, lihat snap_payment_db.buat_transaksi()), nilai yang
+    SAMA PERSIS itu dipakai untuk `additionalInfo.channelCode` di bawah --
+    TIDAK membaca ulang config.snap_qris_channel_code di tengah proses
+    (yang bisa saja SUDAH diubah Super Admin di antara snapshot & panggilan
+    Faspay ini, membuat snapshot DB tidak lagi cocok dengan yang sungguh
+    dikirim). Kalau TIDAK diisi (pos_db.py, BELUM snapshot -- di luar
+    cakupan perbaikan ini, lihat batasan pengerjaan), fallback baca config
+    SAAT INI seperti sebelumnya -- perilaku POS TIDAK berubah."""
     cfg = snap_advance_db.get_config_internal()
-    _cfg_wajib(cfg, "snap_qris_channel_code", "snap_merchant_id")
-    if cfg["snap_qris_channel_code"] not in snap_advance_db.QRIS_CHANNEL_CODE_VALID:
-        raise core.GatewayNotConfiguredError(
-            f"channelCode QRIS default belum/tidak valid: {cfg['snap_qris_channel_code']!r}."
-        )
+    _cfg_wajib(cfg, "snap_merchant_id")
+    if channel_code is None:
+        _cfg_wajib(cfg, "snap_qris_channel_code")
+        channel_code = cfg["snap_qris_channel_code"]
+    if channel_code not in snap_advance_db.QRIS_CHANNEL_CODE_VALID:
+        raise core.GatewayNotConfiguredError(f"channelCode QRIS belum/tidak valid: {channel_code!r}.")
     customer_details = customer_details or {}
     if not customer_details.get("whatsapp"):
         raise ValueError(
@@ -341,7 +351,7 @@ def buat_transaksi_qris(payment_reference: str, amount: int, customer_details: d
         "additionalInfo": {
             "billDate": ts_now,
             "billDescription": "Pembayaran"[:128],
-            "channelCode": cfg["snap_qris_channel_code"],
+            "channelCode": channel_code,
             "phoneNo": _format_msisdn_62(customer_details["whatsapp"])[:30],
         },
     }
@@ -361,6 +371,7 @@ def buat_transaksi_qris(payment_reference: str, amount: int, customer_details: d
         # (snap_payment_migrasi.py), TIDAK perlu migrasi tambahan.
         "qr_url": resp.get("qrUrl"),
         "qr_content": info.get("qrImageUrl"),
+        "channel_code": channel_code,
         "provider_response": json.dumps(resp),
     }
 

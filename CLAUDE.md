@@ -93,6 +93,7 @@ Setelah melakukan perubahan:
 * Pastikan tidak ada error baru akibat perubahan.
 * Jangan menjalankan full test suite jika tidak diperlukan, kecuali perubahan memiliki dampak luas atau membutuhkan verifikasi menyeluruh.
 * **PERMINTAAN Owner (WAJIB)**: setiap ada perubahan kode (bugfix maupun fitur baru), SELALU tambahkan test baru yang memverifikasi perubahan itu sebelum push -- supaya CI test di GitHub (`pytest` check) tidak failed karena perubahan tidak tercover. Jalankan test baru itu (minimal test file yang relevan, lihat poin di atas) lokal dulu sampai lolos, baru push.
+* **PERMINTAAN Owner (WAJIB)**: cek/verifikasi FULL test suite (lintas banyak file/modul) HARUS lewat CI GitHub (`pytest` check setelah push), BUKAN dijalankan penuh secara lokal di sesi ini -- lokal cukup test file yang relevan langsung dengan perubahan (poin di atas). Jangan jalankan `pytest` tanpa target file/filter tertentu di sesi lokal.
 
 ### 6. Pengecualian
 

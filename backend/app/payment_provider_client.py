@@ -70,14 +70,23 @@ def buat_transaksi(channel: str, payment_reference: str, amount: int, customer_d
     snap_payment_db.catat_hasil_create_transaction(). `channel_code` WAJIB
     diisi kalau channel="va" (bank yang dipilih customer, fitur multi-bank
     VA) -- pemanggil (routers/booking.py & routers/billing.py) WAJIB
-    memvalidasi dulu ke va_bank_aktif() SEBELUM sampai ke sini."""
+    memvalidasi dulu ke va_bank_aktif() SEBELUM sampai ke sini.
+
+    BUGFIX (audit payment gateway, Temuan #2): untuk channel="qris",
+    `channel_code` SEKARANG diteruskan apa adanya (bisa None) ke
+    snap_advance_client.buat_transaksi_qris() -- SATU-SATUNYA titik yang
+    memutuskan fallback ke config kalau kosong (lihat docstring di sana).
+    Pemanggil yang SUDAH snapshot channel_code QRIS ke DB (routers/booking.py/
+    routers/billing.py) WAJIB mengisi parameter ini supaya nilai yang
+    disimpan ke DB SAMA PERSIS dengan yang dikirim ke Faspay."""
     if channel == "va":
         if not channel_code:
             raise ValueError("channel_code (bank VA) wajib diisi untuk channel='va'.")
         return snap_advance_client.buat_transaksi_va(payment_reference, amount, customer_details,
                                                        channel_code=channel_code)
     if channel == "qris":
-        return snap_advance_client.buat_transaksi_qris(payment_reference, amount, customer_details)
+        return snap_advance_client.buat_transaksi_qris(payment_reference, amount, customer_details,
+                                                         channel_code=channel_code)
     if channel == "direct_debit":
         raise snap_advance_client.pending_faspay(
             "Direct Debit checkout",

@@ -46,6 +46,7 @@ _terapkan_status() vs proses_notifikasi()):
    HTTP/signature -- BUKAN lagi karena salah satunya masih PENDING FASPAY."""
 
 import json
+from decimal import Decimal, InvalidOperation
 
 import billing_invoice_db
 import billing_webhook
@@ -102,14 +103,30 @@ def terapkan_status_transaksi(transaksi: dict, status_baru: str, sumber: str,
     untuk SAAS_BILLING, dan di booking_db.py untuk BOOKING -- baris ini
     murni menghindari round-trip update_status()+cascade yang tidak perlu
     untuk kasus duplikat paling umum (retry provider mengirim status yang
-    SAMA berkali-kali), TIDAK mengganti/melemahkan guard yang sudah ada."""
+    SAMA berkali-kali), TIDAK mengganti/melemahkan guard yang sudah ada.
+
+    REVISI (audit payment gateway, Temuan #3): short-circuit duplikat di
+    bawah SEBELUMNYA hanya mencoba ULANG cascade untuk transaction_type
+    POS -- kalau worker crash SETELAH status tersimpan PAID tapi SEBELUM
+    cascade ke booking/invoice SaaS selesai, webhook PAID BERIKUTNYA
+    (status_baru == status lama, masuk short-circuit ini) untuk
+    BOOKING/SAAS_BILLING/LIFETIME_LICENSE dulu LANGSUNG return tanpa
+    mencoba cascade lagi -- booking/invoice itu bisa tertinggal TIDAK
+    PERNAH terverifikasi/aktif walau transaksi SNAP-nya sendiri sudah
+    PAID. Sekarang _cascade() (helper baru di bawah, SATU-SATUNYA titik
+    dispatch per transaction_type, dipakai jalur normal DI BAWAH juga)
+    dicoba ulang untuk SEMUA transaction_type, bukan cuma POS -- aman
+    karena _cascade_booking()/_cascade_saas_billing()/
+    _cascade_lifetime_license()/_cascade_pos() SEMUANYA sudah idempoten
+    (masing-masing CAS/pengecekan status "sudah sama" sendiri, lihat
+    docstring tiap fungsi -- TIDAK PERNAH menggandakan aktivasi/efek)."""
     if transaksi["status"] == status_baru:
-        # A worker may have crashed after persisting the gateway status but
-        # before cascading it to POS. POS transitions are idempotent.
-        if (transaksi["transaction_type"] == snap_payment_db.TRANSACTION_TYPE_POS
-                and status_baru in (snap_payment_db.STATUS_PAID, snap_payment_db.STATUS_FAILED,
-                                    snap_payment_db.STATUS_EXPIRED, snap_payment_db.STATUS_CANCELLED)):
-            _cascade_pos(transaksi["pos_transaksi_id"], status_baru)
+        # Worker bisa saja crash SETELAH status tersimpan tapi SEBELUM
+        # cascade ke domainnya selesai -- transisi cascade SEMUA domain
+        # sudah idempoten, aman dicoba ulang di sini.
+        if status_baru in (snap_payment_db.STATUS_PAID, snap_payment_db.STATUS_FAILED,
+                            snap_payment_db.STATUS_EXPIRED, snap_payment_db.STATUS_CANCELLED):
+            _cascade(transaksi, status_baru, sumber)
         return transaksi
 
     transaksi_setelah = snap_payment_db.update_status(
@@ -124,6 +141,15 @@ def terapkan_status_transaksi(transaksi: dict, status_baru: str, sumber: str,
         # #6: "Booking tetap hanya sekali dianggap PAID").
         return transaksi_setelah
 
+    _cascade(transaksi, status_baru, sumber)
+    return snap_payment_db.get_transaksi(transaksi["id"])
+
+
+def _cascade(transaksi: dict, status_baru: str, sumber: str) -> None:
+    """Dispatch cascade per transaction_type -- SATU titik dipakai jalur
+    normal DAN perbaikan duplikat PAID/terputus di terapkan_status_transaksi()
+    di atas (REVISI audit payment gateway, Temuan #3), supaya KEDUANYA
+    PERSIS sama logikanya, tidak ada cabang kedua yang bisa drift."""
     if transaksi["transaction_type"] == snap_payment_db.TRANSACTION_TYPE_BOOKING:
         _cascade_booking(transaksi["booking_id"], status_baru)
     elif transaksi["transaction_type"] == snap_payment_db.TRANSACTION_TYPE_SAAS_BILLING:
@@ -132,8 +158,6 @@ def terapkan_status_transaksi(transaksi: dict, status_baru: str, sumber: str,
         _cascade_lifetime_license(transaksi["lifetime_purchase_id"], status_baru)
     elif transaksi["transaction_type"] == snap_payment_db.TRANSACTION_TYPE_POS:
         _cascade_pos(transaksi["pos_transaksi_id"], status_baru)
-
-    return snap_payment_db.get_transaksi(transaksi["id"])
 
 
 def _cascade_booking(booking_id: int, status_baru: str):
@@ -281,7 +305,7 @@ def _ekstrak_notifikasi(payload: dict, jenis: str) -> tuple:
             payload.get("latestTransactionStatus"), info.get("paymentDate"))
 
 
-def _ekstrak_amount(payload: dict, jenis: str) -> int | None:
+def _ekstrak_amount(payload: dict, jenis: str) -> tuple[int | None, str | None]:
     """BUGFIX KEAMANAN (audit "susuri menyeluruh" -- "SNAP webhook tidak
     cocokkan nominal pembayaran"): webhook Xpress lama (booking_gateway_webhook.py/
     billing_webhook.py) SELALU mencocokkan `bill_total` dari payload dengan
@@ -294,22 +318,45 @@ def _ekstrak_amount(payload: dict, jenis: str) -> int | None:
 
     Nama field BEDA per jenis (lihat _ekstrak_notifikasi() di atas untuk
     pola serupa): `paidAmount` untuk VA, `amount` untuk QRIS/Direct Debit,
-    keduanya berbentuk {"value": "...", "currency": "IDR"}. Return None
-    (BUKAN 0) kalau field ini tidak dikirim sama sekali ATAU bentuknya
-    tidak bisa diparsing sebagai angka -- SENGAJA tidak menolak notifikasi
-    semata-mata karena field ini kosong (beberapa notifikasi, mis. status
-    non-final, tidak selalu menyertakannya), caller HANYA membandingkan
-    kalau nilainya benar-benar ada."""
+    keduanya berbentuk {"value": "...", "currency": "IDR"}. Return
+    (None, None) (BUKAN (0, None)) kalau field ini tidak dikirim sama
+    sekali ATAU bentuknya tidak bisa diparsing sebagai angka -- SENGAJA
+    tidak menolak notifikasi semata-mata karena field ini kosong (beberapa
+    notifikasi, mis. status non-final, tidak selalu menyertakannya).
+
+    REVISI (audit payment gateway, Temuan #2): dulu caller HANYA
+    membandingkan nominal kalau nilainya benar-benar ada (status PAID
+    dengan nominal kosong/tidak valid LOLOS tanpa validasi sama sekali) --
+    sekarang `currency` JUGA diekstrak (dulu tidak pernah dibaca walau
+    sudah ada di docstring), dan proses_notifikasi() di bawah MEWAJIBKAN
+    keduanya valid+cocok KHUSUS status PAID (lihat di sana) -- status
+    non-final TETAP permisif seperti sebelumnya.
+
+    BUGFIX (audit payment gateway lanjutan, Temuan #4): dulu memakai
+    `round(float(nilai))` -- float BUKAN representasi presisi untuk
+    nominal desimal (mis. "99999.6" bisa jadi genap/ganjil tergantung
+    representasi biner-nya), dan round() MEMBULATKAN nominal pecahan jadi
+    bilangan bulat yang BISA KEBETULAN cocok dengan nominal transaksi yang
+    SEBENARNYA BEDA (mis. transaksi 100000, payload "99999.6" dibulatkan
+    jadi 100000 -> LOLOS validasi padahal nominal sungguhan BEDA). IDR
+    TIDAK PUNYA pecahan sama sekali -- nominal pecahan APA PUN SEKARANG
+    ditolak TEGAS (diperlakukan sama seperti nilai tidak valid/tidak bisa
+    diparsing, BUKAN dibulatkan) lewat Decimal (presisi EXACT dari string
+    payload, bukan biner float) + pengecekan `to_integral_value()`."""
     field = payload.get("paidAmount") if jenis == "va" else payload.get("amount")
     if not isinstance(field, dict):
-        return None
+        return None, None
+    currency = field.get("currency")
     nilai = field.get("value")
     if nilai is None:
-        return None
+        return None, currency
     try:
-        return round(float(nilai))
-    except (TypeError, ValueError):
-        return None
+        desimal = Decimal(str(nilai))
+    except (InvalidOperation, ValueError, TypeError):
+        return None, currency
+    if desimal != desimal.to_integral_value():
+        return None, currency  # nominal pecahan -- TOLAK, JANGAN dibulatkan
+    return int(desimal), currency
 
 
 def balas_notifikasi(jenis: str, payload: dict) -> dict:
@@ -365,13 +412,6 @@ def proses_notifikasi(raw_body: str, signature_header: str, timestamp_header: st
     transaksi = snap_payment_db.get_transaksi_by_reference(payment_reference)
     if transaksi is None:
         raise ValueError(f"payment_reference tidak dikenal: {payment_reference}")
-    # BUGFIX KEAMANAN -- lihat docstring _ekstrak_amount() di atas.
-    nominal_payload = _ekstrak_amount(payload, jenis)
-    if nominal_payload is not None and nominal_payload != int(transaksi["amount"]):
-        raise ValueError(
-            f"Nominal pembayaran dari Faspay tidak cocok dengan transaksi "
-            f"(payload={nominal_payload}, transaksi={transaksi['amount']})."
-        )
     # BUGFIX (audit "susuri menyeluruh" -- "status catatan webhook keliru"):
     # SEBELUMNYA catat_webhook_diterima(berhasil=True) ditulis SEBELUM
     # _map_latest_transaction_status() -- untuk kode "04" (Refund) atau
@@ -379,9 +419,38 @@ def proses_notifikasi(raw_body: str, signature_header: str, timestamp_header: st
     # dibalas 400), TAPI kolom audit webhook_processing_status TETAP
     # tercatat "diterima_sukses", menyesatkan saat troubleshooting.
     # Dipindah ke SETELAH mapping status berhasil (dan setelah cek nominal
-    # di atas) -- notifikasi yang DITOLAK sekarang TIDAK tercatat sebagai
-    # "diterima_sukses" sama sekali.
+    # di bawah) -- notifikasi yang DITOLAK sekarang TIDAK tercatat sebagai
+    # "diterima_sukses" sama sekali. Dipindah LEBIH AWAL (SEBELUM cek
+    # nominal, dulu SESUDAH) -- Temuan #2 butuh tahu status_baru DULU
+    # untuk menentukan seberapa ketat validasi nominal di bawah.
     status_baru = _map_latest_transaction_status(status_code)
+    # BUGFIX KEAMANAN -- lihat docstring _ekstrak_amount() di atas.
+    nominal_payload, currency_payload = _ekstrak_amount(payload, jenis)
+    if status_baru == snap_payment_db.STATUS_PAID:
+        # REVISI (audit payment gateway, Temuan #2): notifikasi PAID WAJIB
+        # membawa nominal+currency yang valid DAN cocok -- BEDA dari status
+        # non-final (PENDING dkk) di cabang else di bawah, yang boleh
+        # tidak menyertakan field ini sama sekali (lihat docstring
+        # _ekstrak_amount()). Tanpa pengetatan ini, notifikasi PAID dengan
+        # nominal kosong/tidak valid/mata uang bukan IDR lolos tanpa
+        # validasi apa pun, transaksi tetap dianggap lunas PENUH.
+        if nominal_payload is None:
+            raise ValueError("Notifikasi PAID dari Faspay tanpa nominal pembayaran yang valid -- ditolak.")
+        if currency_payload != "IDR":
+            raise ValueError(f"Notifikasi PAID dari Faspay dengan mata uang bukan IDR ({currency_payload!r}) -- ditolak.")
+        if nominal_payload != int(transaksi["amount"]):
+            raise ValueError(
+                f"Nominal pembayaran dari Faspay tidak cocok dengan transaksi "
+                f"(payload={nominal_payload}, transaksi={transaksi['amount']})."
+            )
+    elif nominal_payload is not None and nominal_payload != int(transaksi["amount"]):
+        # Status non-final yang KEBETULAN menyertakan nominal -- tetap
+        # divalidasi kalau ada (perilaku lama, dipertahankan), tapi tidak
+        # diwajibkan seperti PAID di atas.
+        raise ValueError(
+            f"Nominal pembayaran dari Faspay tidak cocok dengan transaksi "
+            f"(payload={nominal_payload}, transaksi={transaksi['amount']})."
+        )
     snap_payment_db.catat_webhook_diterima(transaksi["id"], raw_body, berhasil=True)
     return terapkan_status_transaksi(transaksi, status_baru, sumber="webhook",
                                       provider_transaction_id=provider_transaction_id, paid_at=paid_at)
@@ -413,7 +482,18 @@ def rekonsiliasi_manual(transaksi_id: int, tenant_id: int) -> dict:
         return terapkan_status_transaksi(transaksi, transaksi["status"], sumber="rekonsiliasi_manual")
 
     if transaksi["channel"] == "va":
-        if transaksi["transaction_type"] == snap_payment_db.TRANSACTION_TYPE_POS and not transaksi.get("va_number"):
+        # BUGFIX (audit payment gateway lanjutan, Temuan #1): guard ini
+        # SEBELUMNYA hanya berlaku untuk TRANSACTION_TYPE_POS -- untuk
+        # BOOKING/SAAS_BILLING yang create-transaction-nya TIMEOUT
+        # (va_number TIDAK PERNAH tersimpan, lihat routers/booking.py::
+        # _checkout_gateway_booking()/routers/billing.py::_proses_checkout()),
+        # kode di bawah akan memanggil virtual_account_no[:8] dengan
+        # va_number=None dan CRASH (TypeError), BUKAN error yang jelas.
+        # Inquiry Status VA Faspay (dokumen resmi, lihat
+        # snap_advance_client.py::inquiry_status_va()) WAJIB virtualAccountNo
+        # -- TIDAK ADA cara mengecek status tanpanya -- jadi guard ini
+        # SEKARANG berlaku untuk SEMUA transaction_type, bukan cuma POS.
+        if not transaksi.get("va_number"):
             raise ValueError("Nomor VA belum tersedia; status pembayaran tidak dapat diperiksa otomatis. Hubungi operator.")
         # Fitur multi-bank VA: channel_code WAJIB dari baris transaksi ini
         # SENDIRI (bank yang benar-benar dipakai saat dibuat), BUKAN config
@@ -429,13 +509,30 @@ def rekonsiliasi_manual(transaksi_id: int, tenant_id: int) -> dict:
         # webhook notifikasi, beda respons/beda endpoint).
         status_baru = _map_payment_flag_status(hasil_provider.get("paymentFlagStatus"))
     elif transaksi["channel"] == "qris":
-        if transaksi["transaction_type"] == snap_payment_db.TRANSACTION_TYPE_POS and not transaksi.get("provider_transaction_id"):
+        # BUGFIX (audit payment gateway lanjutan, Temuan #1): sama seperti
+        # cabang VA di atas -- guard ini SEKARANG berlaku untuk SEMUA
+        # transaction_type (bukan cuma POS). Query Payment QRIS Faspay
+        # (dokumen resmi, snap_advance_client.py::query_payment_qris())
+        # WAJIB originalReferenceNo (provider_transaction_id) -- TIDAK ADA
+        # cara mengecek status QRIS yang create-transaction-nya timeout
+        # (provider_transaction_id TIDAK PERNAH tersimpan) hanya dengan
+        # payment_reference saja.
+        if not transaksi.get("provider_transaction_id"):
             raise ValueError("Referensi provider belum tersedia; status pembayaran tidak dapat diperiksa otomatis. Hubungi operator.")
-        cfg = snap_advance_db.get_config_internal()
+        # BUGFIX (audit payment gateway, Temuan #4): channel_code QRIS
+        # WAJIB dari baris transaksi ini SENDIRI (snapshot saat transaksi
+        # dibuat, lihat routers/booking.py::_checkout_gateway_booking() dan
+        # routers/billing.py::_proses_checkout()), BUKAN config Super Admin
+        # SAAT INI -- pola SAMA PERSIS cabang VA di atas. Fallback ke config
+        # Super Admin HANYA untuk baris lama (dibuat SEBELUM perbaikan ini,
+        # channel_code masih NULL) supaya transaksi QRIS lama tetap bisa
+        # direkonsiliasi, bukan tiba-tiba error.
+        channel_code_qris = transaksi.get("channel_code") \
+            or snap_advance_db.get_config_internal()["snap_qris_channel_code"]
         hasil_provider = snap_advance_client.cek_status_transaksi(
             transaksi["payment_reference"], channel="qris",
             original_reference_no=transaksi["provider_transaction_id"],
-            channel_code=cfg["snap_qris_channel_code"],
+            channel_code=channel_code_qris,
         )
         status_code = hasil_provider.get("latestTransactionStatus")
         status_baru = _map_latest_transaction_status(status_code)

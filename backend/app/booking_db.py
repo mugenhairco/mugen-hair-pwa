@@ -1098,7 +1098,7 @@ def _jalankan_di_belakang(fn, *args):
     threading.Thread(target=fn, args=args, daemon=True).start()
 
 
-def _kirim_notifikasi_wa_booking(booking: dict, jenis: str):
+def _kirim_notifikasi_wa_booking(booking: dict, jenis: str) -> bool:
     """FITUR Notifikasi WhatsApp Otomatis Booking: dipanggil dari
     buat_booking()/verifikasi_pembayaran()/batalkan_booking() di bawah --
     "best effort", TIDAK PERNAH melempar exception maupun menggagalkan
@@ -1109,6 +1109,16 @@ def _kirim_notifikasi_wa_booking(booking: dict, jenis: str):
     pesan diambil dari template CUSTOM milik tenant kalau Owner sudah
     mengaturnya lewat Setting > WhatsApp, kalau belum fallback ke
     whatsapp_templates.DEFAULT_TEMPLATES (lihat render()).
+
+    BUGFIX (audit payment gateway lanjutan, Temuan #3C -- revisi): return
+    value (`bool`) BARU ditambahkan -- dipakai KHUSUS
+    _kirim_notifikasi_wa_pembayaran_booking() di bawah (penanda idempoten
+    notifikasi konfirmasi pembayaran) untuk tahu apakah pengiriman
+    SUNGGUHAN terkonfirmasi berhasil (True) atau tidak (False, TERMASUK
+    kalau digerbang/tidak berlaku -- caller yang keduanya BUTUH tahu).
+    Pemanggil LAMA (buat_booking()/batalkan_booking(), dipanggil lewat
+    _jalankan_di_belakang() yang mengabaikan return value) TIDAK terdampak
+    sama sekali.
 
     Feature Gating "whatsapp_reminder" (AUDIT "fitur hardcode di
     Superadmin"): SATU pengecualian sengaja dari aturan "business logic
@@ -1153,14 +1163,14 @@ def _kirim_notifikasi_wa_booking(booking: dict, jenis: str):
         metode = booking.get("metode_pembayaran")
         is_qris = metode == "qris" or (metode == "gateway" and booking.get("gateway_channel") == "qris")
         if jenis not in ("reminder_qris", "reminder_gateway", "konfirmasi_pembayaran", "pembatalan") or not is_qris:
-            return
+            return False
     tenant_id = booking.get("tenant_id")
     import feature_access  # import lokal: hindari import siklik (feature_access.py -> database.py)
     # REVISI Work #2 (Superadmin Package Permission Tree): kode fitur
     # "whatsapp_reminder" tersendiri DIHAPUS -- diwakili root key pohon
     # yang sama dipakai Role (izin_whatsapp_lihat, lihat permissions.py).
     if tenant_id is None or not feature_access.tenant_has_menu_access(tenant_id, "izin_whatsapp_lihat"):
-        return
+        return False
     try:
         nama_toko = pengaturan_identitas.get_identitas(tenant_id=tenant_id).get("nama_barbershop") or "Kami"
         template_text = whatsapp_service.get_templates(tenant_id=tenant_id).get(jenis)
@@ -1229,8 +1239,10 @@ def _kirim_notifikasi_wa_booking(booking: dict, jenis: str):
             except Exception as e:
                 logger.error("Gagal menyimpan notifikasi booking #%s ke Live Chat: %s: %s",
                              booking.get("id"), type(e).__name__, e)
+        return terkirim
     except Exception as e:
         logger.error("Notifikasi WhatsApp booking #%s GAGAL disiapkan: %s: %s", booking.get("id"), type(e).__name__, e)
+        return False
 
 
 def _kirim_notifikasi_push_booking_baru(booking: dict):
@@ -1324,6 +1336,84 @@ def _kirim_notifikasi_push_booking_berubah(booking: dict, judul: str, deskripsi:
     except Exception as e:
         logger.error("Notifikasi push booking_berubah #%s GAGAL disiapkan: %s: %s",
                       booking.get("id"), type(e).__name__, e)
+
+
+def _kirim_notifikasi_wa_pembayaran_booking(booking_id: int):
+    """BUGFIX (audit payment gateway lanjutan, Temuan #3C -- REVISI): titik
+    SATU-SATUNYA yang boleh menulis notifikasi_wa_pembayaran_terkirim_at --
+    dipanggil LEWAT _jalankan_di_belakang() dari verifikasi_pembayaran()
+    SETIAP kali (bukan cuma transisi pertama), dan fungsi INI SENDIRI yang
+    memutuskan perlu kirim atau tidak berdasarkan state TERBARU di DB
+    (bukan snapshot booking basi dari closure pemanggil).
+
+    Klaim (CAS `WHERE notifikasi_wa_pembayaran_terkirim_at IS NULL`) DAN
+    percobaan pengiriman terjadi DI DALAM fungsi yang SAMA, berurutan --
+    beda dari revisi sebelumnya yang menulis klaim di verifikasi_pembayaran()
+    SEBELUM memanggil fungsi pengirim sama sekali (celah: proses mati
+    tepat setelah klaim tertulis tapi SEBELUM thread pengirim sempat
+    jalan -- notifikasi hilang selamanya, retry berikutnya mengira sudah
+    terkirim). Sekarang:
+    - Kalau proses mati SEBELUM fungsi ini sempat dipanggil/jalan sama
+      sekali (restart Render dkk) -- kolom TETAP NULL, retry berikutnya
+      (webhook/cascade duplikat) memanggil fungsi ini lagi dan BENAR-BENAR
+      mencoba kirim.
+    - Kalau klaim berhasil TAPI pengiriman gagal (whatsapp_service.
+      kirim_whatsapp_dengan_id() return False -- Fonnte menolak/token
+      kosong/dll) -- klaim DILEPAS (dikembalikan NULL) supaya retry
+      berikutnya mencoba lagi, BUKAN dianggap selesai selamanya.
+    - Kalau klaim GAGAL (sudah ada baris lain yang mengklaim/berhasil
+      lebih dulu) -- fungsi ini berhenti tanpa mengirim apa pun, mencegah
+      WA terkirim dobel ke customer."""
+    booking = get_booking(booking_id)
+    if booking is None or booking["status_pembayaran"] != "terverifikasi":
+        return
+    now = datetime.now().isoformat(timespec="seconds")
+    with get_conn() as conn:
+        cur = conn.execute(
+            "UPDATE bookings SET notifikasi_wa_pembayaran_terkirim_at = ? "
+            "WHERE id = ? AND notifikasi_wa_pembayaran_terkirim_at IS NULL",
+            (now, booking_id),
+        )
+        menang_klaim = cur.rowcount > 0
+    if not menang_klaim:
+        return
+    terkirim = _kirim_notifikasi_wa_booking(booking, "konfirmasi_pembayaran")
+    if not terkirim:
+        with get_conn() as conn:
+            conn.execute(
+                "UPDATE bookings SET notifikasi_wa_pembayaran_terkirim_at = NULL "
+                "WHERE id = ? AND notifikasi_wa_pembayaran_terkirim_at = ?",
+                (booking_id, now),
+            )
+
+
+def _kirim_notifikasi_push_pembayaran_booking(booking_id: int):
+    """Padanan push dari _kirim_notifikasi_wa_pembayaran_booking() di atas
+    (lihat docstring itu untuk alasan lengkap pola klaim+kirim+lepas-kalau-
+    gagal) -- kolom TERPISAH (notifikasi_push_pembayaran_terkirim_at),
+    sengaja TIDAK terikat ke keberhasilan WA sama sekali (satu gagal tidak
+    boleh menahan yang lain, SESUAI permintaan Owner "pisahkan status WA
+    dan push").
+
+    _kirim_notifikasi_push_booking_berubah() sendiri TIDAK PERNAH melempar
+    (semua exception sudah ditangkap di dalamnya, lihat docstring-nya) --
+    jumlah penerima 0 (belum ada yang subscribe push) dianggap SUKSES
+    (percobaan sudah selesai dijalankan, BUKAN kegagalan yang perlu dicoba
+    ulang -- beda dari WA yang kegagalannya genuinely bisa diulang)."""
+    booking = get_booking(booking_id)
+    if booking is None or booking["status_pembayaran"] != "terverifikasi":
+        return
+    now = datetime.now().isoformat(timespec="seconds")
+    with get_conn() as conn:
+        cur = conn.execute(
+            "UPDATE bookings SET notifikasi_push_pembayaran_terkirim_at = ? "
+            "WHERE id = ? AND notifikasi_push_pembayaran_terkirim_at IS NULL",
+            (now, booking_id),
+        )
+        menang_klaim = cur.rowcount > 0
+    if not menang_klaim:
+        return
+    _kirim_notifikasi_push_booking_berubah(booking, "Booking Terverifikasi", "pembayaran terverifikasi")
 
 
 # FITUR Sinkronisasi Booking -> Rekap (PERMINTAAN Owner): sejak modul ini
@@ -1934,13 +2024,32 @@ def batalkan_booking_gateway_kedaluwarsa(tenant_id: int = None, barber_id: int =
          setiap kunjungan ke halaman booking publik toko itu (apa pun
          yang dilakukan pengunjungnya setelah itu).
       3. Endpoint publik khusus saat countdown di layar customer SENDIRI
-         habis -- scoped SATU payment_reference saja (paling presisi)."""
+         habis -- scoped SATU payment_reference saja (paling presisi).
+
+    BUGFIX (audit payment gateway, Temuan #1): request create-transaction
+    yang TIMEOUT (routers/booking.py::_checkout_gateway_booking(),
+    GatewayTimeoutError) meninggalkan baris SNAP tetap berstatus CREATED
+    TANPA va_number/provider_transaction_id -- hasilnya GENUINELY ambigu
+    (Faspay mungkin SUDAH memproses, kita cuma tidak sempat membaca
+    responsnya; TIDAK ADA cara inquiry status ke Faspay tanpa salah satu
+    identifier itu, lihat snap_advance_client.py::inquiry_status_va()/
+    query_payment_qris() -- KEDUANYA mewajibkan identifier dari respons
+    create yang belum pernah kita terima). Baris seperti ini DIKECUALIKAN
+    dari sapuan kedaluwarsa otomatis di bawah (`AND (s.va_number IS NOT
+    NULL OR s.provider_transaction_id IS NOT NULL)`) -- booking TIDAK
+    dibatalkan hanya karena status request gateway-nya belum diketahui,
+    hanya webhook terlambat (atau pembatalan manual Admin) yang bisa
+    menyelesaikannya. Baris PENDING normal (va_number/provider_transaction_id
+    SUDAH terisi, customer sungguh belum bayar dalam waktu yang diberikan)
+    TETAP kedaluwarsa seperti biasa -- TIDAK ADA perubahan perilaku untuk
+    kasus itu."""
     import snap_webhook  # import lokal: hindari import siklik (snap_webhook -> booking_db)
     batas = (datetime.now() - timedelta(minutes=GATEWAY_EXPIRE_MENIT)).isoformat(timespec="seconds")
     q = ("SELECT s.id AS snap_id FROM snap_payment_transactions s "
          "JOIN bookings b ON b.id = s.booking_id "
          "WHERE s.transaction_type = ? AND s.status IN (?, ?) AND s.created_at < ? "
-         "AND b.status_booking = 'aktif'")
+         "AND b.status_booking = 'aktif' "
+         "AND (s.va_number IS NOT NULL OR s.provider_transaction_id IS NOT NULL)")
     params = [snap_payment_db.TRANSACTION_TYPE_BOOKING, snap_payment_db.STATUS_CREATED,
               snap_payment_db.STATUS_PENDING, batas]
     if tenant_id is not None:
@@ -2074,9 +2183,17 @@ def verifikasi_pembayaran(booking_id: int, oleh: str = None):
     "belum terverifikasi" SEBELUM salah satu sempat menulis -> KEDUANYA
     lolos & mengirim WA "konfirmasi_pembayaran" ke customer. Sekarang UPDATE
     bersyarat `AND status_pembayaran != 'terverifikasi'` (CAS, pola SAMA
-    booking_gateway_db.update_status()) -- cur.rowcount menentukan SIAPA
-    yang benar-benar melakukan transisi ini (menang_klaim), BUKAN hasil baca
-    sebelumnya -- HANYA pemenang klaim yang mengirim WA."""
+    booking_gateway_db.update_status()) -- transisi status INI sendiri
+    tetap hanya terjadi sekali dengan cara ini.
+
+    REVISI (audit payment gateway lanjutan, Temuan #3C): klaim pengiriman
+    WA/push TIDAK LAGI digabung dengan CAS transisi status di atas --
+    lihat _kirim_notifikasi_wa_pembayaran_booking()/
+    _kirim_notifikasi_push_pembayaran_booking() di bawah untuk klaim CAS
+    TERPISAH masing-masing (independen dari menang/kalahnya transisi
+    status ini), supaya notifikasi yang gagal/terhenti tetap bisa dicoba
+    ulang oleh retry berikutnya tanpa terikat pada transisi status yang
+    cuma terjadi sekali."""
     # BUGFIX (lock _kunci_booking, lihat catatan panjang di definisinya):
     # bungkus SELURUH baca-cek-tulis di bawah supaya tidak interleave
     # dengan batalkan_booking()/reschedule_booking() untuk booking_id yang
@@ -2089,14 +2206,13 @@ def verifikasi_pembayaran(booking_id: int, oleh: str = None):
             raise ValueError("Booking ini sudah dibatalkan.")
         now = datetime.now().isoformat(timespec="seconds")
         with get_conn() as conn:
-            cur = conn.execute(
+            conn.execute(
                 # FITUR Anti Stale-Push Booking List -- lihat catatan di
                 # batalkan_booking()/booking_versi_migrasi.py.
                 "UPDATE bookings SET status_pembayaran = 'terverifikasi', pembayaran_diterima_at = ?, "
                 "pembayaran_diterima_oleh = ?, versi = versi + 1 WHERE id = ? AND status_pembayaran != 'terverifikasi'",
                 (now, (oleh or "").strip() or None, booking_id),
             )
-            menang_klaim = cur.rowcount > 0
     # REVISI Upload Manual Transaksi Hari Ini -> Rekap (PERMINTAAN Owner):
     # panggilan rebuild_transaksi_pos_booking_barber_hari() yang SEBELUMNYA
     # ada di sini (dipicu SETIAP kali booking ini terverifikasi, termasuk
@@ -2107,12 +2223,26 @@ def verifikasi_pembayaran(booking_id: int, oleh: str = None):
     # ::upload_transaksi_hari_ini(). Booking ini TETAP langsung tampil di
     # tab itu (pos_db.get_transaksi_hari_ini() baca langsung dari bookings,
     # tidak bergantung pada rebuild ini).
-    if menang_klaim:
-        _jalankan_di_belakang(_kirim_notifikasi_wa_booking, get_booking(booking_id), "konfirmasi_pembayaran")
-        # FITUR Auto-Refresh Booking List via Push -- lihat catatan di
-        # batalkan_booking()/_kirim_notifikasi_push_booking_berubah().
-        _jalankan_di_belakang(_kirim_notifikasi_push_booking_berubah, get_booking(booking_id),
-                               "Booking Terverifikasi", "pembayaran terverifikasi")
+    #
+    # BUGFIX (audit payment gateway lanjutan, Temuan #3C -- REVISI): dua
+    # notifikasi (WA & push) dipisah TOTAL -- masing-masing punya kolom
+    # penanda sendiri (notifikasi_wa_pembayaran_terkirim_at/
+    # notifikasi_push_pembayaran_terkirim_at), dan KEDUANYA diklaim+ditulis
+    # DI DALAM fungsi pengirimnya sendiri (_kirim_notifikasi_wa_pembayaran_
+    # booking()/_kirim_notifikasi_push_pembayaran_booking() di bawah) --
+    # SETELAH percobaan pengiriman benar-benar berjalan (bukan SEBELUM,
+    # seperti revisi sebelumnya yang menulis klaim di sini duluan). Dipanggil
+    # SELALU (bukan hanya saat menang_klaim) -- fungsi pengirim membaca
+    # status TERBARU dari DB sendiri dan skip diam-diam kalau sudah terkirim,
+    # jadi retry duplikat (webhook/cascade) aman memanggil ulang: kalau
+    # percobaan sebelumnya gagal ATAU proses terhenti (restart Render)
+    # sebelum sempat jalan sama sekali, percobaan BERIKUTNYA benar-benar
+    # mencoba lagi -- TIDAK dianggap selesai hanya karena status booking
+    # sudah 'terverifikasi'.
+    _jalankan_di_belakang(_kirim_notifikasi_wa_pembayaran_booking, booking_id)
+    # FITUR Auto-Refresh Booking List via Push -- lihat catatan di
+    # batalkan_booking()/_kirim_notifikasi_push_booking_berubah().
+    _jalankan_di_belakang(_kirim_notifikasi_push_pembayaran_booking, booking_id)
 
 
 def terima_booking(booking_id: int, oleh: str = None):

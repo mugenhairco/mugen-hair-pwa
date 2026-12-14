@@ -64,6 +64,12 @@ def _aktifkan_billing_gateway_mock(monkeypatch, redirect="https://example.test/c
 # assert nilai spesifik; `gagal` bikin payment_provider_client.buat_transaksi()
 # melempar GatewayError (padanan status_code>=400 di atas).
 def _aktifkan_snap_billing(monkeypatch, va_number="70212345678901", gagal=False):
+    """`gagal=False` (default): sukses. `gagal="ditolak"`: provider EKSPLISIT
+    menolak (GatewayRequestError) -- invoice WAJIB "denied". `gagal="timeout"`
+    (dan, demi kompatibilitas pemanggil lama, `gagal=True`): timeout AMBIGU
+    (GatewayTimeoutError) -- BUGFIX (audit payment gateway, Temuan #1):
+    invoice TIDAK boleh ditandai "denied", lihat
+    routers/billing.py::_proses_checkout()."""
     snap_advance_db.update_config(
         merchant_id="37070", partner_id="37070", channel_id="77001", va_bank_aktif=["702"],
         sandbox_private_key="-----BEGIN PRIVATE KEY-----\nx\n-----END PRIVATE KEY-----",
@@ -71,6 +77,8 @@ def _aktifkan_snap_billing(monkeypatch, va_number="70212345678901", gagal=False)
     )
 
     def _hasil(*a, **kw):
+        if gagal == "ditolak":
+            raise gateway_client_base.GatewayRequestError("Provider menolak transaksi.")
         if gagal:
             raise gateway_client_base.GatewayTimeoutError("Provider timeout.")
         return {"va_number": va_number, "provider_transaction_id": "trx-1",
@@ -181,6 +189,29 @@ def test_checkout_6bulan_sukses_pakai_harga_dan_durasi_6bulan(app_client, monkey
     assert data["jumlah"] == 1200000
     assert data["durasi_hari"] == 180
     assert data["package_kode"] == "pro"
+
+
+def test_checkout_qris_snapshot_channel_code(app_client, monkeypatch):
+    """BUGFIX (audit payment gateway, Temuan #4) -- lihat catatan lengkap di
+    test_booking_mandiri.py::test_endpoint_buat_booking_mandiri_gateway_qris_snapshot_channel_code(),
+    pola SAMA PERSIS untuk jalur Billing SaaS: channel_code QRIS AKTIF
+    SAAT TRANSAKSI DIBUAT harus tersimpan di baris transaksinya sendiri,
+    TIDAK ikut berubah kalau config Super Admin diganti belakangan."""
+    tenant, headers = _owner_login(app_client)
+    tenant_db.set_whatsapp_akun(tenant["id"], "6281234567890")
+    _aktifkan_snap_billing(monkeypatch)
+    snap_advance_db.update_config(qris_channel_code="711")
+    pro = billing_db.get_package_by_kode("pro")
+
+    r = app_client.post("/api/billing/checkout", headers=headers, json={"package_id": pro["id"], "channel": "qris"})
+    assert r.status_code == 200, r.text
+    data = r.json()
+
+    transaksi = snap_payment_db.get_transaksi_by_reference(data["payment_reference"])
+    assert transaksi["channel_code"] == "711"
+
+    snap_advance_db.update_config(qris_channel_code="715")
+    assert snap_payment_db.get_transaksi_by_reference(data["payment_reference"])["channel_code"] == "711"
 
 
 def test_checkout_6bulan_ditolak_kalau_paket_tidak_menawarkan(app_client, monkeypatch):
@@ -301,15 +332,16 @@ def test_checkout_paket_gratis_ditolak(app_client, monkeypatch):
     assert "tidak memerlukan pembayaran" in r.json()["detail"]
 
 
-def test_checkout_gateway_gagal_502_invoice_ditandai_denied(app_client, monkeypatch):
+def test_checkout_gateway_ditolak_502_invoice_ditandai_denied(app_client, monkeypatch):
     """Migrasi Faspay SNAP Advance: urutan checkout BERBALIK dari Xpress
     v4 (invoice dibuat LEBIH DULU, lihat routers/billing.py::checkout()) --
-    provider gagal TIDAK LAGI berarti "tidak ada invoice sama sekali",
-    melainkan invoice tetap tercatat dengan status "denied" (mencegah baris
-    hantu tersembunyi, sekaligus konsisten dengan pola snap_payment_db
-    yang juga tetap mencatat baris FAILED, bukan menghapusnya)."""
+    provider MENOLAK EKSPLISIT (GatewayRequestError, BUKAN timeout) TIDAK
+    LAGI berarti "tidak ada invoice sama sekali", melainkan invoice tetap
+    tercatat dengan status "denied" (mencegah baris hantu tersembunyi,
+    sekaligus konsisten dengan pola snap_payment_db yang juga tetap
+    mencatat baris FAILED, bukan menghapusnya)."""
     tenant, headers = _owner_login(app_client)
-    _aktifkan_snap_billing(monkeypatch, gagal=True)
+    _aktifkan_snap_billing(monkeypatch, gagal="ditolak")
     pro = billing_db.get_package_by_kode("pro")
 
     r = app_client.post("/api/billing/checkout", headers=headers, json={"package_id": pro["id"], "channel": "va", "bank_code": "702"})
@@ -317,6 +349,44 @@ def test_checkout_gateway_gagal_502_invoice_ditandai_denied(app_client, monkeypa
     invoices = billing_invoice_db.list_invoices(tenant_id=tenant["id"])
     assert len(invoices) == 1
     assert invoices[0]["status"] == "denied"
+
+
+def test_checkout_gateway_timeout_invoice_tetap_pending(app_client, monkeypatch):
+    """BUGFIX (audit payment gateway, Temuan #1): timeout SETELAH request
+    dikirim ke Faspay AMBIGU -- provider bisa saja SUDAH memproses
+    transaksinya, cuma kita tidak sempat membaca responsnya. Beda dengan
+    penolakan EKSPLISIT di atas (test_checkout_gateway_ditolak_502_invoice_ditandai_denied),
+    di sini invoice TIDAK boleh langsung ditandai "denied" -- tetap
+    "pending" supaya rekonsiliasi/webhook yang terlambat masih bisa
+    menyelesaikannya dengan benar, bukan ditebak gagal duluan.
+
+    REVISI (audit payment gateway lanjutan, Temuan #1): respons SEKARANG
+    200 (BUKAN 502) dengan payment_reference & field VA/QR kosong --
+    SEBELUMNYA 502 membuang payment_reference sama sekali, padahal invoice
+    + baris SNAP (CREATED) sudah tersimpan dan bisa "dilanjutkan"."""
+    tenant, headers = _owner_login(app_client)
+    _aktifkan_snap_billing(monkeypatch, gagal="timeout")
+    pro = billing_db.get_package_by_kode("pro")
+
+    r = app_client.post("/api/billing/checkout", headers=headers, json={"package_id": pro["id"], "channel": "va", "bank_code": "702"})
+    assert r.status_code == 200, r.text
+    data = r.json()
+    assert data["payment_reference"]
+    assert data["va_number"] is None
+    invoices = billing_invoice_db.list_invoices(tenant_id=tenant["id"])
+    assert len(invoices) == 1
+    assert invoices[0]["status"] == "pending"
+
+    transaksi = snap_payment_db.get_transaksi_terkini_untuk_subscription_invoice(invoices[0]["id"])
+    assert transaksi["status"] == "CREATED"  # bukan FAILED -- tetap bisa direkonsiliasi
+
+    # BUGFIX (Temuan #1): checkout LAGI (Owner klik "Bayar" lagi) TIDAK
+    # boleh membuat invoice/transaksi BARU selama yang lama masih ambigu --
+    # payment_reference yang SAMA dikembalikan lagi.
+    r2 = app_client.post("/api/billing/checkout", headers=headers, json={"package_id": pro["id"], "channel": "va", "bank_code": "702"})
+    assert r2.status_code == 200, r2.text
+    assert r2.json()["payment_reference"] == data["payment_reference"]
+    assert len(billing_invoice_db.list_invoices(tenant_id=tenant["id"])) == 1  # TIDAK ada invoice baru
 
 
 # ============================= Riwayat invoice Owner =============================
