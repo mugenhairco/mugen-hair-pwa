@@ -31,11 +31,35 @@ const MugenBookingNotif = (() => {
   let lastCount = null; // null = belum pernah polling sukses (baseline belum diketahui)
   let reminderTimer = null;
   let audioCtx = null;
+  let _listenerUnlockTerpasang = false;
 
   // ---- Suara: satu AudioContext dipakai ulang (bukan bikin baru tiap
   // bunyi) supaya lebih hemat & lebih andal lolos kebijakan autoplay
   // browser (context yang sama akan tetap "unlocked" begitu sempat
   // di-resume oleh interaksi user pertama, lihat _unlockAudio di bawah). ----
+  //
+  // BUGFIX (laporan Owner: musik app lain/Spotify mengecil TERUS-MENERUS
+  // selama Rivoir terbuka, BUKAN cuma sesaat saat ada bunyi "ting", sampai
+  // Rivoir ditutup total -- beda dari kasus live_chat_widget.js yang cuma
+  // sesaat per notifikasi): akar masalahnya DUA hal sekaligus di sini.
+  // (1) Listener unlock pointerdown/keydown DULU dipasang TANPA SYARAT
+  // sejak script dimuat (termasuk di halaman Login, SEBELUM ada sesi) --
+  // sentuhan pertama APA PUN sudah meng-ctx.resume() context ini walau
+  // user belum tentu login/butuh pengingat booking sama sekali. (2) YANG
+  // LEBIH PARAH: ctx.resume() dipanggil di beberapa tempat tapi ctx.suspend()
+  // TIDAK PERNAH dipanggil sama sekali -- begitu context ini pernah masuk
+  // state "running", dia TETAP "running" SELAMANYA (bukan cuma selama
+  // durasi chime ~1 detik), dan context Web Audio yang "running" itu
+  // sendiri (bukan cuma saat oscillator-nya berbunyi) yang membuat OS
+  // (terutama Safari/iOS/macOS) menahan audio session aktif terus-menerus.
+  // SEKARANG: listener unlock HANYA dipasang setelah _bolehPoll() true
+  // (lihat _aktifkanMekanismeSuara()/_nonaktifkanMekanismeSuara() di bawah,
+  // dipanggil dari terapkanBadgeDariCache() -- titik yang SUDAH dipanggil
+  // router.js di SETIAP navigasi SPA, termasuk tepat setelah login/logout/
+  // sesi kedaluwarsa -- dan dari _poll() untuk kasus boot pertama), DAN
+  // playChime() sekarang men-suspend context ini otomatis begitu durasi
+  // chime-nya benar-benar selesai (lihat akhir playChime() di bawah),
+  // bukan dibiarkan "running" tanpa batas waktu.
   function _getAudioCtx() {
     if (audioCtx) return audioCtx;
     const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -45,17 +69,38 @@ const MugenBookingNotif = (() => {
   }
 
   function _unlockAudio() {
+    if (!_bolehPoll()) return;
     const ctx = _getAudioCtx();
     if (ctx && ctx.state === "suspended") ctx.resume().catch(() => {});
   }
-  // Kebijakan autoplay browser modern memblokir suara sebelum ada interaksi
-  // user sama sekali -- pasang SEKALI, lepas begitu terpicu (Admin pasti
-  // sudah berinteraksi mis. isi form Login sebelum notifikasi pertama bisa
-  // saja muncul, tapi ini jaga-jaga kalau belum).
-  ["pointerdown", "keydown"].forEach((ev) =>
-    document.addEventListener(ev, _unlockAudio, { once: true, passive: true }));
+
+  // Pasang listener unlock HANYA setelah login+role terverifikasi (lihat
+  // catatan panjang di atas) -- aman dipanggil berkali-kali, guard
+  // _listenerUnlockTerpasang mencegah listener dobel terpasang.
+  function _aktifkanMekanismeSuara() {
+    if (_listenerUnlockTerpasang || !_bolehPoll()) return;
+    _listenerUnlockTerpasang = true;
+    ["pointerdown", "keydown"].forEach((ev) =>
+      document.addEventListener(ev, _unlockAudio, { once: true, passive: true }));
+  }
+
+  // Dipanggil begitu _bolehPoll() berubah jadi false (logout/sesi
+  // kedaluwarsa) -- hentikan reminder timer, suspend context kalau sedang
+  // "running", dan lepas listener unlock yang belum sempat terpicu.
+  // Re-login berikutnya memasangnya lagi dari nol lewat
+  // _aktifkanMekanismeSuara() di atas.
+  function _nonaktifkanMekanismeSuara() {
+    _hentikanReminder();
+    if (audioCtx && audioCtx.state === "running") {
+      audioCtx.suspend().catch(() => {});
+    }
+    ["pointerdown", "keydown"].forEach((ev) =>
+      document.removeEventListener(ev, _unlockAudio));
+    _listenerUnlockTerpasang = false;
+  }
 
   function playChime() {
+    if (!_bolehPoll()) return;
     try {
       const ctx = _getAudioCtx();
       if (!ctx) return;
@@ -72,6 +117,7 @@ const MugenBookingNotif = (() => {
       const master = ctx.createGain();
       master.gain.value = 0.22;
       master.connect(ctx.destination);
+      let durasiTotalMs = 0;
       for (const n of notes) {
         const osc = ctx.createOscillator();
         osc.type = "sine";
@@ -84,7 +130,16 @@ const MugenBookingNotif = (() => {
         gain.connect(master);
         osc.start(now + n.start);
         osc.stop(now + n.start + n.dur + 0.05);
+        durasiTotalMs = Math.max(durasiTotalMs, (n.start + n.dur + 0.05) * 1000);
       }
+      // BUGFIX Audio Ducking (lihat catatan panjang di _getAudioCtx() di
+      // atas): suspend context ini otomatis begitu durasi chime di atas
+      // benar-benar selesai -- supaya audio session HANYA aktif sesaat
+      // selama bunyi "ting" ini, bukan menggantung "running" tanpa batas
+      // waktu sampai Rivoir ditutup.
+      setTimeout(() => {
+        if (audioCtx && audioCtx.state === "running") audioCtx.suspend().catch(() => {});
+      }, durasiTotalMs + 50);
     } catch (e) {
       // Web Audio tidak didukung/diblokir -- badge tetap ter-update, hanya suaranya dilewati
     }
@@ -132,11 +187,12 @@ const MugenBookingNotif = (() => {
 
   async function _poll() {
     if (!_bolehPoll()) {
+      _nonaktifkanMekanismeSuara();
       _updateBadge(0);
       lastCount = null;
-      _hentikanReminder();
       return;
     }
+    _aktifkanMekanismeSuara();
     try {
       const hasil = await MugenApi.get("/api/booking/belum-dikonfirmasi");
       const jumlah = hasil.jumlah || 0;
@@ -188,6 +244,14 @@ const MugenBookingNotif = (() => {
   // applyToDom() di router.js::shell() (terapkan dari cache, bukan
   // refresh ulang ke server).
   function terapkanBadgeDariCache() {
+    // BUGFIX Audio Ducking: dipanggil router.js di SETIAP navigasi SPA
+    // (lihat docstring di atas) -- titik ini sudah pasti jalan tepat
+    // setelah login berhasil, logout, maupun sesi kedaluwarsa, jadi dipakai
+    // sekalian untuk cek ulang kelayakan mekanisme suara (lihat
+    // _aktifkanMekanismeSuara()/_nonaktifkanMekanismeSuara() di atas),
+    // pola SAMA PERSIS live_chat_widget.js::refreshBadge().
+    if (_bolehPoll()) _aktifkanMekanismeSuara();
+    else _nonaktifkanMekanismeSuara();
     _updateBadge(lastCount || 0);
   }
 
