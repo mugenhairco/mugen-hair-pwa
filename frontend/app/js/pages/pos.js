@@ -93,6 +93,21 @@ const PagePos = (() => {
   // ditampilkan "nanti" begitu tab-nya dibuka lagi.
   let _transaksiHariIniTampilUlang = null;
 
+  // BUGFIX (dilaporkan Owner: booking yang sudah dihapus masih muncul di
+  // kartu "Detail Transaksi" walau baris di tabel Service sudah hilang):
+  // hapusBookingDariPos() di bawah HANYA menghapus baris dari data.service
+  // (benar untuk tabel Service) -- rincian_service/rincian_per_barber
+  // (dipakai bukaDetailTransaksi()) TIDAK PERNAH ikut dibersihkan, karena
+  // baris Booking List yang dioper ke hapusBookingDariPos() TIDAK punya
+  // rincian harga per-service (cuma string gabungan daftar_service, lihat
+  // booking_db.get_booking_list()) -- tidak mungkin dikurangi dengan
+  // benar dari sini. Satu-satunya cara yang BENAR: muat ulang paksa dari
+  // server (diisi renderTransaksiHariIniTab() HANYA saat tab itu sedang
+  // aktif, SAMA POLA _transaksiHariIniTampilUlang di atas) -- best-effort,
+  // tidak masalah kalau null (tab "Transaksi Hari Ini" belum pernah
+  // dibuka sesi ini, nanti fetch fresh sendiri begitu dibuka).
+  let _transaksiHariIniMuatUlangPaksa = null;
+
   // PERBAIKAN Tombol "Saya Sudah Bayar" (konsisten di seluruh alur
   // pembayaran): layar "Menunggu Pembayaran" (renderWaitingGateway()/variant
   // draft di bawah) mendaftarkan callback-nya sendiri di sini SELAMA layar
@@ -386,6 +401,16 @@ const PagePos = (() => {
     data.rincian_metode = data.rincian_metode || {};
     data.rincian_metode[booking.metode_pembayaran] = (data.rincian_metode[booking.metode_pembayaran] || 0) - booking.total_harga;
     data.total_keseluruhan = (data.total_keseluruhan || 0) - booking.total_harga;
+    // BUGFIX (dilaporkan Owner: booking yang sudah dihapus masih muncul di
+    // kartu "Detail Transaksi"): rincian_service/rincian_per_barber TIDAK
+    // dikurangi di sini (lihat catatan panjang di deklarasi
+    // _transaksiHariIniMuatUlangPaksa di atas -- `booking` di sini tidak
+    // punya harga per-service, tidak mungkin dikurangi dengan benar) --
+    // muat ulang paksa dari server di latar belakang supaya KEDUA field
+    // itu (dan field lain yang mungkin ikut meleset) benar lagi, best-
+    // effort/diam-diam, tidak menunda baris service/penyesuaian di bawah
+    // yang SUDAH benar dihapus secara instan.
+    if (typeof _transaksiHariIniMuatUlangPaksa === "function") _transaksiHariIniMuatUlangPaksa();
     if (booking.tanggal !== _cacheTransaksiHariIni.tanggal) {
       if (data.penyesuaian) {
         const idxPenyesuaian = data.penyesuaian.findIndex((p) => p.booking_id === booking.id);
@@ -2458,6 +2483,7 @@ const PagePos = (() => {
     // ikut ter-update SEKETIKA, bukan cuma cache-nya saja (yang baru
     // kelihatan "nanti" begitu tab ini dibuka lagi).
     _transaksiHariIniTampilUlang = () => { if (_cacheTransaksiHariIni) tampilkanData(_cacheTransaksiHariIni.data); };
+    _transaksiHariIniMuatUlangPaksa = muatUlangPaksa;
     if (_cacheTransaksiHariIni && _cacheTransaksiHariIni.userId === userId && _cacheTransaksiHariIni.tanggal === tanggalHariIni
         && !MugenState.halamanPerluRefresh("pos_transaksi")) {
       tampilkanData(_cacheTransaksiHariIni.data);
