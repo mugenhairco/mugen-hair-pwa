@@ -39,6 +39,23 @@ const MugenBookingNotif = (() => {
   // sekaligus. Dipakai _nonaktifkanMekanismeSuara() untuk menghentikan
   // SEMUANYA dengan benar saat logout (lihat catatan di sana).
   let _oscTerakhirAktifSet = new Set();
+  // BUGFIX (audit lanjutan -- HANYA oscTerakhir yang dilacak, oscillator
+  // nada LAIN dalam chime yang sama tidak pernah dihentikan paksa saat
+  // logout): _oscTerakhirAktifSet di atas HANYA berisi oscillator
+  // "penutup" (nada yang berakhir paling akhir) per panggilan playChime()
+  // -- oscillator nada LAIN (mis. nada pertama, durasi lebih pendek) TIDAK
+  // PERNAH masuk situ, jadi _nonaktifkanMekanismeSuara() SEBELUMNYA tidak
+  // pernah menghentikannya secara paksa saat logout -- kalau context
+  // ter-suspend (lewat onended oscTerakhir ATAU paksa logout) SEBELUM
+  // oscillator nada lain itu sempat mencapai waktu stop() alaminya
+  // sendiri, dia "membeku" (currentTime context berhenti maju) dan
+  // berpotensi berbunyi lagi/nyangkut begitu context di-resume lagi nanti
+  // (mis. setelah re-login). SEKARANG: SEMUA oscillator (bukan cuma yang
+  // "terakhir") dilacak di set terpisah ini lewat addEventListener("ended")
+  // (BUKAN `.onended =` -- supaya tidak bentrok dengan `.onended` milik
+  // oscTerakhir yang dipakai logika panggilanAktif/suspend, lihat
+  // playChime()), dan _nonaktifkanMekanismeSuara() menghentikan SEMUANYA.
+  let _semuaOscAktif = new Set();
 
   // ---- Suara: satu AudioContext dipakai ulang (bukan bikin baru tiap
   // bunyi) supaya lebih hemat & lebih andal lolos kebijakan autoplay
@@ -75,6 +92,19 @@ const MugenBookingNotif = (() => {
     return audioCtx;
   }
 
+  // BUGFIX (audit lanjutan -- status "interrupted" Safari/iOS tidak
+  // ditangani): AudioContext.state DI SAFARI/iOS bisa berupa "interrupted"
+  // (non-standar, di luar suspended/running/closed) -- terjadi mis. saat
+  // ada panggilan telepon/Siri masuk sementara context ini "running".
+  // SEBELUMNYA kode di sini HANYA mengecek `=== "suspended"`, jadi context
+  // yang berstatus "interrupted" TIDAK PERNAH dicoba di-resume lagi oleh
+  // jalur mana pun di bawah -- notifikasi bisa bisu permanen sampai ada
+  // unlock listener BARU terpasang (yang TIDAK terjadi lagi setelah unlock
+  // pertama, lihat _aktifkanMekanismeSuara() -- listener-nya {once:true}).
+  function _perluResume(ctx) {
+    return ctx.state === "suspended" || ctx.state === "interrupted";
+  }
+
   // BUGFIX (audit lanjutan -- context dibiarkan "running" selamanya kalau
   // TIDAK ADA booking baru sama sekali selama sesi): SEBELUMNYA fungsi ini
   // cuma resume() tanpa pernah suspend() balik -- kalau TIDAK ADA
@@ -93,7 +123,7 @@ const MugenBookingNotif = (() => {
   function _unlockAudio() {
     if (!_bolehPoll()) return;
     const ctx = _getAudioCtx();
-    if (ctx && ctx.state === "suspended") {
+    if (ctx && _perluResume(ctx)) {
       ctx.resume().then(() => {
         if (panggilanAktif <= 0 && ctx.state === "running") ctx.suspend().catch(() => {});
       }).catch(() => {});
@@ -136,10 +166,14 @@ const MugenBookingNotif = (() => {
   // berebut/race.
   function _nonaktifkanMekanismeSuara() {
     _hentikanReminder();
-    for (const osc of _oscTerakhirAktifSet) {
+    // Hentikan SEMUA oscillator yang masih aktif (bukan cuma oscTerakhir
+    // milik tiap panggilan) -- lihat catatan _semuaOscAktif di atas.
+    // oscTerakhir ikut ada di set ini juga, jadi onended-nya (logika
+    // panggilanAktif/suspend) tetap terpasang & tetap terpanggil wajar.
+    for (const osc of _semuaOscAktif) {
       try { osc.stop(); } catch (e) {}
     }
-    if (_oscTerakhirAktifSet.size === 0 && audioCtx && audioCtx.state === "running") {
+    if (_semuaOscAktif.size === 0 && audioCtx && audioCtx.state === "running") {
       audioCtx.suspend().catch(() => {});
     }
     ["pointerdown", "keydown"].forEach((ev) =>
@@ -167,15 +201,37 @@ const MugenBookingNotif = (() => {
   // terpotong gara-gara panggilan lain keburu selesai duluan.
   let panggilanAktif = 0;
 
-  function playChime() {
+  // BUGFIX (audit lanjutan -- resume() tidak ditunggu/dicek hasilnya):
+  // SEBELUMNYA ctx.resume() dipanggil fire-and-forget (.catch(() => {})
+  // saja) lalu KODE LANGSUNG LANJUT membuat oscillator & menaikkan
+  // panggilanAktif SEOLAH context sudah pasti "running" -- kalau resume()
+  // gagal (autoplay diblokir) atau context berstatus "interrupted"
+  // (lihat _perluResume() di atas) dan TIDAK PERNAH benar-benar jadi
+  // "running", onended oscillator-nya juga TIDAK PERNAH terpanggil (waktu
+  // context tidak pernah maju), sehingga panggilanAktif bocor permanen
+  // (tidak pernah turun lagi ke 0) -- justru mereproduksi bug ducking yang
+  // perbaikan ini coba cegah. SEKARANG playChime() async -- ditunggu dulu
+  // resume()-nya BENAR-BENAR berhasil (dan state BENAR-BENAR "running")
+  // sebelum satu oscillator pun dibuat atau penghitung apa pun disentuh.
+  async function playChime() {
     if (!_bolehPoll()) return;
+    const ctx = _getAudioCtx();
+    if (!ctx) return;
+    if (_perluResume(ctx)) {
+      try {
+        await ctx.resume();
+      } catch (e) {
+        return; // gagal (autoplay diblokir/ditolak) -- jangan buat oscillator ATAU menghitung apa pun.
+      }
+      // resume() resolve TAPI state ternyata tetap bukan "running" (mis.
+      // masih "interrupted", atau logout terjadi persis selagi menunggu
+      // await di atas) -- jangan lanjut.
+      if (ctx.state !== "running" || !_bolehPoll()) return;
+    }
     let sudahMenghitung = false; // dipakai finally di bawah -- jangan kurangi panggilanAktif kalau belum sempat ditambah.
     let oscTerakhir = null;
     let akhirTerakhir = -1; // start+dur milik oscTerakhir -- dipakai cari nada yang SELESAI paling akhir, DIPERBARUI per iterasi (lihat BUGFIX di bawah).
     try {
-      const ctx = _getAudioCtx();
-      if (!ctx) return;
-      if (ctx.state === "suspended") ctx.resume().catch(() => {});
       const now = ctx.currentTime;
       // Dua nada menaik (B5 -> E6), sine wave lembut, amplop volume landai
       // (attack cepat 20ms, decay eksponensial) -- durasi total ~1 detik,
@@ -217,6 +273,10 @@ const MugenBookingNotif = (() => {
         gain.connect(master);
         osc.start(now + n.start);
         osc.stop(now + n.start + n.dur + 0.05);
+        // Lacak SEMUA oscillator (bukan cuma oscTerakhir di bawah) --
+        // lihat catatan _semuaOscAktif di atas file ini.
+        _semuaOscAktif.add(osc);
+        osc.addEventListener("ended", () => _semuaOscAktif.delete(osc));
         if (n.start + n.dur > akhirTerakhir) {
           if (oscTerakhir) {
             // Kandidat lama tidak lagi "yang terakhir" -- lepas onended DAN

@@ -203,6 +203,73 @@ test.describe("Live Chat — mekanisme suara (Web Audio API, bukan HTMLAudioElem
     const stateAkhir = await page.evaluate(() => window.__audioContextsDibuat[0].state);
     expect(stateAkhir).toBe("suspended");
   });
+
+  // BUGFIX (audit lanjutan -- kegagalan resume() tidak dicek, FIFO bisa
+  // macet permanen): SEBELUM perbaikan ini, `ctx.resume().catch(() => {})`
+  // di _antrePemutaran() TIDAK PERNAH mengecek hasilnya -- kalau resume()
+  // gagal (autoplay diblokir) atau context tetap TIDAK "running"
+  // setelahnya, eksekusi tetap LANJUT memanggil _bangunDanMainkanNada(),
+  // yang menjadwalkan oscillator pada context yang waktunya TIDAK PERNAH
+  // maju -- onended-nya TIDAK PERNAH terpicu, Promise yang di-`await`
+  // menggantung SELAMANYA, `finally` tidak pernah jalan, dan SELURUH
+  // rantai FIFO (giliran manapun yang antre di belakangnya) ikut macet
+  // permanen sampai tab di-reload. Diverifikasi dengan memaksa resume()
+  // GAGAL pada giliran PERTAMA (simulasi autoplay diblokir) -- giliran itu
+  // SENDIRI harus tetap "selesai" (melepas gilirannya lewat finally, bukan
+  // menggantung), DAN giliran KEDUA (resume()-nya sukses) harus tetap
+  // berbunyi normal, tidak ikut macet gara-gara giliran pertama gagal.
+  test("resume() gagal pada satu giliran tidak membuat giliran berikutnya ikut macet", async ({ page }) => {
+    await _pasangPerekamAudioContext(page);
+    await page.addInitScript(() => {
+      window.__resumeGagalBerikutnya = false; // diaktifkan test di tengah jalan, lewat page.evaluate().
+      const AsliCtx = window.AudioContext || window.webkitAudioContext;
+      const asliResume = AsliCtx.prototype.resume;
+      AsliCtx.prototype.resume = function (...args) {
+        if (window.__resumeGagalBerikutnya) {
+          window.__resumeGagalBerikutnya = false; // sekali saja -- giliran berikutnya normal lagi.
+          return Promise.reject(new Error("simulasi autoplay diblokir"));
+        }
+        return asliResume.apply(this, args);
+      };
+    });
+    await login(page, "e2eowner", "e2eowner12345");
+    await page.waitForTimeout(1000);
+
+    const giliranASelesai = await page.evaluate(async () => {
+      // Pakai flag ini (BUKAN dipaksa ke giliran tertentu) -- panggilan MANA
+      // PUN yang kebetulan pertama kali benar-benar mencoba resume() (ctx
+      // SUDAH "suspended" saat itu) yang akan mengalami kegagalan simulasi
+      // ini; giliran lain yang tidak butuh resume() (ctx kebetulan sudah
+      // "running") tidak terpengaruh flag ini sama sekali.
+      window.__resumeGagalBerikutnya = true;
+      let selesai = false;
+      await Promise.race([
+        window.MugenLiveChatWidget.mainkanSuaraPesanMasuk().then(() => { selesai = true; }),
+        new Promise((resolve) => setTimeout(resolve, 2000)),
+      ]);
+      return selesai;
+    });
+    // Giliran A SENDIRI harus tetap "selesai" (finally tetap jalan) walau
+    // gagal resume -- BUKAN diam-diam menggantung hanya karena tidak jadi
+    // berbunyi.
+    expect(giliranASelesai).toBe(true);
+
+    // Giliran B (setelah A, resume() kali ini SUKSES) harus benar-benar
+    // berbunyi normal -- TIDAK ikut macet gara-gara giliran A gagal.
+    const giliranBSelesai = await page.evaluate(async () => {
+      let selesai = false;
+      await Promise.race([
+        window.MugenLiveChatWidget.mainkanSuaraPesanMasuk().then(() => { selesai = true; }),
+        new Promise((resolve) => setTimeout(resolve, 3000)),
+      ]);
+      return selesai;
+    });
+    expect(giliranBSelesai).toBe(true);
+
+    await page.waitForTimeout(600);
+    const stateAkhir2 = await page.evaluate(() => window.__audioContextsDibuat[0].state);
+    expect(stateAkhir2).toBe("suspended"); // suspend lagi setelah giliran B benar-benar selesai -- tidak ada yang bocor.
+  });
 });
 
 test.describe("Booking — mekanisme suara (race condition setTimeout)", () => {
@@ -280,10 +347,17 @@ test.describe("Booking — mekanisme suara (race condition setTimeout)", () => {
   // sedang aktif benar-benar di-stop() PAKSA saat logout (kode baru) atau
   // dibiarkan apa adanya (kode lama, cuma context-nya yang disuspend).
   // Diverifikasi di sini dengan instrumentasi .stop() per-oscillator --
-  // oscillator "penutup" (oscTerakhir) SEHARUSNYA dipanggil stop() DUA KALI
-  // (sekali dari jadwal normal playChime(), sekali lagi dari
-  // _nonaktifkanMekanismeSuara() saat logout) kalau perbaikan ini benar.
-  test("logout di tengah notifikasi Booking -- oscillator aktif benar-benar dihentikan paksa, bukan cuma context di-suspend", async ({ page }) => {
+  // SETIAP oscillator aktif (BUKAN cuma oscTerakhir) SEHARUSNYA dipanggil
+  // stop() DUA KALI (sekali dari jadwal normal playChime(), sekali lagi
+  // dari _nonaktifkanMekanismeSuara() saat logout) kalau perbaikan ini
+  // benar -- lihat juga BUGFIX "lacak SEMUA oscillator" di _semuaOscAktif
+  // (booking_notif.js): SEBELUM perbaikan itu, HANYA oscillator "penutup"
+  // (nada yang berakhir paling akhir) yang pernah dilacak & dihentikan
+  // paksa di sini -- nada LAIN (notes[0], indeks 0, durasi lebih pendek
+  // TAPI MASIH AKTIF saat logout) tidak pernah ikut, cuma mengandalkan
+  // jadwal stop() alaminya sendiri yang bisa "membeku" kalau context
+  // keburu suspended lebih dulu oleh oscTerakhir.
+  test("logout di tengah notifikasi Booking -- SEMUA oscillator aktif dihentikan paksa, bukan cuma yang terakhir", async ({ page }) => {
     await _pasangPerekamAudioContext(page);
     // BUGFIX test ini sendiri: HARUS addInitScript (bukan page.evaluate()
     // biasa) -- login() di bawah memanggil page.goto() yang me-reload
@@ -339,7 +413,89 @@ test.describe("Booking — mekanisme suara (race condition setTimeout)", () => {
       MugenBookingNotif.terapkanBadgeDariCache();
     });
 
-    const jumlahStopOscTerakhir = await page.evaluate(() => window.__rekamStopOsc[window.__rekamStopOsc.length - 1].jumlahStop);
-    expect(jumlahStopOscTerakhir).toBe(2); // 1x jadwal normal + 1x paksa dari _nonaktifkanMekanismeSuara() saat logout.
+    const semuaJumlahStop = await page.evaluate(() => window.__rekamStopOsc.map((r) => r.jumlahStop));
+    // KEDUA oscillator (notes[0] indeks 0 DAN oscTerakhir/notes[1] indeks 1)
+    // harus distop() tepat 2 kali -- bukan cuma yang terakhir.
+    expect(semuaJumlahStop).toEqual([2, 2]);
+  });
+
+  // BUGFIX (audit lanjutan -- kegagalan resume() tidak dicek, oscillator
+  // tetap dibuat): SEBELUM perbaikan ini, ctx.resume().catch(() => {}) di
+  // playChime() TIDAK PERNAH mengecek hasilnya -- kalau resume() gagal
+  // (autoplay diblokir) ATAU context tetap TIDAK "running" setelahnya,
+  // eksekusi tetap LANJUT membuat oscillator & menaikkan panggilanAktif
+  // SEOLAH context sudah pasti jalan. CATATAN pengujian: mengandalkan
+  // state/timing akhir (ducking permanen) TIDAK CUKUP membedakan kode lama
+  // vs baru di sini -- karena currentTime context BERHENTI MAJU selagi
+  // suspended (BUKAN dibuang), oscillator yang "terlanjur dibuat" tetap
+  // membeku lalu IKUT TERBANGUN begitu context itu kebetulan di-resume lagi
+  // NANTI oleh panggilan LAIN (mis. chime berikutnya yang resume()-nya
+  // sukses) -- panggilanAktif yang "bocor" jadi ikut terkoreksi sendiri,
+  // membuat assert ducking-permanen SALAH lolos untuk KEDUA versi kode
+  // (sudah dicoba & terbukti false positive). Pembeda yang SEBENARNYA:
+  // apakah oscillator SAMA SEKALI tidak dibuat (kode baru) begitu resume()
+  // gagal, BUKAN cuma telat dibersihkan -- diverifikasi di sini lewat
+  // instrumentasi jumlah createOscillator().
+  test("resume() gagal pada satu chime Booking -- TIDAK ADA oscillator dibuat sama sekali", async ({ page }) => {
+    await _pasangPerekamAudioContext(page);
+    await page.addInitScript(() => {
+      window.__resumeGagalBerikutnya = false;
+      window.__jumlahOscillatorBooking = 0;
+      const AsliCtx = window.AudioContext || window.webkitAudioContext;
+      const asliResume = AsliCtx.prototype.resume;
+      AsliCtx.prototype.resume = function (...args) {
+        if (window.__resumeGagalBerikutnya) {
+          window.__resumeGagalBerikutnya = false;
+          return Promise.reject(new Error("simulasi autoplay diblokir"));
+        }
+        return asliResume.apply(this, args);
+      };
+      const asliCreateOscillator = AsliCtx.prototype.createOscillator;
+      AsliCtx.prototype.createOscillator = function (...args) {
+        window.__jumlahOscillatorBooking += 1;
+        return asliCreateOscillator.apply(this, args);
+      };
+    });
+
+    let nilaiJumlah = 1;
+    await page.route("**/api/booking/belum-dikonfirmasi", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ jumlah: nilaiJumlah }) });
+    });
+
+    await login(page, "e2eowner", "e2eowner12345");
+    await page.waitForTimeout(1000);
+
+    await page.evaluate(() => MugenBookingNotif.refreshNow()); // baseline (nilai TIDAK dinaikkan), TIDAK ada chime.
+    await page.waitForTimeout(150);
+
+    // Chime PERTAMA -- GENUINELY berbunyi normal (resume() TIDAK dipaksa
+    // gagal di sini), ditunggu sampai BENAR-BENAR selesai (~1.12 detik +
+    // margin) supaya context sungguh-sungguh "suspended" lagi secara ALAMI
+    // sebelum lanjut -- WAJIB, karena playChime() HANYA memanggil resume()
+    // sama sekali kalau ctx.state === "suspended" (kalau context kebetulan
+    // MASIH "running" dari chime sebelumnya, resume() tidak pernah
+    // dipanggil, simulasi kegagalan di bawah tidak akan pernah teruji).
+    nilaiJumlah = 2;
+    await page.evaluate(() => MugenBookingNotif.refreshNow());
+    await page.waitForTimeout(1300);
+    const stateSebelumGagal = await page.evaluate(() => window.__audioContextsDibuat[0].state);
+    expect(stateSebelumGagal).toBe("suspended"); // prasyarat test ini sendiri -- kalau ini gagal, chime KEDUA di bawah tidak benar-benar menguji resume().
+    const jumlahOscSebelum = await page.evaluate(() => window.__jumlahOscillatorBooking);
+
+    // Chime KEDUA -- SEKARANG context genuinely "suspended", paksa
+    // resume()-nya gagal (simulasi autoplay diblokir). Tunggu SEBENTAR
+    // SAJA -- cukup untuk playChime() mencoba & gagal, SENGAJA TIDAK
+    // menunggu context di-resume lagi oleh panggilan lain (lihat catatan
+    // di atas kenapa itu akan menyamarkan bug-nya).
+    await page.evaluate(() => { window.__resumeGagalBerikutnya = true; });
+    nilaiJumlah = 3;
+    await page.evaluate(() => MugenBookingNotif.refreshNow());
+    await page.waitForTimeout(300);
+
+    const jumlahOscSesudah = await page.evaluate(() => window.__jumlahOscillatorBooking);
+    // TIDAK ADA oscillator baru yang dibuat untuk chime yang resume()-nya
+    // gagal -- kode lama akan membuat 2 (notes[0]/notes[1]) di sini WALAU
+    // resume()-nya gagal.
+    expect(jumlahOscSesudah).toBe(jumlahOscSebelum);
   });
 });

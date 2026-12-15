@@ -134,4 +134,43 @@ test.describe("POS — retry pemeriksaan booking overdue", () => {
     await expect(page.locator(".mugen-tabs button", { hasText: "Kasir" })).toBeVisible();
     expect(panggilanOverdue).toBe(3);
   });
+
+  // BUGFIX (audit lanjutan -- gate overdue hanya dicek SEKALI saat render()
+  // pertama, tidak lagi kalau POS dibiarkan terbuka tanpa pindah menu
+  // melewati pergantian tanggal WIB): sebelumnya begitu gate lolos (tidak
+  // ada overdue), POS tetap terbuka SELAMANYA sampai user pindah menu lalu
+  // kembali/reload manual, walau SEBENARNYA ada booking yang baru saja
+  // ketahuan overdue (mis. lewat tengah malam WIB). Diuji di sini lewat
+  // pemicu "tab kembali terlihat" (visibilitychange) -- pemicu "tanggal
+  // berganti" sendiri pakai timer 60 detik (lihat _jadwalkanTimerTanggalOverdue()
+  // di pos.js), terlalu lama untuk diuji langsung di e2e, tapi keduanya
+  // memanggil fungsi recheck YANG SAMA (_cekUlangOverdueKalauPerlu()).
+  test("tab kembali terlihat -> overdue baru terdeteksi, POS dikunci ulang tanpa reload", async ({ page }) => {
+    let overdueSaatIni = []; // diubah test di tengah jalan -- simulasikan booking yang BARU ketahuan overdue selagi tab tetap terbuka.
+    let panggilanOverdue = 0;
+    await page.route("**/api/pos/booking-overdue", async (route) => {
+      panggilanOverdue += 1;
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(overdueSaatIni) });
+    });
+
+    await login(page, "e2eowner", "e2eowner12345");
+    await page.click("text=Point of Sale");
+    await page.waitForTimeout(1000);
+    await expect(page.locator(".mugen-tabs button", { hasText: "Kasir" })).toBeVisible();
+    const panggilanSebelumVisible = panggilanOverdue;
+
+    // Booking overdue baru "muncul" (server-side) TANPA navigasi/reload apa
+    // pun di tab ini -- lalu simulasikan tab kembali terlihat (dispatch
+    // event murni, document.visibilityState di Playwright TETAP "visible"
+    // -- listener-nya sendiri cuma mengecek state SAAT event ini terjadi).
+    overdueSaatIni = [{ id: 4242, created_at: "2020-01-01 10:00:00", customer_nama: "Budi Overdue" }];
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await page.waitForTimeout(1200);
+
+    // POS harus kembali TERKUNCI -- dialog Ya/Tidak booking yang baru
+    // ketahuan overdue itu, BUKAN tab Kasir seperti sebelumnya.
+    await expect(page.locator("text=Budi Overdue")).toBeVisible();
+    await expect(page.locator(".mugen-tabs button", { hasText: "Kasir" })).toHaveCount(0);
+    expect(panggilanOverdue).toBeGreaterThan(panggilanSebelumVisible); // recheck BENAR-BENAR memanggil backend lagi, dipicu event ini (bukan polling berkala).
+  });
 });

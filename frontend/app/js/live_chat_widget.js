@@ -163,6 +163,15 @@ const MugenLiveChatWidget = (() => {
     return _audioCtx;
   }
 
+  // BUGFIX (audit lanjutan -- status "interrupted" Safari/iOS tidak
+  // ditangani): sama seperti booking_notif.js -- AudioContext.state bisa
+  // berupa "interrupted" (non-standar, di luar suspended/running/closed)
+  // saat ada gangguan seperti telepon/Siri masuk. SEBELUMNYA kode di bawah
+  // hanya mengecek `=== "suspended"`.
+  function _perluResume(ctx) {
+    return ctx.state === "suspended" || ctx.state === "interrupted";
+  }
+
   function _bolehTampil() {
     if (typeof MugenState === "undefined" || !MugenState.isLoggedIn()) return false;
     const user = MugenState.getUser();
@@ -217,7 +226,29 @@ const MugenLiveChatWidget = (() => {
       if (!_bolehTampil()) return;
       const ctx = _getAudioCtx();
       if (!ctx) return;
-      if (ctx.state === "suspended") await ctx.resume().catch(() => {});
+      // BUGFIX (audit lanjutan -- kegagalan resume() TIDAK dicek, FIFO bisa
+      // macet permanen): SEBELUMNYA `.catch(() => {})` di sini cuma mencegah
+      // unhandled rejection, TAPI eksekusi tetap LANJUT ke
+      // _bangunDanMainkanNada() APA PUN hasil resume()-nya -- kalau resume()
+      // gagal (autoplay diblokir) atau context berstatus "interrupted" dan
+      // TIDAK PERNAH benar-benar jadi "running", oscillator yang dibuat di
+      // _bangunDanMainkanNada() dijadwalkan pada context yang waktunya tidak
+      // pernah maju -- onended-nya TIDAK PERNAH terpicu, Promise yang
+      // di-await DI BAWAH menggantung SELAMANYA, `finally` tidak pernah
+      // jalan, dan SELURUH rantai FIFO (giliran manapun yang antre di
+      // belakangnya) ikut macet permanen sampai tab di-reload. SEKARANG:
+      // resume() benar-benar ditunggu HASILNYA -- gagal ATAU context tetap
+      // tidak "running" setelahnya -> `return` di sini (finally TETAP jalan
+      // normal, melepas giliran berikutnya), TIDAK PERNAH membuat oscillator
+      // pada context yang belum pasti running.
+      if (_perluResume(ctx)) {
+        try {
+          await ctx.resume();
+        } catch (e) {
+          return; // gagal (autoplay diblokir/ditolak) -- jangan buat oscillator.
+        }
+        if (ctx.state !== "running") return; // resume() resolve TAPI tetap bukan "running" (mis. masih "interrupted").
+      }
       if (!_bolehTampil()) return; // cek ulang -- resume() bisa menunda, user mungkin sudah logout.
       await _bangunDanMainkanNada(ctx, gainPuncak);
     } finally {
