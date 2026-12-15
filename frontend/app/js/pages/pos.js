@@ -323,6 +323,23 @@ const PagePos = (() => {
     if (pos.id != null && [...data.service, ...data.produk].some(
       (row) => row.sumber === "pos" && String(row.pos_id) === String(pos.id)
     )) return;
+    // BUGFIX (laporan Owner: ikon "Sudah diupload" tampil di modal Detail
+    // Transaksi padahal transaksi ini BELUM PERNAH diupload -- dikonfirmasi
+    // lewat data produksi, diupload_ke_rekap masih 0): `data.ada_belum_
+    // diupload` SEBELUMNYA HANYA diperbarui (ke `false`) tepat setelah klik
+    // Upload berhasil (lihat _tombolUploadRekap() di bawah) -- TIDAK PERNAH
+    // di-set ULANG ke `true` di sini saat transaksi BARU (checkout sesi ini
+    // SENDIRI maupun push "pos_transaksi_lunas" dari device lain) disuntik
+    // ke cache. Kalau cache ini terakhir kali dihitung backend SAAT tidak
+    // ada yang pending (mis. baru saja selesai Upload, atau awalnya memang
+    // kosong), flag basi `false` itu nyangkut terus walau transaksi BARU
+    // (yang pasti belum diupload -- lihat pos_db.py::buat_transaksi(),
+    // diupload_ke_rekap SELALU 0 di awal) terus masuk -- modal Detail
+    // Transaksi salah menampilkan centang "Sudah diupload" dan Kasir tidak
+    // sadar transaksi ini sebenarnya belum masuk Rekap sama sekali. SEKARANG
+    // transaksi yang BENAR-BENAR baru disuntik (lolos guard duplikat di
+    // atas) SELALU menandai ada_belum_diupload = true.
+    data.ada_belum_diupload = true;
     for (const b of pos.daftar_barber || []) {
       if (!b.daftar_service || !b.daftar_service.length) continue;
       data.service.push({
@@ -387,8 +404,20 @@ const PagePos = (() => {
         arah: "tambah", nominal: booking.total_harga, booking_id: booking.id,
         label: `${booking.customer_nama || booking.nama_barber} -- booking tanggal ${booking.tanggal}`,
       });
+      // BUKAN disentuh di sini -- status upload booking ini dilacak
+      // backend terhadap tanggal LAYANANnya sendiri (booking.tanggal, beda
+      // dari hari ini), lihat pos_db.py::ada_transaksi_belum_diupload().
       return;
     }
+    // BUGFIX (lihat catatan panjang ada_belum_diupload di _suntikTransaksiBaru()
+    // di atas -- gap yang SAMA PERSIS berlaku di sini): booking yang baru
+    // terverifikasi/"Sudah Bayar" dengan tanggal LAYANAN hari ini SELALU
+    // diupload_ke_rekap=0 di awal (lihat booking_db.py::verifikasi_
+    // pembayaran()) -- backend menghitungnya sebagai "belum diupload" untuk
+    // hari ini (pos_db.py::ada_transaksi_belum_diupload()), jadi cache lokal
+    // ini WAJIB ikut menandainya, bukan membiarkan flag basi dari
+    // perhitungan backend SEBELUM booking ini ada.
+    data.ada_belum_diupload = true;
     // Guard idempoten -- hindari baris dobel kalau (jarang) dipanggil 2x
     // untuk booking yang sama (mis. klik dobel tombol Verifikasi/Sudah Bayar).
     if (data.service.some((s) => s.sumber === "booking" && s.booking_id === booking.id)) return;
