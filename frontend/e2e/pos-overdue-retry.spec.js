@@ -86,4 +86,52 @@ test.describe("POS — retry pemeriksaan booking overdue", () => {
     await expect(btnCobaLagi).toHaveCount(0);
     expect(panggilanOverdue).toBe(2);
   });
+
+  // BUGFIX (audit lanjutan -- elemen array null/objek tanpa field wajib):
+  // Array.isArray(daftar) SAJA tidak cukup -- array berisi `null` sebelumnya
+  // membuat _dialogKonfirmasiOverdue() melempar TypeError tak tertangkap
+  // (mengakses `booking.created_at` pada null), dan objek tanpa `id` lolos
+  // sampai ke endpoint resolve dengan URL ".../undefined/resolve". Sekarang
+  // setiap elemen divalidasi (_bookingOverdueValid()) -- array cacat
+  // diperlakukan PERSIS seperti gagal fetch, POS tetap terkunci, TIDAK
+  // crash dan TIDAK memproses booking yang datanya tidak lengkap.
+  test("array berisi elemen null/cacat -> diperlakukan sebagai error, tidak crash", async ({ page }) => {
+    let panggilanOverdue = 0;
+    await page.route("**/api/pos/booking-overdue", async (route) => {
+      panggilanOverdue += 1;
+      if (panggilanOverdue === 1) {
+        // Array valid secara bentuk, TAPI elemennya null -- harus ditolak juga.
+        await route.fulfill({ status: 200, contentType: "application/json", body: "[null]" });
+      } else if (panggilanOverdue === 2) {
+        // Elemen berupa objek TAPI tanpa field wajib (id/created_at/customer_nama).
+        await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([{ status_booking: "aktif" }]) });
+      } else {
+        await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+      }
+    });
+
+    await login(page, "e2eowner", "e2eowner12345");
+    await page.click("text=Point of Sale");
+    await page.waitForTimeout(1000);
+
+    // Elemen null -- POS TIDAK BOLEH crash/macet, harus tampil sebagai error biasa.
+    await expect(page.locator("text=Respons pemeriksaan booking tidak valid")).toBeVisible();
+    const btnCobaLagi = page.locator("button", { hasText: "Coba Lagi" });
+    await expect(btnCobaLagi).toBeVisible();
+    await expect(page.locator(".mugen-tabs button", { hasText: "Kasir" })).toHaveCount(0);
+    expect(panggilanOverdue).toBe(1);
+
+    // Coba Lagi -- kali ini elemen objek tanpa id/created_at/customer_nama, TETAP ditolak.
+    await btnCobaLagi.click();
+    await page.waitForTimeout(1200);
+    await expect(page.locator("text=Respons pemeriksaan booking tidak valid")).toBeVisible();
+    await expect(page.locator(".mugen-tabs button", { hasText: "Kasir" })).toHaveCount(0);
+    expect(panggilanOverdue).toBe(2);
+
+    // Coba Lagi sekali lagi -- kali ini benar-benar kosong, POS terbuka normal.
+    await page.locator("button", { hasText: "Coba Lagi" }).click();
+    await page.waitForTimeout(1200);
+    await expect(page.locator(".mugen-tabs button", { hasText: "Kasir" })).toBeVisible();
+    expect(panggilanOverdue).toBe(3);
+  });
 });

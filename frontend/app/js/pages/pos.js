@@ -532,6 +532,23 @@ const PagePos = (() => {
   // Ya/Tidak yang SUDAH ADA di bawah (TIDAK diubah). Gagal lagi -> pesan +
   // tombol yang SAMA ditampilkan ulang, POS tetap terkunci.
   //
+  // BUGFIX (audit lanjutan -- elemen array bisa `null`/objek tanpa field
+  // wajib): Array.isArray(daftar) SAJA tidak cukup -- array itu sendiri
+  // BISA valid tapi isinya `null` (bikin _dialogKonfirmasiOverdue() melempar
+  // TypeError TAK TERTANGKAP saat mengakses `booking.created_at`, merambat
+  // keluar dari _pastikanBookingOverdueTuntas() tanpa pernah tertangkap
+  // try/catch mana pun, merusak render() sepenuhnya) ATAU objek tanpa `id`
+  // (lolos sampai ke endpoint resolve dengan URL ".../undefined/resolve").
+  // Setiap elemen WAJIB berupa objek dengan `id` (angka/string) DAN
+  // `created_at`/`customer_nama` berupa string -- field minimum yang
+  // dipakai _dialogKonfirmasiOverdue()/endpoint resolve di bawah.
+  function _bookingOverdueValid(b) {
+    return !!b && typeof b === "object"
+      && (typeof b.id === "number" || typeof b.id === "string")
+      && typeof b.created_at === "string"
+      && typeof b.customer_nama === "string";
+  }
+
   // BUGFIX (audit lanjutan -- celah bentuk respons tidak valid): GET yang
   // "berhasil" (HTTP 2xx, tidak masuk `catch` di bawah) TAPI isinya BUKAN
   // array (mis. `{}`/`null`/format rusak lain -- respons tak terduga dari
@@ -541,9 +558,11 @@ const PagePos = (() => {
   // (mis. `{}.length` adalah `undefined`, `!undefined` adalah `true`),
   // yang berarti POS SALAH dianggap aman dibuka padahal pemeriksaannya
   // tidak benar-benar memberi jawaban valid. SEKARANG divalidasi eksplisit
-  // lewat `Array.isArray()` -- bentuk tak valid diperlakukan PERSIS seperti
-  // gagal fetch (pesan + tombol Coba Lagi, POS tetap terkunci), BUKAN jalur
-  // baru -- reuse `_tungguKlikCobaLagiOverdue()` yang sama.
+  // lewat `Array.isArray()` DAN `_bookingOverdueValid()` di SETIAP elemen
+  // (lihat catatan di atas) -- bentuk tak valid (array bukan array, ATAU
+  // array berisi elemen cacat) diperlakukan PERSIS seperti gagal fetch
+  // (pesan + tombol Coba Lagi, POS tetap terkunci), BUKAN jalur baru --
+  // reuse `_tungguKlikCobaLagiOverdue()` yang sama.
   async function _pastikanBookingOverdueTuntas(root, izinKelola) {
     const gateBox = MugenUI.el("div");
     root.appendChild(gateBox);
@@ -559,7 +578,7 @@ const PagePos = (() => {
         );
         continue; // SATU percobaan ulang per klik tombol, bukan otomatis/interval -- lihat catatan di atas.
       }
-      if (!Array.isArray(daftar)) {
+      if (!Array.isArray(daftar) || !daftar.every(_bookingOverdueValid)) {
         await _tungguKlikCobaLagiOverdue(
           gateBox,
           "Respons pemeriksaan booking tidak valid -- coba lagi sesaat lagi. "

@@ -262,22 +262,46 @@ const MugenLiveChatWidget = (() => {
 
   // Dipanggil begitu _bolehTampil() berubah jadi false (logout/sesi
   // kedaluwarsa, lihat refreshBadge()) -- hentikan pemutaran yang mungkin
-  // sedang berjalan, suspend AudioContext-nya, reset antrian (sesi baru
-  // re-login harus mulai dari rantai bersih), dan lepas listener unlock
-  // yang belum sempat terpicu (kalau listener SUDAH terpicu duluan karena
-  // {once:true}, removeEventListener di sini aman/no-op). Re-login
-  // berikutnya akan memasangnya lagi dari nol lewat _aktifkanMekanismeSuara()
-  // di atas.
+  // sedang berjalan DAN lepas listener unlock yang belum sempat terpicu
+  // (kalau listener SUDAH terpicu duluan karena {once:true},
+  // removeEventListener di sini aman/no-op). Re-login berikutnya akan
+  // memasangnya lagi dari nol lewat _aktifkanMekanismeSuara() di atas.
+  //
+  // BUGFIX (audit lanjutan -- Promise _bangunDanMainkanNada() menggantung
+  // saat logout): SEBELUMNYA baris ini mengosongkan `_oscAktif.onended`
+  // SEBELUM memanggil `.stop()` -- event "ended" yang tetap terpicu akibat
+  // stop() itu jadi TIDAK PERNAH memanggil resolve() di
+  // _bangunDanMainkanNada(), membuat Promise yang sedang di-`await`
+  // _antrePemutaran() menggantung SELAMANYA untuk giliran itu -- `finally`
+  // block-nya (yang mengurangi _jumlahMenungguGiliran & memanggil
+  // lepasGiliranIni()) tidak pernah jalan, sehingga GILIRAN LAIN yang
+  // sudah terlanjur antre di belakangnya (kalau ada) ikut menggantung
+  // permanen juga, bahkan setelah re-login (reset paksa di bawah SEBELUMNYA
+  // cuma menyembunyikan gejalanya di modul, bukan menyelesaikan Promise
+  // yang sudah terlanjur menggantung).
+  //
+  // SEKARANG: onended TIDAK dikosongkan -- stop() di bawah memicu "ended"
+  // seperti biasa, me-resolve Promise itu dengan benar, sehingga
+  // _antrePemutaran() yang menunggunya BENAR-BENAR selesai (finally-nya
+  // jalan). Giliran manapun yang sudah antre di belakangnya otomatis ikut
+  // "lewat" dengan sendirinya lewat rantai FIFO yang SAMA (masing-masing
+  // mengecek ulang _bolehTampil() di awal gilirannya sendiri dan berhenti
+  // tanpa bersuara kalau memang sudah logout) -- TIDAK PERLU reset paksa
+  // _rantaiPemutaran/_jumlahMenungguGiliran sama sekali, karena rantai
+  // yang BENAR-BENAR selesai secara alami sudah otomatis bersih dengan
+  // nilai yang akurat, siap dipakai lagi begitu re-login. Suspend() JUGA
+  // TIDAK dipanggil langsung di sini lagi -- oscillator yang baru
+  // dihentikan ini (lewat onended-nya sendiri, di _bangunDanMainkanNada())
+  // yang akan memutuskan suspend lewat jalur SATU-SATUNYA yang sama
+  // seperti biasa (_antrePemutaran()'s finally), supaya tidak pernah ada
+  // DUA keputusan suspend yang berebut/race.
   function _nonaktifkanMekanismeSuara() {
     if (_oscAktif) {
-      try { _oscAktif.onended = null; _oscAktif.stop(); } catch (e) {}
-      _oscAktif = null;
+      try { _oscAktif.stop(); } catch (e) {}
+      // JANGAN set _oscAktif = null di sini -- onended-nya sendiri (di
+      // _bangunDanMainkanNada()) yang melakukan itu begitu benar-benar
+      // "ended", konsisten dengan jalur normal (bukan jalur paksa logout).
     }
-    if (_audioCtx && _audioCtx.state === "running") {
-      _audioCtx.suspend().catch(() => {});
-    }
-    _rantaiPemutaran = Promise.resolve();
-    _jumlahMenungguGiliran = 0;
     ["pointerdown", "keydown"].forEach((ev) =>
       document.removeEventListener(ev, _unlockAudioPesanMasuk));
     _listenerUnlockTerpasang = false;
