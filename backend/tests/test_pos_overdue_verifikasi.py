@@ -17,7 +17,17 @@ from datetime import datetime, timedelta
 import booking_db
 import database as db
 import rekap_gabungan_db
-from booking_db import _hari_ini_wib, get_conn
+from booking_db import _hari_ini_wib, get_conn, WIB
+
+# BUGFIX (CI flaky -- "time bomb"): dua test di bawah booking layanan untuk
+# "hari ini" jam_mulai="10:00" (hardcode lewat _buat_booking_dibuat_kemarin()),
+# padahal _validasi_slot_tersedia() menolak jam yang sudah lewat relatif
+# WAKTU NYATA SAAT TEST JALAN -- begitu CI kebetulan jalan setelah jam 10:00
+# WIB, booking ini SELALU ditolak ("Jam yang dipilih sudah lewat."), apa pun
+# kode yang diuji. Dibekukan ke waktu tetap (pola SAMA seperti
+# test_attendance.py/test_absensi_reminder.py) supaya tidak lagi tergantung
+# jam nyata CI berjalan.
+_WAKTU_TETAP_SEBELUM_BUKA = datetime(2026, 1, 15, 9, 0, tzinfo=WIB)
 
 _urutan_unik = itertools.count(1)
 
@@ -102,6 +112,7 @@ def test_resolve_booking_overdue_ya_pakai_tanggal_dibuat_dan_langsung_masuk_reka
     Kasir klik tombol Upload lagi."""
     tenant_id = single_tenant["tenant_id"]
     monkeypatch.setattr("booking_db.whatsapp_service.kirim_whatsapp_dengan_id", lambda *a, **kw: (True, None))
+    monkeypatch.setattr(booking_db, "_sekarang_wib", lambda: _WAKTU_TETAP_SEBELUM_BUKA)
     tanggal_layanan = _hari_ini_wib().isoformat()
     overdue, barber_id = _buat_booking_dibuat_kemarin(tenant_id, "qris", tanggal_layanan=tanggal_layanan)
     created_at_asli = overdue["created_at"]
@@ -125,6 +136,7 @@ def test_resolve_booking_overdue_ya_menggabung_dengan_rekap_yang_sudah_di_upload
     yang sudah ada -- bukan membuat baris baru/menghapus yang lama."""
     tenant_id = single_tenant["tenant_id"]
     monkeypatch.setattr("booking_db.whatsapp_service.kirim_whatsapp_dengan_id", lambda *a, **kw: (True, None))
+    monkeypatch.setattr(booking_db, "_sekarang_wib", lambda: _WAKTU_TETAP_SEBELUM_BUKA)
     tanggal_layanan = _hari_ini_wib().isoformat()
 
     # Booking "biasa" (TIDAK overdue) sudah terverifikasi & ter-upload duluan.
