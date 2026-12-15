@@ -49,4 +49,41 @@ test.describe("POS — retry pemeriksaan booking overdue", () => {
     await expect(btnCobaLagi).toHaveCount(0);
     expect(panggilanOverdue).toBe(2); // tepat satu kali retry, tidak lebih
   });
+
+  // BUGFIX (audit lanjutan -- celah bentuk respons tidak valid): HTTP 200
+  // dengan body BUKAN array (mis. "{}") sebelumnya bisa lolos `!daftar.length`
+  // (pada object polos, itu `undefined` -> `!undefined` -> `true`) dan
+  // DIANGGAP "daftar kosong", padahal pemeriksaannya sendiri tidak pernah
+  // benar-benar memberi jawaban valid. Sekarang Array.isArray() menolaknya
+  // SAMA PERSIS seperti gagal fetch -- pesan+Coba Lagi, POS tetap terkunci.
+  test("respons 200 tapi bukan array -> diperlakukan sebagai error, bukan daftar kosong", async ({ page }) => {
+    let panggilanOverdue = 0;
+    await page.route("**/api/pos/booking-overdue", async (route) => {
+      panggilanOverdue += 1;
+      if (panggilanOverdue === 1) {
+        // HTTP 200 "sukses" TAPI body-nya object kosong, bukan array.
+        await route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
+      } else {
+        await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+      }
+    });
+
+    await login(page, "e2eowner", "e2eowner12345");
+    await page.click("text=Point of Sale");
+    await page.waitForTimeout(1000);
+
+    // Respons {} TIDAK BOLEH membuka POS -- harus diperlakukan sebagai error.
+    await expect(page.locator("text=Respons pemeriksaan booking tidak valid")).toBeVisible();
+    const btnCobaLagi = page.locator("button", { hasText: "Coba Lagi" });
+    await expect(btnCobaLagi).toBeVisible();
+    await expect(page.locator(".mugen-tabs button", { hasText: "Kasir" })).toHaveCount(0);
+    expect(panggilanOverdue).toBe(1);
+
+    await btnCobaLagi.click();
+    await page.waitForTimeout(1200);
+
+    await expect(page.locator(".mugen-tabs button", { hasText: "Kasir" })).toBeVisible();
+    await expect(btnCobaLagi).toHaveCount(0);
+    expect(panggilanOverdue).toBe(2);
+  });
 });

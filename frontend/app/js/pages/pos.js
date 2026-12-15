@@ -531,6 +531,19 @@ const PagePos = (() => {
   // kosong -> lanjut normal. Berhasil & masih ada isi -> lanjut ke dialog
   // Ya/Tidak yang SUDAH ADA di bawah (TIDAK diubah). Gagal lagi -> pesan +
   // tombol yang SAMA ditampilkan ulang, POS tetap terkunci.
+  //
+  // BUGFIX (audit lanjutan -- celah bentuk respons tidak valid): GET yang
+  // "berhasil" (HTTP 2xx, tidak masuk `catch` di bawah) TAPI isinya BUKAN
+  // array (mis. `{}`/`null`/format rusak lain -- respons tak terduga dari
+  // proxy/CDN/middleware, bukan dari endpoint ini sendiri yang SELALU
+  // balas array) TIDAK BOLEH diperlakukan sama dengan "daftar kosong".
+  // `!daftar.length` pada `{}`/`null` bisa SALAH mengembalikan `true`
+  // (mis. `{}.length` adalah `undefined`, `!undefined` adalah `true`),
+  // yang berarti POS SALAH dianggap aman dibuka padahal pemeriksaannya
+  // tidak benar-benar memberi jawaban valid. SEKARANG divalidasi eksplisit
+  // lewat `Array.isArray()` -- bentuk tak valid diperlakukan PERSIS seperti
+  // gagal fetch (pesan + tombol Coba Lagi, POS tetap terkunci), BUKAN jalur
+  // baru -- reuse `_tungguKlikCobaLagiOverdue()` yang sama.
   async function _pastikanBookingOverdueTuntas(root, izinKelola) {
     const gateBox = MugenUI.el("div");
     root.appendChild(gateBox);
@@ -546,7 +559,15 @@ const PagePos = (() => {
         );
         continue; // SATU percobaan ulang per klik tombol, bukan otomatis/interval -- lihat catatan di atas.
       }
-      gateBox.innerHTML = ""; // fetch berhasil -- bersihkan pesan error/tombol Coba Lagi kalau ada dari percobaan sebelumnya.
+      if (!Array.isArray(daftar)) {
+        await _tungguKlikCobaLagiOverdue(
+          gateBox,
+          "Respons pemeriksaan booking tidak valid -- coba lagi sesaat lagi. "
+          + "POS belum bisa dibuka sampai pemeriksaan ini berhasil.",
+        );
+        continue; // SAMA PERSIS alur gagal fetch di atas -- bentuk tak valid BUKAN "daftar kosong".
+      }
+      gateBox.innerHTML = ""; // fetch berhasil & bentuknya valid -- bersihkan pesan error/tombol Coba Lagi kalau ada dari percobaan sebelumnya.
       if (!daftar.length) {
         gateBox.remove();
         return true;
