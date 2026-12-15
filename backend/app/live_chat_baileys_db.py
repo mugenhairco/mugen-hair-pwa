@@ -44,6 +44,19 @@ STATUS_MENUNGGU_SCAN = "menunggu_scan"
 STATUS_TERSAMBUNG = "tersambung"
 STATUS_TERPUTUS = "terputus"
 
+# BUGFIX (laporan Owner: QR yang tidak discan membuat status macet
+# permanen di "menunggu_scan", tombol "Hubungkan WhatsApp Toko" tidak
+# pernah muncul lagi): baileys-service (index.js::_pollSampaiTersambung)
+# HANYA mencoba sampai koneksi berhasil selama ~2 menit (PERCOBAAN_MAKS=60
+# x interval 2 detik) lalu berhenti diam-diam TANPA PERNAH melapor balik
+# status "gagal" ke sini -- baris di tabel ini tertinggal SELAMANYA di
+# "menunggu_scan" dengan QR yang sudah pasti kedaluwarsa di sisi WhatsApp
+# (dikonfirmasi lewat data produksi: tenant "gentlemen" macet di
+# menunggu_scan lebih dari 1 jam). 180 detik (3 menit) -- margin aman di
+# atas batas ~2 menit baileys-service supaya tidak keliru menganggap
+# "kedaluwarsa" selagi percobaan SUNGGUHAN masih berjalan.
+_MENUNGGU_SCAN_KEDALUWARSA_DETIK = 180
+
 
 def init_live_chat_baileys_db():
     with get_conn() as conn:
@@ -99,18 +112,39 @@ def _upsert(tenant_id: int, **kolom):
 def get_status(tenant_id: int) -> dict:
     """Selalu mengembalikan baris (belum_terhubung kalau tenant belum pernah
     mulai connect sama sekali -- TIDAK ADA baris di tabel), supaya pemanggil
-    (routers/live_chat_baileys.py) tidak perlu cek None secara terpisah."""
+    (routers/live_chat_baileys.py) tidak perlu cek None secara terpisah.
+
+    BUGFIX (lihat catatan panjang _MENUNGGU_SCAN_KEDALUWARSA_DETIK di atas):
+    status "menunggu_scan" yang sudah lebih lama dari batas kedaluwarsa
+    dianggap "belum_terhubung" DI SINI (read-time, TIDAK menulis ulang
+    baris) -- mulai_connect() di routers/live_chat_baileys.py sendiri
+    TIDAK PERNAH menggerbang berdasar status tersimpan saat ini (langsung
+    diteruskan ke baileys-service apa pun status lama di baris ini), jadi
+    cukup diperbaiki di SINI SAJA supaya tombol "Hubungkan WhatsApp Toko"
+    muncul lagi di frontend -- TIDAK PERLU mengubah baileys-service/
+    index.js (servis Node.js terpisah, di akun Render lain) sama sekali."""
     with get_conn() as conn:
         row = conn.execute(
-            "SELECT status, qr_data, qr_image_base64, nomor_tersambung FROM live_chat_baileys_sesi WHERE tenant_id = ?",
+            "SELECT status, qr_data, qr_image_base64, nomor_tersambung, updated_at "
+            "FROM live_chat_baileys_sesi WHERE tenant_id = ?",
             (tenant_id,),
         ).fetchone()
     if row is None:
         return {"status": STATUS_BELUM_TERHUBUNG, "qr_data": None, "qr_image_base64": None, "nomor_tersambung": None}
+    status = row["status"]
+    qr_data, qr_image_base64 = row["qr_data"], row["qr_image_base64"]
+    if status == STATUS_MENUNGGU_SCAN and row["updated_at"]:
+        try:
+            umur_detik = (datetime.now() - datetime.fromisoformat(row["updated_at"])).total_seconds()
+        except (TypeError, ValueError):
+            umur_detik = 0
+        if umur_detik > _MENUNGGU_SCAN_KEDALUWARSA_DETIK:
+            status = STATUS_BELUM_TERHUBUNG
+            qr_data, qr_image_base64 = None, None
     return {
-        "status": row["status"],
-        "qr_data": row["qr_data"],
-        "qr_image_base64": row["qr_image_base64"],
+        "status": status,
+        "qr_data": qr_data,
+        "qr_image_base64": qr_image_base64,
         "nomor_tersambung": row["nomor_tersambung"],
     }
 
