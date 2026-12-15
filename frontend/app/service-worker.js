@@ -2157,7 +2157,16 @@
 // dipisah garis tipis antar bagian. Badge ikon kotak (.book-dlx-icon-badge)
 // ikut dihapus kotaknya, tinggal bentuk ikonnya saja (warna var(--accent)).
 // Icon Layanan TETAP gunting (tidak diganti clipper/razor).
-const ASSET_VERSION = "474";
+// v474 -> v475: BUGFIX (laporan Owner: tombol Upload ke Rekap tetap
+// tercentang/non-klik walau sudah ada transaksi baru setelah upload) --
+// tiga commit SEBELUMNYA (pos.js: fix timer overdue & fix ikon "Sudah
+// diupload", booking_notif.js: fallback badge Booking) LUPA menaikkan
+// angka ini, jadi browser yang sudah pernah membuka app ini terus
+// menyajikan byte LAMA dari Cache Storage untuk kedua file itu walau
+// server sudah menyajikan kode yang sudah diperbaiki di URL (?v=474)
+// yang sama persis -- persis gejala yang catatan panjang di atas sudah
+// peringatkan. TIDAK ada perubahan file APP_SHELL lain di revisi ini.
+const ASSET_VERSION = "475";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
