@@ -486,6 +486,28 @@ const PagePos = (() => {
     });
   }
 
+  // BUGFIX (audit lanjutan -- celah fail-open): tombol "Coba Lagi" yang
+  // ditampilkan `_pastikanBookingOverdueTuntas()` di bawah SAAT GET
+  // /api/pos/booking-overdue gagal (network/server bermasalah) -- SATU
+  // kali klik = SATU kali percobaan ulang, `{ once: true }` + `disabled`
+  // SEKETIKA dipasang supaya klik ganda/cepat tidak memicu lebih dari satu
+  // permintaan (PERMINTAAN Owner poin 8). TIDAK ADA retry otomatis/
+  // interval sama sekali -- murni menunggu klik, sama seperti loop Ya/Tidak
+  // di bawahnya yang juga murni reaktif.
+  function _tungguKlikCobaLagiOverdue(gateBox, pesanError) {
+    return new Promise((resolve) => {
+      gateBox.innerHTML = "";
+      gateBox.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-bottom:10px;" }, pesanError));
+      const btn = MugenUI.el("button", { type: "button", class: "btn-primary" }, "Coba Lagi");
+      gateBox.appendChild(btn);
+      btn.addEventListener("click", () => {
+        btn.disabled = true;
+        btn.textContent = "Memeriksa...";
+        resolve();
+      }, { once: true });
+    });
+  }
+
   // FITUR BARU Penguncian Upload Rekap (PERMINTAAN Owner): "POS tidak bisa
   // digunakan sampai admin konfirmasi dulu bookingannya" -- dipanggil dari
   // render() SEBELUM tab apa pun ditampilkan. Loop MURNI reaktif (TIDAK
@@ -494,22 +516,43 @@ const PagePos = (() => {
   // tuntas memproses Ya/Tidak secara síncron, termasuk rebuild Rekap untuk
   // "Ya" -- lihat booking_db.resolve_booking_overdue()), sampai server
   // bilang kosong. Return true = boleh lanjut render tab biasa, false =
-  // root SUDAH diisi pesan terkunci, caller WAJIB berhenti (jangan render
-  // tab apa pun lagi).
+  // gateBox SUDAH diisi pesan terkunci, caller WAJIB berhenti (jangan
+  // render tab apa pun lagi).
+  //
+  // BUGFIX (audit lanjutan -- celah fail-open "GET gagal -> dianggap tidak
+  // ada overdue"): SEBELUM perbaikan ini, `catch` di bawah langsung
+  // `return true` begitu GET /api/pos/booking-overdue gagal (network/
+  // server bermasalah) -- POS langsung terbuka SEOLAH sudah dipastikan
+  // tidak ada booking overdue, padahal pemeriksaannya sendiri belum
+  // pernah benar-benar berhasil (fail-OPEN, menyalahi tujuan fitur ini).
+  // SEKARANG fail-CLOSED: gagal fetch TIDAK PERNAH membuka POS -- pesan
+  // jelas + tombol "Coba Lagi" ditampilkan (_tungguKlikCobaLagiOverdue()
+  // di atas), loop menunggu klik lalu mengulang GET dari awal. Berhasil &
+  // kosong -> lanjut normal. Berhasil & masih ada isi -> lanjut ke dialog
+  // Ya/Tidak yang SUDAH ADA di bawah (TIDAK diubah). Gagal lagi -> pesan +
+  // tombol yang SAMA ditampilkan ulang, POS tetap terkunci.
   async function _pastikanBookingOverdueTuntas(root, izinKelola) {
+    const gateBox = MugenUI.el("div");
+    root.appendChild(gateBox);
     for (;;) {
       let daftar;
       try {
         daftar = await MugenApi.get("/api/pos/booking-overdue");
       } catch (e) {
-        // Gagal fetch (mis. network) -- JANGAN sampai POS terkunci
-        // permanen gara-gara error jaringan, bukan karena benar-benar ada
-        // booking overdue.
+        await _tungguKlikCobaLagiOverdue(
+          gateBox,
+          "Gagal memeriksa booking yang masih menunggu konfirmasi -- periksa koneksi internet Anda atau coba lagi "
+          + "sesaat lagi kalau server sedang bermasalah. POS belum bisa dibuka sampai pemeriksaan ini berhasil.",
+        );
+        continue; // SATU percobaan ulang per klik tombol, bukan otomatis/interval -- lihat catatan di atas.
+      }
+      gateBox.innerHTML = ""; // fetch berhasil -- bersihkan pesan error/tombol Coba Lagi kalau ada dari percobaan sebelumnya.
+      if (!daftar.length) {
+        gateBox.remove();
         return true;
       }
-      if (!daftar.length) return true;
       if (!izinKelola) {
-        root.appendChild(MugenUI.emptyState(
+        gateBox.appendChild(MugenUI.emptyState(
           `Masih ada ${daftar.length} booking yang belum diverifikasi/dibatalkan. `
           + "POS terkunci sampai Admin/Owner menyelesaikannya."
         ));
@@ -525,7 +568,7 @@ const PagePos = (() => {
         );
       } catch (e) {
         MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
-        root.appendChild(MugenUI.emptyState("Gagal memproses booking tertunda. Coba buka ulang menu POS."));
+        gateBox.appendChild(MugenUI.emptyState("Gagal memproses booking tertunda. Coba buka ulang menu POS."));
         return false;
       }
     }

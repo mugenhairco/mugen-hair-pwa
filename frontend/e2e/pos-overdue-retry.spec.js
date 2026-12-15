@@ -1,0 +1,52 @@
+// e2e/pos-overdue-retry.spec.js — BUGFIX (audit lanjutan -- celah fail-open
+// "GET /api/pos/booking-overdue gagal -> POS dianggap sudah diperiksa dan
+// terbuka"): pages/pos.js::_pastikanBookingOverdueTuntas() SEBELUM
+// perbaikan ini langsung `return true` begitu request itu gagal (network/
+// server bermasalah) -- POS langsung terbuka SEOLAH sudah dipastikan tidak
+// ada booking overdue, padahal pemeriksaannya sendiri belum pernah benar-
+// benar berhasil. Sekarang fail-CLOSED: gagal fetch menampilkan pesan error
+// + tombol "Coba Lagi", POS TIDAK terbuka sampai pemeriksaan BENAR-BENAR
+// berhasil (baik langsung maupun lewat retry).
+//
+// Intercept lewat page.route() DIDAFTARKAN SETELAH fixture ("page" dari
+// ./fixtures sudah memasang route generik ke semua panggilan API) --
+// Playwright mencocokkan route TERBARU lebih dulu, jadi route spesifik di
+// bawah ini mengambil alih endpoint /api/pos/booking-overdue SAJA (endpoint
+// lain tetap diteruskan ke backend E2E sungguhan lewat route fixture).
+const { test, expect } = require("./fixtures");
+const { login } = require("./helpers");
+
+test.describe("POS — retry pemeriksaan booking overdue", () => {
+  test("GET gagal -> POS terkunci dengan pesan+Coba Lagi, retry berhasil -> POS terbuka", async ({ page }) => {
+    let panggilanOverdue = 0;
+    await page.route("**/api/pos/booking-overdue", async (route) => {
+      panggilanOverdue += 1;
+      if (panggilanOverdue === 1) {
+        // Simulasikan server/network bermasalah pada percobaan PERTAMA.
+        await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "simulated failure" }) });
+      } else {
+        // Percobaan KEDUA (setelah klik "Coba Lagi") berhasil, tidak ada booking overdue.
+        await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+      }
+    });
+
+    await login(page, "e2eowner", "e2eowner12345");
+    await page.click("text=Point of Sale");
+    await page.waitForTimeout(1000);
+
+    // POS harus TERKUNCI: pesan error jelas + tombol Coba Lagi, BUKAN tab Kasir/Transaksi Hari Ini.
+    await expect(page.locator("text=Gagal memeriksa booking")).toBeVisible();
+    const btnCobaLagi = page.locator("button", { hasText: "Coba Lagi" });
+    await expect(btnCobaLagi).toBeVisible();
+    await expect(page.locator(".mugen-tabs button", { hasText: "Kasir" })).toHaveCount(0);
+    expect(panggilanOverdue).toBe(1); // belum ada retry otomatis/polling apa pun
+
+    // Klik "Coba Lagi" -- SATU kali request ulang, kali ini berhasil & kosong -> POS terbuka.
+    await btnCobaLagi.click();
+    await page.waitForTimeout(1200);
+
+    await expect(page.locator(".mugen-tabs button", { hasText: "Kasir" })).toBeVisible();
+    await expect(btnCobaLagi).toHaveCount(0);
+    expect(panggilanOverdue).toBe(2); // tepat satu kali retry, tidak lebih
+  });
+});
