@@ -423,7 +423,15 @@ def tandai_dibaca_wa_asli(tenant_id: int, nomor_wa: str):
     """Dipanggil endpoint internal (lihat routers/live_chat_baileys.py)
     begitu baileys-service melaporkan chat ini sudah dibaca lewat linked-
     device WhatsApp LAIN (termasuk HP toko sendiri) -- lihat docstring
-    list_kontak() untuk bagaimana ini dipakai menghitung `belum_dibuka`."""
+    list_kontak() untuk bagaimana ini dipakai menghitung `belum_dibuka`.
+
+    BUGFIX (audit lanjutan -- membuka thread di Rivoir tidak menghilangkan
+    badge unread): SEKARANG JUGA dipanggil routers/live_chat.py::
+    ambil_thread() (GET /api/live-chat/pesan/{nomor_wa}) begitu staff
+    membuka thread ini DI RIVOIR SENDIRI, nama fungsi tetap "wa_asli" demi
+    kompatibilitas mundur/minim perubahan -- SEMANTIKNYA sama persis untuk
+    kedua pemicu: "thread ini dianggap sudah dibaca per waktu ini", apa pun
+    sumbernya (linked-device WA asli ATAU Rivoir sendiri)."""
     waktu = _sekarang_wib().isoformat(timespec="seconds")
     with get_conn() as conn:
         conn.execute(

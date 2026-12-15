@@ -50,6 +50,25 @@ def ambil_thread(nomor_wa: str, user: dict = Depends(require_permission("izin_li
     # Rivoir (bukan sejak pesan dibuat) -- ditandai SETELAH baca, supaya
     # thread yang baru pertama kali dibuka tetap menampilkan isinya dulu.
     live_chat_db.tandai_dibuka(user["tenant_id"], nomor_wa)
+    # BUGFIX (audit lanjutan -- membuka thread di Rivoir TIDAK menghilangkan
+    # badge unread kalau belum dibalas): tandai_dibuka() di atas HANYA
+    # menulis dibuka_di_rivoir_at (dipakai hapus_gambar_sudah_dibaca() untuk
+    # retensi, lihat docstring-nya) -- TIDAK PERNAH menyentuh
+    # dibaca_hingga_waktu, yaitu field yang SUNGGUHAN dipakai live_chat_db.
+    # list_kontak() menghitung `belum_dibuka` (lihat _batas_dibaca_gabungan()).
+    # Sebelum perbaikan ini, staff membuka thread di Rivoir tanpa membalas
+    # TIDAK PERNAH menghilangkan badge unread-nya -- status "sudah dibaca"
+    # SEBELUMNYA hanya bisa terjadi lewat balasan 'keluar' atau event
+    # "sudah dibaca" dari WhatsApp asli (linked-device, tandai_dibaca_wa_
+    # asli() lewat routers/live_chat_baileys.py). SEKARANG: membuka thread
+    # ini DI RIVOIR SENDIRI juga dianggap "sudah dibaca" -- reuse fungsi
+    # YANG SAMA (tersimpan di live_chat_kontak_meta.dibaca_hingga_waktu,
+    # BUKAN cuma di frontend, jadi bertahan lintas reload/re-buka Live Chat).
+    # pages/live_chat.js::_bukaThread() dan live_chat_widget.js::_bukaThread()
+    # SUDAH memanggil _muatKontak() tepat setelah ini (komentar di kedua
+    # tempat itu sudah mengantisipasi perbaikan ini) -- TIDAK ADA perubahan
+    # frontend yang diperlukan sama sekali.
+    live_chat_db.tandai_dibaca_wa_asli(user["tenant_id"], nomor_wa)
     return pesan
 
 
