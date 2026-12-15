@@ -135,42 +135,101 @@ test.describe("POS — retry pemeriksaan booking overdue", () => {
     expect(panggilanOverdue).toBe(3);
   });
 
-  // BUGFIX (audit lanjutan -- gate overdue hanya dicek SEKALI saat render()
-  // pertama, tidak lagi kalau POS dibiarkan terbuka tanpa pindah menu
-  // melewati pergantian tanggal WIB): sebelumnya begitu gate lolos (tidak
-  // ada overdue), POS tetap terbuka SELAMANYA sampai user pindah menu lalu
-  // kembali/reload manual, walau SEBENARNYA ada booking yang baru saja
-  // ketahuan overdue (mis. lewat tengah malam WIB). Diuji di sini lewat
-  // pemicu "tab kembali terlihat" (visibilitychange) -- pemicu "tanggal
-  // berganti" sendiri pakai timer 60 detik (lihat _jadwalkanTimerTanggalOverdue()
-  // di pos.js), terlalu lama untuk diuji langsung di e2e, tapi keduanya
-  // memanggil fungsi recheck YANG SAMA (_cekUlangOverdueKalauPerlu()).
-  test("tab kembali terlihat -> overdue baru terdeteksi, POS dikunci ulang tanpa reload", async ({ page }) => {
-    let overdueSaatIni = []; // diubah test di tengah jalan -- simulasikan booking yang BARU ketahuan overdue selagi tab tetap terbuka.
+  // REVISI (PERMINTAAN Owner TEGAS -- hapus timer setInterval 60 detik):
+  // pengecekan ulang overdue SEKARANG HANYA dipicu (1) render() pertama
+  // kali POS dibuka, (2) tab kembali terlihat (visibilitychange) -- TIDAK
+  // ADA timer/polling jaringan berkala apa pun lagi. Supaya tidak ada GET
+  // berulang TANPA ALASAN selama masih di tanggal WIB yang SAMA (booking
+  // yang dibuat HARI INI tidak mungkin overdue, lihat booking_db.py::
+  // get_booking_overdue_verifikasi()), pos.js melacak tanggal WIB TERAKHIR
+  // yang BERHASIL diperiksa & bersih -- visibilitychange di tanggal yang
+  // SAMA TIDAK memicu GET baru, tapi kegagalan (server tidur/timeout/
+  // jaringan) TIDAK PERNAH menandai tanggal itu "sudah diperiksa", supaya
+  // percobaan BERIKUTNYA (mis. besok paginya) tetap mengirim GET baru --
+  // booking overdue tidak pernah terlewat gara-gara kegagalan sebelumnya.
+  test("tab kembali terlihat di tanggal WIB yang SAMA -> TIDAK ada GET berulang tanpa alasan", async ({ page }) => {
     let panggilanOverdue = 0;
     await page.route("**/api/pos/booking-overdue", async (route) => {
       panggilanOverdue += 1;
-      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(overdueSaatIni) });
+      await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
     });
 
     await login(page, "e2eowner", "e2eowner12345");
     await page.click("text=Point of Sale");
     await page.waitForTimeout(1000);
     await expect(page.locator(".mugen-tabs button", { hasText: "Kasir" })).toBeVisible();
-    const panggilanSebelumVisible = panggilanOverdue;
+    const panggilanSetelahGateAwal = panggilanOverdue;
 
-    // Booking overdue baru "muncul" (server-side) TANPA navigasi/reload apa
-    // pun di tab ini -- lalu simulasikan tab kembali terlihat (dispatch
-    // event murni, document.visibilityState di Playwright TETAP "visible"
-    // -- listener-nya sendiri cuma mengecek state SAAT event ini terjadi).
-    overdueSaatIni = [{ id: 4242, created_at: "2020-01-01 10:00:00", customer_nama: "Budi Overdue" }];
+    // Tab kembali terlihat BEBERAPA KALI di tanggal WIB yang SAMA -- tidak
+    // ada alasan apa pun untuk GET baru (sudah berhasil diperiksa & bersih
+    // untuk tanggal ini).
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await page.waitForTimeout(300);
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await page.waitForTimeout(300);
+
+    expect(panggilanOverdue).toBe(panggilanSetelahGateAwal); // TIDAK ADA panggilan tambahan.
+    await expect(page.locator(".mugen-tabs button", { hasText: "Kasir" })).toBeVisible(); // POS tidak terganggu sama sekali.
+  });
+
+  // BUGFIX (audit lanjutan -- gate overdue hanya dicek SEKALI saat render()
+  // pertama, tidak lagi kalau POS dibiarkan terbuka tanpa pindah menu
+  // melewati pergantian tanggal WIB): sebelumnya begitu gate lolos (tidak
+  // ada overdue), POS tetap terbuka SELAMANYA sampai user pindah menu lalu
+  // kembali/reload manual, walau SEBENARNYA ada booking yang baru saja
+  // ketahuan overdue begitu tanggal WIB berganti. Server boleh TIDUR/gagal
+  // merespons semalaman -- begitu admin membuka tab ini lagi besok pagi,
+  // sistem HARUS tetap mencoba GET baru (BUKAN dianggap "sudah diperiksa"
+  // gara-gara kegagalan semalam), dan begitu request itu AKHIRNYA berhasil,
+  // booking yang baru ketahuan overdue TIDAK BOLEH terlewat. Tanggal WIB
+  // "besok" disimulasikan lewat monkeypatch MugenUI.isoHariIniWib() (TIDAK
+  // ADA cara lain mempercepat waktu kalender sungguhan di e2e).
+  test("besok paginya -- GET baru dicoba lagi walau semalam gagal, overdue baru tidak terlewat", async ({ page }) => {
+    let modeRespons = "kosong"; // "kosong" | "gagal" | "overdue"
+    let panggilanOverdue = 0;
+    await page.route("**/api/pos/booking-overdue", async (route) => {
+      panggilanOverdue += 1;
+      if (modeRespons === "gagal") {
+        await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ detail: "server tidur/timeout" }) });
+      } else if (modeRespons === "overdue") {
+        await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([{ id: 4242, created_at: "2020-01-01 10:00:00", customer_nama: "Budi Overdue" }]) });
+      } else {
+        await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+      }
+    });
+
+    await login(page, "e2eowner", "e2eowner12345");
+    await page.click("text=Point of Sale");
+    await page.waitForTimeout(1000);
+    await expect(page.locator(".mugen-tabs button", { hasText: "Kasir" })).toBeVisible();
+    const panggilanSetelahGateAwal = panggilanOverdue;
+
+    // "Besok pagi" -- tanggal WIB berganti (monkeypatch), DAN server
+    // kebetulan masih tidur/gagal merespons (GET pertama "besok" ini gagal).
+    await page.evaluate(() => {
+      MugenUI.isoHariIniWib = () => "2099-01-02";
+    });
+    modeRespons = "gagal";
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await page.waitForTimeout(500);
+
+    // GET BARU harus BENAR-BENAR dicoba (bukan dilewati karena dianggap
+    // "sudah diperiksa") -- gagal, TAPI POS TIDAK dipaksa terkunci/terganggu
+    // oleh kegagalan pengecekan LATAR BELAKANG ini (beda dari gagalnya gate
+    // AWAL saat POS baru dibuka, yang memang harus mengunci).
+    expect(panggilanOverdue).toBeGreaterThan(panggilanSetelahGateAwal);
+    const panggilanSetelahGagal = panggilanOverdue;
+    await expect(page.locator(".mugen-tabs button", { hasText: "Kasir" })).toBeVisible();
+
+    // Server akhirnya bangun -- tab kembali terlihat LAGI, kali ini BENAR-
+    // BENAR ada booking overdue menunggu. Kegagalan sebelumnya TIDAK BOLEH
+    // membuat booking ini terlewat.
+    modeRespons = "overdue";
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await page.waitForTimeout(1200);
 
-    // POS harus kembali TERKUNCI -- dialog Ya/Tidak booking yang baru
-    // ketahuan overdue itu, BUKAN tab Kasir seperti sebelumnya.
+    expect(panggilanOverdue).toBeGreaterThan(panggilanSetelahGagal); // GET baru lagi -- BUKAN ter-skip gara-gara kegagalan sebelumnya.
     await expect(page.locator("text=Budi Overdue")).toBeVisible();
     await expect(page.locator(".mugen-tabs button", { hasText: "Kasir" })).toHaveCount(0);
-    expect(panggilanOverdue).toBeGreaterThan(panggilanSebelumVisible); // recheck BENAR-BENAR memanggil backend lagi, dipicu event ini (bukan polling berkala).
   });
 });

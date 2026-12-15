@@ -57,10 +57,31 @@ const PagePos = (() => {
   // pertama, tidak lagi kalau POS dibiarkan terbuka tanpa pindah menu
   // melewati pergantian tanggal WIB) -- lihat _cekUlangOverdueKalauPerlu()
   // di bawah untuk mekanisme lengkapnya.
+  //
+  // REVISI (PERMINTAAN Owner TEGAS -- hapus timer setInterval 60 detik):
+  // SEBELUMNYA ada timer lokal (setInterval, TANPA jaringan sendiri)
+  // untuk mendeteksi pergantian tanggal WIB selagi tab dibiarkan terbuka.
+  // SEKARANG dihapus total -- pengecekan ulang HANYA terjadi lewat (1)
+  // render() pertama kali POS dibuka (gate normal, TIDAK berubah), dan
+  // (2) visibilitychange (tab kembali aktif). Server boleh "tidur"/gagal
+  // merespons semalaman -- begitu admin membuka tab ini lagi besok pagi
+  // (visibilitychange MAUPUN render() baru), request GET BARU otomatis
+  // dicoba lagi, lihat _cekUlangOverdueKalauPerlu() di bawah.
   let _overdueRootAktif = null; // root dari render() TERAKHIR yang SEDANG menampilkan tab biasa (gate overdue sudah lolos) -- null kalau belum render/gate masih terkunci/sudah pindah menu.
-  let _tanggalWibSaatGateLolos = null; // tanggal WIB (MugenUI.isoHariIniWib()) tepat saat gate TERAKHIR dinyatakan lolos.
-  let _timerTanggalOverdue = null; // setInterval MURNI LOKAL (bandingkan string tanggal, TANPA jaringan) -- lihat _jadwalkanTimerTanggalOverdue().
-  let _sedangMemeriksaUlangOverdue = false; // guard anti-tumpang-tindih kalau timer & visibilitychange memicu hampir bersamaan.
+  // Tanggal WIB TERAKHIR yang BERHASIL diperiksa & BERSIH (null = belum
+  // pernah/percobaan terakhir GAGAL) -- dipakai _cekUlangOverdueKalauPerlu()
+  // SATU-SATUNYA tujuan: menghindari GET berulang tanpa alasan kalau
+  // visibilitychange terpicu berkali-kali PADAHAL tanggal WIB-nya belum
+  // berganti sejak terakhir kali SUKSES diperiksa (booking yang dibuat
+  // HARI INI tidak mungkin overdue -- lihat booking_db.py::
+  // get_booking_overdue_verifikasi() -- jadi tidak ada yang bisa berubah
+  // lagi sebelum tanggal WIB berganti). KEGAGALAN (network/timeout/server
+  // tidur) TIDAK PERNAH memperbarui nilai ini (lihat catch di
+  // _cekUlangOverdueKalauPerlu()) -- supaya percobaan BERIKUTNYA (mis.
+  // visibilitychange besok paginya) tetap mengirim GET baru, TIDAK PERNAH
+  // "dianggap sudah diperiksa" gara-gara kegagalan sebelumnya.
+  let _tanggalWibSaatGateLolos = null;
+  let _sedangMemeriksaUlangOverdue = false; // guard anti-tumpang-tindih kalau visibilitychange terpicu dobel hampir bersamaan.
 
   // FITUR BARU Draft POS (PERMINTAAN Owner): kasir siapkan Barber+Nama
   // Customer LEBIH AWAL, sebelum customer-nya benar-benar siap bayar --
@@ -606,24 +627,49 @@ const PagePos = (() => {
   // (relatif tanggal WIB BARU) baru akan ketahuan overdue kalau admin
   // pindah menu lalu kembali (render() dipanggil ulang) atau reload manual.
   // SEKARANG dicek ulang lewat endpoint GET /api/pos/booking-overdue YANG
-  // SAMA (BUKAN endpoint baru) pada DUA pemicu SAJA (BUKAN interval
-  // jaringan berkala -- lihat _jadwalkanTimerTanggalOverdue() di bawah,
-  // timer-nya SENDIRI murni lokal/tanpa jaringan): (1) timer lokal
-  // mendeteksi tanggal WIB sudah berganti, (2) tab kembali terlihat
-  // (visibilitychange) selagi masih di menu POS. Ada overdue baru -> root
-  // di-render ULANG dari awal (render() lagi), gate yang SAMA
-  // (_pastikanBookingOverdueTuntas() di bawah) menangani sisanya (termasuk
-  // dialog Ya/Tidak) -- reuse TOTAL alur yang sudah ada, bukan UI baru.
+  // SAMA (BUKAN endpoint baru) SATU-SATUNYA pemicu tambahan: tab kembali
+  // terlihat (visibilitychange) selagi masih di menu POS -- REVISI
+  // (PERMINTAAN Owner TEGAS): timer setInterval lokal yang SEBELUMNYA ada
+  // di sini (mendeteksi pergantian tanggal WIB sendiri) DIHAPUS TOTAL --
+  // BUKAN diganti polling jaringan apa pun, visibilitychange SAJA yang
+  // memicu pengecekan ulang. Ada overdue baru -> root di-render ULANG dari
+  // awal (render() lagi), gate yang SAMA (_pastikanBookingOverdueTuntas()
+  // di bawah) menangani sisanya (termasuk dialog Ya/Tidak) -- reuse TOTAL
+  // alur yang sudah ada, bukan UI baru.
+  //
+  // BUGFIX lanjutan (PERMINTAAN Owner TEGAS -- kegagalan GET tidak boleh
+  // membuat tanggal "dianggap sudah diperiksa"): server boleh TIDUR/gagal
+  // merespons (timeout/gangguan jaringan) semalaman -- SEBELUM perbaikan
+  // ini pun sudah TIDAK PERNAH menandai _tanggalWibSaatGateLolos saat GET
+  // gagal (lihat `catch` di bawah, `return` lebih dulu), jadi perilaku ini
+  // DIPERTAHANKAN secara eksplisit: kegagalan apa pun (server tidur,
+  // timeout, jaringan terputus) membuat _tanggalWibSaatGateLolos TETAP
+  // bernilai LAMA (tanggal sebelumnya, atau tetap `null` kalau belum
+  // pernah sukses) -- begitu admin membuka tab ini lagi besok pagi
+  // (visibilitychange), `tanggalSekarang !== _tanggalWibSaatGateLolos`
+  // PASTI benar (tanggal sudah berganti, ATAU memang belum pernah sukses
+  // sama sekali), jadi GET BARU otomatis dicoba lagi -- TIDAK PERNAH
+  // "terlewat" gara-gara kegagalan semalam.
   async function _cekUlangOverdueKalauPerlu() {
     if (_sedangMemeriksaUlangOverdue || !_overdueRootAktif) return;
     if (!location.hash.startsWith("#/pos")) return;
+    // Sudah BERHASIL diperiksa & bersih untuk tanggal WIB SEKARANG --
+    // tidak perlu GET lagi (lihat catatan _tanggalWibSaatGateLolos di
+    // deklarasinya). Kalau nilainya `null` (belum pernah sukses) ATAU
+    // tanggal LAMA (percobaan terakhir gagal, ATAU tanggal memang sudah
+    // berganti) -- TIDAK sama dengan sekarang, lanjut GET.
+    if (_tanggalWibSaatGateLolos === MugenUI.isoHariIniWib()) return;
     _sedangMemeriksaUlangOverdue = true;
     try {
       let daftar;
       try {
         daftar = await MugenApi.get("/api/pos/booking-overdue");
       } catch (e) {
-        return; // offline/gagal -- diamkan, dicoba lagi pemicu berikutnya (BUKAN mengunci paksa dari jalur latar belakang ini).
+        // Server tidur/timeout/gangguan jaringan -- JANGAN perbarui
+        // _tanggalWibSaatGateLolos (lihat catatan panjang di atas fungsi
+        // ini) supaya pemicu BERIKUTNYA (visibilitychange lagi) tetap
+        // mencoba GET baru, bukan diam-diam dianggap "sudah diperiksa".
+        return;
       }
       // user sudah pindah menu/render() lain sudah jalan selagi GET di atas
       // berlangsung -- jangan render ulang root yang sudah tidak terlihat.
@@ -636,29 +682,11 @@ const PagePos = (() => {
         _overdueRootAktif = null;
         await render(root);
       } else {
-        _tanggalWibSaatGateLolos = MugenUI.isoHariIniWib(); // masih bersih -- perbarui baseline supaya timer tidak memicu GET lagi tiap menit sampai tanggal BENAR-BENAR berganti lagi.
+        _tanggalWibSaatGateLolos = MugenUI.isoHariIniWib(); // berhasil & bersih -- cegah GET berulang tanpa alasan sampai tanggal WIB benar-benar berganti lagi.
       }
     } finally {
       _sedangMemeriksaUlangOverdue = false;
     }
-  }
-
-  function _jadwalkanTimerTanggalOverdue() {
-    if (_timerTanggalOverdue) return; // sudah jalan -- SEKALI untuk sisa umur SPA, lihat alasan di bawah.
-    // Interval MURNI LOKAL (BUKAN ke backend) -- cuma membandingkan string
-    // tanggal WIB yang sudah dihitung (MugenUI.isoHariIniWib(), nyaris
-    // tanpa biaya), TIDAK PERNAH memanggil jaringan sendiri. Jaringan
-    // HANYA dipanggil lewat _cekUlangOverdueKalauPerlu() di atas, dan
-    // HANYA kalau tanggal BENAR-BENAR sudah berganti -- jadi BUKAN polling
-    // berkala ke backend seperti yang dilarang.
-    _timerTanggalOverdue = setInterval(() => {
-      if (!_overdueRootAktif || !location.hash.startsWith("#/pos")) return;
-      const tanggalSekarang = MugenUI.isoHariIniWib();
-      if (tanggalSekarang !== _tanggalWibSaatGateLolos) {
-        _tanggalWibSaatGateLolos = tanggalSekarang;
-        _cekUlangOverdueKalauPerlu();
-      }
-    }, 60000);
   }
 
   async function _pastikanBookingOverdueTuntas(root, izinKelola) {
@@ -753,11 +781,11 @@ const PagePos = (() => {
     const izinKelola = tabsLolos.includes("Kasir");
     const overdueTuntas = await _pastikanBookingOverdueTuntas(root, izinKelola);
     if (!overdueTuntas) return;
-    // Gate lolos -- tandai aktif untuk _cekUlangOverdueKalauPerlu() (lihat
-    // di atas) & pastikan timer pendeteksi pergantian tanggal jalan.
+    // Gate lolos -- tandai aktif & tanggal ini sudah berhasil diperiksa
+    // untuk _cekUlangOverdueKalauPerlu() (lihat di atas, dipicu
+    // visibilitychange).
     _overdueRootAktif = root;
     _tanggalWibSaatGateLolos = MugenUI.isoHariIniWib();
-    _jadwalkanTimerTanggalOverdue();
 
     const tabItems = tabsLolos.map((t) => ({ key: t, label: t }));
     const body = MugenUI.el("div");
