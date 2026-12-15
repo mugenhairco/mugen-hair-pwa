@@ -403,16 +403,54 @@ const MugenBookingNotif = (() => {
     _poll();
   }
 
-  // REVISI (PERMINTAAN Owner TEGAS): HANYA SATU KALI saat app dibuka/login
-  // -- TIDAK LAGI mendaftarkan listener visibilitychange (tab kembali
-  // terlihat TIDAK memicu fetch lagi, konsisten dengan router.js yang juga
-  // sudah tidak memanggil refreshNow() lagi, lihat catatan di atas file
-  // ini). Reminder chime (playChime(), lihat _mulaiReminder()) SENGAJA
-  // TIDAK terpengaruh -- itu murni bunyi lokal dari lastCount yang sudah
-  // diketahui, tanpa request jaringan apa pun.
+  // REVISI (PERMINTAAN Owner TEGAS, versi awal): HANYA SATU KALI saat app
+  // dibuka/login -- badge SELEBIHNYA mengandalkan PENUH push notification
+  // "booking_baru"/"booking_berubah" (lihat app.js) untuk tetap akurat,
+  // TANPA fetch tambahan apa pun saat navigasi/tab kembali terlihat.
+  //
+  // REVISI LANJUTAN (laporan Owner: badge tidak muncul SELAMA SPA dipakai,
+  // baru muncul setelah F5 -- dikonfirmasi: booking yang bersangkutan
+  // MEMANG masih genuinely menunggu verifikasi di server, bukan soal
+  // notif_suara_dimatikan/field lain): push notification TIDAK SELALU
+  // sampai ke tab yang sedang terbuka (keterbatasan Web Push -- browser/OS
+  // bisa menunda atau gagal mengirim pesan dari Service Worker ke tab
+  // foreground, DI LUAR kendali kode aplikasi ini) -- begitu push itu
+  // gagal sampai, badge tidak PERNAH diperbarui lagi sampai reload penuh
+  // (yang memanggil init() dari awal). PERMINTAAN Owner (disetujui
+  // eksplisit, MELUNAKKAN pembatasan "zero polling" versi awal di atas,
+  // BUKAN mengembalikan timer/interval): tambahkan jaring pengaman
+  // event-driven (BUKAN polling berkala) -- lihat _pollUlangLatarBelakang()
+  // di bawah, dipanggil HANYA saat (1) tab kembali terlihat
+  // (visibilitychange) dan (2) setiap navigasi SPA (terapkanBadgeDariCache()
+  // di bawah, dipanggil router.js). Reminder chime (playChime(), lihat
+  // _mulaiReminder()) TETAP TIDAK terpengaruh -- itu murni bunyi lokal dari
+  // lastCount yang sudah diketahui, tanpa request jaringan apa pun.
   function init() {
     _poll();
   }
+
+  // Guard anti-tumpang-tindih (pola SAMA PERSIS pages/pos.js::
+  // _cekUlangOverdueKalauPerlu()) -- kalau visibilitychange & navigasi SPA
+  // kebetulan memicu hampir bersamaan, cukup SATU permintaan jaringan yang
+  // benar-benar jalan, bukan dua sekaligus.
+  let _sedangPollUlangLatarBelakang = false;
+  async function _pollUlangLatarBelakang() {
+    if (_sedangPollUlangLatarBelakang || !_bolehPoll()) return;
+    _sedangPollUlangLatarBelakang = true;
+    try {
+      await _poll();
+    } finally {
+      _sedangPollUlangLatarBelakang = false;
+    }
+  }
+
+  // Jaring pengaman push gagal sampai (lihat catatan panjang di init() di
+  // atas) -- SATU listener document-level, didaftarkan SEKALI untuk sisa
+  // umur SPA (bukan tiap render halaman), konsisten dengan pola
+  // visibilitychange lain di seluruh aplikasi ini (mis. pages/booking.js).
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") _pollUlangLatarBelakang();
+  });
 
   // BUGFIX (laporan Owner: badge Booking cuma muncul SEKALI saat ada push
   // "booking_baru" masuk, lalu hilang lagi begitu pindah menu -- padahal
@@ -435,7 +473,14 @@ const MugenBookingNotif = (() => {
     // pola SAMA PERSIS live_chat_widget.js::refreshBadge().
     if (_bolehPoll()) _aktifkanMekanismeSuara();
     else _nonaktifkanMekanismeSuara();
+    // Terapkan DULU dari cache (instan, tanpa jaringan) supaya badge dari
+    // elemen <span id="booking-badge"> yang baru dibuat router.js langsung
+    // benar SEKETIKA -- BARU SETELAH itu jaring pengaman push gagal sampai
+    // (lihat catatan panjang di init() di atas) jalan di latar belakang,
+    // fire-and-forget, TIDAK menunda navigasi/render halaman tujuan sama
+    // sekali.
     _updateBadge(lastCount || 0);
+    _pollUlangLatarBelakang();
   }
 
   return { init, refreshNow, terapkanBadgeDariCache };
