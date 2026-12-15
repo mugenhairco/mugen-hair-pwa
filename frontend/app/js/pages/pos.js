@@ -53,6 +53,36 @@ const PagePos = (() => {
   let _cachePengaturan = null; // { userId, data }
   let _cacheTransaksiHariIni = null; // { userId, tanggal, data }
 
+  // BUGFIX (audit lanjutan -- gate overdue hanya dicek SEKALI saat render()
+  // pertama, tidak lagi kalau POS dibiarkan terbuka tanpa pindah menu
+  // melewati pergantian tanggal WIB) -- lihat _cekUlangOverdueKalauPerlu()
+  // di bawah untuk mekanisme lengkapnya.
+  //
+  // REVISI (PERMINTAAN Owner TEGAS -- hapus timer setInterval 60 detik):
+  // SEBELUMNYA ada timer lokal (setInterval, TANPA jaringan sendiri)
+  // untuk mendeteksi pergantian tanggal WIB selagi tab dibiarkan terbuka.
+  // SEKARANG dihapus total -- pengecekan ulang HANYA terjadi lewat (1)
+  // render() pertama kali POS dibuka (gate normal, TIDAK berubah), dan
+  // (2) visibilitychange (tab kembali aktif). Server boleh "tidur"/gagal
+  // merespons semalaman -- begitu admin membuka tab ini lagi besok pagi
+  // (visibilitychange MAUPUN render() baru), request GET BARU otomatis
+  // dicoba lagi, lihat _cekUlangOverdueKalauPerlu() di bawah.
+  let _overdueRootAktif = null; // root dari render() TERAKHIR yang SEDANG menampilkan tab biasa (gate overdue sudah lolos) -- null kalau belum render/gate masih terkunci/sudah pindah menu.
+  // Tanggal WIB TERAKHIR yang BERHASIL diperiksa & BERSIH (null = belum
+  // pernah/percobaan terakhir GAGAL) -- dipakai _cekUlangOverdueKalauPerlu()
+  // SATU-SATUNYA tujuan: menghindari GET berulang tanpa alasan kalau
+  // visibilitychange terpicu berkali-kali PADAHAL tanggal WIB-nya belum
+  // berganti sejak terakhir kali SUKSES diperiksa (booking yang dibuat
+  // HARI INI tidak mungkin overdue -- lihat booking_db.py::
+  // get_booking_overdue_verifikasi() -- jadi tidak ada yang bisa berubah
+  // lagi sebelum tanggal WIB berganti). KEGAGALAN (network/timeout/server
+  // tidur) TIDAK PERNAH memperbarui nilai ini (lihat catch di
+  // _cekUlangOverdueKalauPerlu()) -- supaya percobaan BERIKUTNYA (mis.
+  // visibilitychange besok paginya) tetap mengirim GET baru, TIDAK PERNAH
+  // "dianggap sudah diperiksa" gara-gara kegagalan sebelumnya.
+  let _tanggalWibSaatGateLolos = null;
+  let _sedangMemeriksaUlangOverdue = false; // guard anti-tumpang-tindih kalau visibilitychange terpicu dobel hampir bersamaan.
+
   // FITUR BARU Draft POS (PERMINTAAN Owner): kasir siapkan Barber+Nama
   // Customer LEBIH AWAL, sebelum customer-nya benar-benar siap bayar --
   // lihat pos_draft_db.py untuk arsitektur backend lengkap. Cache array
@@ -456,6 +486,13 @@ const PagePos = (() => {
   function _tanggalJamWibDariCreatedAt(createdAtNaive) {
     if (!createdAtNaive) return { tanggal: null, jam: "-" };
     const d = new Date(`${createdAtNaive}Z`);
+    // BUGFIX (audit lanjutan -- Invalid Date melempar RangeError tak
+    // tertangkap): Intl.DateTimeFormat.format() MELEMPAR RangeError (bukan
+    // diam-diam mengembalikan string kosong) kalau argumennya Invalid Date
+    // -- _bookingOverdueValid() di bawah SUDAH divalidasi supaya ini tidak
+    // ter-trigger dari jalur overdue, TAPI fungsi ini sendiri tetap dijaga
+    // di sini (defense in depth, berdiri sendiri apa pun pemanggilnya).
+    if (isNaN(d.getTime())) return { tanggal: null, jam: "-" };
     return { tanggal: _FORMAT_TGL_OVERDUE_WIB.format(d), jam: _FORMAT_JAM_OVERDUE_WIB.format(d) };
   }
 
@@ -486,6 +523,28 @@ const PagePos = (() => {
     });
   }
 
+  // BUGFIX (audit lanjutan -- celah fail-open): tombol "Coba Lagi" yang
+  // ditampilkan `_pastikanBookingOverdueTuntas()` di bawah SAAT GET
+  // /api/pos/booking-overdue gagal (network/server bermasalah) -- SATU
+  // kali klik = SATU kali percobaan ulang, `{ once: true }` + `disabled`
+  // SEKETIKA dipasang supaya klik ganda/cepat tidak memicu lebih dari satu
+  // permintaan (PERMINTAAN Owner poin 8). TIDAK ADA retry otomatis/
+  // interval sama sekali -- murni menunggu klik, sama seperti loop Ya/Tidak
+  // di bawahnya yang juga murni reaktif.
+  function _tungguKlikCobaLagiOverdue(gateBox, pesanError) {
+    return new Promise((resolve) => {
+      gateBox.innerHTML = "";
+      gateBox.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-bottom:10px;" }, pesanError));
+      const btn = MugenUI.el("button", { type: "button", class: "btn-primary" }, "Coba Lagi");
+      gateBox.appendChild(btn);
+      btn.addEventListener("click", () => {
+        btn.disabled = true;
+        btn.textContent = "Memeriksa...";
+        resolve();
+      }, { once: true });
+    });
+  }
+
   // FITUR BARU Penguncian Upload Rekap (PERMINTAAN Owner): "POS tidak bisa
   // digunakan sampai admin konfirmasi dulu bookingannya" -- dipanggil dari
   // render() SEBELUM tab apa pun ditampilkan. Loop MURNI reaktif (TIDAK
@@ -494,22 +553,172 @@ const PagePos = (() => {
   // tuntas memproses Ya/Tidak secara síncron, termasuk rebuild Rekap untuk
   // "Ya" -- lihat booking_db.resolve_booking_overdue()), sampai server
   // bilang kosong. Return true = boleh lanjut render tab biasa, false =
-  // root SUDAH diisi pesan terkunci, caller WAJIB berhenti (jangan render
-  // tab apa pun lagi).
+  // gateBox SUDAH diisi pesan terkunci, caller WAJIB berhenti (jangan
+  // render tab apa pun lagi).
+  //
+  // BUGFIX (audit lanjutan -- celah fail-open "GET gagal -> dianggap tidak
+  // ada overdue"): SEBELUM perbaikan ini, `catch` di bawah langsung
+  // `return true` begitu GET /api/pos/booking-overdue gagal (network/
+  // server bermasalah) -- POS langsung terbuka SEOLAH sudah dipastikan
+  // tidak ada booking overdue, padahal pemeriksaannya sendiri belum
+  // pernah benar-benar berhasil (fail-OPEN, menyalahi tujuan fitur ini).
+  // SEKARANG fail-CLOSED: gagal fetch TIDAK PERNAH membuka POS -- pesan
+  // jelas + tombol "Coba Lagi" ditampilkan (_tungguKlikCobaLagiOverdue()
+  // di atas), loop menunggu klik lalu mengulang GET dari awal. Berhasil &
+  // kosong -> lanjut normal. Berhasil & masih ada isi -> lanjut ke dialog
+  // Ya/Tidak yang SUDAH ADA di bawah (TIDAK diubah). Gagal lagi -> pesan +
+  // tombol yang SAMA ditampilkan ulang, POS tetap terkunci.
+  //
+  // BUGFIX (audit lanjutan -- elemen array bisa `null`/objek tanpa field
+  // wajib): Array.isArray(daftar) SAJA tidak cukup -- array itu sendiri
+  // BISA valid tapi isinya `null` (bikin _dialogKonfirmasiOverdue() melempar
+  // TypeError TAK TERTANGKAP saat mengakses `booking.created_at`, merambat
+  // keluar dari _pastikanBookingOverdueTuntas() tanpa pernah tertangkap
+  // try/catch mana pun, merusak render() sepenuhnya) ATAU objek tanpa `id`
+  // (lolos sampai ke endpoint resolve dengan URL ".../undefined/resolve").
+  // Setiap elemen WAJIB berupa objek dengan `id` (angka/string) DAN
+  // `created_at`/`customer_nama` berupa string -- field minimum yang
+  // dipakai _dialogKonfirmasiOverdue()/endpoint resolve di bawah.
+  // BUGFIX (audit lanjutan -- validasi id/created_at terlalu longgar):
+  // SEBELUMNYA `typeof b.id === "number"` meloloskan 0/negatif/BAHKAN NaN
+  // (typeof NaN tetap "number"), dan `typeof b.id === "string"` meloloskan
+  // string kosong/non-numerik -- id semacam itu LOLOS validasi di sini,
+  // baru gagal belakangan di endpoint resolve (404/422), berakhir di
+  // "Gagal memproses booking tertunda" yang JALAN BUNTU (return false,
+  // POS tetap terkunci, tidak ada mekanisme Coba Lagi lagi -- beda dari
+  // celah GET yang sudah bisa retry). created_at pun SEBELUMNYA cuma
+  // dicek typeof === "string" -- string APA PUN lolos, termasuk yang
+  // BUKAN tanggal valid, baru meledak belakangan (lihat BUGFIX RangeError
+  // di _tanggalJamWibDariCreatedAt() di atas). SEKARANG id WAJIB bilangan
+  // bulat positif (angka ATAU string digit tanpa nol di depan), DAN
+  // created_at WAJIB benar-benar bisa di-parse jadi tanggal valid --
+  // keduanya divalidasi DI SINI, di gerbang yang sama (lihat
+  // _pastikanBookingOverdueTuntas() di bawah), supaya data tak valid masuk
+  // ke jalur error+Coba Lagi yang SAMA seperti respons gagal/bukan-array,
+  // bukan lolos sampai menyebabkan dialog/endpoint gagal di jalur buntu.
+  function _bookingOverdueValid(b) {
+    if (!b || typeof b !== "object") return false;
+    const idValid = (typeof b.id === "number" && Number.isInteger(b.id) && b.id > 0)
+      || (typeof b.id === "string" && /^[1-9][0-9]*$/.test(b.id));
+    if (!idValid) return false;
+    if (typeof b.created_at !== "string" || !b.created_at.trim()) return false;
+    if (isNaN(new Date(`${b.created_at}Z`).getTime())) return false;
+    return typeof b.customer_nama === "string";
+  }
+
+  // BUGFIX (audit lanjutan -- celah bentuk respons tidak valid): GET yang
+  // "berhasil" (HTTP 2xx, tidak masuk `catch` di bawah) TAPI isinya BUKAN
+  // array (mis. `{}`/`null`/format rusak lain -- respons tak terduga dari
+  // proxy/CDN/middleware, bukan dari endpoint ini sendiri yang SELALU
+  // balas array) TIDAK BOLEH diperlakukan sama dengan "daftar kosong".
+  // `!daftar.length` pada `{}`/`null` bisa SALAH mengembalikan `true`
+  // (mis. `{}.length` adalah `undefined`, `!undefined` adalah `true`),
+  // yang berarti POS SALAH dianggap aman dibuka padahal pemeriksaannya
+  // tidak benar-benar memberi jawaban valid. SEKARANG divalidasi eksplisit
+  // lewat `Array.isArray()` DAN `_bookingOverdueValid()` di SETIAP elemen
+  // (lihat catatan di atas) -- bentuk tak valid (array bukan array, ATAU
+  // array berisi elemen cacat) diperlakukan PERSIS seperti gagal fetch
+  // (pesan + tombol Coba Lagi, POS tetap terkunci), BUKAN jalur baru --
+  // reuse `_tungguKlikCobaLagiOverdue()` yang sama.
+  // BUGFIX (audit lanjutan -- gate overdue hanya dicek SEKALI saat render()
+  // pertama kali): kalau admin membuka POS SEBELUM tengah malam WIB, lolos
+  // gate (tidak ada overdue), lalu MEMBIARKAN tab itu terbuka tanpa pindah
+  // menu sampai lewat tengah malam -- booking yang dibuat "kemarin"
+  // (relatif tanggal WIB BARU) baru akan ketahuan overdue kalau admin
+  // pindah menu lalu kembali (render() dipanggil ulang) atau reload manual.
+  // SEKARANG dicek ulang lewat endpoint GET /api/pos/booking-overdue YANG
+  // SAMA (BUKAN endpoint baru) SATU-SATUNYA pemicu tambahan: tab kembali
+  // terlihat (visibilitychange) selagi masih di menu POS -- REVISI
+  // (PERMINTAAN Owner TEGAS): timer setInterval lokal yang SEBELUMNYA ada
+  // di sini (mendeteksi pergantian tanggal WIB sendiri) DIHAPUS TOTAL --
+  // BUKAN diganti polling jaringan apa pun, visibilitychange SAJA yang
+  // memicu pengecekan ulang. Ada overdue baru -> root di-render ULANG dari
+  // awal (render() lagi), gate yang SAMA (_pastikanBookingOverdueTuntas()
+  // di bawah) menangani sisanya (termasuk dialog Ya/Tidak) -- reuse TOTAL
+  // alur yang sudah ada, bukan UI baru.
+  //
+  // BUGFIX lanjutan (PERMINTAAN Owner TEGAS -- kegagalan GET tidak boleh
+  // membuat tanggal "dianggap sudah diperiksa"): server boleh TIDUR/gagal
+  // merespons (timeout/gangguan jaringan) semalaman -- SEBELUM perbaikan
+  // ini pun sudah TIDAK PERNAH menandai _tanggalWibSaatGateLolos saat GET
+  // gagal (lihat `catch` di bawah, `return` lebih dulu), jadi perilaku ini
+  // DIPERTAHANKAN secara eksplisit: kegagalan apa pun (server tidur,
+  // timeout, jaringan terputus) membuat _tanggalWibSaatGateLolos TETAP
+  // bernilai LAMA (tanggal sebelumnya, atau tetap `null` kalau belum
+  // pernah sukses) -- begitu admin membuka tab ini lagi besok pagi
+  // (visibilitychange), `tanggalSekarang !== _tanggalWibSaatGateLolos`
+  // PASTI benar (tanggal sudah berganti, ATAU memang belum pernah sukses
+  // sama sekali), jadi GET BARU otomatis dicoba lagi -- TIDAK PERNAH
+  // "terlewat" gara-gara kegagalan semalam.
+  async function _cekUlangOverdueKalauPerlu() {
+    if (_sedangMemeriksaUlangOverdue || !_overdueRootAktif) return;
+    if (!location.hash.startsWith("#/pos")) return;
+    // Sudah BERHASIL diperiksa & bersih untuk tanggal WIB SEKARANG --
+    // tidak perlu GET lagi (lihat catatan _tanggalWibSaatGateLolos di
+    // deklarasinya). Kalau nilainya `null` (belum pernah sukses) ATAU
+    // tanggal LAMA (percobaan terakhir gagal, ATAU tanggal memang sudah
+    // berganti) -- TIDAK sama dengan sekarang, lanjut GET.
+    if (_tanggalWibSaatGateLolos === MugenUI.isoHariIniWib()) return;
+    _sedangMemeriksaUlangOverdue = true;
+    try {
+      let daftar;
+      try {
+        daftar = await MugenApi.get("/api/pos/booking-overdue");
+      } catch (e) {
+        // Server tidur/timeout/gangguan jaringan -- JANGAN perbarui
+        // _tanggalWibSaatGateLolos (lihat catatan panjang di atas fungsi
+        // ini) supaya pemicu BERIKUTNYA (visibilitychange lagi) tetap
+        // mencoba GET baru, bukan diam-diam dianggap "sudah diperiksa".
+        return;
+      }
+      // user sudah pindah menu/render() lain sudah jalan selagi GET di atas
+      // berlangsung -- jangan render ulang root yang sudah tidak terlihat.
+      if (!_overdueRootAktif || !location.hash.startsWith("#/pos")) return;
+      if (!Array.isArray(daftar) || !daftar.every(_bookingOverdueValid) || daftar.length) {
+        // Ada overdue baru (ATAU respons tak terduga -- perlakukan sama
+        // amannya, biar render() dari awal yang menentukan via gate yang
+        // sudah ada).
+        const root = _overdueRootAktif;
+        _overdueRootAktif = null;
+        await render(root);
+      } else {
+        _tanggalWibSaatGateLolos = MugenUI.isoHariIniWib(); // berhasil & bersih -- cegah GET berulang tanpa alasan sampai tanggal WIB benar-benar berganti lagi.
+      }
+    } finally {
+      _sedangMemeriksaUlangOverdue = false;
+    }
+  }
+
   async function _pastikanBookingOverdueTuntas(root, izinKelola) {
+    const gateBox = MugenUI.el("div");
+    root.appendChild(gateBox);
     for (;;) {
       let daftar;
       try {
         daftar = await MugenApi.get("/api/pos/booking-overdue");
       } catch (e) {
-        // Gagal fetch (mis. network) -- JANGAN sampai POS terkunci
-        // permanen gara-gara error jaringan, bukan karena benar-benar ada
-        // booking overdue.
+        await _tungguKlikCobaLagiOverdue(
+          gateBox,
+          "Gagal memeriksa booking yang masih menunggu konfirmasi -- periksa koneksi internet Anda atau coba lagi "
+          + "sesaat lagi kalau server sedang bermasalah. POS belum bisa dibuka sampai pemeriksaan ini berhasil.",
+        );
+        continue; // SATU percobaan ulang per klik tombol, bukan otomatis/interval -- lihat catatan di atas.
+      }
+      if (!Array.isArray(daftar) || !daftar.every(_bookingOverdueValid)) {
+        await _tungguKlikCobaLagiOverdue(
+          gateBox,
+          "Respons pemeriksaan booking tidak valid -- coba lagi sesaat lagi. "
+          + "POS belum bisa dibuka sampai pemeriksaan ini berhasil.",
+        );
+        continue; // SAMA PERSIS alur gagal fetch di atas -- bentuk tak valid BUKAN "daftar kosong".
+      }
+      gateBox.innerHTML = ""; // fetch berhasil & bentuknya valid -- bersihkan pesan error/tombol Coba Lagi kalau ada dari percobaan sebelumnya.
+      if (!daftar.length) {
+        gateBox.remove();
         return true;
       }
-      if (!daftar.length) return true;
       if (!izinKelola) {
-        root.appendChild(MugenUI.emptyState(
+        gateBox.appendChild(MugenUI.emptyState(
           `Masih ada ${daftar.length} booking yang belum diverifikasi/dibatalkan. `
           + "POS terkunci sampai Admin/Owner menyelesaikannya."
         ));
@@ -525,13 +734,18 @@ const PagePos = (() => {
         );
       } catch (e) {
         MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
-        root.appendChild(MugenUI.emptyState("Gagal memproses booking tertunda. Coba buka ulang menu POS."));
+        gateBox.appendChild(MugenUI.emptyState("Gagal memproses booking tertunda. Coba buka ulang menu POS."));
         return false;
       }
     }
   }
 
   async function render(root) {
+    // Render ULANG apa pun pemicunya (navigasi biasa MAUPUN
+    // _cekUlangOverdueKalauPerlu() di atas) berarti gate overdue perlu
+    // dievaluasi dari awal lagi -- root LAMA (kalau ada) tidak lagi relevan
+    // sampai gate kali ini benar-benar lolos lagi (lihat bawah).
+    _overdueRootAktif = null;
     root.innerHTML = "";
     root.appendChild(MugenUI.pageTitle("Point of Sale", MugenIcons.pos));
 
@@ -567,6 +781,11 @@ const PagePos = (() => {
     const izinKelola = tabsLolos.includes("Kasir");
     const overdueTuntas = await _pastikanBookingOverdueTuntas(root, izinKelola);
     if (!overdueTuntas) return;
+    // Gate lolos -- tandai aktif & tanggal ini sudah berhasil diperiksa
+    // untuk _cekUlangOverdueKalauPerlu() (lihat di atas, dipicu
+    // visibilitychange).
+    _overdueRootAktif = root;
+    _tanggalWibSaatGateLolos = MugenUI.isoHariIniWib();
 
     const tabItems = tabsLolos.map((t) => ({ key: t, label: t }));
     const body = MugenUI.el("div");
@@ -2596,6 +2815,18 @@ const PagePos = (() => {
     body.appendChild(MugenUI.skeleton("table", { cols: 4, rows: 3 }));
     await muatUlangPaksa();
   }
+
+  // BUGFIX (audit lanjutan -- gate overdue saat pergantian tanggal, lihat
+  // _cekUlangOverdueKalauPerlu() di atas): pola SAMA PERSIS
+  // pages/booking.js -- SATU listener document-level didaftarkan SEKALI
+  // untuk sisa umur SPA (bukan tiap render()), menyegarkan pemeriksaan
+  // overdue begitu tab ini kembali terlihat, HANYA kalau menu POS yang
+  // sedang aktif DAN gate overdue-nya SUDAH lolos sebelumnya (dicek di
+  // dalam _cekUlangOverdueKalauPerlu() sendiri).
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible") return;
+    _cekUlangOverdueKalauPerlu();
+  });
 
   return { render, suntikBookingLunas, hapusBookingDariPos, suntikTransaksiLunas, suntikDraftBerubah };
 })();

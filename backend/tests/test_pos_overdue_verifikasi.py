@@ -12,12 +12,22 @@ WA "pembatalan" lewat batalkan_booking() yang sudah ada, TIDAK ada logika
 baru)."""
 
 import itertools
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import booking_db
 import database as db
 import rekap_gabungan_db
-from booking_db import _hari_ini_wib, get_conn
+from booking_db import _hari_ini_wib, get_conn, WIB
+
+# BUGFIX (CI flaky -- "time bomb"): dua test di bawah booking layanan untuk
+# "hari ini" jam_mulai="10:00" (hardcode lewat _buat_booking_dibuat_kemarin()),
+# padahal _validasi_slot_tersedia() menolak jam yang sudah lewat relatif
+# WAKTU NYATA SAAT TEST JALAN -- begitu CI kebetulan jalan setelah jam 10:00
+# WIB, booking ini SELALU ditolak ("Jam yang dipilih sudah lewat."), apa pun
+# kode yang diuji. Dibekukan ke waktu tetap (pola SAMA seperti
+# test_attendance.py/test_absensi_reminder.py) supaya tidak lagi tergantung
+# jam nyata CI berjalan.
+_WAKTU_TETAP_SEBELUM_BUKA = datetime(2026, 1, 15, 9, 0, tzinfo=WIB)
 
 _urutan_unik = itertools.count(1)
 
@@ -45,7 +55,23 @@ def _buat_booking_dibuat_kemarin(tenant_id, metode_pembayaran, tanggal_layanan=N
     # waktu server -- lihat tanggal_wib_dari_timestamp()), BUKAN
     # _sekarang_wib() -- mundurkan dengan basis yang SAMA supaya konversi
     # WIB saat dibaca kembali tidak meleset.
-    kemarin = (datetime.now() - timedelta(days=1)).isoformat(timespec="seconds")
+    #
+    # BUGFIX test ini sendiri: SEBELUMNYA basisnya `datetime.now()` (jam
+    # dinding NYATA proses ini), BUKAN `booking_db._sekarang_wib()` --
+    # begitu test LAIN di file ini membekukan _sekarang_wib() (lihat
+    # _WAKTU_TETAP_SEBELUM_BUKA di atas, dipakai test resolve_booking_
+    # overdue_ya_*), "kemarin" di sini TETAP dihitung dari jam NYATA
+    # (Desember 2026), sedangkan resolve_booking_overdue()'s pengecekan
+    # overdue BARU (lihat booking_db.py) membandingkan created_at ini
+    # terhadap _sekarang_wib() yang DIBEKUKAN (Januari 2026) -- created_at
+    # "nyata" itu jadi lebih BARU dari "hari ini" versi beku, salah
+    # tersimpul "belum overdue (dibuat hari ini)". SEKARANG basisnya
+    # booking_db._sekarang_wib() (otomatis ikut beku kalau dipatch test),
+    # dikonversi ke UTC polos (BUKAN WIB polos) supaya basisnya TETAP SAMA
+    # dengan yang diasumsikan tanggal_wib_dari_timestamp() (lihat catatan
+    # di atas) -- aman untuk test manapun, dibekukan atau tidak.
+    sekarang_utc_polos = booking_db._sekarang_wib().astimezone(timezone.utc).replace(tzinfo=None)
+    kemarin = (sekarang_utc_polos - timedelta(days=1)).isoformat(timespec="seconds")
     with get_conn() as conn:
         conn.execute("UPDATE bookings SET created_at = ? WHERE id = ?", (kemarin, booking["id"]))
     return booking_db.get_booking(booking["id"]), barber_id
@@ -102,6 +128,7 @@ def test_resolve_booking_overdue_ya_pakai_tanggal_dibuat_dan_langsung_masuk_reka
     Kasir klik tombol Upload lagi."""
     tenant_id = single_tenant["tenant_id"]
     monkeypatch.setattr("booking_db.whatsapp_service.kirim_whatsapp_dengan_id", lambda *a, **kw: (True, None))
+    monkeypatch.setattr(booking_db, "_sekarang_wib", lambda: _WAKTU_TETAP_SEBELUM_BUKA)
     tanggal_layanan = _hari_ini_wib().isoformat()
     overdue, barber_id = _buat_booking_dibuat_kemarin(tenant_id, "qris", tanggal_layanan=tanggal_layanan)
     created_at_asli = overdue["created_at"]
@@ -125,6 +152,7 @@ def test_resolve_booking_overdue_ya_menggabung_dengan_rekap_yang_sudah_di_upload
     yang sudah ada -- bukan membuat baris baru/menghapus yang lama."""
     tenant_id = single_tenant["tenant_id"]
     monkeypatch.setattr("booking_db.whatsapp_service.kirim_whatsapp_dengan_id", lambda *a, **kw: (True, None))
+    monkeypatch.setattr(booking_db, "_sekarang_wib", lambda: _WAKTU_TETAP_SEBELUM_BUKA)
     tanggal_layanan = _hari_ini_wib().isoformat()
 
     # Booking "biasa" (TIDAK overdue) sudah terverifikasi & ter-upload duluan.
@@ -191,3 +219,41 @@ def test_resolve_booking_overdue_sudah_tidak_menunggu_verifikasi_ditolak(single_
     import pytest
     with pytest.raises(ValueError, match="sudah tidak menunggu"):
         booking_db.resolve_booking_overdue(overdue["id"], sudah_bayar=True)
+
+
+def test_resolve_booking_overdue_tolak_metode_gateway(single_tenant):
+    """BUGFIX (audit lanjutan -- hanya mengandalkan filter GET): endpoint
+    POST resolve TIDAK BOLEH memproses booking metode "gateway" (VA/QRIS
+    dinamis Faspay, diverifikasi OTOMATIS lewat webhook) walau dipanggil
+    LANGSUNG dengan booking_id-nya (bypass GET /booking-overdue yang
+    SUDAH menyaringnya) -- lihat get_booking_overdue_verifikasi()."""
+    tenant_id = single_tenant["tenant_id"]
+    overdue_gateway, _ = _buat_booking_dibuat_kemarin(tenant_id, "gateway")
+
+    import pytest
+    with pytest.raises(ValueError, match="Payment Gateway"):
+        booking_db.resolve_booking_overdue(overdue_gateway["id"], sudah_bayar=True)
+
+
+def test_resolve_booking_overdue_tolak_belum_overdue(single_tenant, monkeypatch):
+    """BUGFIX (audit lanjutan -- hanya mengandalkan filter GET): endpoint
+    POST resolve TIDAK BOLEH memproses booking yang BARU dibuat HARI INI
+    (belum overdue sama sekali) walau dipanggil LANGSUNG dengan
+    booking_id-nya -- booking seperti ini normalnya TIDAK PERNAH muncul
+    di GET /booking-overdue (lihat get_booking_overdue_verifikasi()),
+    jadi harus ditolak di sini juga, bukan cuma diasumsikan tidak akan
+    pernah dipanggil."""
+    tenant_id = single_tenant["tenant_id"]
+    monkeypatch.setattr(booking_db, "_sekarang_wib", lambda: _WAKTU_TETAP_SEBELUM_BUKA)
+    booking_db.update_payment_settings(metode_aktif=["qris"], tenant_id=tenant_id)
+    barber_id, service_id = _siapkan_barber_dan_service(tenant_id)
+    tanggal_layanan = (_hari_ini_wib() + timedelta(days=4)).isoformat()
+    booking_hari_ini = booking_db.buat_booking(
+        barber_id=barber_id, tanggal=tanggal_layanan, jam_mulai="10:00", service_ids=[service_id],
+        customer_nama="Budi", customer_whatsapp="081234567890", metode_pembayaran="qris",
+        tenant_id=tenant_id,
+    )
+
+    import pytest
+    with pytest.raises(ValueError, match="belum overdue"):
+        booking_db.resolve_booking_overdue(booking_hari_ini["id"], sudah_bayar=True)

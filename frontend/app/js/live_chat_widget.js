@@ -75,16 +75,14 @@ const MugenLiveChatWidget = (() => {
   // sendiri selagi tidak ada aktivitas.
   let _idPesanTerakhir = null;
 
-  // FITUR BARU Suara Notifikasi Pesan Masuk (PERMINTAAN Owner, file nada
-  // disediakan sendiri -- BEDA dari booking_notif.js yang mensintesis nada
-  // via Web Audio karena tidak ada aset berlisensi, di sini sudah ada file
-  // MP3 asli): dipakai app.js SETIAP kali push "live_chat_masuk" berarah
-  // "masuk" (pesan customer BARU, BUKAN pesan yang dikirim manual dari HP
-  // toko sendiri -- lihat routers/live_chat_baileys.py, field `arah` di
-  // payload `data`) -- jalan SELAMA app ini punya minimal satu tab/instance
-  // terbuka (foreground ATAU background) DAN user SEDANG login (lihat
-  // _bolehTampil() di bawah) -- TIDAK terikat ke widget/halaman Live Chat
-  // sedang dibuka atau tidak (lihat app.js, listener push "live_chat_masuk").
+  // FITUR BARU Suara Notifikasi Pesan Masuk (PERMINTAAN Owner): dipakai
+  // app.js SETIAP kali push "live_chat_masuk" berarah "masuk" (pesan
+  // customer BARU, BUKAN pesan yang dikirim manual dari HP toko sendiri --
+  // lihat routers/live_chat_baileys.py, field `arah` di payload `data`) --
+  // jalan SELAMA app ini punya minimal satu tab/instance terbuka
+  // (foreground ATAU background) DAN user SEDANG login (lihat _bolehTampil()
+  // di bawah) -- TIDAK terikat ke widget/halaman Live Chat sedang dibuka
+  // atau tidak (lihat app.js, listener push "live_chat_masuk").
   // KETERBATASAN PLATFORM (tidak bisa diakali dari kode PWA): kalau app
   // BENAR-BENAR tertutup total (tidak ada tab/instance sama sekali), suara
   // kustom ini TIDAK bisa diputar -- hanya nada default sistem HP yang
@@ -107,28 +105,71 @@ const MugenLiveChatWidget = (() => {
   // setelah login berhasil/logout/sesi kedaluwarsa, lihat router.js baris
   // ~815 dan login.js yang memanggil MugenRouter.handle() langsung setelah
   // setSession()) -- dan mainkanSuaraPesanMasuk() sendiri MEMERIKSA ULANG
-  // _bolehTampil() sebelum play() sebagai lapis kedua (push bisa saja
+  // _bolehTampil() sebelum memutar sebagai lapis kedua (push bisa saja
   // sudah "in flight" tepat saat logout terjadi).
-  let _audioPesanMasuk = null;
+  //
+  // BUGFIX LANJUTAN (audit iOS Control Center -- Spotify bisa BERHENTI,
+  // bukan cuma mengecil, dan "MUGEN Hair Co." muncul sebagai pemutar media
+  // di Control Center iPhone): akar masalah yang ditemukan -- fungsi ini
+  // SEBELUMNYA memakai `HTMLAudioElement` sungguhan (`new Audio(...)` +
+  // `.play()`), dan WebKit/iOS mendaftarkan HALAMAN sebagai pemutar media
+  // aktif ("Now Playing") begitu `HTMLMediaElement.play()` dipanggil --
+  // TIDAK PERLU `navigator.mediaSession` apa pun, murni efek samping bawaan
+  // memutar `<audio>`/`<video>`. REVISI SELANJUTNYA (sempat memakai
+  // AudioBufferSourceNode hasil decode MP3 asli): decode+fetch itu SEKARANG
+  // DIHAPUS juga -- suara diganti sintesis murni OscillatorNode+GainNode
+  // (SAMA teknik dengan booking_notif.js::playChime(), TIDAK ADA
+  // HTMLMediaElement MAUPUN AudioBuffer/fetch jaringan sama sekali lagi di
+  // sini), nada tunggal lembut dengan decay cepat yang mendekati karakter
+  // file MP3 lama (durasi suara efektif file lama ~1.5 detik per
+  // ffmpeg/silencedetect, nada tunggal -- BEDA dari chime Booking yang dua
+  // nada menaik, supaya tetap mudah dibedakan). CATATAN JUJUR: kecocokan
+  // timbre PERSIS dengan file lama TIDAK diverifikasi dengan telinga
+  // (agen tidak bisa memutar audio) -- hanya durasi/karakter lembut-tunggal
+  // yang didekati dari analisis ffmpeg.
+  //
+  // BUGFIX LANJUTAN LAGI (audit lanjutan -- race condition resume()/
+  // suspend()): revisi SEBELUMNYA punya DUA jalur suspend INDEPENDEN --
+  // (1) _unlockAudioPesanMasuk() resume() lalu suspend() lagi lewat
+  // `.then()` ASINKRON terpisah, (2) mainkanSuaraPesanMasuk() resume() lalu
+  // suspend() lewat `onended` sumbernya sendiri. Kalau KEDUANYA kebetulan
+  // tumpang tindih (gesture unlock & push notifikasi nyaris bersamaan),
+  // `.then()` jalur (1) bisa suspend context PERSIS saat jalur (2) baru
+  // mulai memutar (resume()-nya sendiri belum tentu "menang" duluan) --
+  // AudioBufferSourceNode/oscillator yang di-start() pada context yang
+  // keburu suspended TIDAK BERBUNYI (silent, bukan error) -- notifikasi
+  // hilang tanpa jejak. SEKARANG: HANYA ADA SATU jalur yang pernah memanggil
+  // suspend() di seluruh file ini -- unlock dan notifikasi SUNGGUHAN
+  // KEDUANYA lewat _antrePemutaran() yang SAMA (rantai Promise FIFO, lihat
+  // di bawah), jadi tidak mungkin lagi dua keputusan resume/suspend
+  // berjalan paralel yang bisa saling menimpa.
+  //
+  // Rantai Promise ini SEKALIAN menjawab permintaan "notifikasi tidak
+  // bertumpuk atau terpotong": setiap panggilan (unlock MAUPUN notifikasi
+  // sungguhan) HARUS menunggu giliran sebelumnya BENAR-BENAR selesai
+  // (termasuk nada-nya habis diputar) sebelum mulai -- dua pesan masuk
+  // berdekatan akan berbunyi BERURUTAN utuh, bukan ditimpa/dipotong.
+  let _audioCtx = null;
   let _listenerUnlockTerpasang = false;
+  let _oscAktif = null; // oscillator yang SEDANG main (kalau ada) -- dipakai _nonaktifkanMekanismeSuara() untuk hentikan paksa saat logout.
+  let _rantaiPemutaran = Promise.resolve(); // "kunci" FIFO -- setiap giliran menunggu rantai SEBELUMNYA, lihat _antrePemutaran().
+  let _jumlahMenungguGiliran = 0; // termasuk yang SEDANG main -- dipakai memutuskan boleh/tidaknya suspend di akhir giliran.
 
-  function _audioPesanMasukEl() {
-    if (!_audioPesanMasuk) {
-      _audioPesanMasuk = new Audio("sounds/live_chat_masuk.mp3");
-      _audioPesanMasuk.preload = "auto";
-      // Lifecycle (REVISI, permintaan Owner): pastikan elemen benar-benar
-      // berhenti (bukan cuma sampai ke akhir durasi lalu "menggantung" di
-      // state ended) begitu pemutaran selesai -- pause() eksplisit + reset
-      // posisi, supaya tidak ada sisa audio session yang menggantung lebih
-      // lama dari durasi suara itu sendiri, dan pemutaran berikutnya selalu
-      // mulai bersih dari awal (tidak pernah ada dua pemutaran bertumpuk
-      // karena cuma ada SATU elemen Audio yang dipakai ulang).
-      _audioPesanMasuk.addEventListener("ended", () => {
-        _audioPesanMasuk.pause();
-        _audioPesanMasuk.currentTime = 0;
-      });
-    }
-    return _audioPesanMasuk;
+  function _getAudioCtx() {
+    if (_audioCtx) return _audioCtx;
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    _audioCtx = new Ctx(); // SATU AudioContext dipakai ulang seumur halaman -- TIDAK PERNAH dibuat baru per notifikasi.
+    return _audioCtx;
+  }
+
+  // BUGFIX (audit lanjutan -- status "interrupted" Safari/iOS tidak
+  // ditangani): sama seperti booking_notif.js -- AudioContext.state bisa
+  // berupa "interrupted" (non-standar, di luar suspended/running/closed)
+  // saat ada gangguan seperti telepon/Siri masuk. SEBELUMNYA kode di bawah
+  // hanya mengecek `=== "suspended"`.
+  function _perluResume(ctx) {
+    return ctx.state === "suspended" || ctx.state === "interrupted";
   }
 
   function _bolehTampil() {
@@ -137,18 +178,106 @@ const MugenLiveChatWidget = (() => {
     return !!user && (user.role === "admin" || user.role === "staff");
   }
 
+  // Satu nada "ding" lembut (sine, attack cepat + decay eksponensial, sedikit
+  // turun nada di akhir untuk kesan "pop" lembut) -- `gainPuncak` HAMPIR NOL
+  // untuk pemanasan unlock (lihat _unlockAudioPesanMasuk()) supaya nyaris
+  // tidak terdengar TAPI tetap benar-benar start()/stop() lewat jalur
+  // ANTRIAN YANG SAMA (lihat catatan panjang di atas kenapa ini penting
+  // untuk race condition), `gainPuncak`=1 untuk notifikasi sungguhan.
+  // Resolve() dipanggil tepat saat oscillator benar-benar berhenti
+  // (event-driven lewat onended, BUKAN tebakan durasi lewat setTimeout).
+  function _bangunDanMainkanNada(ctx, gainPuncak) {
+    return new Promise((resolve) => {
+      const now = ctx.currentTime;
+      const durasi = 0.4; // detik -- singkat, SENGAJA beda dari dua-nada Booking supaya mudah dibedakan.
+      const osc = ctx.createOscillator();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(880, now); // A5
+      osc.frequency.exponentialRampToValueAtTime(660, now + durasi); // turun sedikit, kesan "pop" lembut.
+      const gain = ctx.createGain();
+      const puncak = Math.max(gainPuncak, 0.0001); // exponentialRamp tidak boleh menuju 0 PERSIS.
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(puncak, now + 0.02); // attack cepat.
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + durasi); // decay lembut.
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      _oscAktif = osc;
+      osc.onended = () => {
+        if (_oscAktif === osc) _oscAktif = null;
+        resolve();
+      };
+      osc.start(now);
+      osc.stop(now + durasi + 0.05);
+    });
+  }
+
+  // SATU-SATUNYA titik yang boleh memanggil ctx.suspend() di seluruh file
+  // ini (lihat catatan panjang BUGFIX race condition di atas) -- dipakai
+  // BAIK oleh unlock (gainPuncak nyaris nol) MAUPUN notifikasi sungguhan
+  // (gainPuncak=1), SELALU lewat rantai FIFO _rantaiPemutaran supaya tidak
+  // pernah ada dua keputusan resume/suspend berjalan paralel.
+  async function _antrePemutaran(gainPuncak) {
+    _jumlahMenungguGiliran += 1;
+    const tungguGiliranSebelumnya = _rantaiPemutaran;
+    let lepasGiliranIni;
+    _rantaiPemutaran = new Promise((resolve) => { lepasGiliranIni = resolve; });
+    await tungguGiliranSebelumnya; // FIFO -- tunggu SEMUA giliran sebelumnya tuntas (termasuk nadanya habis diputar).
+    try {
+      if (!_bolehTampil()) return;
+      const ctx = _getAudioCtx();
+      if (!ctx) return;
+      // BUGFIX (audit lanjutan -- kegagalan resume() TIDAK dicek, FIFO bisa
+      // macet permanen): SEBELUMNYA `.catch(() => {})` di sini cuma mencegah
+      // unhandled rejection, TAPI eksekusi tetap LANJUT ke
+      // _bangunDanMainkanNada() APA PUN hasil resume()-nya -- kalau resume()
+      // gagal (autoplay diblokir) atau context berstatus "interrupted" dan
+      // TIDAK PERNAH benar-benar jadi "running", oscillator yang dibuat di
+      // _bangunDanMainkanNada() dijadwalkan pada context yang waktunya tidak
+      // pernah maju -- onended-nya TIDAK PERNAH terpicu, Promise yang
+      // di-await DI BAWAH menggantung SELAMANYA, `finally` tidak pernah
+      // jalan, dan SELURUH rantai FIFO (giliran manapun yang antre di
+      // belakangnya) ikut macet permanen sampai tab di-reload. SEKARANG:
+      // resume() benar-benar ditunggu HASILNYA -- gagal ATAU context tetap
+      // tidak "running" setelahnya -> `return` di sini (finally TETAP jalan
+      // normal, melepas giliran berikutnya), TIDAK PERNAH membuat oscillator
+      // pada context yang belum pasti running.
+      if (_perluResume(ctx)) {
+        try {
+          await ctx.resume();
+        } catch (e) {
+          return; // gagal (autoplay diblokir/ditolak) -- jangan buat oscillator.
+        }
+        if (ctx.state !== "running") return; // resume() resolve TAPI tetap bukan "running" (mis. masih "interrupted").
+      }
+      if (!_bolehTampil()) return; // cek ulang -- resume() bisa menunda, user mungkin sudah logout.
+      await _bangunDanMainkanNada(ctx, gainPuncak);
+    } finally {
+      _jumlahMenungguGiliran -= 1;
+      lepasGiliranIni(); // persilakan giliran BERIKUTNYA (kalau ada yang sudah antre) jalan.
+      // Suspend HANYA kalau TIDAK ADA giliran lain yang masih menunggu --
+      // _jumlahMenungguGiliran SUDAH dikurangi barusan (giliran ini sendiri),
+      // jadi 0 berarti benar-benar tidak ada antrean lagi di belakang.
+      if (_jumlahMenungguGiliran <= 0) {
+        const ctx = _getAudioCtx();
+        if (ctx && ctx.state === "running") ctx.suspend().catch(() => {});
+      }
+    }
+  }
+
   // Kebijakan autoplay browser modern (termasuk Safari iOS) memblokir audio
   // SEBELUM ada interaksi user sama sekali -- "pemanasan" sekali di sini
-  // (play+pause instan) melepas kuncinya untuk pemutaran berikutnya yang
+  // (resume() dalam gesture, lewat _antrePemutaran() YANG SAMA dengan
+  // notifikasi sungguhan) melepas kuncinya untuk resume() berikutnya yang
   // dipicu non-interaktif (push masuk saat user sedang di menu lain), pola
-  // SAMA PERSIS booking_notif.js::_unlockAudio(). BUGFIX: dipanggil sebagai
-  // listener HANYA kalau _aktifkanMekanismeSuara() sudah memasangnya (lihat
-  // di bawah) -- tapi tetap jaga-jaga cek ulang _bolehTampil() di sini juga
-  // (lapis kedua, andai listener sempat terpicu persis saat logout).
+  // SAMA PERSIS booking_notif.js::_unlockAudio() tapi SEKARANG lewat jalur
+  // antrian tunggal (lihat BUGFIX race condition di atas). Dipanggil
+  // sebagai listener HANYA kalau _aktifkanMekanismeSuara() sudah
+  // memasangnya (lihat di bawah) -- tapi tetap jaga-jaga cek ulang
+  // _bolehTampil() di sini juga (lapis kedua, andai listener sempat
+  // terpicu persis saat logout).
   function _unlockAudioPesanMasuk() {
     if (!_bolehTampil()) return;
-    const el = _audioPesanMasukEl();
-    el.play().then(() => { el.pause(); el.currentTime = 0; }).catch(() => {});
+    _antrePemutaran(0.0001).catch(() => {}); // nyaris tanpa suara, murni pemanasan -- lihat catatan di atas.
   }
 
   // Pasang listener unlock HANYA setelah login+role terverifikasi (lihat
@@ -164,13 +293,45 @@ const MugenLiveChatWidget = (() => {
 
   // Dipanggil begitu _bolehTampil() berubah jadi false (logout/sesi
   // kedaluwarsa, lihat refreshBadge()) -- hentikan pemutaran yang mungkin
-  // sedang berjalan dan lepas listener unlock yang belum sempat terpicu
-  // (kalau listener SUDAH terpicu duluan karena {once:true}, removeEventListener
-  // di sini aman/no-op). Re-login berikutnya akan memasangnya lagi dari nol
-  // lewat _aktifkanMekanismeSuara() di atas.
+  // sedang berjalan DAN lepas listener unlock yang belum sempat terpicu
+  // (kalau listener SUDAH terpicu duluan karena {once:true},
+  // removeEventListener di sini aman/no-op). Re-login berikutnya akan
+  // memasangnya lagi dari nol lewat _aktifkanMekanismeSuara() di atas.
+  //
+  // BUGFIX (audit lanjutan -- Promise _bangunDanMainkanNada() menggantung
+  // saat logout): SEBELUMNYA baris ini mengosongkan `_oscAktif.onended`
+  // SEBELUM memanggil `.stop()` -- event "ended" yang tetap terpicu akibat
+  // stop() itu jadi TIDAK PERNAH memanggil resolve() di
+  // _bangunDanMainkanNada(), membuat Promise yang sedang di-`await`
+  // _antrePemutaran() menggantung SELAMANYA untuk giliran itu -- `finally`
+  // block-nya (yang mengurangi _jumlahMenungguGiliran & memanggil
+  // lepasGiliranIni()) tidak pernah jalan, sehingga GILIRAN LAIN yang
+  // sudah terlanjur antre di belakangnya (kalau ada) ikut menggantung
+  // permanen juga, bahkan setelah re-login (reset paksa di bawah SEBELUMNYA
+  // cuma menyembunyikan gejalanya di modul, bukan menyelesaikan Promise
+  // yang sudah terlanjur menggantung).
+  //
+  // SEKARANG: onended TIDAK dikosongkan -- stop() di bawah memicu "ended"
+  // seperti biasa, me-resolve Promise itu dengan benar, sehingga
+  // _antrePemutaran() yang menunggunya BENAR-BENAR selesai (finally-nya
+  // jalan). Giliran manapun yang sudah antre di belakangnya otomatis ikut
+  // "lewat" dengan sendirinya lewat rantai FIFO yang SAMA (masing-masing
+  // mengecek ulang _bolehTampil() di awal gilirannya sendiri dan berhenti
+  // tanpa bersuara kalau memang sudah logout) -- TIDAK PERLU reset paksa
+  // _rantaiPemutaran/_jumlahMenungguGiliran sama sekali, karena rantai
+  // yang BENAR-BENAR selesai secara alami sudah otomatis bersih dengan
+  // nilai yang akurat, siap dipakai lagi begitu re-login. Suspend() JUGA
+  // TIDAK dipanggil langsung di sini lagi -- oscillator yang baru
+  // dihentikan ini (lewat onended-nya sendiri, di _bangunDanMainkanNada())
+  // yang akan memutuskan suspend lewat jalur SATU-SATUNYA yang sama
+  // seperti biasa (_antrePemutaran()'s finally), supaya tidak pernah ada
+  // DUA keputusan suspend yang berebut/race.
   function _nonaktifkanMekanismeSuara() {
-    if (_audioPesanMasuk) {
-      try { _audioPesanMasuk.pause(); _audioPesanMasuk.currentTime = 0; } catch (e) {}
+    if (_oscAktif) {
+      try { _oscAktif.stop(); } catch (e) {}
+      // JANGAN set _oscAktif = null di sini -- onended-nya sendiri (di
+      // _bangunDanMainkanNada()) yang melakukan itu begitu benar-benar
+      // "ended", konsisten dengan jalur normal (bukan jalur paksa logout).
     }
     ["pointerdown", "keydown"].forEach((ev) =>
       document.removeEventListener(ev, _unlockAudioPesanMasuk));
@@ -180,15 +341,10 @@ const MugenLiveChatWidget = (() => {
   function mainkanSuaraPesanMasuk() {
     // BUGFIX: wajib login+role (admin/staff) -- push "live_chat_masuk" yang
     // tiba saat user belum login (mis. masih di halaman Login) atau sudah
-    // logout TIDAK boleh memutar suara sama sekali.
+    // logout TIDAK boleh memutar suara sama sekali. (_antrePemutaran() juga
+    // memeriksa ulang ini sendiri sebagai lapis kedua/ketiga.)
     if (!_bolehTampil()) return;
-    try {
-      const el = _audioPesanMasukEl();
-      el.currentTime = 0;
-      el.play().catch(() => {}); // diam-diam kalau autoplay masih terblokir
-    } catch (e) {
-      // aset tidak termuat/format tidak didukung -- jangan sampai mengganggu alur push lain
-    }
+    return _antrePemutaran(1).catch(() => {});
   }
 
   function _formatWaktu(iso) {

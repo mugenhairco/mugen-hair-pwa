@@ -2329,12 +2329,32 @@ def resolve_booking_overdue(booking_id: int, sudah_bayar: bool, oleh: str = None
     `sudah_bayar=False` ("Tidak"): booking DIBATALKAN lewat
     batalkan_booking() yang SUDAH ADA (mengirim notifikasi WA
     "pembatalan" + membersihkan transaksi gateway/Rekap kalau perlu --
-    TIDAK ADA logika baru ditulis di sini, reuse TOTAL)."""
+    TIDAK ADA logika baru ditulis di sini, reuse TOTAL).
+
+    BUGFIX (audit lanjutan -- hanya mengandalkan filter GET, bukan
+    divalidasi ulang di sini): SEBELUMNYA fungsi ini HANYA mengecek
+    status_pembayaran/status_booking -- TIDAK pernah memeriksa ULANG
+    apakah booking ini SUNGGUH "overdue" (metode BUKAN gateway, DAN
+    created_at BENAR sebelum hari ini WIB) seperti yang sudah disaring
+    get_booking_overdue_verifikasi() untuk GET /booking-overdue. Endpoint
+    POST /booking-overdue/{id}/resolve bisa dipanggil LANGSUNG (lewat
+    booking_id apa pun, tidak harus lewat UI/daftar GET itu) untuk booking
+    metode "gateway" (seharusnya HANYA diverifikasi otomatis lewat webhook
+    resmi provider) ATAU booking yang BARU dibuat hari ini (belum overdue
+    sama sekali, semestinya lewat alur verifikasi/pembatalan booking biasa)
+    -- keduanya lolos tanpa penolakan apa pun sebelum perbaikan ini. SEKARANG
+    divalidasi ULANG di sini juga (BUKAN cuma di filter GET/frontend)."""
     booking = get_booking(booking_id)
     if booking is None:
         raise ValueError("Booking tidak ditemukan.")
     if booking["status_pembayaran"] != "menunggu_verifikasi" or booking["status_booking"] != "aktif":
         raise ValueError("Booking ini sudah tidak menunggu verifikasi.")
+    if booking.get("metode_pembayaran") == "gateway":
+        raise ValueError("Booking Payment Gateway diverifikasi otomatis lewat webhook, bukan lewat jalur ini.")
+    hari_ini_wib = _sekarang_wib().strftime("%Y-%m-%d")
+    tanggal_dibuat_wib = tanggal_wib_dari_timestamp(booking["created_at"]) or hari_ini_wib
+    if not (tanggal_dibuat_wib < hari_ini_wib):
+        raise ValueError("Booking ini belum overdue (dibuat hari ini) -- gunakan alur verifikasi/pembatalan booking biasa.")
     if sudah_bayar:
         verifikasi_pembayaran(booking_id, oleh=oleh, tanggal_pembayaran=booking["created_at"])
         with get_conn() as conn:
