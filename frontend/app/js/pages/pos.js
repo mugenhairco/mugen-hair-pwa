@@ -442,6 +442,95 @@ const PagePos = (() => {
     }
   }
 
+  // FITUR BARU Penguncian Upload Rekap (PERMINTAAN Owner): format tanggal+
+  // jam WIB dari `created_at` booking -- disimpan naive TANPA offset tapi
+  // selalu waktu server (UTC, lihat booking_db.py::tanggal_wib_dari_
+  // timestamp()), jadi "+Z" dulu supaya Date() tahu ini UTC, BARU
+  // diformat ulang ke Asia/Jakarta (pola SAMA alasannya dengan
+  // pages/booking.js::FORMAT_TANGGAL_WIB -- jangan pernah pakai TZ
+  // device/browser untuk ini).
+  const _FORMAT_TGL_OVERDUE_WIB = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" });
+  const _FORMAT_JAM_OVERDUE_WIB = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit", hour12: false,
+  });
+  function _tanggalJamWibDariCreatedAt(createdAtNaive) {
+    if (!createdAtNaive) return { tanggal: null, jam: "-" };
+    const d = new Date(`${createdAtNaive}Z`);
+    return { tanggal: _FORMAT_TGL_OVERDUE_WIB.format(d), jam: _FORMAT_JAM_OVERDUE_WIB.format(d) };
+  }
+
+  // Dialog konfirmasi Ya/Tidak untuk SATU booking overdue (PERMINTAAN
+  // Owner, lihat catatan panjang di _pastikanBookingOverdueTuntas()) --
+  // SENGAJA TIDAK pakai MugenUI.confirmModal() (klik di luar kotak/overlay
+  // di sana resolve(false), yang di sini berarti "Tidak" = BATALKAN booking
+  // customer, terlalu berbahaya untuk aksi tidak sengaja) -- modal INI
+  // HANYA bisa ditutup lewat salah satu tombol, tidak ada cara lain.
+  function _dialogKonfirmasiOverdue(booking) {
+    return new Promise((resolve) => {
+      const { tanggal, jam } = _tanggalJamWibDariCreatedAt(booking.created_at);
+      const pesan = `Booking ${booking.customer_nama} dibuat tanggal `
+        + `${tanggal ? MugenUI.namaTanggalIndo(tanggal) : "-"} jam ${jam}, belum diverifikasi. `
+        + "Apakah customer ini sudah membayar?";
+      const overlay = MugenUI.el("div", { class: "modal-overlay" });
+      const box = MugenUI.el("div", { class: "modal-box" });
+      box.appendChild(MugenUI.el("h3", {}, "Verifikasi Booking Tertunda"));
+      box.appendChild(MugenUI.el("p", {}, pesan));
+      const btnTidak = MugenUI.el("button", { type: "button", class: "btn-danger" }, "Tidak");
+      const btnYa = MugenUI.el("button", { type: "button", class: "btn-primary" }, "Ya");
+      box.appendChild(MugenUI.el("div", { class: "modal-actions" }, [btnTidak, btnYa]));
+      overlay.appendChild(box);
+      document.body.appendChild(overlay);
+      function tutup(hasil) { overlay.remove(); resolve(hasil); }
+      btnTidak.addEventListener("click", () => tutup(false));
+      btnYa.addEventListener("click", () => tutup(true));
+    });
+  }
+
+  // FITUR BARU Penguncian Upload Rekap (PERMINTAAN Owner): "POS tidak bisa
+  // digunakan sampai admin konfirmasi dulu bookingannya" -- dipanggil dari
+  // render() SEBELUM tab apa pun ditampilkan. Loop MURNI reaktif (TIDAK
+  // ada polling/interval -- lihat diskusi panjang soal ini): tiap kali
+  // satu booking diputuskan, langsung fetch ulang daftar (server sudah
+  // tuntas memproses Ya/Tidak secara síncron, termasuk rebuild Rekap untuk
+  // "Ya" -- lihat booking_db.resolve_booking_overdue()), sampai server
+  // bilang kosong. Return true = boleh lanjut render tab biasa, false =
+  // root SUDAH diisi pesan terkunci, caller WAJIB berhenti (jangan render
+  // tab apa pun lagi).
+  async function _pastikanBookingOverdueTuntas(root, izinKelola) {
+    for (;;) {
+      let daftar;
+      try {
+        daftar = await MugenApi.get("/api/pos/booking-overdue");
+      } catch (e) {
+        // Gagal fetch (mis. network) -- JANGAN sampai POS terkunci
+        // permanen gara-gara error jaringan, bukan karena benar-benar ada
+        // booking overdue.
+        return true;
+      }
+      if (!daftar.length) return true;
+      if (!izinKelola) {
+        root.appendChild(MugenUI.emptyState(
+          `Masih ada ${daftar.length} booking yang belum diverifikasi/dibatalkan. `
+          + "POS terkunci sampai Admin/Owner menyelesaikannya."
+        ));
+        return false;
+      }
+      const booking = daftar[0];
+      const sudahBayar = await _dialogKonfirmasiOverdue(booking);
+      try {
+        await MugenApi.post(`/api/pos/booking-overdue/${booking.id}/resolve`, { sudah_bayar: sudahBayar });
+        MugenUI.toast(
+          sudahBayar ? "Booking diverifikasi & sudah masuk Rekap." : "Booking dibatalkan, notifikasi terkirim.",
+          "success", { force: true },
+        );
+      } catch (e) {
+        MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
+        root.appendChild(MugenUI.emptyState("Gagal memproses booking tertunda. Coba buka ulang menu POS."));
+        return false;
+      }
+    }
+  }
+
   async function render(root) {
     root.innerHTML = "";
     root.appendChild(MugenUI.pageTitle("Point of Sale", MugenIcons.pos));
@@ -464,6 +553,21 @@ const PagePos = (() => {
       root.appendChild(MugenUI.emptyState("Anda tidak memiliki akses ke menu ini."));
       return;
     }
+
+    // FITUR BARU Penguncian Upload Rekap (PERMINTAAN Owner): "POS tidak
+    // bisa digunakan sampai admin konfirmasi dulu bookingannya" -- SELAMA
+    // masih ada booking "overdue" (menunggu_verifikasi, dibuat sebelum hari
+    // ini, metode manual, lihat routers/pos.py::booking_overdue_list()),
+    // layar POS (KEDUA tab) diganti dialog Ya/Tidak satu per satu (lihat
+    // _pastikanBookingOverdueTuntas() di bawah) SEBELUM lanjut ke tab biasa.
+    // Berlaku untuk SEMUA role yang bisa buka menu ini -- "izinKelola" cuma
+    // menentukan APAKAH akun ini yang bisa menjawab dialognya (tab "Kasir"
+    // perlu izin_pos_kelola) atau cuma melihat pesan terkunci menunggu
+    // Admin/Owner (view-only -- tetap TIDAK BISA skip, sesuai permintaan).
+    const izinKelola = tabsLolos.includes("Kasir");
+    const overdueTuntas = await _pastikanBookingOverdueTuntas(root, izinKelola);
+    if (!overdueTuntas) return;
+
     const tabItems = tabsLolos.map((t) => ({ key: t, label: t }));
     const body = MugenUI.el("div");
 

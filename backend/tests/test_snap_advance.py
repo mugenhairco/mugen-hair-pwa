@@ -350,18 +350,53 @@ def test_notifikasi_wa_dan_push_pembayaran_terpisah_total(single_tenant, monkeyp
     """PERMINTAAN Owner: "pisahkan status pengiriman WhatsApp dan push" --
     kolom notifikasi_wa_pembayaran_terkirim_at dan
     notifikasi_push_pembayaran_terkirim_at harus independen. Simulasikan
-    WA gagal (klaim dilepas, tetap NULL) sementara push (tidak dikonfigurasi
-    di lingkungan test -- IS_ENABLED False, tetap dianggap "selesai
-    dijalankan") berhasil mengklaim -- satu gagal TIDAK menahan yang lain."""
+    WA gagal (klaim dilepas, tetap NULL) SEMENTARA push berhasil terkirim
+    (dimock 1 device berhasil, independen dari IS_ENABLED env test yang
+    sebenarnya False) -- satu gagal TIDAK menahan yang lain sama sekali."""
     tenant_id = single_tenant["tenant_id"]
     booking = _siapkan_booking(tenant_id, metode="qris")
     monkeypatch.setattr("booking_db.whatsapp_service.kirim_whatsapp_dengan_id", lambda *a, **kw: (False, None))
+    monkeypatch.setattr("booking_db.push_service.kirim_ke_role", lambda *a, **kw: 1)
 
     booking_db.verifikasi_pembayaran(booking["id"])
 
     hasil = booking_db.get_booking(booking["id"])
     assert hasil["notifikasi_wa_pembayaran_terkirim_at"] is None  # gagal -- klaim dilepas, tetap retryable
-    assert hasil["notifikasi_push_pembayaran_terkirim_at"] is not None  # TIDAK terikat ke kegagalan WA
+    assert hasil["notifikasi_push_pembayaran_terkirim_at"] is not None  # berhasil, independen dari kegagalan WA
+
+
+def test_notifikasi_push_pembayaran_gagal_dilepas_klaimnya_bisa_dicoba_ulang(single_tenant, monkeypatch):
+    """BUGFIX (audit notifikasi pembayaran lanjutan -- celah ditemukan saat
+    audit "notifikasi ke Owner/Admin/Staff, suara/badge-nya"): SEBELUM
+    perbaikan ini, push TIDAK PERNAH melepas klaimnya sama sekali walau
+    pengiriman genuinely gagal total (0 device terkirim, mis. proses mati
+    di tengah jalan/semua subscription kedaluwarsa) -- beda dari WA di
+    atas yang sudah lebih dulu punya pelepasan klaim. Sekarang disamakan
+    PERSIS: 0 device terkirim -> klaim dilepas (NULL lagi) supaya
+    percobaan berikutnya (retry webhook/cascade duplikat) BENAR-BENAR
+    mencoba lagi, bukan dianggap selesai selamanya."""
+    tenant_id = single_tenant["tenant_id"]
+    booking = _siapkan_booking(tenant_id, metode="qris")
+    monkeypatch.setattr("booking_db.whatsapp_service.kirim_whatsapp_dengan_id", lambda *a, **kw: (True, None))
+
+    panggilan_push = []
+    def _gagal_total(*a, **kw):
+        panggilan_push.append(1)
+        return 0  # genuinely gagal -- 0 device terkirim
+    monkeypatch.setattr("booking_db.push_service.kirim_ke_role", _gagal_total)
+
+    booking_db.verifikasi_pembayaran(booking["id"])
+    assert len(panggilan_push) == 1
+    assert booking_db.get_booking(booking["id"])["notifikasi_push_pembayaran_terkirim_at"] is None  # klaim DILEPAS
+
+    # Percobaan kedua (retry duplikat) -- berhasil kali ini, klaim tertulis.
+    def _berhasil(*a, **kw):
+        panggilan_push.append(1)
+        return 1
+    monkeypatch.setattr("booking_db.push_service.kirim_ke_role", _berhasil)
+    booking_db._kirim_notifikasi_push_pembayaran_booking(booking["id"])
+    assert len(panggilan_push) == 2  # BENAR-BENAR dicoba lagi, bukan diam-diam dilewati
+    assert booking_db.get_booking(booking["id"])["notifikasi_push_pembayaran_terkirim_at"] is not None
 
 
 def test_cascade_saas_billing_paid_mengaktifkan_subscription(single_tenant):

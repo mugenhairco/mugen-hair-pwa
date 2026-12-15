@@ -1322,10 +1322,20 @@ def _kirim_notifikasi_push_booking_berubah(booking: dict, judul: str, deskripsi:
     menu Booking List, di luar scope untuk diperluas ke sisi Barber).
     `jenis="booking_berubah"` dipakai app.js/service-worker.js membedakan
     dari "booking_baru" -- relay & suntik upsert-by-id di frontend SAMA,
-    lihat pages/booking.js::terapkanPushBookingList()."""
+    lihat pages/booking.js::terapkanPushBookingList().
+
+    BUGFIX (audit notifikasi pembayaran lanjutan): return value (`bool`)
+    BARU ditambahkan -- dipakai KHUSUS
+    _kirim_notifikasi_push_pembayaran_booking() di bawah (penanda idempoten
+    notifikasi pembayaran, pola SAMA PERSIS _kirim_notifikasi_wa_booking())
+    untuk tahu apakah push SUNGGUHAN terkirim ke MINIMAL satu device (True)
+    atau tidak (False, TERMASUK exception/VAPID belum dikonfigurasi/tidak
+    ada yang subscribe). Pemanggil LAMA (buat_booking()/batalkan_booking()/
+    reschedule_booking(), lewat _jalankan_di_belakang() yang mengabaikan
+    return value) TIDAK terdampak sama sekali."""
     tenant_id = booking.get("tenant_id")
     try:
-        push_service.kirim_ke_role(
+        terkirim = push_service.kirim_ke_role(
             tenant_id, ["admin", "staff"],
             title=judul,
             body=f"{booking.get('customer_nama') or 'Customer'} -- {deskripsi} ({booking.get('tanggal')} {booking.get('jam_mulai')}).",
@@ -1333,9 +1343,11 @@ def _kirim_notifikasi_push_booking_berubah(booking: dict, judul: str, deskripsi:
             jenis="booking_berubah",
             data=booking,
         )
+        return terkirim > 0
     except Exception as e:
         logger.error("Notifikasi push booking_berubah #%s GAGAL disiapkan: %s: %s",
                       booking.get("id"), type(e).__name__, e)
+        return False
 
 
 def _kirim_notifikasi_wa_pembayaran_booking(booking_id: int):
@@ -1395,11 +1407,18 @@ def _kirim_notifikasi_push_pembayaran_booking(booking_id: int):
     boleh menahan yang lain, SESUAI permintaan Owner "pisahkan status WA
     dan push").
 
-    _kirim_notifikasi_push_booking_berubah() sendiri TIDAK PERNAH melempar
-    (semua exception sudah ditangkap di dalamnya, lihat docstring-nya) --
-    jumlah penerima 0 (belum ada yang subscribe push) dianggap SUKSES
-    (percobaan sudah selesai dijalankan, BUKAN kegagalan yang perlu dicoba
-    ulang -- beda dari WA yang kegagalannya genuinely bisa diulang)."""
+    BUGFIX (audit notifikasi pembayaran lanjutan -- celah yang ditemukan:
+    push TIDAK PERNAH melepas klaim sama sekali walau gagal total, BEDA
+    dari WA di atas yang sudah punya pelepasan klaim -- klaim push yang
+    SUDAH terlanjur tertulis tapi pengiriman genuinely gagal/proses mati
+    di tengah jalan sebelumnya TIDAK PERNAH dicoba ulang lagi oleh
+    pemanggilan verifikasi_pembayaran() berikutnya, mis. retry webhook
+    gateway/duplikat). SEKARANG disamakan PERSIS pola WA: klaim DILEPAS
+    (dikembalikan NULL) kalau _kirim_notifikasi_push_booking_berubah()
+    mengembalikan False (genuinely tidak terkirim ke device mana pun --
+    termasuk 0 yang subscribe/VAPID belum dikonfigurasi/exception) supaya
+    percobaan BERIKUTNYA (kalau ada) tetap mencoba lagi, BUKAN dianggap
+    selesai selamanya."""
     booking = get_booking(booking_id)
     if booking is None or booking["status_pembayaran"] != "terverifikasi":
         return
@@ -1413,7 +1432,14 @@ def _kirim_notifikasi_push_pembayaran_booking(booking_id: int):
         menang_klaim = cur.rowcount > 0
     if not menang_klaim:
         return
-    _kirim_notifikasi_push_booking_berubah(booking, "Booking Terverifikasi", "pembayaran terverifikasi")
+    terkirim = _kirim_notifikasi_push_booking_berubah(booking, "Booking Terverifikasi", "pembayaran terverifikasi")
+    if not terkirim:
+        with get_conn() as conn:
+            conn.execute(
+                "UPDATE bookings SET notifikasi_push_pembayaran_terkirim_at = NULL "
+                "WHERE id = ? AND notifikasi_push_pembayaran_terkirim_at = ?",
+                (booking_id, now),
+            )
 
 
 # FITUR Sinkronisasi Booking -> Rekap (PERMINTAAN Owner): sejak modul ini
@@ -2149,7 +2175,7 @@ def _normalisasi_whatsapp(nomor: str) -> str:
     return digit
 
 
-def verifikasi_pembayaran(booking_id: int, oleh: str = None):
+def verifikasi_pembayaran(booking_id: int, oleh: str = None, tanggal_pembayaran: str = None):
     """"Payment Diterima" -- SATU-SATUNYA titik status_pembayaran boleh
     berubah jadi 'terverifikasi', dipicu DUA jalur (SAMA PERSIS seperti
     sebelumnya): Admin/Owner klik manual (transfer/QRIS milik tenant) MAUPUN
@@ -2193,7 +2219,14 @@ def verifikasi_pembayaran(booking_id: int, oleh: str = None):
     TERPISAH masing-masing (independen dari menang/kalahnya transisi
     status ini), supaya notifikasi yang gagal/terhenti tetap bisa dicoba
     ulang oleh retry berikutnya tanpa terikat pada transisi status yang
-    cuma terjadi sekali."""
+    cuma terjadi sekali.
+
+    FITUR BARU Penguncian Upload Rekap (PERMINTAAN Owner): `tanggal_pembayaran`
+    (opsional, ISO timestamp) -- dipakai KHUSUS resolve_booking_overdue()
+    di bawah supaya pembayaran_diterima_at bisa diisi TANGGAL BOOKING
+    DIBUAT (created_at), BUKAN waktu admin menjawab message box -- kalau
+    kosong (pemanggil lama: klik "Payment Diterima" biasa, webhook gateway),
+    perilaku SAMA PERSIS sebelumnya (waktu sekarang)."""
     # BUGFIX (lock _kunci_booking, lihat catatan panjang di definisinya):
     # bungkus SELURUH baca-cek-tulis di bawah supaya tidak interleave
     # dengan batalkan_booking()/reschedule_booking() untuk booking_id yang
@@ -2204,7 +2237,7 @@ def verifikasi_pembayaran(booking_id: int, oleh: str = None):
             raise ValueError("Booking tidak ditemukan.")
         if booking["status_booking"] != "aktif":
             raise ValueError("Booking ini sudah dibatalkan.")
-        now = datetime.now().isoformat(timespec="seconds")
+        now = tanggal_pembayaran or datetime.now().isoformat(timespec="seconds")
         with get_conn() as conn:
             conn.execute(
                 # FITUR Anti Stale-Push Booking List -- lihat catatan di
@@ -2243,6 +2276,77 @@ def verifikasi_pembayaran(booking_id: int, oleh: str = None):
     # FITUR Auto-Refresh Booking List via Push -- lihat catatan di
     # batalkan_booking()/_kirim_notifikasi_push_booking_berubah().
     _jalankan_di_belakang(_kirim_notifikasi_push_pembayaran_booking, booking_id)
+
+
+def get_booking_overdue_verifikasi(tenant_id: int) -> list:
+    """FITUR BARU Penguncian Upload Rekap (PERMINTAAN Owner): daftar
+    booking yang MASIH 'menunggu_verifikasi' TAPI dibuat SEBELUM hari ini
+    (WIB) -- "overdue", APA PUN tanggal LAYANANNYA (booking dibuat
+    tanggal 13 untuk layanan tanggal 17 TETAP overdue begitu kalender
+    berganti ke tanggal 14, walau layanannya masih jauh). Dipakai
+    routers/pos.py untuk menolak tombol Upload + menampilkan message box
+    konfirmasi (lihat resolve_booking_overdue() di bawah) selama masih
+    ada isinya.
+
+    metode_pembayaran='gateway' (VA/QRIS dinamis Faspay) SENGAJA TIDAK
+    disertakan -- diverifikasi OTOMATIS lewat webhook resmi provider,
+    TIDAK PERNAH "menggantung" menunggu admin seperti metode manual
+    (qris statis/cash/bayar_nanti).
+
+    Query SQL di bawah cuma fetch kasar (status/metode) -- filter
+    PRESISI tanggal (konversi WIB per baris) dilakukan di Python, pola
+    SAMA PERSIS get_booking_terverifikasi_by_tanggal_bayar()."""
+    with get_conn() as conn:
+        rows = [dict(r) for r in conn.execute(
+            "SELECT bk.*, b.nama AS nama_barber FROM bookings bk JOIN barbers b ON b.id = bk.barber_id "
+            "WHERE bk.tenant_id = ? AND bk.status_pembayaran = 'menunggu_verifikasi' "
+            "AND bk.status_booking = 'aktif' AND bk.metode_pembayaran != 'gateway' "
+            "ORDER BY bk.created_at ASC",
+            (tenant_id,),
+        ).fetchall()]
+    hari_ini_wib = _sekarang_wib().strftime("%Y-%m-%d")
+    return [r for r in rows if (tanggal_wib_dari_timestamp(r["created_at"]) or hari_ini_wib) < hari_ini_wib]
+
+
+def resolve_booking_overdue(booking_id: int, sudah_bayar: bool, oleh: str = None) -> dict:
+    """FITUR BARU Penguncian Upload Rekap (PERMINTAAN Owner): jawaban
+    message box "apakah customer sudah membayar [tanggal booking
+    dibuat]?" untuk SATU booking overdue (lihat
+    get_booking_overdue_verifikasi() di atas).
+
+    `sudah_bayar=True` ("Ya"): diverifikasi lewat verifikasi_pembayaran()
+    dengan `tanggal_pembayaran` = waktu booking ITU SENDIRI dibuat
+    (created_at) apa adanya -- BUKAN waktu sekarang -- supaya Detail
+    Transaksi/Rincian Pembayaran Hari Ini mencatat tanggal customer
+    SUNGGUH membayar (tanggal booking dibuat), bukan tanggal admin baru
+    sempat menjawab. Kontribusinya LANGSUNG ditandai diupload_ke_rekap=1
+    & baris Rekap barber+tanggal LAYANAN booking ini di-rebuild SAAT ITU
+    JUGA -- TIDAK perlu Kasir klik tombol Upload lagi, walau tanggal
+    layanan itu kebetulan SUDAH pernah di-upload sebelumnya (rebuild
+    MENGGABUNGKAN kontribusi lama + baru, lihat rekap_gabungan_db.py::
+    rebuild_transaksi_pos_booking_barber_hari()).
+
+    `sudah_bayar=False` ("Tidak"): booking DIBATALKAN lewat
+    batalkan_booking() yang SUDAH ADA (mengirim notifikasi WA
+    "pembatalan" + membersihkan transaksi gateway/Rekap kalau perlu --
+    TIDAK ADA logika baru ditulis di sini, reuse TOTAL)."""
+    booking = get_booking(booking_id)
+    if booking is None:
+        raise ValueError("Booking tidak ditemukan.")
+    if booking["status_pembayaran"] != "menunggu_verifikasi" or booking["status_booking"] != "aktif":
+        raise ValueError("Booking ini sudah tidak menunggu verifikasi.")
+    if sudah_bayar:
+        verifikasi_pembayaran(booking_id, oleh=oleh, tanggal_pembayaran=booking["created_at"])
+        with get_conn() as conn:
+            conn.execute(
+                "UPDATE bookings SET diupload_ke_rekap = 1, diupload_at = ? WHERE id = ?",
+                (datetime.now().isoformat(timespec="seconds"), booking_id),
+            )
+        rekap_gabungan_db.rebuild_transaksi_pos_booking_barber_hari(
+            booking["tenant_id"], booking["barber_id"], booking["tanggal"])
+    else:
+        batalkan_booking(booking_id)
+    return get_booking(booking_id)
 
 
 def terima_booking(booking_id: int, oleh: str = None):
