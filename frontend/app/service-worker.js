@@ -2166,7 +2166,11 @@
 // server sudah menyajikan kode yang sudah diperbaiki di URL (?v=474)
 // yang sama persis -- persis gejala yang catatan panjang di atas sudah
 // peringatkan. TIDAK ada perubahan file APP_SHELL lain di revisi ini.
-const ASSET_VERSION = "475";
+// v475 -> v476: REVISI karakter nada notifikasi Live Chat (PERMINTAAN
+// Owner) -- live_chat_widget.js::_bangunDanMainkanNada() diganti dari
+// nada tunggal jadi dua-nada+harmonik orisinal (lihat catatan panjang di
+// file itu).
+const ASSET_VERSION = "476";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
