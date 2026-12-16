@@ -149,9 +149,33 @@ const MugenLiveChatWidget = (() => {
   // sungguhan) HARUS menunggu giliran sebelumnya BENAR-BENAR selesai
   // (termasuk nada-nya habis diputar) sebelum mulai -- dua pesan masuk
   // berdekatan akan berbunyi BERURUTAN utuh, bukan ditimpa/dipotong.
+  //
+  // REVISI KARAKTER NADA (PERMINTAAN Owner, ganti nada notifikasi): nada
+  // tunggal di atas (880->660, 0.4 detik) diganti nada ORISINAL dua-nada
+  // menaik + partial harmonik oktaf (kesan "lonceng" lembut, lihat
+  // _bangunDanMainkanNada() di bawah) -- Owner sempat minta nada ini
+  // dibuat semirip mungkin ke nada AirDrop iPhone (bahkan diminta analisis
+  // spektrum dari rekaman asli), TAPI DITOLAK: mereproduksi aset bersuara
+  // sistem Apple dengan target kemiripan setinggi itu untuk dipakai di
+  // produk komersial (Rivoir dijual ke toko lain) tetap berisiko sebagai
+  // pelanggaran hak cipta terlepas dari metodenya (DSP/sintesis atau
+  // bukan) -- SAMA PERSIS alasan nada lama ini TIDAK PERNAH memakai file
+  // MP3 asli iPhone sejak awal (lihat BUGFIX LANJUTAN di atas). Nada baru
+  // di bawah ini HANYA terinspirasi KARAKTER yang diminta Owner (pendek,
+  // jernih, lembut, terasa modern) -- BUKAN rekonstruksi/target kemiripan
+  // ke rekaman apa pun, dan durasinya SENGAJA 0.2 detik lebih panjang dari
+  // nada lama (permintaan Owner eksplisit), tetap beda jelas dari dua-nada
+  // Booking (interval, durasi, timbre semua beda).
   let _audioCtx = null;
   let _listenerUnlockTerpasang = false;
-  let _oscAktif = null; // oscillator yang SEDANG main (kalau ada) -- dipakai _nonaktifkanMekanismeSuara() untuk hentikan paksa saat logout.
+  // SEMUA oscillator yang SEDANG main (fundamental + partial harmonik,
+  // KEDUA nada) -- dipakai _nonaktifkanMekanismeSuara() untuk hentikan
+  // paksa saat logout. BUKAN LAGI satu oscillator tunggal (`_oscAktif`)
+  // seperti versi nada lama -- nada baru di _bangunDanMainkanNada() perlu
+  // beberapa oscillator sekaligus per notifikasi, pola Set ini SAMA PERSIS
+  // booking_notif.js::_semuaOscAktif (alasan sama: harus bisa menghentikan
+  // SEMUANYA, bukan cuma satu, saat logout mendadak).
+  let _oscAktifSet = new Set();
   let _rantaiPemutaran = Promise.resolve(); // "kunci" FIFO -- setiap giliran menunggu rantai SEBELUMNYA, lihat _antrePemutaran().
   let _jumlahMenungguGiliran = 0; // termasuk yang SEDANG main -- dipakai memutuskan boleh/tidaknya suspend di akhir giliran.
 
@@ -178,36 +202,80 @@ const MugenLiveChatWidget = (() => {
     return !!user && (user.role === "admin" || user.role === "staff");
   }
 
-  // Satu nada "ding" lembut (sine, attack cepat + decay eksponensial, sedikit
-  // turun nada di akhir untuk kesan "pop" lembut) -- `gainPuncak` HAMPIR NOL
-  // untuk pemanasan unlock (lihat _unlockAudioPesanMasuk()) supaya nyaris
-  // tidak terdengar TAPI tetap benar-benar start()/stop() lewat jalur
-  // ANTRIAN YANG SAMA (lihat catatan panjang di atas kenapa ini penting
-  // untuk race condition), `gainPuncak`=1 untuk notifikasi sungguhan.
-  // Resolve() dipanggil tepat saat oscillator benar-benar berhenti
-  // (event-driven lewat onended, BUKAN tebakan durasi lewat setTimeout).
+  // Nada ORISINAL dua-nada menaik (E6 -> A6, interval kuart sempurna --
+  // BEDA dari pola Booking yang B5->E6) dengan satu partial harmonik
+  // oktaf (amplitudo kecil) di tiap nada untuk kesan "lonceng"/shimmer
+  // lembut, lebih kaya dari sine tunggal polos (lihat REVISI KARAKTER
+  // NADA di atas untuk alasan lengkap kenapa ini BUKAN rekonstruksi nada
+  // sistem Apple). Total durasi 0.6 detik (0.2 detik lebih panjang dari
+  // nada lama 0.4 detik, permintaan Owner eksplisit), nada kedua mulai
+  // SEDIKIT tumpang tindih (legato) dengan nada pertama untuk transisi
+  // yang halus, bukan dua bunyi terpisah. `gainPuncak` HAMPIR NOL untuk
+  // pemanasan unlock (lihat _unlockAudioPesanMasuk()) supaya nyaris tidak
+  // terdengar TAPI tetap benar-benar start()/stop() lewat jalur ANTRIAN
+  // YANG SAMA (lihat catatan panjang di atas kenapa ini penting untuk
+  // race condition), `gainPuncak`=1 untuk notifikasi sungguhan. Resolve()
+  // dipanggil tepat saat oscillator fundamental nada KEDUA (yang selesai
+  // paling akhir) benar-benar berhenti (event-driven lewat onended, BUKAN
+  // tebakan durasi lewat setTimeout) -- SEMUA oscillator (fundamental+
+  // harmonik, kedua nada) dilacak di _oscAktifSet (pola sama persis
+  // booking_notif.js::playChime()) supaya _nonaktifkanMekanismeSuara()
+  // bisa hentikan SEMUANYA dengan benar saat logout.
   function _bangunDanMainkanNada(ctx, gainPuncak) {
     return new Promise((resolve) => {
       const now = ctx.currentTime;
-      const durasi = 0.4; // detik -- singkat, SENGAJA beda dari dua-nada Booking supaya mudah dibedakan.
-      const osc = ctx.createOscillator();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(880, now); // A5
-      osc.frequency.exponentialRampToValueAtTime(660, now + durasi); // turun sedikit, kesan "pop" lembut.
-      const gain = ctx.createGain();
       const puncak = Math.max(gainPuncak, 0.0001); // exponentialRamp tidak boleh menuju 0 PERSIS.
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(puncak, now + 0.02); // attack cepat.
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + durasi); // decay lembut.
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      _oscAktif = osc;
-      osc.onended = () => {
-        if (_oscAktif === osc) _oscAktif = null;
-        resolve();
-      };
-      osc.start(now);
-      osc.stop(now + durasi + 0.05);
+      const notes = [
+        { freq: 1318.51, start: 0, dur: 0.3 }, // E6
+        { freq: 1760.00, start: 0.18, dur: 0.42 }, // A6 -- tumpang tindih legato dengan nada pertama.
+      ];
+      let akhirTerakhir = -1;
+      let oscTerakhir = null;
+      for (const n of notes) {
+        const mulai = now + n.start;
+        const selesai = mulai + n.dur;
+
+        const osc = ctx.createOscillator();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(n.freq, mulai);
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.0001, mulai);
+        gain.gain.linearRampToValueAtTime(puncak, mulai + 0.018); // attack cepat.
+        gain.gain.exponentialRampToValueAtTime(0.0001, selesai); // decay lembut.
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(mulai);
+        osc.stop(selesai + 0.05);
+        _oscAktifSet.add(osc);
+        osc.addEventListener("ended", () => _oscAktifSet.delete(osc));
+
+        // Partial harmonik satu oktaf di atas fundamental, amplitudo
+        // jauh lebih kecil (18% puncak) -- shimmer lonceng, bukan nada
+        // kedua yang menonjol.
+        const oscHarmonik = ctx.createOscillator();
+        oscHarmonik.type = "sine";
+        oscHarmonik.frequency.setValueAtTime(n.freq * 2, mulai);
+        const gainHarmonik = ctx.createGain();
+        const puncakHarmonik = Math.max(puncak * 0.18, 0.0001);
+        gainHarmonik.gain.setValueAtTime(0.0001, mulai);
+        gainHarmonik.gain.linearRampToValueAtTime(puncakHarmonik, mulai + 0.018);
+        gainHarmonik.gain.exponentialRampToValueAtTime(0.0001, selesai);
+        oscHarmonik.connect(gainHarmonik);
+        gainHarmonik.connect(ctx.destination);
+        oscHarmonik.start(mulai);
+        oscHarmonik.stop(selesai + 0.05);
+        _oscAktifSet.add(oscHarmonik);
+        oscHarmonik.addEventListener("ended", () => _oscAktifSet.delete(oscHarmonik));
+
+        // Oscillator fundamental yang jadwalnya selesai PALING AKHIR --
+        // itu (bukan partial harmoniknya) yang dipasangi onended untuk
+        // me-resolve Promise, lihat catatan panjang di atas fungsi ini.
+        if (selesai > akhirTerakhir) {
+          akhirTerakhir = selesai;
+          oscTerakhir = osc;
+        }
+      }
+      oscTerakhir.onended = () => resolve();
     });
   }
 
@@ -327,11 +395,18 @@ const MugenLiveChatWidget = (() => {
   // seperti biasa (_antrePemutaran()'s finally), supaya tidak pernah ada
   // DUA keputusan suspend yang berebut/race.
   function _nonaktifkanMekanismeSuara() {
-    if (_oscAktif) {
-      try { _oscAktif.stop(); } catch (e) {}
-      // JANGAN set _oscAktif = null di sini -- onended-nya sendiri (di
-      // _bangunDanMainkanNada()) yang melakukan itu begitu benar-benar
-      // "ended", konsisten dengan jalur normal (bukan jalur paksa logout).
+    // Hentikan SEMUA oscillator yang masih aktif (fundamental+harmonik,
+    // kedua nada -- BUKAN LAGI satu oscillator tunggal, lihat catatan
+    // _oscAktifSet di atas). Iterasi SALINAN array (bukan Set-nya
+    // langsung) -- stop() di bawah bisa memicu "ended" (-> listener-nya
+    // menghapus diri dari _oscAktifSet) SELAGI loop ini berjalan, mengubah
+    // Set yang sedang di-iterasi langsung kalau tidak disalin dulu.
+    for (const osc of Array.from(_oscAktifSet)) {
+      try { osc.stop(); } catch (e) {}
+      // JANGAN hapus dari _oscAktifSet di sini -- listener "ended"-nya
+      // sendiri (di _bangunDanMainkanNada()) yang melakukan itu begitu
+      // benar-benar "ended", konsisten dengan jalur normal (bukan jalur
+      // paksa logout).
     }
     ["pointerdown", "keydown"].forEach((ev) =>
       document.removeEventListener(ev, _unlockAudioPesanMasuk));

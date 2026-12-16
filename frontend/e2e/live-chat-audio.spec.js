@@ -58,7 +58,7 @@ test.describe("Live Chat — mekanisme suara (Web Audio API, bukan HTMLAudioElem
 
     const hasil = await page.evaluate(async () => {
       await window.MugenLiveChatWidget.mainkanSuaraPesanMasuk();
-      await new Promise((resolve) => setTimeout(resolve, 800)); // nada sintetis ~0.45 detik, beri margin aman.
+      await new Promise((resolve) => setTimeout(resolve, 900)); // nada sintetis dua-nada ~0.65 detik (REVISI karakter nada), beri margin aman.
       const ctxList = window.__audioContextsDibuat || [];
       return {
         audioElSesudah: document.querySelectorAll("audio, video").length,
@@ -76,9 +76,11 @@ test.describe("Live Chat — mekanisme suara (Web Audio API, bukan HTMLAudioElem
   // berdekatan HARUS berbunyi berurutan UTUH (diserialisasi lewat
   // _antrePemutaran()), bukan ditimpa (dua AudioContext/sumber main
   // bersamaan) ataupun terpotong (salah satu di-suspend duluan sebelum
-  // keduanya benar-benar selesai). Nada sintetis berdurasi ~0.45 detik
-  // (lihat _bangunDanMainkanNada()) -- dua panggilan berurutan penuh makan
-  // waktu ~0.9 detik total.
+  // keduanya benar-benar selesai). Nada sintetis (REVISI karakter nada --
+  // dua nada menaik + partial harmonik oktaf per nada, lihat
+  // _bangunDanMainkanNada()) berdurasi ~0.65 detik (nada kedua mulai
+  // tumpang tindih di 0.18 detik, berakhir+stop margin di 0.65 detik) --
+  // dua panggilan berurutan penuh makan waktu ~1.3 detik total.
   test("dua notifikasi Live Chat berdekatan -- berbunyi berurutan utuh, tidak saling memotong", async ({ page }) => {
     await _pasangPerekamAudioContext(page);
     await login(page, "e2eowner", "e2eowner12345");
@@ -86,9 +88,10 @@ test.describe("Live Chat — mekanisme suara (Web Audio API, bukan HTMLAudioElem
 
     await page.evaluate(() => {
       // Hitung berapa kali oscillator dibuat -- dua panggilan yang benar
-      // SEHARUSNYA menghasilkan TEPAT 2 oscillator (satu nada per
-      // panggilan), tidak lebih (tidak ada retry/duplikasi) tidak kurang
-      // (tidak ada yang diam-diam dilewati).
+      // SEHARUSNYA menghasilkan TEPAT 8 oscillator (4 per panggilan --
+      // fundamental+harmonik untuk KEDUA nada, lihat _bangunDanMainkanNada()),
+      // tidak lebih (tidak ada retry/duplikasi) tidak kurang (tidak ada yang
+      // diam-diam dilewati).
       window.__jumlahOscillator = 0;
       const ctxList = window.__audioContextsDibuat;
       const AsliCtx = window.AudioContext;
@@ -107,31 +110,31 @@ test.describe("Live Chat — mekanisme suara (Web Audio API, bukan HTMLAudioElem
       window.MugenLiveChatWidget.mainkanSuaraPesanMasuk();
     });
 
-    // Tengah jendela panggilan PERTAMA (~0.45 detik) -- context HARUS masih
+    // Tengah jendela panggilan PERTAMA (~0.65 detik) -- context HARUS masih
     // "running" (notifikasi pertama belum selesai, belum ada alasan suspend).
     await page.waitForTimeout(250);
     const tengahPertama = await page.evaluate(() => window.__audioContextsDibuat[0].state);
     expect(tengahPertama).toBe("running");
 
-    // Tengah jendela panggilan KEDUA (dimulai setelah yang pertama selesai,
-    // ~0.45-0.9 detik dari awal) -- context HARUS MASIH "running" -- kalau
-    // sebelum perbaikan, context bisa SUDAH suspended duluan (race), yang
-    // berarti notifikasi kedua TIDAK BERBUNYI (start() pada context
-    // suspended = silent, tanpa error apa pun).
-    await page.waitForTimeout(400); // total ~650ms dari awal -- di tengah panggilan kedua.
+    // Tengah jendela panggilan KEDUA (dimulai setelah yang pertama selesai
+    // ~0.65 detik, berakhir ~1.3 detik dari awal) -- context HARUS MASIH
+    // "running" -- kalau sebelum perbaikan, context bisa SUDAH suspended
+    // duluan (race), yang berarti notifikasi kedua TIDAK BERBUNYI (start()
+    // pada context suspended = silent, tanpa error apa pun).
+    await page.waitForTimeout(650); // total ~900ms dari awal -- solid di tengah panggilan kedua (0.65-1.3 detik).
     const tengahKedua = await page.evaluate(() => window.__audioContextsDibuat[0].state);
     expect(tengahKedua).toBe("running");
 
-    // Setelah KEDUANYA benar-benar selesai (~0.9 detik + margin) -- context
-    // akhirnya suspended lagi, DAN tepat 2 oscillator yang pernah dibuat
+    // Setelah KEDUANYA benar-benar selesai (~1.3 detik + margin) -- context
+    // akhirnya suspended lagi, DAN tepat 8 oscillator yang pernah dibuat
     // (tidak ada yang ditimpa/diduplikasi).
-    await page.waitForTimeout(600); // total ~1250ms dari awal.
+    await page.waitForTimeout(550); // total ~1450ms dari awal.
     const hasilAkhir = await page.evaluate(() => ({
       state: window.__audioContextsDibuat[0].state,
       jumlahOscillator: window.__jumlahOscillator,
     }));
     expect(hasilAkhir.state).toBe("suspended");
-    expect(hasilAkhir.jumlahOscillator).toBe(2);
+    expect(hasilAkhir.jumlahOscillator).toBe(8);
   });
 
   // BUGFIX (audit lanjutan -- Promise _bangunDanMainkanNada() menggantung
@@ -197,9 +200,11 @@ test.describe("Live Chat — mekanisme suara (Web Audio API, bukan HTMLAudioElem
     expect(giliranBSelesai).toBe(true); // TIDAK menggantung -- benar-benar resolve.
 
     // Notifikasi berikutnya (giliran C, setelah semuanya beres) harus tetap
-    // berbunyi normal & context kembali suspended setelah selesai.
+    // berbunyi normal & context kembali suspended setelah selesai. Nada
+    // sintetis sekarang ~0.65 detik (REVISI karakter nada) -- margin
+    // dinaikkan dari 700ms supaya tetap aman.
     await page.evaluate(() => { window.MugenLiveChatWidget.mainkanSuaraPesanMasuk(); });
-    await page.waitForTimeout(700);
+    await page.waitForTimeout(900);
     const stateAkhir = await page.evaluate(() => window.__audioContextsDibuat[0].state);
     expect(stateAkhir).toBe("suspended");
   });
@@ -266,7 +271,9 @@ test.describe("Live Chat — mekanisme suara (Web Audio API, bukan HTMLAudioElem
     });
     expect(giliranBSelesai).toBe(true);
 
-    await page.waitForTimeout(600);
+    // Margin dinaikkan dari 600ms -- nada sintetis sekarang ~0.65 detik
+    // (REVISI karakter nada, dua nada+harmonik).
+    await page.waitForTimeout(850);
     const stateAkhir2 = await page.evaluate(() => window.__audioContextsDibuat[0].state);
     expect(stateAkhir2).toBe("suspended"); // suspend lagi setelah giliran B benar-benar selesai -- tidak ada yang bocor.
   });
