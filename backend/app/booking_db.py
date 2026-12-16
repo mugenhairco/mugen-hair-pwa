@@ -2647,14 +2647,51 @@ def set_urutan_barber(barber_id: int, urutan: int):
 
 def set_hari_libur_mingguan(barber_id: int, hari_list: list):
     """Requirement Owner (Barber Holiday jadi jadwal libur MINGGUAN) --
-    lihat catatan lengkap di is_barber_libur()."""
-    if db.get_barber(barber_id) is None:
+    lihat catatan lengkap di is_barber_libur().
+
+    BUGFIX (laporan Owner, tenant Mugen: "Hapus Semua Closed Slot", lalu
+    kosongkan pola mingguan Barber Holiday beberapa barber -- booking HARI
+    INI tetap ditolak "Barber sedang libur" walau tab Barber Holiday sudah
+    menampilkan "Tidak ada libur rutin"): akar masalahnya BUKAN di Closed
+    Slot sama sekali -- kuota_libur_db.pastikan_libur_mingguan_tercatat()
+    (dipanggil OPORTUNISTIK setiap kali Rekap/Dashboard/Libur dibuka, lihat
+    docstring-nya) MATERIALISASI pola mingguan LAMA jadi baris nyata
+    absensi_libur(sumber='libur_mingguan') untuk HARI INI, SEBELUM Owner
+    sempat mengosongkan polanya di sini -- fungsi ini SEBELUMNYA HANYA
+    menulis ULANG barbers.hari_libur_mingguan, tidak pernah membersihkan
+    baris yang SUDAH TERLANJUR dimaterialisasi dari pola LAMA. is_barber_libur()
+    membaca absensi_libur LEBIH DULU (mutlak, lihat docstring-nya) -- baris
+    basi itu terus memblokir booking walau pola barunya sudah kosong,
+    PERSIS pola bug yang sama seperti check_in()/koreksi check-in
+    membatalkan baris ini (attendance_db.py) -- disamakan di sini: HARI
+    yang baru saja DIHAPUS dari pola (bukan yang masih ada atau yang baru
+    ditambah) membuat baris sumber='libur_mingguan' HARI INI/besok
+    (TIDAK PERNAH tanggal lampau -- materialisasi sendiri dibatasi <= hari
+    ini, lihat pastikan_libur_mingguan_tercatat()) ikut dihapus."""
+    barber = db.get_barber(barber_id)
+    if barber is None:
         raise ValueError("Barber tidak ditemukan.")
     tidak_valid = [h for h in hari_list if h not in HARI_LIST]
     if tidak_valid:
         raise ValueError(f"Nama hari tidak dikenal: {', '.join(tidak_valid)}. Harus salah satu dari {', '.join(HARI_LIST)}.")
+    try:
+        hari_lama = set(json.loads(barber.get("hari_libur_mingguan") or "[]"))
+    except (TypeError, ValueError):
+        hari_lama = set()
+    hari_dihapus = hari_lama - set(hari_list)
     with get_conn() as conn:
         conn.execute("UPDATE barbers SET hari_libur_mingguan = ? WHERE id = ?", (json.dumps(hari_list), barber_id))
+        if hari_dihapus:
+            import kuota_libur_db  # import lokal: hindari impor siklik (kuota_libur_db -> booking_db)
+            hari_ini = _hari_ini_wib().isoformat()
+            baris = conn.execute(
+                "SELECT id, tanggal FROM absensi_libur WHERE barber_id = ? AND sumber = ? AND tanggal >= ?",
+                (barber_id, kuota_libur_db.SUMBER_LIBUR_MINGGUAN, hari_ini),
+            ).fetchall()
+            for r in baris:
+                hari_baris = HARI_LIST[datetime.strptime(r["tanggal"], "%Y-%m-%d").weekday()]
+                if hari_baris in hari_dihapus:
+                    conn.execute("DELETE FROM absensi_libur WHERE id = ?", (r["id"],))
 
 
 # BUGFIX (audit performa halaman booking publik, lihat _perkecil_foto_barber()
