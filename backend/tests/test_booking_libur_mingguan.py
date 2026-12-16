@@ -147,3 +147,76 @@ def test_get_input_data_barbers_hari_libur_mingguan_kosong_tetap_list(single_ten
     assert r.status_code == 200, r.text
     barber = next(b for b in r.json() if b["id"] == barber_id)
     assert barber["hari_libur_mingguan"] == []
+
+
+# ============================= Regresi: hapus hari dari pola mingguan harus membersihkan baris yang SUDAH TERLANJUR dimaterialisasi =============================
+# BUGFIX laporan Owner (tenant Mugen): barber punya hari ini di pola libur
+# mingguan -> Owner sempat buka Rekap/Dashboard hari ini (memicu
+# kuota_libur_db.pastikan_libur_mingguan_tercatat(), membuat baris NYATA
+# absensi_libur(sumber='libur_mingguan') untuk HARI INI) -> Owner lalu
+# mengosongkan pola mingguannya lewat tab Barber Holiday, mengira hari ini
+# otomatis ikut terbuka lagi -- TERNYATA TIDAK: booking hari ini tetap
+# ditolak "Barber sedang libur" walau tab Barber Holiday sudah tampil
+# kosong, karena is_barber_libur() membaca absensi_libur (baris basi itu)
+# LEBIH DULU, dan set_hari_libur_mingguan() SEBELUMNYA hanya menulis ulang
+# barbers.hari_libur_mingguan tanpa pernah membersihkan baris yang sudah
+# terlanjur dimaterialisasi dari pola LAMA.
+
+def test_hapus_hari_dari_pola_mingguan_membersihkan_baris_basi_hari_ini(single_tenant):
+    import kuota_libur_db
+    tenant_id = single_tenant["tenant_id"]
+    barber_id = _barber(single_tenant["tenant_id"])
+    hari_ini_iso = _hari_ini_wib().isoformat()
+    hari_ini_nama = booking_db.HARI_LIST[_hari_ini_wib().weekday()]
+
+    booking_db.set_hari_libur_mingguan(barber_id, [hari_ini_nama])
+    # Simulasikan Owner sempat membuka Rekap/Dashboard SEBELUM mengosongkan
+    # pola -- memaksa baris absensi_libur(sumber='libur_mingguan') hari ini
+    # BENAR-BENAR tercatat (bukan cuma status terhitung di tempat).
+    kuota_libur_db.pastikan_libur_mingguan_tercatat(barber_id, tenant_id, hari_ini_iso, hari_ini_iso)
+    with booking_db.get_conn() as conn:
+        baris = conn.execute(
+            "SELECT sumber FROM absensi_libur WHERE barber_id = ? AND tanggal = ?",
+            (barber_id, hari_ini_iso),
+        ).fetchone()
+    assert baris is not None and baris["sumber"] == "libur_mingguan"
+    assert booking_db.is_barber_libur(barber_id, hari_ini_iso) is True
+
+    # Owner mengosongkan pola mingguan -- hari_ini_nama DIHAPUS dari daftar.
+    booking_db.set_hari_libur_mingguan(barber_id, [])
+
+    assert booking_db.is_barber_libur(barber_id, hari_ini_iso) is False
+    with booking_db.get_conn() as conn:
+        baris = conn.execute(
+            "SELECT 1 FROM absensi_libur WHERE barber_id = ? AND tanggal = ?",
+            (barber_id, hari_ini_iso),
+        ).fetchone()
+    assert baris is None
+
+
+def test_hapus_hari_lain_dari_pola_mingguan_tidak_menyentuh_baris_hari_yang_masih_ada(single_tenant):
+    """Regresi scoping: menghapus SATU hari dari pola (mis. Owner cuma
+    mengosongkan hari lain, hari ini tetap dipertahankan) TIDAK BOLEH ikut
+    menghapus baris basi hari ini yang masih relevan -- hanya hari yang
+    BENAR-BENAR dihapus dari daftar yang baris materialized-nya dibersihkan."""
+    import kuota_libur_db
+    tenant_id = single_tenant["tenant_id"]
+    barber_id = _barber(single_tenant["tenant_id"])
+    hari_ini_iso = _hari_ini_wib().isoformat()
+    hari_ini_nama = booking_db.HARI_LIST[_hari_ini_wib().weekday()]
+    hari_lain_nama = next(h for h in booking_db.HARI_LIST if h != hari_ini_nama)
+
+    booking_db.set_hari_libur_mingguan(barber_id, [hari_ini_nama, hari_lain_nama])
+    kuota_libur_db.pastikan_libur_mingguan_tercatat(barber_id, tenant_id, hari_ini_iso, hari_ini_iso)
+    assert booking_db.is_barber_libur(barber_id, hari_ini_iso) is True
+
+    # Hapus hari_lain_nama saja -- hari_ini_nama TETAP ada di daftar baru.
+    booking_db.set_hari_libur_mingguan(barber_id, [hari_ini_nama])
+
+    assert booking_db.is_barber_libur(barber_id, hari_ini_iso) is True
+    with booking_db.get_conn() as conn:
+        baris = conn.execute(
+            "SELECT sumber FROM absensi_libur WHERE barber_id = ? AND tanggal = ?",
+            (barber_id, hari_ini_iso),
+        ).fetchone()
+    assert baris is not None and baris["sumber"] == "libur_mingguan"
