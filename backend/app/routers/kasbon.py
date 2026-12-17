@@ -169,6 +169,29 @@ def batalkan_pembayaran(pembayaran_id: int, user: dict = Depends(require_permiss
     return {"ok": True}
 
 
+class EditPembayaranBody(BaseModel):
+    tanggal: str | None = None
+    jumlah: int | None = None
+    keterangan: str | None = None
+
+
+@router.put("/pembayaran/{pembayaran_id}")
+def edit_pembayaran(pembayaran_id: int, body: EditPembayaranBody,
+                     user: dict = Depends(require_permission("izin_kasbon"))):
+    """Koreksi SATU baris pembayaran kasbon manual (tanggal/jumlah/
+    keterangan) -- PERMINTAAN Owner, modal "Riwayat" menu Kasbon: tanggal
+    bayar yang salah input bisa dikoreksi langsung, tanpa Batalkan+bayar
+    ulang. Path 2 segmen ("/pembayaran/{id}") tidak pernah ambigu dengan
+    GET/PUT/DELETE /{kasbon_id} (1 segmen), sama seperti endpoint
+    batalkan_pembayaran di atas."""
+    _pastikan_pembayaran_tenant_sama(user, kasbon_db.get_pembayaran_kasbon(pembayaran_id))
+    try:
+        return kasbon_db.edit_pembayaran_kasbon(pembayaran_id, tanggal=body.tanggal, jumlah=body.jumlah,
+                                                  keterangan=body.keterangan)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+
+
 class PembayaranBody(BaseModel):
     tanggal: str
     jumlah: int

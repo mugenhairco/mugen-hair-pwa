@@ -533,6 +533,16 @@ const PageAbsensi = (() => {
           });
           MugenUI.toast(labelSukses, "success");
           load();
+          // BUGFIX (laporan Owner: Check Out tidak otomatis menambah baris di
+          // tab "Riwayat Absensi Saya" dan ring "Sisa Limit Bulan Ini" tidak
+          // ikut update) -- load() di atas hanya me-refresh tab "Absensi"
+          // (status hari ini) sendiri; loadHistory()/loadLimitSaya()
+          // SEBELUMNYA cuma dipanggil SEKALI saat halaman pertama dibuka
+          // (lihat komentar renderBarberView() di atas: "data dimuat SEKALI
+          // di awal" itu soal PINDAH TAB, bukan soal aksi Check In/Out yang
+          // mengubah datanya) -- dipanggil ulang juga di sini.
+          loadHistory();
+          loadLimitSaya();
         } catch (e) {
           MugenUI.infoModal({ title: "Gagal", body: MugenUI.el("p", {}, (e.detail && e.detail.detail) ? e.detail.detail : e.message) });
         }
@@ -578,6 +588,10 @@ const PageAbsensi = (() => {
           const disesuaikan = hasil && hasil.cuti_izin_disesuaikan;
           MugenUI.toast("Check In berhasil." + (disesuaikan ? " Cuti/Izin hari ini disesuaikan, kuota dikembalikan." : ""), "success");
           load();
+          // BUGFIX: lihat catatan panjang di lakukanAksi() di atas -- berlaku
+          // sama untuk Check In (jalur terpisah karena alur khusus Cuti/Izin).
+          loadHistory();
+          loadLimitSaya();
         } catch (e) {
           MugenUI.infoModal({ title: "Gagal", body: MugenUI.el("p", {}, (e.detail && e.detail.detail) ? e.detail.detail : e.message) });
         }
