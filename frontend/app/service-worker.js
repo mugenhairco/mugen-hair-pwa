@@ -2200,7 +2200,13 @@
 // dibatasi HANYA PNG (pages/pengaturan.js, accept="image/png" + pesan
 // error) supaya tidak ada background solid (JPG/WEBP tidak transparan) --
 // backend (pengaturan_identitas.py::EXT_KE_CONTENT_TYPE) yang menegakkan.
-const ASSET_VERSION = "482";
+// v482 -> v483: PERMINTAAN Owner ("logo masih kecil, banyak bagian
+// kosong") -- ".brand-logo"/".login-logo" (style.css) sebelumnya kotak
+// PERSEGI (width=height tetap), logo lebar (mis. "Nama Toko" + ikon)
+// disusutkan object-fit:contain menyisakan spasi kosong atas-bawah.
+// Diganti max-width/max-height (width/height:auto) -- logo sekarang
+// mengikuti rasio aspek aslinya, tidak ada lagi spasi kosong buatan.
+const ASSET_VERSION = "483";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --

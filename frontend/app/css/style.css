@@ -477,20 +477,36 @@ a:hover { color: var(--accent-secondary); }
    DALAM sidebar yang diperbesar (selector lebih spesifik, menang atas
    ".brand-logo" generik di atas tanpa !important) -- logo di halaman
    Login/Register/dst TIDAK ikut berubah (sudah override sendiri lewat
-   ".login-logo", didefinisikan SETELAH ".brand-logo" di file ini). */
-.sidebar .brand-logo { width: 128px; height: 128px; }
+   ".login-logo", didefinisikan SETELAH ".brand-logo" di file ini).
+   REVISI (Owner: "masih kecil, banyak bagian kosong" -- lihat catatan
+   panjang sama persis di ".login-logo" di bawah): width/height TETAP
+   (kotak persegi) membuat logo LEBAR dipaksa masuk kotak persegi,
+   menyisakan spasi kosong di atas+bawah -- max-width/max-height (auto)
+   membiarkan logo mengikuti rasio aspek aslinya. */
+.sidebar .brand-logo { width: auto; height: auto; max-width: 180px; max-height: 110px; }
 /* Rail sempit (sidebar collapsed, 72px -- lihat ".sidebar.collapsed" di
    bawah): logo sebesar di atas akan meluber, diperkecil lagi supaya tetap
    proporsional di ruang sesempit itu. */
-.sidebar.collapsed .brand-logo { width: 44px; height: 44px; }
+.sidebar.collapsed .brand-logo { max-width: 48px; max-height: 48px; }
 
 /* PERMINTAAN Owner (nama toko dihapus dari kartu Login/Register/dst --
-   lihat pages/login.js dkk): logo diperbesar signifikan (56px -> 120px)
-   supaya jadi identitas visual utama yang profesional, bukan lagi kecil
-   menggantung sendirian menggantikan nama toko yang dihapus. */
+   lihat pages/login.js dkk): logo diperbesar signifikan supaya jadi
+   identitas visual utama yang profesional, bukan lagi kecil menggantung
+   sendirian menggantikan nama toko yang dihapus.
+   REVISI (Owner: "masih kecil, mungkin karena banyak bagian kosong" --
+   logo PERSEGI PANJANG lebar, mis. "Mugen Hair Co" + ikon, SEBELUMNYA
+   dipaksa masuk kotak PERSEGI 120x120 (width=height tetap) -- object-fit:
+   contain (dari ".brand-logo" dasar) menyusutkannya ke lebar penuh lalu
+   menyisakan spasi kosong KOSONG di atas+bawah supaya tetap persegi,
+   PERSIS pola "banyak bagian kosong" yang dikeluhkan. max-width/max-height
+   (width/height:auto) di sini membiarkan logo mengikuti rasio aspek
+   ASLINYA sendiri -- logo lebar otomatis tampil lebih besar mengisi lebar
+   kartu, TANPA spasi kosong buatan. */
 .login-logo {
-  width: 120px;
-  height: 120px;
+  width: auto;
+  height: auto;
+  max-width: 280px;
+  max-height: 160px;
   margin: 0 auto 8px;
   display: block;
 }
@@ -3761,10 +3777,10 @@ button.btn-danger .btn-inline-spinner, button:not(.btn-primary):not(.btn-danger)
      rail desktop sempit di atas, balik ke padding normal (lihat ".sidebar
      .brand" dasar) -- justify-content TETAP center (desain baru brand
      selalu di-tengah, bukan cuma saat rail sempit). Logo juga dibalikkan
-     ke ukuran besar normal (BUKAN ukuran rail sempit 44px di atas) --
-     lebar 220px di sini cukup luas untuknya. */
+     ke ukuran besar normal (BUKAN ukuran rail sempit di atas) -- lebar
+     220px di sini cukup luas untuknya. */
   .sidebar.collapsed .brand { padding: 24px 20px; }
-  .sidebar.collapsed .brand-logo { width: 128px; height: 128px; }
+  .sidebar.collapsed .brand-logo { max-width: 180px; max-height: 110px; }
 }
 
 /* ---- Konten halaman: fade-out singkat SEBELUM diganti (sebelumnya hard

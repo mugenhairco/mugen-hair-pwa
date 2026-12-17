@@ -4,8 +4,12 @@
 // (.brand-logo/.login-logo) diperbesar jadi satu-satunya identitas visual.
 // Tenant yang BELUM upload logo sendiri jatuh ke logo bawaan Rivoir (lihat
 // brand.js::LOGO_FALLBACK_RIVOIR) -- TIDAK PERNAH dibiarkan kosong lagi.
+const fs = require("fs");
+const path = require("path");
 const { test, expect } = require("./fixtures");
 const { login } = require("./helpers");
+
+const API_LOCAL = "http://127.0.0.1:8031";
 
 test.describe("Brand (sidebar + halaman Login) — nama tenant dihapus, logo diperbesar + fallback Rivoir", () => {
   test("Sidebar: tidak ada nama tenant, logo diperbesar, fallback Rivoir kalau tenant belum upload logo", async ({ page }) => {
@@ -53,5 +57,47 @@ test.describe("Brand (sidebar + halaman Login) — nama tenant dihapus, logo dip
     // ada logo tenant, jadi harus jatuh ke logo bawaan Rivoir.
     const src = await logo.evaluate((el) => el.src);
     expect(src).toContain("icon-512.png");
+  });
+
+  test("Sidebar: logo lebar (rasio non-persegi) ikut rasio aspek asli, tidak dipaksa masuk kotak persegi", async ({ page }) => {
+    await login(page, "e2eowner", "e2eowner12345");
+    await page.waitForTimeout(1500);
+
+    // Upload logo LEBAR (bca.png, 200x67px, rasio ~2.98:1) lewat page.request
+    // (APIRequestContext terpisah dari halaman -- lihat catatan panjang soal
+    // page.route()/route.fetch() kehilangan isi body multipart/form-data di
+    // book-public-no-logo.spec.js, keterbatasan Playwright bukan bug app).
+    // REVISI (Owner: "masih kecil, mungkin karena banyak bagian kosong"):
+    // SEBELUM perbaikan ini, ".sidebar .brand-logo" pakai width=height tetap
+    // (kotak persegi) + object-fit:contain -- logo LEBAR jadi disusutkan ke
+    // lebar kotak lalu ditengahkan vertikal, menyisakan spasi kosong besar
+    // di atas+bawah. SESUDAH perbaikan: width/height:auto + max-width/
+    // max-height membiarkan logo mengikuti rasio aspek ASLINYA sendiri.
+    const token = await page.evaluate(() => localStorage.getItem("mugen_token"));
+    const uploadRes = await page.request.post(`${API_LOCAL}/api/pengaturan/logo`, {
+      headers: { Authorization: `Bearer ${token}` },
+      multipart: { file: fs.createReadStream(path.join(__dirname, "../app/img/banks/bca.png")) },
+    });
+    expect(uploadRes.ok()).toBeTruthy();
+    expect((await uploadRes.json()).logo_url).toBeTruthy();
+
+    // Reload supaya sidebar mengambil ulang identitas (brand.js) dengan
+    // logo yang baru saja diupload.
+    await page.reload({ waitUntil: "networkidle" });
+    await page.waitForTimeout(1000);
+
+    const logo = page.locator(".sidebar .brand-logo");
+    await expect(logo).toBeVisible();
+    const { lebar, tinggi } = await logo.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return { lebar: parseFloat(cs.width), tinggi: parseFloat(cs.height) };
+    });
+    // Bug lama: dipaksa kotak persegi -> lebar === tinggi. Sekarang logo
+    // lebar (rasio ~2.98:1) harus tampil JELAS lebih lebar dari tingginya.
+    expect(lebar).toBeGreaterThan(tinggi * 2);
+    // Tetap dibatasi max-width/max-height (".sidebar .brand-logo"), tidak
+    // meluber keluar kotak brand.
+    expect(lebar).toBeLessThanOrEqual(181);
+    expect(tinggi).toBeLessThanOrEqual(111);
   });
 });
