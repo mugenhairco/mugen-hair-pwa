@@ -2185,7 +2185,12 @@
 // v478 -> v479: PERMINTAAN Owner -- logo yang diupload di tab Branding
 // (Setting) TIDAK lagi ditampilkan di halaman booking publik (#/book) --
 // pages/book_public.js: hero & header wizard (dulu identitas.logo_url).
-const ASSET_VERSION = "479";
+// v479 -> v480: PERMINTAAN Owner -- logo tenant dihapus dari kop surat
+// SEMUA laporan PDF (laporan_pdf.py::_header_footer_factory(), nama
+// toko/judul/periode rata kiri mengisi ruang bekas logo). Nama tenant di
+// sidebar JUGA dihapus (nav.js), logo sidebar diperbesar (style.css
+// ".brand-logo"/".sidebar.collapsed .brand-logo") mengisi kotak brand.
+const ASSET_VERSION = "480";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --

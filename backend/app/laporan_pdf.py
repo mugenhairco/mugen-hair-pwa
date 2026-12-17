@@ -4,8 +4,9 @@ laporan_pdf.py — Download Laporan PDF (Menu Backup, Owner + Admin dengan izin)
 Tiga jenis laporan (sesuai spesifikasi): Transaksi, Pengeluaran, Rekap
 Bulanan Barber. Format WAJIB tiap laporan (semuanya lewat _header_footer()
 di bawah, dipanggil otomatis reportlab di SETIAP halaman): Nama Barbershop,
-Logo (kalau tersedia), Judul Laporan, Periode, Tanggal Cetak, Nomor
-Halaman, Nama pengguna yang mencetak.
+Judul Laporan, Periode, Tanggal Cetak, Nomor Halaman, Nama pengguna yang
+mencetak -- SEMUA rata kiri (PERMINTAAN Owner: logo tenant dihapus dari kop
+surat seluruh laporan).
 
 Data diambil APA ADANYA lewat fungsi baca yang sudah ada (database.py/
 pengeluaran_db.py) -- file ini murni menyusun tata letak PDF, TIDAK
@@ -19,7 +20,6 @@ from zoneinfo import ZoneInfo
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.units import mm
-from reportlab.lib.utils import ImageReader
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 
@@ -268,17 +268,20 @@ def _judul(jenis: str) -> str:
 
 def _header_footer_factory(judul: str, periode: str, dicetak_oleh: str, tenant_id: int | None = None):
     """FONDASI Multi-Tenant Phase 2.2 (Tenant Branding): `tenant_id` SEBELUMNYA
-    tidak pernah diteruskan sampai ke sini -- identitas/logo yang tercetak di
+    tidak pernah diteruskan sampai ke sini -- identitas yang tercetak di
     SETIAP laporan PDF (apa pun tenant-nya) selalu diambil TANPA tenant_id,
-    yaitu key `settings`/`file_asset` GLOBAL/tanpa-prefix (nilai lama dari
-    sebelum Phase 1, beku sejak migrasi) -- bug nyata: PDF Tenant B akan
-    tercetak dengan nama & logo Tenant A (tenant default) di kop suratnya,
-    bukan milik tenant itu sendiri. Sekarang WAJIB diteruskan dari seluruh
-    fungsi buat_pdf_*() di bawah (semuanya sudah menerima tenant_id untuk
-    scoping data sejak Phase 1.1, tinggal diteruskan satu langkah lagi)."""
+    yaitu key `settings` GLOBAL/tanpa-prefix (nilai lama dari sebelum Phase 1,
+    beku sejak migrasi) -- bug nyata: PDF Tenant B akan tercetak dengan nama
+    Tenant A (tenant default) di kop suratnya, bukan milik tenant itu
+    sendiri. Sekarang WAJIB diteruskan dari seluruh fungsi buat_pdf_*() di
+    bawah (semuanya sudah menerima tenant_id untuk scoping data sejak Phase
+    1.1, tinggal diteruskan satu langkah lagi).
+
+    PERMINTAAN Owner: logo tenant (tab Branding) DIHAPUS dari kop surat
+    SEMUA laporan PDF -- nama toko/judul/periode SELALU mulai dari margin
+    kiri (15mm), mengisi ruang yang dulu disisakan untuk logo."""
     identitas = pengaturan_identitas.get_identitas(tenant_id=tenant_id)
     nama_barbershop = identitas.get("nama_barbershop") or "Rivoir"
-    logo_data, _ = pengaturan_identitas.get_logo_data(tenant_id=tenant_id)
     tanggal_cetak = datetime.now(WIB).strftime("%d/%m/%Y %H:%M")
 
     def _on_page(canvas, doc):
@@ -292,14 +295,7 @@ def _header_footer_factory(judul: str, periode: str, dicetak_oleh: str, tenant_i
         width, height = doc.pagesize
         y = height - 15 * mm
 
-        if logo_data:
-            try:
-                canvas.drawImage(ImageReader(BytesIO(logo_data)), 15 * mm, y - 10 * mm, width=14 * mm, height=14 * mm,
-                                  preserveAspectRatio=True, mask="auto")
-            except Exception:
-                pass  # logo korup/format tidak didukung reportlab -- laporan tetap dicetak tanpa logo
-
-        text_x = 32 * mm if logo_data else 15 * mm
+        text_x = 15 * mm
         canvas.setFont("Helvetica-Bold", 13)
         canvas.drawString(text_x, y - 2 * mm, nama_barbershop)
         canvas.setFont("Helvetica-Bold", 11)

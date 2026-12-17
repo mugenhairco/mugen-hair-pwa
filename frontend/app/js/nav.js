@@ -359,9 +359,15 @@ const MugenNav = (() => {
     // brandBox/userBox yang sekarang melayang di atasnya.
     const sidebarScroll = MugenUI.el("div", { class: "sidebar-scroll" });
 
+    // PERMINTAAN Owner: nama tenant (.brand-name) dihapus dari sidebar --
+    // HANYA logo yang tersisa di sini, diperbesar (lihat ".brand-logo" di
+    // style.css) supaya mengisi kotak brand secara profesional, tidak lagi
+    // menggantung kecil di tengah ruang kosong. Class ".brand-name" TETAP
+    // dipakai halaman lain (Login/Register/dst, lihat brand.js::
+    // applyToDom()) -- TIDAK disentuh, cuma elemen di SIDEBAR ini yang
+    // dihapus.
     const brandBox = MugenUI.el("div", { class: "brand" }, [
       MugenUI.el("img", { class: "brand-logo", style: "display:none;", alt: "Logo" }),
-      MugenUI.el("span", { class: "brand-name" }, MugenBrand.get().nama_barbershop),
     ]);
     sidebar.appendChild(brandBox);
     sidebar.appendChild(sidebarScroll);
