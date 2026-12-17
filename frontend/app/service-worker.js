@@ -2170,7 +2170,13 @@
 // Owner) -- live_chat_widget.js::_bangunDanMainkanNada() diganti dari
 // nada tunggal jadi dua-nada+harmonik orisinal (lihat catatan panjang di
 // file itu).
-const ASSET_VERSION = "476";
+// v476 -> v477: BUGFIX (laporan Owner: tab "Riwayat Absensi Saya" tidak
+// otomatis menambah baris baru & ring "Sisa Limit Bulan Ini" tidak ikut
+// update setelah Barber Check In/Check Out) -- absensi.js::checkIn()/
+// lakukanAksi() SEBELUMNYA hanya memanggil load() (refresh tab "Absensi"
+// sendiri), loadHistory()/loadLimitSaya() cuma dipanggil SEKALI saat
+// halaman pertama dibuka -- sekarang dipanggil ulang juga di sini.
+const ASSET_VERSION = "477";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
