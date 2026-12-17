@@ -196,18 +196,47 @@ const PageKasbon = (() => {
       barbers = await MugenApi.get("/api/input-data/karyawan", { useCache: true });
     } catch (e) { /* opsional -- form tetap tampil, dropdown Karyawan cuma kosong */ }
 
+    // REVISI UI/UX (PERMINTAAN Owner): halaman ini SEBELUMNYA menumpuk
+    // banyak kartu sekaligus di satu layar (Tambah/Edit Kasbon, Bayar
+    // Kasbon, Filter, Daftar Kasbon, Riwayat Pembayaran) -- membingungkan.
+    // Sekarang dibungkus tab (pola sama seperti pages/absensi.js) -- untuk
+    // sekarang baru ADA SATU tab "Daftar Kasbon". Kartu "Bayar Kasbon" dan
+    // "Riwayat Pembayaran" yang dulu berdiri sendiri DIHAPUS -- gabung jadi
+    // SATU modal "Riwayat" (lihat bukaModalRiwayat() di bawah) yang dibuka
+    // dari tombol "Riwayat" per baris Daftar Kasbon: modal itu sekarang
+    // juga memuat form Bayar (dulu kartu sendiri), riwayat pembayaran YANG
+    // BISA DIEDIT (dulu read-only, PERMINTAAN Owner: tanggal bayar yang
+    // salah input bisa terjadi), dan tombol Edit/Hapus untuk kasbon itu
+    // sendiri (dulu di baris tabel Daftar Kasbon langsung). Kartu "Filter"
+    // (Karyawan/Status/Bulan/Tahun) DIHAPUS total -- tabel sekarang selalu
+    // menampilkan SEMUA kasbon tanpa batas bulan/tahun. Tombol "Cetak PDF"
+    // (dulu di kartu Filter, pakai nilai filter) TETAP ADA tapi TANPA
+    // filter lagi (selalu ekspor semua), pindah ke dalam kartu form Tambah/
+    // Edit Kasbon (fallback: kalau form itu tersembunyi untuk user Hak
+    // Akses "Baca", tombolnya pindah ke kartu Daftar Kasbon supaya tetap
+    // bisa diakses, sama seperti sebelumnya).
+    const tabItemsKasbon = [{ key: "daftar", label: "Daftar Kasbon" }];
+    const panelsKasbon = {};
+    for (const item of tabItemsKasbon) {
+      panelsKasbon[item.key] = MugenUI.el("div", { style: item.key === tabItemsKasbon[0].key ? "" : "display:none;" });
+    }
+    const tabsWidgetKasbon = MugenUI.tabs(tabItemsKasbon, {
+      onChange: (key) => { for (const k in panelsKasbon) panelsKasbon[k].style.display = k === key ? "" : "none"; },
+    });
+    root.appendChild(tabsWidgetKasbon.bar);
+    for (const item of tabItemsKasbon) root.appendChild(panelsKasbon[item.key]);
+    tabsWidgetKasbon.moveIndicator();
+    const panelDaftar = panelsKasbon.daftar;
+
+    const tombolPdf = tombolDownloadPdf(() => ({}), () => "Laporan Kasbon.pdf");
+
     const formCard = MugenUI.el("div", { class: "card" });
-    const bayarCard = MugenUI.el("div", { class: "card" });
-    const filterCard = MugenUI.el("div", { class: "card" });
     const listCard = MugenUI.el("div", { class: "card" });
-    const riwayatCard = MugenUI.el("div", { class: "card" });
-    // Hak Akses Menu: level "Baca" -- sembunyikan form Tambah/Edit Kasbon &
-    // Simpan Pembayaran (data tetap tampil di listCard/riwayatCard di bawah).
-    if (bolehEdit) root.appendChild(formCard);
-    if (bolehEdit) root.appendChild(bayarCard);
-    root.appendChild(filterCard);
-    root.appendChild(listCard);
-    root.appendChild(riwayatCard);
+    // Hak Akses Menu: level "Baca" -- sembunyikan form Tambah/Edit Kasbon
+    // (data tetap tampil di listCard di bawah). Cetak PDF tetap harus bisa
+    // diakses walau form disembunyikan -- lihat catatan panjang di atas.
+    if (bolehEdit) panelDaftar.appendChild(formCard);
+    panelDaftar.appendChild(listCard);
 
     // ---- Form Tambah / Edit Kasbon ----
     const formTitle = MugenUI.el("h2", {}, "Tambah Kasbon");
@@ -235,6 +264,9 @@ const PageKasbon = (() => {
     formCard.appendChild(lockedNote);
     formCard.appendChild(formError);
     formCard.appendChild(MugenUI.el("div", { class: "row", style: "flex:none;margin-top:12px;" }, [btnSubmit, btnBatal]));
+    // Cetak PDF -- lihat catatan panjang "REVISI UI/UX" di atas kenapa
+    // pindah ke sini (TANPA filter lagi, selalu ekspor semua kasbon).
+    formCard.appendChild(MugenUI.el("div", { style: "margin-top:12px;" }, tombolPdf));
 
     function resetForm() {
       editingId = null;
@@ -307,110 +339,14 @@ const PageKasbon = (() => {
       }
     });
 
-    // ---- Form Bayar Kasbon ----
-    bayarCard.appendChild(MugenUI.el("h2", {}, "Bayar Kasbon"));
-    const baySubtitle = MugenUI.el("div", { class: "subtitle" },
-      "Klik \"Bayar\" pada salah satu kasbon di daftar bawah untuk mengisi form ini.");
-    bayarCard.appendChild(baySubtitle);
-    const inputBayarTanggal = MugenUI.el("input", { type: "date", value: todayIso(), max: todayIso() });
-    const inputBayarJumlah = MugenUI.el("input", { type: "number", min: "0", placeholder: "—" });
-    MugenUI.attachNumericKeypad(inputBayarJumlah, { rupiah: true });
-    const inputBayarKeterangan = MugenUI.el("input", { type: "text", placeholder: "Opsional" });
-    const btnBayar = MugenUI.el("button", { class: "btn-primary" }, "Simpan Pembayaran");
-    btnBayar.disabled = true;
-    const bayarError = MugenUI.el("div", { class: "login-error" });
-    bayarCard.appendChild(MugenUI.el("label", {}, "Tanggal Bayar"));
-    bayarCard.appendChild(inputBayarTanggal);
-    bayarCard.appendChild(MugenUI.el("label", {}, "Jumlah (Rp)"));
-    bayarCard.appendChild(inputBayarJumlah);
-    bayarCard.appendChild(MugenUI.el("label", {}, "Keterangan"));
-    bayarCard.appendChild(inputBayarKeterangan);
-    bayarCard.appendChild(bayarError);
-    bayarCard.appendChild(MugenUI.el("div", { style: "margin-top:12px;" }, btnBayar));
-
-    let bayarKasbonId = null;
-    function pilihKasbonUntukBayar(k) {
-      bayarKasbonId = k.id;
-      baySubtitle.textContent = `Bayar kasbon ${k.nama_barber} tanggal ${k.tanggal} — sisa ${MugenUI.formatRupiah(k.sisa)}`;
-      inputBayarTanggal.value = todayIso();
-      inputBayarJumlah.value = MugenUI.formatRupiah(k.sisa);
-      inputBayarKeterangan.value = "";
-      bayarError.textContent = "";
-      btnBayar.disabled = false;
-      bayarCard.scrollIntoView({ behavior: "smooth" });
-    }
-
-    btnBayar.addEventListener("click", async () => {
-      bayarError.textContent = "";
-      if (!bayarKasbonId) return;
-      const jumlahBayar = MugenUI.bacaRupiahWajib(inputBayarJumlah);
-      if (jumlahBayar === null) { bayarError.textContent = "Jumlah wajib diisi."; return; }
-      if (jumlahBayar <= 0) { bayarError.textContent = "Jumlah harus lebih dari 0."; return; }
-      try {
-        // REVISI UI/UX Premium: withButtonLoading() (spinner inline di
-        // tombol) menggantikan withLoading() (overlay layar penuh).
-        const hasil = await MugenUI.withButtonLoading(btnBayar, () => MugenApi.post(`/api/kasbon/${bayarKasbonId}/pembayaran`, {
-          tanggal: inputBayarTanggal.value, jumlah: jumlahBayar,
-          keterangan: inputBayarKeterangan.value.trim(),
-        }));
-        MugenUI.toast("Pembayaran kasbon disimpan.", "success");
-        // BUGFIX "Rekap masih loading penuh setelah Bayar Kasbon"
-        // (PERMINTAAN Owner): suntik diam-diam baris "Kasbon Dibayar" ke
-        // cache Rekap Transaksi -- lihat kasbon_db.py::bayar_kasbon()
-        // untuk shape `hasil.pembayaran` dan pages/rekap.js::
-        // suntikBarisKasbon() untuk detail lengkapnya.
-        if (typeof PageRekap !== "undefined" && typeof PageRekap.suntikBarisKasbon === "function") {
-          PageRekap.suntikBarisKasbon(hasil.pembayaran);
-        }
-        bayarKasbonId = null;
-        baySubtitle.textContent = "Klik \"Bayar\" pada salah satu kasbon di daftar bawah untuk mengisi form ini.";
-        loadList();
-      } catch (e) {
-        bayarError.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message;
-      } finally {
-        btnBayar.disabled = bayarKasbonId === null;
-      }
-    });
-
-    // ---- Filter ----
-    filterCard.appendChild(MugenUI.el("h2", {}, "Filter"));
-    const filBarber = MugenUI.el("select");
-    filBarber.appendChild(MugenUI.el("option", { value: "" }, "Semua Karyawan"));
-    for (const b of barbers) filBarber.appendChild(MugenUI.el("option", { value: String(b.id) }, b.nama));
-    const filStatus = MugenUI.el("select", {}, [
-      MugenUI.el("option", { value: "" }, "Semua Status"),
-      MugenUI.el("option", { value: "belum_lunas" }, "Belum Lunas"),
-      MugenUI.el("option", { value: "lunas" }, "Lunas"),
-    ]);
-    const filBulan = MugenUI.el("select");
-    filBulan.appendChild(MugenUI.el("option", { value: "" }, "Semua Bulan"));
-    for (let m = 1; m <= 12; m++) filBulan.appendChild(MugenUI.el("option", { value: String(m) }, MugenUI.namaBulan(m)));
-    const filTahun = MugenUI.el("select");
-    filTahun.appendChild(MugenUI.el("option", { value: "" }, "Semua Tahun"));
-    for (let y = today.getFullYear() - 2; y <= today.getFullYear() + 1; y++) filTahun.appendChild(MugenUI.el("option", { value: String(y) }, String(y)));
-    filterCard.appendChild(MugenUI.el("div", { class: "row", style: "flex:none;" }, [MugenUI.selectIcon(MugenIcons.karyawan, filBarber), MugenUI.selectIcon(MugenIcons.statusCheck, filStatus), MugenUI.selectIcon(MugenIcons.calendar, filBulan), MugenUI.selectIcon(MugenIcons.calendar, filTahun)]));
-    filterCard.appendChild(tombolDownloadPdf(() => {
-      const params = {};
-      if (filBarber.value) params.barber_id = filBarber.value;
-      if (filStatus.value) params.status = filStatus.value;
-      if (filBulan.value) params.bulan = filBulan.value;
-      if (filTahun.value) params.tahun = filTahun.value;
-      return params;
-    }, () => {
-      const karyawan = filBarber.value ? (barbers.find((b) => String(b.id) === filBarber.value) || {}).nama || "Karyawan" : "Semua Karyawan";
-      const status = filStatus.value === "lunas" ? "Lunas" : filStatus.value === "belum_lunas" ? "Belum Lunas" : "";
-      const periode = filBulan.value && filTahun.value ? `${MugenUI.namaBulan(Number(filBulan.value))} ${filTahun.value}` : filTahun.value || "";
-      return ["Laporan Kasbon", karyawan, status, periode].filter(Boolean).join(" ") + ".pdf";
-    }));
-
     // ---- Daftar ----
     listCard.appendChild(MugenUI.el("h2", {}, "Daftar Kasbon"));
+    // Fallback Cetak PDF untuk Hak Akses "Baca" (formCard/tombolPdf di
+    // atas tersembunyi untuknya) -- lihat catatan panjang "REVISI UI/UX"
+    // di atas.
+    if (!bolehEdit) listCard.appendChild(MugenUI.el("div", { style: "margin-bottom:12px;" }, tombolPdf));
     const listBody = MugenUI.el("div");
     listCard.appendChild(listBody);
-
-    riwayatCard.appendChild(MugenUI.el("h2", {}, "Riwayat Pembayaran"));
-    const riwayatBody = MugenUI.el("div", {}, "Klik \"Riwayat\" pada salah satu kasbon di atas untuk melihat riwayat pembayarannya.");
-    riwayatCard.appendChild(riwayatBody);
 
     function tabelDariRowsAdmin(rows) {
       return MugenUI.buildTable(
@@ -422,41 +358,14 @@ const PageKasbon = (() => {
           { key: "status", label: "Status", format: badgeStatus },
           { key: "keterangan", label: "Keterangan", format: (v) => v || "-" },
           {
+            // REVISI UI/UX (lihat catatan panjang di atas): Bayar/Edit/
+            // Hapus yang dulu di sini pindah ke DALAM modal "Riwayat" --
+            // kolom Aksi baris tabel sekarang HANYA tombol "Riwayat".
             key: "aksi", label: "Aksi", format: (_, r) => {
               const wrap = MugenUI.el("div", { class: "actions-cell" });
               const btnRiwayat = MugenUI.el("button", {}, "Riwayat");
-              btnRiwayat.addEventListener("click", () => tampilkanRiwayat(riwayatCard, riwayatBody, r));
+              btnRiwayat.addEventListener("click", () => bukaModalRiwayat(r));
               wrap.appendChild(btnRiwayat);
-
-              // Hak Akses Menu: level "Baca" -- sembunyikan Bayar/Edit/
-              // Hapus (aksi yang mengubah data), Riwayat (baca) tetap ada.
-              if (!bolehEdit) return wrap;
-
-              if (r.status !== "lunas") {
-                const btnBayarRow = MugenUI.el("button", {}, "Bayar");
-                btnBayarRow.addEventListener("click", () => pilihKasbonUntukBayar(r));
-                wrap.appendChild(btnBayarRow);
-              }
-
-              const btnEdit = MugenUI.el("button", {}, "Edit");
-              btnEdit.addEventListener("click", () => isiFormUntukEdit(r));
-              wrap.appendChild(btnEdit);
-
-              if (bolehHapus && r.sisa >= r.jumlah) { // belum ada pembayaran sama sekali
-                const btnHapus = MugenUI.el("button", { class: "btn-danger" }, "Hapus");
-                btnHapus.addEventListener("click", async () => {
-                  if (!(await MugenUI.confirmModal({ message: `Hapus kasbon ${r.nama_barber} tanggal ${r.tanggal}?`, danger: true }))) return;
-                  try {
-                    // REVISI UI/UX Premium: spinner inline di tombol Hapus.
-                    await MugenUI.withButtonLoading(btnHapus, () => MugenApi.del(`/api/kasbon/${r.id}`));
-                    MugenUI.toast("Kasbon dihapus.", "success");
-                    loadList();
-                  } catch (e) {
-                    MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
-                  }
-                });
-                wrap.appendChild(btnHapus);
-              }
               return wrap;
             },
           },
@@ -468,13 +377,11 @@ const PageKasbon = (() => {
 
     // REVISI UI/UX Premium: refreshInto() (skeleton tabel + crossfade)
     // menggantikan pola innerHTML="Memuat..." manual -- lihat catatan di ui.js.
+    // REVISI UI/UX (lihat catatan panjang di atas): Filter (Karyawan/
+    // Status/Bulan/Tahun) DIHAPUS -- selalu memuat SEMUA kasbon tenant ini,
+    // tanpa query string apa pun.
     async function loadList(opts = {}) {
-      const qs = new URLSearchParams();
-      if (filBarber.value) qs.set("barber_id", filBarber.value);
-      if (filStatus.value) qs.set("status", filStatus.value);
-      if (filBulan.value) qs.set("bulan", filBulan.value);
-      if (filTahun.value) qs.set("tahun", filTahun.value);
-      const url = `/api/kasbon?${qs.toString()}`;
+      const url = "/api/kasbon";
 
       // PERMINTAAN OWNER: lihat catatan panjang di produk.js::loadProdukList()
       // -- pola SAMA PERSIS. Hanya dicek untuk pemuatan AWAL.
@@ -500,10 +407,174 @@ const PageKasbon = (() => {
       }, { skeleton: { kind: "table", cols: 7, rows: 4 } });
     }
 
-    filBarber.addEventListener("change", () => loadList());
-    filStatus.addEventListener("change", () => loadList());
-    filBulan.addEventListener("change", () => loadList());
-    filTahun.addEventListener("change", () => loadList());
+    // ---- Modal "Riwayat" (PERMINTAAN Owner, lihat catatan panjang
+    // "REVISI UI/UX" di atas fungsi ini) -- SATU tempat gabungan: info +
+    // Edit/Hapus kasbon itu sendiri, riwayat pembayaran YANG BISA DIEDIT
+    // (koreksi tanggal/jumlah/keterangan salah input), dan form Bayar
+    // (pembayaran baru). Dibangun lewat MugenUI.infoModal() (sudah
+    // tertutup HANYA lewat ikon X atau klik di luar kotak -- TIDAK ada
+    // tombol "Tutup" teks, PERMINTAAN Owner persis begini) -- overlay/box
+    // modal itu sendiri dipertahankan selama modal terbuka, HANYA isinya
+    // (`wrap`) yang dibongkar-pasang ulang tiap refresh() supaya tidak
+    // ada animasi tutup-buka berulang tiap aksi (Bayar/Edit/Edit
+    // Riwayat) yang semuanya TERJADI DI DALAM modal yang sama, modal baru
+    // benar-benar tertutup saat user sendiri klik X.
+    function bukaModalRiwayat(kasbonAwal) {
+      const wrap = MugenUI.el("div");
+      const modalCtl = MugenUI.infoModal({ title: `Riwayat Kasbon — ${kasbonAwal.nama_barber}`, body: wrap });
+
+      let kasbonSaatIni = kasbonAwal;
+      // null = form di bawah dalam mode "Bayar" (pembayaran baru). Berisi
+      // {id, tanggal, jumlah, keterangan} = mode "Edit" pembayaran yang
+      // sudah ada (diisi tombol Edit per baris riwayat di bawah).
+      let editDraft = null;
+
+      async function refresh() {
+        wrap.innerHTML = "";
+        let kasbon, rows;
+        try {
+          kasbon = await MugenApi.get(`/api/kasbon/${kasbonSaatIni.id}`);
+          rows = await MugenApi.get(`/api/kasbon/${kasbonSaatIni.id}/pembayaran`);
+        } catch (e) {
+          wrap.appendChild(MugenUI.errorState(e.detail && e.detail.detail ? e.detail.detail : e.message));
+          return;
+        }
+        kasbonSaatIni = kasbon;
+        rows = Array.isArray(rows) ? rows : [];
+
+        wrap.appendChild(MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;gap:16px;margin-bottom:12px;" }, [
+          infoItemKasbon("Tanggal Kasbon", MugenUI.formatTanggal(kasbon.tanggal)),
+          infoItemKasbon("Jumlah", MugenUI.formatRupiah(kasbon.jumlah)),
+          infoItemKasbon("Sisa", MugenUI.formatRupiah(kasbon.sisa)),
+          infoItemKasbon("Status", null, badgeStatus(kasbon.status)),
+        ]));
+        if (kasbon.keterangan) wrap.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-bottom:12px;" }, kasbon.keterangan));
+
+        // ---- Edit/Hapus kasbon itu sendiri (PINDAH dari baris tabel
+        // Daftar Kasbon ke sini, PERMINTAAN Owner) ----
+        if (bolehEdit) {
+          const aksiKasbon = MugenUI.el("div", { class: "row", style: "flex:none;margin-bottom:16px;" });
+          const btnEditKasbon = MugenUI.el("button", {}, "Edit Kasbon");
+          btnEditKasbon.addEventListener("click", () => { modalCtl.close(); isiFormUntukEdit(kasbonSaatIni); });
+          aksiKasbon.appendChild(btnEditKasbon);
+          if (bolehHapus && kasbon.sisa >= kasbon.jumlah) { // belum ada pembayaran sama sekali
+            const btnHapusKasbon = MugenUI.el("button", { class: "btn-danger" }, "Hapus Kasbon");
+            btnHapusKasbon.addEventListener("click", async () => {
+              if (!(await MugenUI.confirmModal({ message: `Hapus kasbon ${kasbon.nama_barber} tanggal ${kasbon.tanggal}?`, danger: true }))) return;
+              try {
+                await MugenUI.withButtonLoading(btnHapusKasbon, () => MugenApi.del(`/api/kasbon/${kasbon.id}`));
+                MugenUI.toast("Kasbon dihapus.", "success");
+                modalCtl.close();
+                loadList();
+              } catch (e) {
+                MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
+              }
+            });
+            aksiKasbon.appendChild(btnHapusKasbon);
+          }
+          wrap.appendChild(aksiKasbon);
+        }
+
+        // ---- Riwayat Pembayaran (BISA DIEDIT, PERMINTAAN Owner: koreksi
+        // kesalahan tanggal bayar tanpa Batalkan+bayar ulang) ----
+        wrap.appendChild(MugenUI.el("h3", {}, "Riwayat Pembayaran"));
+        wrap.appendChild(MugenUI.buildTable(
+          [
+            { key: "tanggal", label: "Tanggal", format: MugenUI.formatTanggal },
+            { key: "jumlah", label: "Jumlah", format: MugenUI.formatRupiah },
+            { key: "sumber", label: "Sumber", format: (v) => v === "potong_gaji" ? "Potong Gaji" : "Manual" },
+            { key: "keterangan", label: "Keterangan", format: (v) => v || "-" },
+            ...(bolehEdit ? [{
+              key: "aksi", label: "Aksi", format: (_, p) => {
+                if (p.sumber !== "manual") return ""; // potong_gaji dikoreksi lewat Slip Gaji, bukan di sini
+                const btnEditBayar = MugenUI.el("button", {}, "Edit");
+                btnEditBayar.addEventListener("click", () => {
+                  editDraft = { id: p.id, tanggal: p.tanggal, jumlah: p.jumlah, keterangan: p.keterangan || "" };
+                  refresh();
+                });
+                return btnEditBayar;
+              },
+            }] : []),
+          ],
+          rows,
+          { emptyText: "Belum ada pembayaran." },
+        ));
+
+        // ---- Form Bayar (pembayaran baru) / Edit (pembayaran yang sudah
+        // ada, kalau editDraft terisi lewat tombol Edit di atas) ----
+        if (bolehEdit) {
+          wrap.appendChild(MugenUI.el("h3", {}, editDraft ? `Edit Pembayaran #${editDraft.id}` : "Bayar Kasbon"));
+          const inputTgl = MugenUI.el("input", { type: "date", value: editDraft ? editDraft.tanggal : todayIso(), max: todayIso() });
+          const inputJml = MugenUI.el("input", { type: "number", min: "0", placeholder: "—" });
+          MugenUI.attachNumericKeypad(inputJml, { rupiah: true });
+          inputJml.value = MugenUI.formatRupiah(editDraft ? editDraft.jumlah : kasbon.sisa);
+          const inputKet = MugenUI.el("input", { type: "text", placeholder: "Opsional" });
+          inputKet.value = editDraft ? editDraft.keterangan : "";
+          const errBayar = MugenUI.el("div", { class: "login-error" });
+          const btnSimpanBayar = MugenUI.el("button", { class: "btn-primary" }, editDraft ? "Simpan Perubahan" : "Simpan Pembayaran");
+          const btnBatalEditBayar = MugenUI.el("button", { style: editDraft ? "" : "display:none;" }, "Batal");
+          btnBatalEditBayar.addEventListener("click", () => { editDraft = null; refresh(); });
+
+          wrap.appendChild(MugenUI.el("label", {}, "Tanggal Bayar"));
+          wrap.appendChild(inputTgl);
+          wrap.appendChild(MugenUI.el("label", {}, "Jumlah (Rp)"));
+          wrap.appendChild(inputJml);
+          wrap.appendChild(MugenUI.el("label", {}, "Keterangan"));
+          wrap.appendChild(inputKet);
+          wrap.appendChild(errBayar);
+          wrap.appendChild(MugenUI.el("div", { style: "margin-top:12px;" }, [btnSimpanBayar, btnBatalEditBayar]));
+
+          btnSimpanBayar.addEventListener("click", async () => {
+            errBayar.textContent = "";
+            const jumlahInput = MugenUI.bacaRupiahWajib(inputJml);
+            if (jumlahInput === null) { errBayar.textContent = "Jumlah wajib diisi."; return; }
+            if (jumlahInput <= 0) { errBayar.textContent = "Jumlah harus lebih dari 0."; return; }
+            try {
+              if (editDraft) {
+                await MugenUI.withButtonLoading(btnSimpanBayar, () => MugenApi.put(`/api/kasbon/pembayaran/${editDraft.id}`, {
+                  tanggal: inputTgl.value, jumlah: jumlahInput, keterangan: inputKet.value.trim(),
+                }));
+                MugenUI.toast("Riwayat pembayaran diperbarui.", "success");
+                editDraft = null;
+              } else {
+                // REVISI UI/UX Premium: withButtonLoading() (spinner inline
+                // di tombol) menggantikan withLoading() (overlay layar penuh).
+                const hasil = await MugenUI.withButtonLoading(btnSimpanBayar, () => MugenApi.post(`/api/kasbon/${kasbonSaatIni.id}/pembayaran`, {
+                  tanggal: inputTgl.value, jumlah: jumlahInput, keterangan: inputKet.value.trim(),
+                }));
+                MugenUI.toast("Pembayaran kasbon disimpan.", "success");
+                // BUGFIX "Rekap masih loading penuh setelah Bayar Kasbon"
+                // (PERMINTAAN Owner): suntik diam-diam baris "Kasbon
+                // Dibayar" ke cache Rekap Transaksi -- lihat kasbon_db.py::
+                // bayar_kasbon() untuk shape `hasil.pembayaran` dan
+                // pages/rekap.js::suntikBarisKasbon() untuk detail
+                // lengkapnya. TIDAK ada suntik serupa untuk jalur Edit di
+                // atas -- cache Rekap Transaksi cukup ditandai basi lewat
+                // hook mutasi generik api.js (PUT /api/kasbon/pembayaran/
+                // {id} tidak cocok pola presisi mana pun di sana), fetch
+                // ulang SEKALI begitu dibuka lagi.
+                if (typeof PageRekap !== "undefined" && typeof PageRekap.suntikBarisKasbon === "function") {
+                  PageRekap.suntikBarisKasbon(hasil.pembayaran);
+                }
+              }
+              await refresh();
+              loadList();
+            } catch (e) {
+              errBayar.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message;
+            }
+          });
+        }
+      }
+
+      refresh();
+    }
+
+    function infoItemKasbon(label, text, node) {
+      return MugenUI.el("div", {}, [
+        MugenUI.el("div", { class: "subtitle" }, label),
+        node || MugenUI.el("div", { style: "font-weight:600;" }, text),
+      ]);
+    }
 
     resetForm();
     loadList({ bisaDariCache: true });

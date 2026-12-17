@@ -2176,7 +2176,13 @@
 // lakukanAksi() SEBELUMNYA hanya memanggil load() (refresh tab "Absensi"
 // sendiri), loadHistory()/loadLimitSaya() cuma dipanggil SEKALI saat
 // halaman pertama dibuka -- sekarang dipanggil ulang juga di sini.
-const ASSET_VERSION = "477";
+// v477 -> v478: REVISI UI/UX menu Kasbon (Owner/Admin, PERMINTAAN Owner)
+// -- pages/kasbon.js::renderAdminView() dirombak: dibungkus tab ("Daftar
+// Kasbon"), kartu "Bayar Kasbon"/"Riwayat Pembayaran"/"Filter" dihapus,
+// digabung jadi satu modal "Riwayat" per baris (riwayat pembayaran
+// SEKARANG bisa diedit -- lihat kasbon_db.py::edit_pembayaran_kasbon()
+// BARU di backend). Tombol Edit/Hapus kasbon pindah ke dalam modal itu.
+const ASSET_VERSION = "478";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --

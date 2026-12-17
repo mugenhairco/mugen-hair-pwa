@@ -494,6 +494,68 @@ def batalkan_pembayaran_kasbon(pembayaran_id: int):
         conn.execute("DELETE FROM kasbon_pembayaran WHERE id = ?", (pembayaran_id,))
 
 
+def edit_pembayaran_kasbon(pembayaran_id: int, tanggal: str = None, jumlah: int = None,
+                            keterangan: str = None) -> dict:
+    """Edit SATU baris pembayaran kasbon manual yang SUDAH TERSIMPAN --
+    PERMINTAAN Owner (modal "Riwayat" di menu Kasbon): kesalahan input
+    tanggal bayar bisa dikoreksi langsung di sini, TANPA perlu Batalkan +
+    bayar ulang (yang akan meninggalkan jejak dua baris -- satu dihapus,
+    satu baru -- padahal cuma salah ketik tanggal). HANYA untuk
+    sumber='manual', pola sama seperti batalkan_pembayaran_kasbon() di
+    atas -- pembayaran hasil potong otomatis Slip Gaji harus dikoreksi
+    lewat status Slip Gaji terkait supaya tidak membuatnya tidak sinkron.
+
+    BUGFIX UANG (pola sama persis batalkan_pembayaran_kasbon() di atas):
+    kasbon_id baru diketahui setelah baca baris kasbon_pembayaran, lock
+    per kasbon_id diambil SETELAH itu, baris dibaca ULANG di dalam lock
+    supaya tidak ada jendela TOCTOU kalau berubah/terhapus di antaranya
+    (mis. dibatalkan dari Rekap Transaksi nyaris bersamaan)."""
+    with get_conn() as conn:
+        p_awal = conn.execute(
+            "SELECT kasbon_id FROM kasbon_pembayaran WHERE id = ?", (pembayaran_id,)
+        ).fetchone()
+    if p_awal is None:
+        raise ValueError("Riwayat pembayaran kasbon tidak ditemukan.")
+    with _kunci_kasbon(p_awal["kasbon_id"]), get_conn() as conn:
+        p = conn.execute("SELECT * FROM kasbon_pembayaran WHERE id = ?", (pembayaran_id,)).fetchone()
+        if p is None:
+            raise ValueError("Riwayat pembayaran kasbon tidak ditemukan.")
+        p = dict(p)
+        if p["sumber"] != "manual":
+            raise ValueError(
+                "Pembayaran ini berasal dari potongan otomatis Slip Gaji -- koreksi lewat "
+                "status Slip Gaji terkait, bukan dari sini."
+            )
+        kasbon = conn.execute("SELECT * FROM kasbon WHERE id = ?", (p["kasbon_id"],)).fetchone()
+        if kasbon is None:
+            raise ValueError("Kasbon terkait tidak ditemukan.")
+        kasbon = dict(kasbon)
+        tanggal_baru = tanggal if tanggal is not None else p["tanggal"]
+        if tanggal is not None:
+            datetime.strptime(tanggal_baru, "%Y-%m-%d")  # raise ValueError kalau format salah
+        jumlah_baru = int(jumlah) if jumlah is not None else p["jumlah"]
+        if jumlah is not None and jumlah_baru <= 0:
+            raise ValueError("Jumlah pembayaran harus lebih dari 0.")
+        keterangan_baru = keterangan.strip() if keterangan is not None else (p["keterangan"] or "")
+        # `sisa` kasbon kolom tersimpan (bukan dihitung ulang dari SUM tiap
+        # dibaca) -- balik dulu jumlah LAMA baris ini, baru kurangi jumlah
+        # BARU, supaya hasilnya benar baik jumlah naik maupun turun.
+        sisa_baru = kasbon["sisa"] + p["jumlah"] - jumlah_baru
+        if sisa_baru < 0:
+            raise ValueError(f"Jumlah pembayaran baru ({jumlah_baru}) melebihi sisa kasbon yang tersedia.")
+        now = datetime.now().isoformat(timespec="seconds")
+        status_baru = "lunas" if sisa_baru <= 0 else "belum_lunas"
+        conn.execute(
+            "UPDATE kasbon_pembayaran SET tanggal = ?, jumlah = ?, keterangan = ? WHERE id = ?",
+            (tanggal_baru, jumlah_baru, keterangan_baru, pembayaran_id),
+        )
+        conn.execute(
+            "UPDATE kasbon SET sisa = ?, status = ?, updated_at = ? WHERE id = ?",
+            (sisa_baru, status_baru, now, p["kasbon_id"]),
+        )
+    return get_pembayaran_kasbon(pembayaran_id)
+
+
 # ---------------------------------------------------------------------------
 # Integrasi Rekap Transaksi/Bulanan -- lihat catatan di docstring modul ini
 # kenapa yang dipakai adalah kasbon_pembayaran (jumlah DIBAYAR), bukan
