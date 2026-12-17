@@ -2225,6 +2225,9 @@ def create_all():
         _normalisasi_urutan_barber_kolisi(conn)
         _logger.info("[postgres_schema] create_all(): normalisasi urutan barber selesai (%.2fs).",
                      time.monotonic() - _mulai)
+        _bulatkan_durasi_service_tidak_rapi(conn)
+        _logger.info("[postgres_schema] create_all(): pembulatan durasi layanan selesai (%.2fs).",
+                     time.monotonic() - _mulai)
         _migrasi_subscription(conn)
         _logger.info("[postgres_schema] create_all(): migrasi subscription selesai (%.2fs).",
                      time.monotonic() - _mulai)
@@ -2805,6 +2808,35 @@ def _normalisasi_urutan_barber_kolisi(conn):
         for i, row in enumerate(rows):
             if row["urutan"] != i:
                 conn.execute("UPDATE barbers SET urutan = ? WHERE id = ?", (i, row["id"]))
+
+
+_DURASI_MAKS_MENIT = 240  # SAMA dengan pengaturan_service.DURASI_MAKS_MENIT
+
+
+def _bulatkan_durasi_service_tidak_rapi(conn):
+    """SAMA PERSIS logikanya dengan
+    durasi_service_migrasi.py::_bulatkan_durasi_service_tidak_rapi() (jalur
+    SQLite, lihat docstring modul itu untuk penjelasan lengkap) --
+    diduplikasi di sini dengan alasan yang sama seperti
+    _normalisasi_urutan_service_kolisi() di atas (modul ini tidak boleh
+    import database.py)."""
+    tenant_ids = [r["tenant_id"] for r in conn.execute("SELECT DISTINCT tenant_id FROM services").fetchall()]
+    for tenant_id in tenant_ids:
+        kunci = _kunci_tenant(tenant_id, "booking_interval_menit")
+        row_setting = conn.execute("SELECT value FROM settings WHERE key = ?", (kunci,)).fetchone()
+        interval = int(row_setting["value"]) if row_setting and row_setting["value"] else 60
+        if tenant_id is None:
+            rows = conn.execute("SELECT id, durasi_menit FROM services WHERE tenant_id IS NULL").fetchall()
+        else:
+            rows = conn.execute("SELECT id, durasi_menit FROM services WHERE tenant_id = ?", (tenant_id,)).fetchall()
+        for row in rows:
+            durasi = row["durasi_menit"]
+            if durasi is not None and durasi % interval == 0 and interval <= durasi <= _DURASI_MAKS_MENIT:
+                continue
+            kelipatan = max(1, round((durasi or interval) / interval))
+            baru = max(interval, min(_DURASI_MAKS_MENIT, kelipatan * interval))
+            if baru != durasi:
+                conn.execute("UPDATE services SET durasi_menit = ? WHERE id = ?", (baru, row["id"]))
 
 
 def _pastikan_tenant_default(conn) -> int:

@@ -2648,13 +2648,31 @@ const PageBooking = (() => {
     let s;
     try { s = await MugenApi.get("/api/booking/pengaturan"); } catch (e) { card.appendChild(MugenUI.el("div", {}, e.message)); return; }
 
-    const inInterval = MugenUI.el("input", { type: "number", min: "5", step: "5", placeholder: "—", value: MugenUI.nilaiTampilAngka(s.interval_menit) });
+    // PERMINTAAN Owner: Interval Slot dropdown 30/60 menit saja (bukan input
+    // bebas lagi) -- supaya Durasi Layanan (Setting > Layanan, dropdown
+    // kelipatan interval ini) SELALU pas dengan kandidat jam booking, tidak
+    // pernah menyisakan sisa menit "ganjil" antar-booking.
+    const inInterval = MugenUI.el("select", {}, [
+      MugenUI.el("option", { value: "30" }, "30 menit"),
+      MugenUI.el("option", { value: "60" }, "60 menit"),
+    ]);
+    if (s.interval_menit !== 30 && s.interval_menit !== 60) {
+      // Nilai lama dari sebelum dropdown ini ada (bebas >=5 menit) --
+      // ditampilkan apa adanya supaya tidak hilang diam-diam, sampai Owner
+      // memilih salah satu dari 30/60 secara eksplisit.
+      inInterval.appendChild(MugenUI.el("option", { value: String(s.interval_menit) },
+        `${s.interval_menit} menit (nilai lama)`));
+    }
+    inInterval.value = String(s.interval_menit);
     const inMaksHari = MugenUI.el("input", { type: "number", min: "1", placeholder: "—", value: MugenUI.nilaiTampilAngka(s.maksimal_hari_kedepan) });
     const errorBox = MugenUI.el("div", { class: "login-error" });
     const btnSimpan = MugenUI.el("button", { class: "btn-primary" }, "Simpan");
 
     card.appendChild(MugenUI.el("label", {}, "Interval Slot (menit)"));
     card.appendChild(inInterval);
+    card.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-top:-6px;" },
+      "Durasi tiap layanan (Setting > Layanan) harus kelipatan nilai ini -- ganti interval ditolak kalau " +
+      "ada layanan yang durasinya jadi tidak sesuai kelipatan baru."));
     card.appendChild(MugenUI.el("label", {}, "Maksimal Booking ke Depan (hari)"));
     card.appendChild(inMaksHari);
     card.appendChild(errorBox);
@@ -2663,11 +2681,11 @@ const PageBooking = (() => {
     btnSimpan.addEventListener("click", async () => {
       errorBox.textContent = "";
       // PERMINTAAN Owner ("nilai kosong tidak otomatis dianggap 0"):
-      // kedua field ini wajib diisi -- interval 0 menit/maks hari 0 tidak
-      // masuk akal, DITOLAK kalau dikosongkan, bukan diam-diam jadi 0.
-      const interval = MugenUI.bacaAngkaWajib(inInterval);
+      // Maksimal Booking ke Depan wajib diisi -- Interval Slot sekarang
+      // dropdown (selalu ada nilai terpilih, tidak perlu divalidasi lagi
+      // di sini, cukup validasi 30/60 di backend).
+      const interval = Number(inInterval.value);
       const maksHari = MugenUI.bacaAngkaWajib(inMaksHari);
-      if (interval === null || interval < 5) { errorBox.textContent = "Interval Slot wajib diisi, minimal 5 menit."; return; }
       if (maksHari === null || maksHari < 1) { errorBox.textContent = "Maksimal Booking ke Depan wajib diisi, minimal 1 hari."; return; }
       try {
         // REVISI UI/UX Premium: withButtonLoading() menggantikan withLoading().

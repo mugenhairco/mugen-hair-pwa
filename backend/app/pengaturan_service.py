@@ -26,11 +26,34 @@ ada — tidak perlu fungsi baca terpisah.
 from db_compat import IntegrityError
 import database as db
 from database import get_conn
+import booking_db
+
+# PERMINTAAN Owner (dropdown Interval Slot & Durasi Layanan, Setting >
+# Booking/Layanan): durasi layanan WAJIB kelipatan Interval Slot tenant ini
+# (lihat booking_db.get_booking_settings()["interval_menit"], sekarang
+# dibatasi hanya 30/60 menit -- lihat update_booking_settings()) supaya
+# setiap kandidat jam booking (hitung_slot(), langkahnya = interval) SELALU
+# pas dengan akhir layanan, tidak pernah menyisakan sisa menit "ganjil" yang
+# tidak bisa ditawarkan sebagai slot berikutnya.
+DURASI_MAKS_MENIT = 240  # 4 jam -- batas atas dropdown Durasi Layanan
 
 
 def _validasi_angka(nama_field: str, nilai):
     if nilai is not None and nilai < 0:
         raise ValueError(f"{nama_field} tidak boleh negatif.")
+
+
+def _validasi_durasi_kelipatan_interval(durasi_menit: int, tenant_id: int = None):
+    if not durasi_menit or durasi_menit <= 0:
+        raise ValueError("Durasi harus lebih dari 0 menit.")
+    if durasi_menit > DURASI_MAKS_MENIT:
+        raise ValueError(f"Durasi maksimal {DURASI_MAKS_MENIT} menit (4 jam).")
+    interval = booking_db.get_booking_settings(tenant_id=tenant_id)["interval_menit"]
+    if durasi_menit % interval != 0:
+        raise ValueError(
+            f"Durasi harus kelipatan {interval} menit (sesuai Interval Slot di Setting > Booking) -- "
+            f"mis. {interval}, {interval * 2}, {interval * 3} menit, dst."
+        )
 
 
 def set_modal(service_id: int, modal: int):
@@ -50,8 +73,7 @@ def tambah_service_lengkap(nama: str, harga: int, modal: int = 0,
         raise ValueError("Nama layanan tidak boleh kosong.")
     _validasi_angka("Harga", harga)
     _validasi_angka("Modal", modal)
-    if not durasi_menit or durasi_menit <= 0:
-        raise ValueError("Durasi harus lebih dari 0 menit.")
+    _validasi_durasi_kelipatan_interval(durasi_menit, tenant_id=tenant_id)
     try:
         service_id = db.add_service(nama, harga, pakai_potongan_chemical, tenant_id=tenant_id)
     except IntegrityError:
@@ -64,14 +86,15 @@ def tambah_service_lengkap(nama: str, harga: int, modal: int = 0,
 def update_service_lengkap(service_id: int, nama: str = None, harga: int = None, modal: int = None,
                             pakai_potongan_chemical: bool = None, aktif: bool = None,
                             durasi_menit: int = None):
-    if db.get_service(service_id) is None:
+    service_lama = db.get_service(service_id)
+    if service_lama is None:
         raise ValueError("Layanan tidak ditemukan.")
     if nama is not None and not nama.strip():
         raise ValueError("Nama layanan tidak boleh kosong.")
     _validasi_angka("Harga", harga)
     _validasi_angka("Modal", modal)
-    if durasi_menit is not None and durasi_menit <= 0:
-        raise ValueError("Durasi harus lebih dari 0 menit.")
+    if durasi_menit is not None:
+        _validasi_durasi_kelipatan_interval(durasi_menit, tenant_id=service_lama.get("tenant_id"))
     try:
         db.update_service(service_id, nama=nama, harga=harga,
                            pakai_potongan_chemical=pakai_potongan_chemical, aktif=aktif)

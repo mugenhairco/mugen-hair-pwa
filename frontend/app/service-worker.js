@@ -2206,7 +2206,13 @@
 // disusutkan object-fit:contain menyisakan spasi kosong atas-bawah.
 // Diganti max-width/max-height (width/height:auto) -- logo sekarang
 // mengikuti rasio aspek aslinya, tidak ada lagi spasi kosong buatan.
-const ASSET_VERSION = "483";
+// v483 -> v484: PERMINTAAN Owner -- Interval Slot (Setting > Booking,
+// pages/booking.js) jadi dropdown 30/60 menit saja (bukan input bebas),
+// Durasi Layanan (Setting > Layanan, pages/pengaturan.js) jadi dropdown
+// kelipatan interval tersebut (maks 240 menit/4 jam) -- mencegah durasi
+// "ganjil" (mis. 35/45 menit) yang menyisakan sisa waktu antar-booking
+// tidak bisa ditawarkan sebagai slot berikutnya.
+const ASSET_VERSION = "484";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
