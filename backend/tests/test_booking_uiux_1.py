@@ -158,3 +158,30 @@ def test_upload_logo_staff_dengan_izin_branding_diterima(single_tenant):
     r2 = client.post("/api/pengaturan/logo", headers=headers_staff,
                       files={"file": ("logo.png", b"\x89PNG\r\n\x1a\n" + b"0" * 20, "image/png")})
     assert r2.status_code == 200, r2.text
+
+
+# PERMINTAAN Owner ("format logo harus PNG supaya tidak ada background"):
+# JPG/WEBP tidak mendukung transparansi -- HANYA PNG yang diterima sekarang
+# (lihat pengaturan_identitas.py::EXT_KE_CONTENT_TYPE).
+def test_upload_logo_format_jpg_ditolak(single_tenant):
+    client, headers = single_tenant["client"], single_tenant["headers"]
+    r = client.post("/api/pengaturan/logo", headers=headers,
+                     files={"file": ("logo.jpg", b"\xff\xd8\xff" + b"0" * 20, "image/jpeg")})
+    assert r.status_code == 422
+    assert "tidak didukung" in r.json()["detail"]
+
+
+def test_upload_logo_format_webp_ditolak(single_tenant):
+    client, headers = single_tenant["client"], single_tenant["headers"]
+    r = client.post("/api/pengaturan/logo", headers=headers,
+                     files={"file": ("logo.webp", b"RIFF" + b"0" * 20, "image/webp")})
+    assert r.status_code == 422
+    assert "tidak didukung" in r.json()["detail"]
+
+
+def test_upload_logo_format_png_tetap_diterima(single_tenant):
+    client, headers = single_tenant["client"], single_tenant["headers"]
+    r = client.post("/api/pengaturan/logo", headers=headers,
+                     files={"file": ("logo.png", b"\x89PNG\r\n\x1a\n" + b"0" * 20, "image/png")})
+    assert r.status_code == 200, r.text
+    assert r.json()["logo_url"]

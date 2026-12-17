@@ -642,9 +642,9 @@ const PageBookPublic = (() => {
     }
     if (heroMediaEl) hero.appendChild(MugenUI.el("div", { class: "book-hero-media" }, heroMediaEl));
     const heroContent = MugenUI.el("div", { class: "book-hero-content" });
-    if (identitas.logo_url) {
-      heroContent.appendChild(gambarAman(MUGEN_API_BASE + identitas.logo_url, { alt: "Logo", class: "book-hero-logo" }));
-    }
+    // PERMINTAAN Owner: logo yang diupload di tab Branding (Setting)
+    // TIDAK ditampilkan di halaman booking publik ini -- dulu dirender di
+    // sini lewat identitas.logo_url, sekarang dihapus (hanya nama toko).
     if (identitas.nama_barbershop) heroContent.appendChild(MugenUI.el("h1", {}, identitas.nama_barbershop));
     if (content.tagline) heroContent.appendChild(MugenUI.el("div", { class: "book-hero-tagline" }, content.tagline));
     if (heroContent.children.length) hero.appendChild(heroContent);
@@ -1369,9 +1369,8 @@ const PageBookPublic = (() => {
     // diulang di sini.
     wizardHeader.innerHTML = "";
     const wizardBrandRow = MugenUI.el("div", { class: "book-wizard-brand" });
-    if (identitas.logo_url) {
-      wizardBrandRow.appendChild(gambarAman(MUGEN_API_BASE + identitas.logo_url, { alt: "Logo", class: "book-wizard-logo" }));
-    }
+    // PERMINTAAN Owner: lihat catatan panjang di Hero di atas -- logo tab
+    // Branding juga tidak ditampilkan di header wizard ini.
     wizardBrandRow.appendChild(MugenUI.el("span", {}, identitas.nama_barbershop || "Rivoir"));
     wizardHeader.appendChild(wizardBrandRow);
 

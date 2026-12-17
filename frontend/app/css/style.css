@@ -427,19 +427,20 @@ a:hover { color: var(--accent-secondary); }
    ikut tertutup blur-nya sampai BENAR-BENAR ke tepi atas scrollport,
    lihat catatan ".sidebar" di atas. */
 .sidebar .brand {
-  padding: 20px 20px 26px;
+  padding: 24px 20px;
   font-weight: 700;
   letter-spacing: 0.02em;
   color: var(--accent);
   border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
-  /* PERMINTAAN Owner (logo+nama tenant terlalu kecil & tidak di tengah
-     utk kotak yang besar): justify-content:center menengahkan horizontal
-     -- logo+font dibesarkan (lihat ".brand-logo"/".brand-name" di bawah)
-     + padding-bottom ditambah (20->26) supaya kontennya terasa
-     proporsional mengisi kotak, bukan kekecilan menggantung dekat garis
-     pembatas. */
+  /* PERMINTAAN Owner (nama tenant dihapus dari sidebar, HANYA logo yang
+     tersisa -- lihat nav.js): justify-content:center menengahkan logo
+     secara horizontal -- logo sendiri dibesarkan jauh lebih besar (lihat
+     ".brand-logo" di bawah) supaya mengisi kotak ini secara profesional,
+     tidak menyisakan banyak ruang kosong. padding dibuat simetris atas-
+     bawah (dulu 20/26 asimetris, menyesuaikan blok teks 3 baris yang
+     sekarang sudah tidak ada). */
   justify-content: center;
   gap: 12px;
   /* KOREKSI (Owner: ikut tertarik pantulan elastis saat menu overflow --
@@ -471,9 +472,25 @@ a:hover { color: var(--accent-secondary); }
   flex-shrink: 0;
 }
 
+/* PERMINTAAN Owner (nama tenant dihapus dari sidebar, logo diperbesar
+   mengisi ruang -- lihat nav.js/".sidebar .brand" di atas): HANYA logo di
+   DALAM sidebar yang diperbesar (selector lebih spesifik, menang atas
+   ".brand-logo" generik di atas tanpa !important) -- logo di halaman
+   Login/Register/dst TIDAK ikut berubah (sudah override sendiri lewat
+   ".login-logo", didefinisikan SETELAH ".brand-logo" di file ini). */
+.sidebar .brand-logo { width: 128px; height: 128px; }
+/* Rail sempit (sidebar collapsed, 72px -- lihat ".sidebar.collapsed" di
+   bawah): logo sebesar di atas akan meluber, diperkecil lagi supaya tetap
+   proporsional di ruang sesempit itu. */
+.sidebar.collapsed .brand-logo { width: 44px; height: 44px; }
+
+/* PERMINTAAN Owner (nama toko dihapus dari kartu Login/Register/dst --
+   lihat pages/login.js dkk): logo diperbesar signifikan (56px -> 120px)
+   supaya jadi identitas visual utama yang profesional, bukan lagi kecil
+   menggantung sendirian menggantikan nama toko yang dihapus. */
 .login-logo {
-  width: 56px;
-  height: 56px;
+  width: 120px;
+  height: 120px;
   margin: 0 auto 8px;
   display: block;
 }
@@ -3740,12 +3757,14 @@ button.btn-danger .btn-inline-spinner, button:not(.btn-primary):not(.btn-danger)
   .sidebar.collapsed .user-box-info { display: revert; }
   .sidebar.collapsed nav a, .sidebar.collapsed .nav-group-toggle { justify-content: flex-start; }
   /* Mobile: ".collapsed" di sini cuma penanda state, bukan rail sempit
-     (lebar balik ke 220px, brand-name tampil lagi) -- batalkan HANYA
-     padding-left/right:0 khusus rail desktop sempit di atas, balik ke
-     padding normal (lihat ".sidebar .brand" dasar) -- justify-content
-     TETAP center (desain baru brand selalu di-tengah, bukan cuma saat
-     rail sempit). */
-  .sidebar.collapsed .brand { padding: 20px 20px 26px; }
+     (lebar balik ke 220px) -- batalkan HANYA padding-left/right:0 khusus
+     rail desktop sempit di atas, balik ke padding normal (lihat ".sidebar
+     .brand" dasar) -- justify-content TETAP center (desain baru brand
+     selalu di-tengah, bukan cuma saat rail sempit). Logo juga dibalikkan
+     ke ukuran besar normal (BUKAN ukuran rail sempit 44px di atas) --
+     lebar 220px di sini cukup luas untuknya. */
+  .sidebar.collapsed .brand { padding: 24px 20px; }
+  .sidebar.collapsed .brand-logo { width: 128px; height: 128px; }
 }
 
 /* ---- Konten halaman: fade-out singkat SEBELUM diganti (sebelumnya hard

@@ -8,8 +8,11 @@ const PageResetPassword = (() => {
     root.innerHTML = "";
     const wrap = MugenUI.el("div", { class: "login-wrap" });
     const card = MugenUI.el("div", { class: "login-card" });
+    // PERMINTAAN Owner: nama toko (.brand-name) dihapus -- logo (diperbesar,
+    // fallback logo bawaan Rivoir lewat refreshPlatformOnly() di bawah,
+    // lihat brand.js::LOGO_FALLBACK_RIVOIR) jadi satu-satunya identitas
+    // visual di sini.
     card.appendChild(MugenUI.el("img", { class: "brand-logo login-logo", style: "display:none;", alt: "Logo" }));
-    card.appendChild(MugenUI.el("h1", { class: "brand-name" }, "Rivoir"));
     card.appendChild(MugenUI.el("div", { class: "subtitle" }, "Atur Ulang Password"));
 
     const token = (MugenUI.ambilQueryHash().get("token") || "").trim();
