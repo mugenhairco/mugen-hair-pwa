@@ -2182,7 +2182,10 @@
 // digabung jadi satu modal "Riwayat" per baris (riwayat pembayaran
 // SEKARANG bisa diedit -- lihat kasbon_db.py::edit_pembayaran_kasbon()
 // BARU di backend). Tombol Edit/Hapus kasbon pindah ke dalam modal itu.
-const ASSET_VERSION = "478";
+// v478 -> v479: PERMINTAAN Owner -- logo yang diupload di tab Branding
+// (Setting) TIDAK lagi ditampilkan di halaman booking publik (#/book) --
+// pages/book_public.js: hero & header wizard (dulu identitas.logo_url).
+const ASSET_VERSION = "479";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
