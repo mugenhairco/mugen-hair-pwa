@@ -40,9 +40,11 @@ const PageLogin = (() => {
     // benar begitu backend berhasil resolve).
     const adaSlugTenantDariSubdomain =
       typeof MugenTenantGuard !== "undefined" && !!MugenTenantGuard.slugDariHostname();
+    // PERMINTAAN Owner: nama toko (.brand-name) dihapus -- logo (diperbesar,
+    // lihat style.css ".login-logo") jadi satu-satunya identitas visual di
+    // sini, dengan fallback logo bawaan Rivoir kalau tenant belum upload
+    // logo sendiri (lihat brand.js::LOGO_FALLBACK_RIVOIR).
     card.appendChild(MugenUI.el("img", { class: "brand-logo login-logo", style: "display:none;", alt: "Logo" }));
-    card.appendChild(MugenUI.el("h1", { class: "brand-name" },
-      adaSlugTenantDariSubdomain ? MugenBrand.get().nama_barbershop : "Rivoir"));
     card.appendChild(MugenUI.el("div", { class: "subtitle" }, "Masuk ke akun Anda"));
     if (adaSlugTenantDariSubdomain) {
       // REVISI: terapkan dulu dari cache localStorage (lewat applyToDom(),

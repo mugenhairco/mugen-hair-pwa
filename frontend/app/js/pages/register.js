@@ -23,12 +23,16 @@ const PageRegister = (() => {
     // pun seperti Login -- SELALU branding Rivoir, TIDAK BOLEH terpengaruh
     // cache/slug tenant yang kebetulan "diingat" di perangkat itu dari
     // toko lain yang pernah login/dilihat sebelumnya (lihat
-    // MugenBrand.refreshPlatformOnly() untuk penjelasan lengkap). Nama
-    // awal langsung "Rivoir" literal (BUKAN MugenBrand.get(), yang bisa
-    // membaca cache toko lain) -- refreshPlatformOnly() akan
-    // mengonfirmasi ulang ke server begitu render() ini selesai.
+    // MugenBrand.refreshPlatformOnly() untuk penjelasan lengkap) --
+    // refreshPlatformOnly() akan mengonfirmasi ulang ke server begitu
+    // render() ini selesai.
+    //
+    // PERMINTAAN Owner: nama toko (.brand-name) dihapus -- logo (diperbesar,
+    // lihat style.css ".login-logo") jadi satu-satunya identitas visual di
+    // sini, dengan fallback logo bawaan Rivoir (lihat
+    // brand.js::LOGO_FALLBACK_RIVOIR) -- konsisten dengan platform branding
+    // di atas, TIDAK PERNAH logo toko lain yang kebetulan ter-cache.
     card.appendChild(MugenUI.el("img", { class: "brand-logo login-logo", style: "display:none;", alt: "Logo" }));
-    card.appendChild(MugenUI.el("h1", { class: "brand-name" }, "Rivoir"));
     card.appendChild(MugenUI.el("div", { class: "subtitle" }, "Daftarkan barbershop Anda"));
 
     const inputNamaBarbershop = MugenUI.el("input", { type: "text", placeholder: "Nama Barbershop", autocomplete: "organization" });
@@ -81,8 +85,18 @@ const PageRegister = (() => {
     // langsung terlihat tanpa Owner perlu mencari-cari.
     function tampilkanCekEmail(email) {
       card.innerHTML = "";
+      // PERMINTAAN Owner: nama toko (.brand-name) dihapus -- card dibangun
+      // ULANG dari kosong di sini (card.innerHTML di atas), jadi img BARU
+      // ini butuh diisi ULANG supaya src-nya tidak kosong (logo bawaan
+      // Rivoir, lihat brand.js::LOGO_FALLBACK_RIVOIR) -- TANPA ini img akan
+      // diam selamanya di display:none (gap yang sudah ada SEBELUM
+      // perbaikan ini juga, tapi dulu tertutupi oleh teks "Rivoir" literal
+      // yang sekarang sudah dihapus). refreshPlatformOnly() (BUKAN
+      // applyToDom() biasa) -- halaman ini SELALU branding platform, TIDAK
+      // BOLEH membaca `current`/cache tenant lain (lihat catatan panjang
+      // di atas fungsi render()).
       card.appendChild(MugenUI.el("img", { class: "brand-logo login-logo", style: "display:none;", alt: "Logo" }));
-      card.appendChild(MugenUI.el("h1", { class: "brand-name" }, "Rivoir"));
+      MugenBrand.refreshPlatformOnly();
       card.appendChild(MugenUI.el("div", { class: "subtitle" }, "Registrasi Berhasil!"));
       card.appendChild(MugenUI.el("p", { style: "font-size:14px;color:var(--text-dim);margin:12px 0;" },
         `Kami telah mengirimkan link verifikasi ke ${email}. Silakan cek kotak masuk (dan folder spam) Anda, lalu klik link tersebut sebelum bisa login.`));

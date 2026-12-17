@@ -31,6 +31,14 @@ const MugenBrand = (() => {
     is_platform_default: true,
   };
 
+  // PERMINTAAN Owner: nama tenant (.brand-name) dihapus dari beberapa
+  // halaman (sidebar, Login/Register/dst) -- logo jadi SATU-SATUNYA
+  // identitas visual di sana, jadi TIDAK BOLEH lagi dibiarkan kosong kalau
+  // tenant belum sempat upload logo sendiri. Jatuh ke logo bawaan Rivoir
+  // (aset statis PWA yang sudah ada, "../icons/icon-512.png" relatif dari
+  // app/index.html -- BUKAN lewat API/MUGEN_API_BASE, aset frontend murni).
+  const LOGO_FALLBACK_RIVOIR = "../icons/icon-512.png";
+
   // BUGFIX KRITIS (Branding Super Admin & Sales): akun 'superadmin' MAUPUN
   // 'sales' TIDAK PERNAH terikat tenant mana pun (tenant_id selalu None,
   // lihat auth_db.tambah_user()/auth.get_current_tenant_id() yang menolak
@@ -148,20 +156,26 @@ const MugenBrand = (() => {
     document.querySelectorAll(".brand-logo").forEach((el) => {
       if (data.logo_url) {
         // REVISI: sembunyikan dulu elemen sampai gambar TERBUKTI berhasil
-        // dimuat (onload), dan tetap sembunyikan (bukan ikon broken-image)
-        // kalau ternyata gagal dimuat (onerror) -- sebelumnya display
-        // langsung diset "tampil" bersamaan dengan src diisi, jadi kalau
-        // gambar gagal/lambat dimuat yang terlihat pengguna adalah ikon
-        // gambar rusak, bukan placeholder kosong.
+        // dimuat (onload), dan jatuh ke logo bawaan Rivoir (BUKAN lagi
+        // disembunyikan kosong -- lihat LOGO_FALLBACK_RIVOIR di atas) kalau
+        // ternyata gagal dimuat (onerror) -- sebelumnya display langsung
+        // diset "tampil" bersamaan dengan src diisi, jadi kalau gambar
+        // gagal/lambat dimuat yang terlihat pengguna adalah ikon gambar
+        // rusak, bukan placeholder.
         el.style.display = "none";
         el.onload = () => { el.style.display = ""; };
-        el.onerror = () => { el.style.display = "none"; el.removeAttribute("src"); };
+        el.onerror = () => { el.onload = null; el.onerror = null; el.style.display = ""; el.src = LOGO_FALLBACK_RIVOIR; };
         el.src = MUGEN_API_BASE + data.logo_url;
       } else {
+        // PERMINTAAN Owner: tenant yang BELUM upload logo sendiri jatuh ke
+        // logo bawaan Rivoir -- logo SEKARANG satu-satunya identitas visual
+        // di beberapa halaman (nama tenant yang dulu jadi "cadangan" kalau
+        // tidak ada logo sudah dihapus dari halaman itu), jadi TIDAK BOLEH
+        // dibiarkan kosong lagi seperti sebelumnya.
         el.onload = null;
         el.onerror = null;
-        el.removeAttribute("src");
-        el.style.display = "none";
+        el.style.display = "";
+        el.src = LOGO_FALLBACK_RIVOIR;
       }
     });
     applyFavicon(data.favicon_url);

@@ -2190,7 +2190,13 @@
 // toko/judul/periode rata kiri mengisi ruang bekas logo). Nama tenant di
 // sidebar JUGA dihapus (nav.js), logo sidebar diperbesar (style.css
 // ".brand-logo"/".sidebar.collapsed .brand-logo") mengisi kotak brand.
-const ASSET_VERSION = "480";
+// v480 -> v481: PERMINTAAN Owner -- nama toko (.brand-name) dihapus dari
+// kartu Login/Register/Lupa Password/Reset Password/Verifikasi Email/
+// Subscription Blocked, logo (.login-logo) diperbesar 56px->120px. Tenant
+// yang belum upload logo sendiri sekarang jatuh ke logo bawaan Rivoir
+// (brand.js::LOGO_FALLBACK_RIVOIR, "../icons/icon-512.png") -- berlaku di
+// SEMUA ".brand-logo" (termasuk sidebar), bukan dibiarkan kosong lagi.
+const ASSET_VERSION = "481";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --

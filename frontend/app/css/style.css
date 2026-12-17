@@ -484,9 +484,13 @@ a:hover { color: var(--accent-secondary); }
    proporsional di ruang sesempit itu. */
 .sidebar.collapsed .brand-logo { width: 44px; height: 44px; }
 
+/* PERMINTAAN Owner (nama toko dihapus dari kartu Login/Register/dst --
+   lihat pages/login.js dkk): logo diperbesar signifikan (56px -> 120px)
+   supaya jadi identitas visual utama yang profesional, bukan lagi kecil
+   menggantung sendirian menggantikan nama toko yang dihapus. */
 .login-logo {
-  width: 56px;
-  height: 56px;
+  width: 120px;
+  height: 120px;
   margin: 0 auto 8px;
   display: block;
 }
