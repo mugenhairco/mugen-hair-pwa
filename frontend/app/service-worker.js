@@ -2196,7 +2196,11 @@
 // yang belum upload logo sendiri sekarang jatuh ke logo bawaan Rivoir
 // (brand.js::LOGO_FALLBACK_RIVOIR, "../icons/icon-512.png") -- berlaku di
 // SEMUA ".brand-logo" (termasuk sidebar), bukan dibiarkan kosong lagi.
-const ASSET_VERSION = "481";
+// v481 -> v482: PERMINTAAN Owner -- format upload Logo (Setting > Branding)
+// dibatasi HANYA PNG (pages/pengaturan.js, accept="image/png" + pesan
+// error) supaya tidak ada background solid (JPG/WEBP tidak transparan) --
+// backend (pengaturan_identitas.py::EXT_KE_CONTENT_TYPE) yang menegakkan.
+const ASSET_VERSION = "482";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --

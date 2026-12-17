@@ -21,11 +21,14 @@ IDENTITAS_KEYS = [
     "nama_barbershop", "email",
 ]
 
+# PERMINTAAN Owner ("format logo harus PNG supaya tidak ada background"):
+# JPG/WEBP TIDAK mendukung transparansi (alpha channel) -- logo format itu
+# tercetak dengan kotak latar putih/solid di tempat yang seharusnya
+# transparan (mis. di atas sidebar gelap, atau favicon). PNG WAJIB,
+# satu-satunya format yang diterima -- dibatasi di sini SEKALIGUS di
+# frontend (pages/pengaturan.js, accept="image/png" + validasi ekstensi).
 EXT_KE_CONTENT_TYPE = {
-    "jpg": "image/jpeg",
-    "jpeg": "image/jpeg",
     "png": "image/png",
-    "webp": "image/webp",
 }
 
 

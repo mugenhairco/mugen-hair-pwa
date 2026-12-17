@@ -224,14 +224,20 @@ const PagePengaturan = (() => {
       }
 
       // ---- Logo ----
+      // PERMINTAAN Owner ("format logo harus PNG supaya tidak ada
+      // background"): JPG/WEBP tidak mendukung transparansi, jadi logo
+      // format itu tercetak dengan kotak latar solid di tempat yang
+      // seharusnya transparan (sidebar gelap, dst) -- HANYA PNG yang
+      // diterima sekarang (lihat pengaturan_identitas.py::
+      // EXT_KE_CONTENT_TYPE, backend yang benar-benar menegakkan ini).
       const logoPreview = MugenUI.el("img", { class: "logo-preview", style: data.logo_url ? "" : "display:none;", alt: "Logo saat ini" });
       if (data.logo_url) logoPreview.src = MUGEN_API_BASE + data.logo_url;
-      const inputLogo = MugenUI.el("input", { type: "file", accept: "image/jpeg,image/png,image/webp" });
+      const inputLogo = MugenUI.el("input", { type: "file", accept: "image/png" });
       const btnUploadLogo = MugenUI.el("button", {}, "Upload Logo Baru");
       const logoError = MugenUI.el("div", { class: "login-error" });
 
       btnUploadLogo.addEventListener("click", async () => {
-        if (!inputLogo.files || !inputLogo.files[0]) { logoError.textContent = "Pilih file logo dulu (JPG/PNG/WEBP)."; return; }
+        if (!inputLogo.files || !inputLogo.files[0]) { logoError.textContent = "Pilih file logo dulu (PNG)."; return; }
         logoError.textContent = "";
         try {
           const hasil = await MugenUI.withButtonLoading(btnUploadLogo, () => MugenApi.uploadFile("/api/pengaturan/logo", inputLogo.files[0]));
@@ -244,7 +250,7 @@ const PagePengaturan = (() => {
         }
       });
 
-      card.appendChild(MugenUI.el("label", {}, "Logo (JPG/PNG/WEBP)"));
+      card.appendChild(MugenUI.el("label", {}, "Logo (PNG, latar transparan)"));
       card.appendChild(logoPreview);
       card.appendChild(MugenUI.el("div", { class: "row", style: "flex:none;margin:8px 0;" }, [inputLogo, btnUploadLogo]));
       card.appendChild(logoError);
