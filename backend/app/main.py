@@ -75,6 +75,7 @@ from lokasi_user_migrasi import migrasi_lokasi_user  # FITUR Izin Lokasi APK And
 from session_login_migrasi import migrasi_session_login  # Kontrol Sesi Login Satu-Device: kolom users.current_session_hash (idempotent)
 import tenant_migrasi
 from tenant_migrasi import migrasi_tenant
+from durasi_service_migrasi import migrasi_durasi_service
 import tenant_db
 from tenant_middleware import TenantResolutionMiddleware
 import booking_db
@@ -550,6 +551,7 @@ async def on_startup():
         migrasi_session_login()  # Kontrol Sesi Login Satu-Device: kolom users.current_session_hash (idempotent)
         sales_db.init_sales_db()  # FITUR Program Afiliasi Sales/Marketing: tabel sales_referral_codes/sales_commissions/tenant_lifetime_purchases (idempotent, berdiri sendiri)
         migrasi_tenant()        # FONDASI Multi-Tenant Phase 1: tabel tenants + kolom tenant_id (idempotent)
+        migrasi_durasi_service()  # Dropdown Interval Slot/Durasi Layanan: bulatkan services.durasi_menit lama yang bukan kelipatan interval tenant-nya ke kelipatan terdekat (idempotent, WAJIB setelah migrasi_tenant())
         sales_db.migrasi_tenant_referral_code()  # FITUR Program Afiliasi Sales/Marketing: kolom tenants.referral_code_id (idempotent, WAJIB setelah migrasi_tenant())
         user_roles_db.migrasi_role_staff_default()  # REVISI Hak Akses (hapus Role "Admin" bawaan): pindahkan staff lama ke Role "Staff" per tenant, SEKALI SAJA (idempotent) -- WAJIB setelah migrasi_tenant() (butuh tabel tenants)
         migrasi_subscription()  # FONDASI Multi-Tenant Phase 3: tabel tenant_subscriptions + backfill (idempotent, WAJIB setelah migrasi_tenant())

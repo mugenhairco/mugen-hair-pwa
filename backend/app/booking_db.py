@@ -386,8 +386,36 @@ def update_booking_settings(jam_buka: str = None, jam_tutup: str = None,
         _validasi_jam(jam_tutup)
     if jam_buka is not None and jam_tutup is not None and _ke_menit(jam_buka) >= _ke_menit(jam_tutup):
         raise ValueError("Jam buka harus lebih awal dari jam tutup.")
-    if interval_menit is not None and interval_menit <= 0:
-        raise ValueError("Interval slot harus lebih dari 0 menit.")
+    if interval_menit is not None:
+        # PERMINTAAN Owner: Interval Slot sekarang dropdown 30/60 menit saja
+        # (bukan input bebas >=5 menit lagi) -- supaya SETIAP durasi layanan
+        # (dibatasi kelipatan interval ini, lihat
+        # pengaturan_service._validasi_durasi_kelipatan_interval()) selalu
+        # pas rata dengan kandidat jam booking (hitung_slot()), tidak pernah
+        # menyisakan sisa menit "ganjil" antar-booking.
+        if interval_menit not in (30, 60):
+            raise ValueError("Interval Slot hanya bisa 30 atau 60 menit.")
+        interval_lama = get_booking_settings(tenant_id=tenant_id)["interval_menit"]
+        if interval_menit != interval_lama:
+            # Ganti interval BISA membuat layanan lama yang durasinya sudah
+            # kelipatan interval LAMA jadi tidak kelipatan interval BARU
+            # (mis. layanan 30 menit, interval diganti 30->60) -- tolak dulu
+            # gantinya sampai Owner menyesuaikan durasi layanan itu lewat
+            # Setting > Layanan, supaya tidak ada data yang diam-diam jadi
+            # tidak konsisten dengan aturan baru begitu interval diganti.
+            tidak_sesuai = [
+                s["nama"] for s in db.get_services(hanya_aktif=False, tenant_id=tenant_id)
+                if (s.get("durasi_menit") or 0) % interval_menit != 0
+            ]
+            if tidak_sesuai:
+                daftar = ", ".join(tidak_sesuai[:5])
+                if len(tidak_sesuai) > 5:
+                    daftar += f", dan {len(tidak_sesuai) - 5} layanan lainnya"
+                raise ValueError(
+                    f"Tidak bisa ganti Interval Slot ke {interval_menit} menit -- ada layanan dengan "
+                    f"durasi yang bukan kelipatan {interval_menit} menit: {daftar}. Sesuaikan dulu "
+                    f"durasi layanan tersebut di Setting > Layanan."
+                )
     if maksimal_hari_kedepan is not None and maksimal_hari_kedepan <= 0:
         raise ValueError("Maksimal hari booking ke depan harus lebih dari 0.")
     if hari_operasional is not None:

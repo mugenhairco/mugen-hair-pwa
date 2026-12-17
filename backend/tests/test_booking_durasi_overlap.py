@@ -73,8 +73,12 @@ def test_hitung_slot_durasi_ganjil_tidak_kelipatan_interval(single_tenant):
     barber_id = _siapkan(tenant_id)
     service_90 = db.add_service("Coloring", 150000, tenant_id=tenant_id)
     import pengaturan_service
-    pengaturan_service.update_service_lengkap(service_90, durasi_menit=90)
+    # Interval DIATUR DULU, baru durasi layanan (bukan sebaliknya) -- sejak
+    # durasi layanan divalidasi harus kelipatan interval TENANT SAAT ITU
+    # (pengaturan_service._validasi_durasi_kelipatan_interval()), 90 menit
+    # ditolak kalau interval masih default 60 (90 % 60 != 0).
     booking_db.update_booking_settings(jam_buka="10:00", jam_tutup="20:00", interval_menit=30, tenant_id=tenant_id)
+    pengaturan_service.update_service_lengkap(service_90, durasi_menit=90)
     tanggal = _besok()
 
     # Booking lain 13:00-14:00 (durasi default 60 menit lewat service beda).

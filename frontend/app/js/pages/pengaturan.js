@@ -1210,13 +1210,56 @@ const PagePengaturan = (() => {
         return Math.round(dasar * (persentaseKomisi / 100));
       }
 
+      // PERMINTAAN Owner (dropdown Durasi Layanan): durasi WAJIB kelipatan
+      // Interval Slot tenant ini (Setting > Booking, lihat
+      // pengaturan_service._validasi_durasi_kelipatan_interval()) -- ambil
+      // interval aktif dulu supaya pilihan dropdown-nya mengikuti, default
+      // 60 menit kalau gagal (mis. user tanpa izin Booking) sama seperti
+      // fallback persentaseKomisi di atas, tidak menghalangi CRUD layanan.
+      let intervalSlot = 60;
+      try {
+        const bp = await MugenApi.get("/api/booking/pengaturan");
+        intervalSlot = Number(bp.interval_menit) || 60;
+      } catch (e) { /* default 60 menit */ }
+      const DURASI_MAKS_MENIT = 240; // 4 jam
+
+      function opsiDurasiList() {
+        const list = [];
+        for (let m = intervalSlot; m <= DURASI_MAKS_MENIT; m += intervalSlot) list.push(m);
+        return list;
+      }
+      function labelDurasi(m) {
+        if (m < 60) return `${m} menit`;
+        const jam = m / 60;
+        const jamStr = Number.isInteger(jam) ? String(jam) : jam.toFixed(1);
+        return `${m} menit (${jamStr} jam)`;
+      }
+      // Dipakai saat render awal (resetForm) MAUPUN saat buka Edit -- layanan
+      // LAMA yang durasinya kebetulan sudah tidak kelipatan interval
+      // sekarang (mis. dibuat sebelum fitur dropdown ini ada) tetap tampil
+      // apa adanya lewat opsi tambahan, TIDAK dipaksa berubah diam-diam
+      // hanya karena form Edit dibuka.
+      function setOpsiDurasi(select, nilaiTerpilih) {
+        select.innerHTML = "";
+        const standar = opsiDurasiList();
+        for (const m of standar) {
+          select.appendChild(MugenUI.el("option", { value: String(m) }, labelDurasi(m)));
+        }
+        if (nilaiTerpilih && !standar.includes(nilaiTerpilih)) {
+          select.appendChild(MugenUI.el("option", { value: String(nilaiTerpilih) },
+            `${nilaiTerpilih} menit (nilai lama)`));
+        }
+        select.value = String(nilaiTerpilih || intervalSlot);
+      }
+
       let editingId = null;
       const formTitle = MugenUI.el("h2", {}, "Tambah Layanan");
       formCard.appendChild(formTitle);
       const inputNama = MugenUI.el("input", { type: "text", placeholder: "Nama layanan" });
       const inputHarga = MugenUI.el("input", { type: "number", min: "0", placeholder: "—" });
       const inputModal = MugenUI.el("input", { type: "number", min: "0", placeholder: "—" });
-      const inputDurasi = MugenUI.el("input", { type: "number", min: "1", value: "60" });
+      const inputDurasi = MugenUI.el("select", {});
+      setOpsiDurasi(inputDurasi, intervalSlot);
       const btnSubmit = MugenUI.el("button", { class: "btn-primary" }, "Simpan");
       const btnBatal = MugenUI.el("button", { style: "display:none;" }, "Batal Edit");
       const formError = MugenUI.el("div", { class: "login-error" });
@@ -1230,10 +1273,11 @@ const PagePengaturan = (() => {
       formCard.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-top:-6px;" },
         "Kosongkan/isi 0 kalau layanan ini tidak punya biaya modal. Kalau diisi, nilainya dikurangkan dari " +
         "Harga sebelum dikali Persentase Komisi (Setting > Komisi)."));
-      formCard.appendChild(MugenUI.el("label", {}, "Durasi (menit)"));
+      formCard.appendChild(MugenUI.el("label", {}, "Durasi"));
       formCard.appendChild(inputDurasi);
       formCard.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-top:-6px;" },
-        "Menentukan berapa lama layanan ini memakai slot barber saat Booking -- mis. Dry Cut 60 menit, Perm 120 menit."));
+        `Menentukan berapa lama layanan ini memakai slot barber saat Booking -- harus kelipatan Interval ` +
+        `Slot (${intervalSlot} menit, diatur di Setting > Booking), maks 4 jam.`));
       formCard.appendChild(formError);
       formCard.appendChild(MugenUI.el("div", { class: "row", style: "flex:none;margin-top:12px;" }, [btnSubmit, btnBatal]));
 
@@ -1245,7 +1289,7 @@ const PagePengaturan = (() => {
         inputNama.value = "";
         inputHarga.value = "";
         inputModal.value = "";
-        inputDurasi.value = "60";
+        setOpsiDurasi(inputDurasi, intervalSlot);
         formError.textContent = "";
       }
       btnBatal.addEventListener("click", resetForm);
@@ -1259,6 +1303,10 @@ const PagePengaturan = (() => {
         if (harga === null || harga < 0) { formError.textContent = "Harga wajib diisi dan tidak boleh negatif."; return; }
         if (modal === null || modal < 0) { formError.textContent = "Harga Modal wajib diisi dan tidak boleh negatif."; return; }
         if (Number.isNaN(durasi_menit) || durasi_menit <= 0) { formError.textContent = "Durasi tidak valid."; return; }
+        // Validasi kelipatan interval SENDIRI tetap di backend (sumber
+        // kebenaran) -- pesan error dari sana (lewat catch di bawah) sudah
+        // cukup jelas kalau dropdown ini entah bagaimana terkirim nilai
+        // yang tidak sesuai (mis. opsi "nilai lama" dari layanan lain).
         try {
           const body2 = { nama: inputNama.value.trim(), harga, modal, durasi_menit };
           await MugenUI.withButtonLoading(btnSubmit, async () => {
@@ -1307,7 +1355,7 @@ const PagePengaturan = (() => {
                       inputNama.value = r.nama;
                       inputHarga.value = MugenUI.nilaiTampilAngka(r.harga);
                       inputModal.value = MugenUI.nilaiTampilAngka(r.modal);
-                      inputDurasi.value = String(r.durasi_menit || 60);
+                      setOpsiDurasi(inputDurasi, r.durasi_menit || intervalSlot);
                       formError.textContent = "";
                       formCard.scrollIntoView({ behavior: "smooth" });
                     },
