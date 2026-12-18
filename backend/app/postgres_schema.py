@@ -659,12 +659,22 @@ CREATE TABLE IF NOT EXISTS data_non_barber (
 -- FITUR Kru (OB): master Jobdesk (checklist pekerjaan harian, SEPENUHNYA
 -- diatur Owner -- TIDAK ADA daftar hardcoded) + riwayat selesai (PERMANEN,
 -- lihat jobdesk_migrasi.py untuk penjelasan lengkap & jalur SQLite-nya).
+--
+-- HOTFIX DEPLOY: `barber_id` SENGAJA TANPA "REFERENCES barbers(id)" (pola
+-- SAMA persis seperti izin_cuti_saldo_awal/manual_customer_transaksi di
+-- atas) -- versi awal tabel ini memakainya dan meng-crash boot produksi
+-- dengan "psycopg2.errors.InvalidForeignKey: there is no unique
+-- constraint matching given keys for referenced table 'barbers'" -- tabel
+-- `barbers` di database produksi TIDAK (lagi) punya constraint UNIQUE/
+-- PRIMARY KEY murni pada `id` yang bisa dirujuk FK baru. Menghapus FK ini
+-- membuat migrasi ini idempotent & aman dijalankan pada schema produksi
+-- apa adanya.
 CREATE TABLE IF NOT EXISTS jobdesk (
     id          SERIAL PRIMARY KEY,
     tenant_id   INTEGER,
     nama        TEXT NOT NULL,
     aktif       INTEGER NOT NULL DEFAULT 1,
-    barber_id   INTEGER REFERENCES barbers(id),
+    barber_id   INTEGER,
     urutan      INTEGER NOT NULL DEFAULT 0,
     created_at  TEXT NOT NULL,
     updated_at  TEXT
