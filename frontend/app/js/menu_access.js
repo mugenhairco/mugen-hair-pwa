@@ -92,13 +92,18 @@ const MugenMenuAccess = (() => {
     return !!_cache[izinKey];
   }
 
-  // Memicu _muatIzin() tanpa menunggu hasilnya -- dipanggil nav.js setiap
-  // render() supaya cache terisi secepat mungkin (idempotent, _muatIzin()
-  // sendiri sudah mencegah fetch dobel lewat _pending).
+  // Memicu _muatIzin() -- dipanggil nav.js setiap render() supaya cache
+  // terisi secepat mungkin (idempotent, _muatIzin() sendiri sudah mencegah
+  // fetch dobel lewat _pending). Return Promise (TIDAK pernah reject)
+  // supaya pemanggil BISA menunggu cache benar-benar terisi kalau perlu
+  // (lihat nav.js -- sidebar fail-open BUGFIX, re-render gating begitu
+  // cache ini selesai alih-alih menunggu navigasi berikutnya) -- pemanggil
+  // LAMA yang tidak peduli hasilnya (fire-and-forget) tetap aman.
   function preload() {
     if (MugenState.getUser() && MugenState.getUser().role === "staff") {
-      _muatIzin().catch(() => {});
+      return _muatIzin().catch(() => {});
     }
+    return Promise.resolve();
   }
 
   // Dipanggil setelah PUT checklist Hak Akses berhasil disimpan (Setting >
