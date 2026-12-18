@@ -347,11 +347,24 @@ def audit_log(barber_id: int = None, tanggal_dari: str = None, tanggal_sampai: s
 def ringkasan_bulan(tahun: int = None, bulan: int = None, barber_id: int = None,
                      user: dict = Depends(get_current_user)):
     """Barber: SELALU ringkasan miliknya sendiri (barber_id diabaikan).
+
+    BUGFIX (laporan Owner: panel "Sisa Limit Bulan Ini" Kru menampilkan
+    "Admin tidak punya akses ke menu ini" -- absensi.js memakai SATU
+    tampilan self-service yang sama untuk Barber MAUPUN Kru, endpoint ini
+    SEBELUMNYA hanya punya cabang self-service untuk role=='barber', staff
+    +barber_id (Kru) langsung jatuh ke _cek_akses_lihat() oversight yang
+    sejak hotfix izin_absensi_lihat di atas sudah benar ditolak untuknya)
+    -- FITUR Kru (OB): staff+barber_id TANPA izin oversight (lihat
+    _boleh_oversight_absensi()) SEKARANG JUGA SELALU ringkasan miliknya
+    sendiri, sama seperti Barber.
+
     Owner/Admin: satu barber (barber_id diisi) atau SEMUA barber aktif
     (barber_id kosong) -- panel "Sisa Limit Bulan Ini" di menu Absensi."""
     if user["role"] == "barber":
         if user.get("barber_id") is None:
             raise HTTPException(status_code=400, detail="Akun ini belum dikaitkan ke data Barber.")
+        return attendance_db.hitung_ringkasan_bulan(user["barber_id"], user["tenant_id"], tahun, bulan)
+    if user["role"] == "staff" and user.get("barber_id") is not None and not _boleh_oversight_absensi(user):
         return attendance_db.hitung_ringkasan_bulan(user["barber_id"], user["tenant_id"], tahun, bulan)
     _cek_akses_lihat(user)
     if barber_id is not None:

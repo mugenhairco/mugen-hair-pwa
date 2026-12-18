@@ -2217,7 +2217,14 @@
 // & menu "Pekerjaan" (checklist harian, riwayat, laporan aktivitas),
 // jam kerja per-Kru (Setting > Karyawan), absensi self-service dipakai
 // bersama Barber. Fitur "Absen Mandiri" (non-login) DIHAPUS TOTAL.
-const ASSET_VERSION = "485";
+// v485 -> v486: HOTFIX laporan Owner pasca-deploy Kru (OB) -- sidebar
+// (nav.js) sempat menampilkan SEMUA menu (termasuk yang tidak dipunyai
+// Role staff ini) selama beberapa detik sebelum menghilang (hasSync()
+// fail-open di render PERTAMA, sekarang re-render otomatis begitu cache
+// izin terisi, tidak lagi menunggu navigasi berikutnya); label footer
+// sidebar akun Kru (staff+barber_id) SEBELUMNYA ikut tertulis "Admin"
+// (menyesatkan), sekarang "Kru".
+const ASSET_VERSION = "486";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --

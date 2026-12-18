@@ -58,6 +58,39 @@ test.describe("Kru (OB) — Dashboard & Pekerjaan", () => {
     await expect(page.locator("text=Menyapu area barbershop")).toBeVisible({ timeout: 10000 });
   });
 
+  test("Sidebar Kru: label 'Kru' (bukan 'Admin'), tidak ada menu tidak berhak, Sisa Limit Bulan Ini tampil", async ({ page }) => {
+    await login(page, "e2ekru", "e2epassword123");
+
+    // BUGFIX (laporan Owner: "keterangan di bawah kaila masih admin"):
+    // label footer sidebar akun Kru (staff+barber_id) harus "Kru", BUKAN
+    // label generik "Admin" yang dipakai staff lain.
+    await expect(page.locator(".user-box-info", { hasText: "Kru" })).toBeVisible({ timeout: 10000 });
+
+    // BUGFIX (laporan Owner: sidebar sempat menampilkan SEMUA menu
+    // beberapa detik sebelum menghilang) -- tunggu cache izin ter-apply,
+    // lalu pastikan menu yang TIDAK dipunyai Role Kru (OB) (POS/Rekap/
+    // Input Data/Booking/Produk -- fixture e2e_server.py cuma memberi
+    // izin_pekerjaan_lihat/izin_riwayat_pekerjaan_lihat/izin_laporan_
+    // aktivitas_lihat/izin_absensi_lihat) SUDAH hilang, bukan menggantung
+    // tampil terus.
+    await page.waitForTimeout(2000);
+    await expect(page.locator(`nav a[href="#/pos"]`)).toHaveCount(0);
+    await expect(page.locator(`nav a[href="#/rekap"]`)).toHaveCount(0);
+    await expect(page.locator(`nav a[href="#/input-data"]`)).toHaveCount(0);
+    await expect(page.locator(`nav a[href="#/booking"]`)).toHaveCount(0);
+    await expect(page.locator(`nav a[href="#/produk"]`)).toHaveCount(0);
+    await expect(page.locator(`nav a[href="#/pekerjaan"]`)).toBeVisible();
+    await expect(page.locator(`nav a[href="#/absensi"]`)).toBeVisible();
+
+    // BUGFIX (laporan Owner: panel "Sisa Limit Bulan Ini" menampilkan
+    // "Admin tidak punya akses ke menu ini" untuk akun Kru) -- harus
+    // tampil ringkasan miliknya sendiri, bukan pesan error oversight.
+    await page.locator(`nav a[href="#/absensi"]`).click();
+    await page.waitForTimeout(1000);
+    await expect(page.locator("text=Sisa Limit Terlambat")).toBeVisible({ timeout: 10000 });
+    await expect(page.locator("text=Admin tidak punya akses")).toHaveCount(0);
+  });
+
   test("Owner melihat Kelola Pekerjaan + pantauan checklist semua Kru hari ini", async ({ page }) => {
     await login(page, "e2eowner", "e2eowner12345");
     await page.locator(`nav a[href="#/pekerjaan"]`).click();

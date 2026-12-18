@@ -322,11 +322,11 @@ const MugenNav = (() => {
   function render(activeHash) {
     const user = MugenState.getUser();
     // REVISI Hak Akses: picu pengisian cache izin (non-blocking, lihat
-    // menu_access.js::preload()) -- render() ini dipanggil SETIAP pindah
-    // halaman (shell(), lihat router.js), jadi cache biasanya sudah
-    // terisi sebelum navigasi KEDUA, tanpa perlu mengubah render() ini
-    // jadi async.
-    if (typeof MugenMenuAccess !== "undefined") MugenMenuAccess.preload();
+    // menu_access.js::preload()) -- dipindah ke DEKAT pembangunan `nav`
+    // di bawah (BUGFIX sidebar fail-open, lihat _isiNav()/komentarnya)
+    // supaya begitu cache ini terisi, `nav` yang SAMA bisa langsung
+    // di-render ulang dengan gating yang benar, bukan menunggu navigasi
+    // berikutnya.
     const sidebar = MugenUI.el("aside", {
       class: "sidebar" + (_collapsedTersimpan() ? " collapsed" : ""),
     });
@@ -425,37 +425,68 @@ const MugenNav = (() => {
       sidebarScroll.appendChild(btnCollapse);
     }
 
-    const nav = MugenUI.el("nav");
-    // FONDASI Multi-Tenant Phase 2.1: 'superadmin' TIDAK ikut menu MENU
-    // biasa sama sekali (semuanya milik wilayah tenant, yang memang ditolak
-    // backend untuk akun ini, lihat auth.get_current_tenant_id()) -- cukup
-    // satu link ke satu-satunya halaman yang dia punya.
-    if (user.role === "superadmin") {
-      nav.appendChild(_elLink("#/dashboard", "Kelola Tenant", activeHash, user, null));
-    } else if (user.role === "sales") {
-      // FITUR Program Afiliasi Sales/Marketing: pola identik superadmin di
-      // atas -- satu-satunya halaman milik akun ini (Portal Sales).
-      nav.appendChild(_elLink("#/dashboard", "Portal Sales", activeHash, user, null));
-    } else {
-      for (const item of MENU) {
-        const el = _bangunItemNav(item, user, activeHash);
-        if (el) nav.appendChild(el);
-      }
-      for (const label of MENU_SEGERA) {
-        nav.appendChild(MugenUI.el("a", { href: "#", class: "disabled",
-          style: "opacity:.4;pointer-events:none;" }, `${label} (segera)`));
+    // BUGFIX (laporan Owner: sidebar sempat menampilkan SEMUA menu --
+    // termasuk yang tidak dipunyai Role staff ini -- selama beberapa detik
+    // sebelum menghilang): isi `nav` diekstrak ke fungsi sendiri supaya
+    // bisa dipanggil ULANG pada `nav` yang SAMA begitu cache izin
+    // (MugenMenuAccess) benar-benar terisi, bukan menunggu navigasi
+    // berikutnya (shell() rerender) seperti sebelumnya -- _lolosIzin()
+    // (hasSync()) TETAP fail-open sesaat di render PERTAMA ini, tapi
+    // sekarang terkoreksi sendiri begitu fetch-nya selesai (lihat
+    // pemanggilan preload().then() di bawah), tanpa harus pindah halaman.
+    function _isiNav(navEl) {
+      navEl.innerHTML = "";
+      // FONDASI Multi-Tenant Phase 2.1: 'superadmin' TIDAK ikut menu MENU
+      // biasa sama sekali (semuanya milik wilayah tenant, yang memang ditolak
+      // backend untuk akun ini, lihat auth.get_current_tenant_id()) -- cukup
+      // satu link ke satu-satunya halaman yang dia punya.
+      if (user.role === "superadmin") {
+        navEl.appendChild(_elLink("#/dashboard", "Kelola Tenant", activeHash, user, null));
+      } else if (user.role === "sales") {
+        // FITUR Program Afiliasi Sales/Marketing: pola identik superadmin di
+        // atas -- satu-satunya halaman milik akun ini (Portal Sales).
+        navEl.appendChild(_elLink("#/dashboard", "Portal Sales", activeHash, user, null));
+      } else {
+        for (const item of MENU) {
+          const el = _bangunItemNav(item, user, activeHash);
+          if (el) navEl.appendChild(el);
+        }
+        for (const label of MENU_SEGERA) {
+          navEl.appendChild(MugenUI.el("a", { href: "#", class: "disabled",
+            style: "opacity:.4;pointer-events:none;" }, `${label} (segera)`));
+        }
       }
     }
+
+    const nav = MugenUI.el("nav");
+    _isiNav(nav);
     sidebarScroll.appendChild(nav);
+    if (user.role === "staff" && typeof MugenMenuAccess !== "undefined") {
+      MugenMenuAccess.preload().then(() => {
+        // `nav` bisa saja sudah lepas dari dokumen (user sudah pindah
+        // halaman lagi, shell() sudah membangun sidebar BARU) -- re-isi
+        // elemen lama yang sudah tidak terpasang TIDAK berefek apa pun,
+        // jadi aman TANPA guard tambahan, tapi dicek saja supaya tidak
+        // membuang kerja sia-sia.
+        if (nav.isConnected) _isiNav(nav);
+      });
+    }
 
     const LABEL_ROLE = { admin: "Owner", staff: "Admin", barber: "Barber", superadmin: "Super Admin", sales: "Sales" };
+    // FITUR Kru (OB): staff+barber_id SEBELUMNYA ikut berlabel "Admin"
+    // (sama seperti akun staff lain) -- BUGFIX (laporan Owner: "keterangan
+    // di bawah kaila masih admin"), label generik ini jelas menyesatkan
+    // untuk akun Kru (yang sesungguhnya sangat terbatas dibanding Admin
+    // biasa) -- SEKARANG berlabel "Kru" kalau staff ini punya barber_id,
+    // TIDAK mengubah label role lain mana pun.
+    const labelRole = (user.role === "staff" && user.barber_id != null) ? "Kru" : (LABEL_ROLE[user.role] || user.role);
     // PERMINTAAN Owner: tombol "Keluar" dipindah ke SAMPING KANAN nama
     // user/role (sebelumnya baris terpisah di bawah) -- dibungkus bersama
     // dalam ".user-box-top" (satu baris flex, lihat style.css) supaya
     // kotak footer sidebar lebih ringkas, tidak menyisakan ruang kosong.
     const userInfo = MugenUI.el("div", { class: "user-box-info" }, [
       MugenUI.el("div", {}, user.username),
-      MugenUI.el("div", {}, LABEL_ROLE[user.role] || user.role),
+      MugenUI.el("div", {}, labelRole),
     ]);
 
     // PERMINTAAN Owner: tombol "Keluar" sekarang ikon pintu+panah keluar

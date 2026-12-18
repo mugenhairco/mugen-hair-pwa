@@ -270,6 +270,22 @@ def test_kru_dengan_izin_absensi_lihat_tidak_bocor_koreksi_kru_lain(single_tenan
     assert r_dash.status_code == 403, r_dash.text
 
 
+def test_kru_lihat_sisa_limit_bulan_sendiri(single_tenant):
+    """BUGFIX (laporan Owner: panel "Sisa Limit Bulan Ini" di halaman
+    Absensi Kru menampilkan "Admin tidak punya akses ke menu ini" --
+    pages/absensi.js memakai SATU tampilan self-service yang sama untuk
+    Barber MAUPUN Kru, tapi GET /api/attendance/ringkasan-bulan SEBELUMNYA
+    hanya punya cabang self-service untuk role=='barber' -- Kru
+    (staff+barber_id) langsung jatuh ke _cek_akses_lihat() oversight yang
+    ditolak. Sekarang harus 200 dengan ringkasan miliknya sendiri."""
+    client = single_tenant["client"]
+    tenant_id = single_tenant["tenant_id"]
+    _, headers_kru = _buat_kru_dan_login(client, tenant_id, izin=("izin_pekerjaan_lihat", "izin_absensi_lihat"))
+
+    r = client.get("/api/attendance/ringkasan-bulan", headers=headers_kru)
+    assert r.status_code == 200, r.text
+
+
 # ============================= Payroll otomatis =============================
 
 def test_hitung_hari_valid_payroll(single_tenant):
