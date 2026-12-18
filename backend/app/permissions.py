@@ -162,7 +162,6 @@ PERMISSION_TREE = {
     "izin_pekerjaan_lihat": ("Pekerjaan", None),
     "izin_pekerjaan_kelola": ("Kelola Daftar Pekerjaan & Penugasan Kru", "izin_pekerjaan_lihat"),
     "izin_riwayat_pekerjaan_lihat": ("Riwayat Pekerjaan", None),
-    "izin_laporan_aktivitas_lihat": ("Laporan Aktivitas", None),
 
     # ---- Booking ----
     "izin_booking_lihat": ("Booking", None),

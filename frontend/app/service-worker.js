@@ -2224,7 +2224,12 @@
 // izin terisi, tidak lagi menunggu navigasi berikutnya); label footer
 // sidebar akun Kru (staff+barber_id) SEBELUMNYA ikut tertulis "Admin"
 // (menyesatkan), sekarang "Kru".
-const ASSET_VERSION = "486";
+// v486 -> v487: PERMINTAAN Owner -- Kru boleh Check In SATU JAM lebih awal
+// dari jadwal kerjanya (hardcode, tanpa setting UI); tab "Laporan
+// Aktivitas" DIHAPUS TOTAL (bukan disembunyikan); kartu "Rincian Uang
+// Harian" TIDAK PERNAH muncul untuk Kru (tetap untuk Barber); label menu
+// sidebar "Pekerjaan" diganti "Operasional Kru" (hash/izin tidak berubah).
+const ASSET_VERSION = "487";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --

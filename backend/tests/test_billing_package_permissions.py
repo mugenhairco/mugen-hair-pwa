@@ -62,18 +62,17 @@ def test_paket_lama_otomatis_akses_penuh_setelah_grandfather(app_client):
 # ============================= FITUR Kru (OB): grandfather key BARU setelah Work #2 =============================
 
 def test_seed_grandfather_izin_pekerjaan_kru_assign_ke_semua_paket(app_client):
-    """BUGFIX: izin_pekerjaan_lihat/_kelola, izin_riwayat_pekerjaan_lihat,
-    izin_laporan_aktivitas_lihat baru ditambah ke permissions.PERMISSION_TREE
-    SETELAH migrasi_grandfather_package_permissions() di atas SUDAH PERNAH
-    jalan di database produksi (flag-nya sudah "1") -- TANPA
+    """BUGFIX: izin_pekerjaan_lihat/_kelola, izin_riwayat_pekerjaan_lihat
+    baru ditambah ke permissions.PERMISSION_TREE SETELAH migrasi_
+    grandfather_package_permissions() di atas SUDAH PERNAH jalan di
+    database produksi (flag-nya sudah "1") -- TANPA
     seed_grandfather_izin_pekerjaan_kru(), key BARU ini TIDAK PERNAH
     ter-backfill ke paket yang sudah ada, bikin Owner/tenant lama 403
     upgrade_required padahal fitur Kru bukan fitur berbayar baru. Simulasikan
     kondisi "sebelum deploy ini" (flag seed-nya di-reset, key dicabut manual
     dari SEMUA paket) lalu panggil ulang -- harus ter-assign kembali ke
     SEMUA paket, SAMA seperti seed_grandfather_fitur_baru_digerbang()."""
-    kunci_kru = {"izin_pekerjaan_lihat", "izin_pekerjaan_kelola",
-                 "izin_riwayat_pekerjaan_lihat", "izin_laporan_aktivitas_lihat"}
+    kunci_kru = {"izin_pekerjaan_lihat", "izin_pekerjaan_kelola", "izin_riwayat_pekerjaan_lihat"}
     for paket in billing_db.list_packages():
         aktif = billing_db.get_package_permission_keys(paket["id"])
         billing_db.set_package_permission_keys(paket["id"], aktif - kunci_kru)

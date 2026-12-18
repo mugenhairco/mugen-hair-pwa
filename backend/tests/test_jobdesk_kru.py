@@ -20,7 +20,7 @@ DEKAT_LAT, DEKAT_LNG = -6.175800, 106.827153  # ~45 meter dari toko
 
 
 def _buat_role_kru(tenant_id, izin=("izin_pekerjaan_lihat", "izin_riwayat_pekerjaan_lihat",
-                                      "izin_laporan_aktivitas_lihat", "izin_absensi_lihat")):
+                                      "izin_absensi_lihat")):
     role = user_roles_db.create_role(tenant_id, "Kru (OB)")
     user_roles_db.set_role_permission_keys(role["id"], set(izin))
     return role["id"]
@@ -192,6 +192,38 @@ def test_jam_kerja_kru_membatasi_checkin(single_tenant, monkeypatch):
     r3 = client.post("/api/attendance/check-in", json={"latitude": DEKAT_LAT, "longitude": DEKAT_LNG},
                       headers=headers_kru)
     assert r3.status_code == 200, r3.text
+
+
+def test_kru_boleh_checkin_satu_jam_sebelum_jadwal(single_tenant, monkeypatch):
+    """PERMINTAAN Owner: Kru boleh Check In SATU JAM lebih awal dari jadwal
+    kerjanya (hardcode, TANPA setting UI -- lihat attendance_db.py::
+    TOLERANSI_CHECKIN_AWAL_KRU_MENIT). Jam kerja 14:00-22:00: jam 13:00
+    (tepat 1 jam lebih awal) harus BOLEH, jam 12:59 (1 jam 1 menit lebih
+    awal) HARUS tetap ditolak."""
+    client = single_tenant["client"]
+    tenant_id = single_tenant["tenant_id"]
+    owner_headers = single_tenant["headers"]
+    _atur_lokasi_toko(tenant_id)
+    barber_id, headers_kru = _buat_kru_dan_login(client, tenant_id)
+    r = client.put(f"/api/pengaturan/barber/{barber_id}",
+                   json={"jam_kerja_mulai": "14:00", "jam_kerja_selesai": "22:00"}, headers=owner_headers)
+    assert r.status_code == 200, r.text
+
+    import attendance_db
+    monkeypatch.setattr(attendance_db, "_sekarang_wib", lambda: datetime(2026, 2, 10, 12, 59, tzinfo=WIB))
+    r_terlalu_awal = client.post("/api/attendance/check-in", json={"latitude": DEKAT_LAT, "longitude": DEKAT_LNG},
+                                  headers=headers_kru)
+    assert r_terlalu_awal.status_code == 422, r_terlalu_awal.text
+    assert "Belum waktunya" in r_terlalu_awal.json()["detail"]
+
+    monkeypatch.setattr(attendance_db, "_sekarang_wib", lambda: datetime(2026, 2, 10, 13, 0, tzinfo=WIB))
+    r_boleh = client.post("/api/attendance/check-in", json={"latitude": DEKAT_LAT, "longitude": DEKAT_LNG},
+                           headers=headers_kru)
+    assert r_boleh.status_code == 200, r_boleh.text
+    # Check In 1 jam lebih awal TETAP diklasifikasi "tepat_waktu" (bukan
+    # "terlambat" ataupun kategori baru) -- status ketepatan TIDAK ikut
+    # bergeser oleh toleransi early check-in ini.
+    assert r_boleh.json()["check_in_status"] == "tepat_waktu"
 
 
 def test_kru_tanpa_jadwal_tidak_terikat_jendela_waktu(single_tenant, monkeypatch):

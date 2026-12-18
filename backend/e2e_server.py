@@ -146,8 +146,7 @@ with database.get_conn() as conn:
 KRU_BARBER_ID = database.add_barber("E2E Kru", jabatan="kru", tenant_id=TENANT_ID)
 KRU_ROLE_ID = user_roles_db.create_role(TENANT_ID, "Kru (OB)")["id"]
 user_roles_db.set_role_permission_keys(KRU_ROLE_ID, {
-    "izin_pekerjaan_lihat", "izin_riwayat_pekerjaan_lihat",
-    "izin_laporan_aktivitas_lihat", "izin_absensi_lihat",
+    "izin_pekerjaan_lihat", "izin_riwayat_pekerjaan_lihat", "izin_absensi_lihat",
 })
 auth_db.tambah_user("e2ekru", "e2epassword123", role="staff", barber_id=KRU_BARBER_ID,
                      tenant_id=TENANT_ID, custom_role_id=KRU_ROLE_ID)

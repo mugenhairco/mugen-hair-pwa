@@ -5,6 +5,8 @@
 const { test, expect } = require("./fixtures");
 const { login } = require("./helpers");
 
+const API_LOCAL = "http://127.0.0.1:8031";
+
 test.describe("Kru (OB) — Dashboard & Pekerjaan", () => {
   test("Login Kru langsung ke dashboard khusus Kru (bukan dashboard Owner/Barber)", async ({ page }) => {
     await login(page, "e2ekru", "e2epassword123");
@@ -18,9 +20,9 @@ test.describe("Kru (OB) — Dashboard & Pekerjaan", () => {
     await page.locator(`nav a[href="#/pekerjaan"]`).click();
     await page.waitForTimeout(1000);
 
-    // Kru HANYA melihat tab "Checklist Hari Ini"/"Riwayat Pekerjaan"/
-    // "Laporan Aktivitas" -- TIDAK PERNAH "Kelola Pekerjaan" (izin_
-    // pekerjaan_kelola khusus Owner/Admin, akun ini tidak diberi izin itu).
+    // Kru HANYA melihat tab "Checklist Hari Ini"/"Riwayat Pekerjaan" --
+    // TIDAK PERNAH "Kelola Pekerjaan" (izin_pekerjaan_kelola khusus Owner/
+    // Admin, akun ini tidak diberi izin itu).
     await expect(page.locator(".mugen-tabs button", { hasText: "Kelola Pekerjaan" })).toHaveCount(0);
     await expect(page.locator(".mugen-tabs button", { hasText: "Checklist Hari Ini" })).toBeVisible();
 
@@ -70,16 +72,16 @@ test.describe("Kru (OB) — Dashboard & Pekerjaan", () => {
     // beberapa detik sebelum menghilang) -- tunggu cache izin ter-apply,
     // lalu pastikan menu yang TIDAK dipunyai Role Kru (OB) (POS/Rekap/
     // Input Data/Booking/Produk -- fixture e2e_server.py cuma memberi
-    // izin_pekerjaan_lihat/izin_riwayat_pekerjaan_lihat/izin_laporan_
-    // aktivitas_lihat/izin_absensi_lihat) SUDAH hilang, bukan menggantung
-    // tampil terus.
+    // izin_pekerjaan_lihat/izin_riwayat_pekerjaan_lihat/izin_absensi_lihat)
+    // SUDAH hilang, bukan menggantung tampil terus.
     await page.waitForTimeout(2000);
     await expect(page.locator(`nav a[href="#/pos"]`)).toHaveCount(0);
     await expect(page.locator(`nav a[href="#/rekap"]`)).toHaveCount(0);
     await expect(page.locator(`nav a[href="#/input-data"]`)).toHaveCount(0);
     await expect(page.locator(`nav a[href="#/booking"]`)).toHaveCount(0);
     await expect(page.locator(`nav a[href="#/produk"]`)).toHaveCount(0);
-    await expect(page.locator(`nav a[href="#/pekerjaan"]`)).toBeVisible();
+    // PERMINTAAN Owner: label menu ini "Operasional Kru" (bukan "Pekerjaan").
+    await expect(page.locator(`nav a[href="#/pekerjaan"]`)).toContainText("Operasional Kru");
     await expect(page.locator(`nav a[href="#/absensi"]`)).toBeVisible();
 
     // BUGFIX (laporan Owner: panel "Sisa Limit Bulan Ini" menampilkan
@@ -91,13 +93,68 @@ test.describe("Kru (OB) — Dashboard & Pekerjaan", () => {
     await expect(page.locator("text=Admin tidak punya akses")).toHaveCount(0);
   });
 
+  test("Tab 'Laporan Aktivitas' sudah dihapus total (bukan disembunyikan)", async ({ page }) => {
+    await login(page, "e2ekru", "e2epassword123");
+    await page.locator(`nav a[href="#/pekerjaan"]`).click();
+    await page.waitForTimeout(1000);
+    await expect(page.locator(".mugen-tabs button", { hasText: "Laporan Aktivitas" })).toHaveCount(0);
+  });
+
+  test("Kartu 'Rincian Uang Harian' TIDAK PERNAH muncul untuk Kru (tetap muncul untuk Barber)", async ({ page }) => {
+    // Test ini login 3x (Owner/Barber/Kru) + 2 panggilan API langsung --
+    // timeout default 30s sering mepet/kelewat, dinaikkan supaya tidak flaky.
+    test.setTimeout(60000);
+    // Owner aktifkan Uang Harian Dinamis (lewat page.request LANGSUNG ke
+    // backend, bukan UI -- hanya perlu konfigurasinya menyala, bukan
+    // menguji halaman Setting Uang Harian itu sendiri).
+    await login(page, "e2eowner", "e2eowner12345");
+    await page.waitForTimeout(1200);
+    const token = await page.evaluate(() => localStorage.getItem("mugen_token"));
+    const cfgRes = await page.request.put(`${API_LOCAL}/api/uang-harian-dinamis/config`, {
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      data: { aktif: true },
+    });
+    expect(cfgRes.ok()).toBeTruthy();
+
+    try {
+      // BUGFIX test ini sendiri: router.js melempar #/login ke #/dashboard
+      // kalau SUDAH ada token tersimpan -- login() kedua/ketiga di SATU
+      // test yang sama (tanpa logout dulu) membuat form login tidak pernah
+      // muncul, lalu login() menunggu tombol submit yang tidak ada sampai
+      // timeout. Hapus token dulu supaya #/login sungguhan ditampilkan.
+      await page.evaluate(() => localStorage.removeItem("mugen_token"));
+
+      // Barber TETAP melihat kartu ini (fitur ini memang untuk Barber).
+      await login(page, "e2ebarber", "e2epassword123");
+      await page.click(`nav a[href="#/absensi"]`);
+      await page.waitForTimeout(1500);
+      await expect(page.locator("text=Rincian Uang Harian")).toBeVisible({ timeout: 10000 });
+
+      // PERMINTAAN Owner: Kru TIDAK PERNAH melihat kartu ini SAMA SEKALI
+      // (Kru dibayar gaji_per_hari, bukan Uang Harian Dinamis) -- bukan
+      // disembunyikan via CSS, panggilan API-nya sendiri tidak dijalankan.
+      await page.evaluate(() => localStorage.removeItem("mugen_token"));
+      await login(page, "e2ekru", "e2epassword123");
+      await page.click(`nav a[href="#/absensi"]`);
+      await page.waitForTimeout(1500);
+      await expect(page.locator("text=Rincian Uang Harian")).toHaveCount(0);
+    } finally {
+      // Kembalikan konfigurasi supaya spec lain (mis. absensi.spec.js)
+      // tidak terpengaruh -- database E2E dipakai BERSAMA secara serial.
+      await page.request.put(`${API_LOCAL}/api/uang-harian-dinamis/config`, {
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        data: { aktif: false },
+      });
+    }
+  });
+
   test("Owner melihat Kelola Pekerjaan + pantauan checklist semua Kru hari ini", async ({ page }) => {
     await login(page, "e2eowner", "e2eowner12345");
     await page.locator(`nav a[href="#/pekerjaan"]`).click();
     await page.waitForTimeout(1000);
 
-    // Owner TIDAK PERNAH melihat tab Kru sendiri ("Checklist Hari Ini"/
-    // "Laporan Aktivitas") -- hanya "Kelola Pekerjaan" + "Riwayat Pekerjaan".
+    // Owner TIDAK PERNAH melihat tab Kru sendiri ("Checklist Hari Ini") --
+    // hanya "Kelola Pekerjaan" + "Riwayat Pekerjaan".
     await expect(page.locator(".mugen-tabs button", { hasText: "Checklist Hari Ini" })).toHaveCount(0);
     await page.locator(".mugen-tabs button", { hasText: "Kelola Pekerjaan" }).click();
     await page.waitForTimeout(1000);

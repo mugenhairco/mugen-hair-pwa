@@ -85,9 +85,10 @@ const MugenNav = (() => {
     { hash: "#/absensi", label: "Absensi", roles: ["admin", "staff", "barber"], izinPaket: "izin_absensi_lihat", icon: MugenIcons.absensi },
     // FITUR Kru (OB): checklist Pekerjaan -- Owner/Admin (izin_pekerjaan_kelola)
     // kelola daftar jobdesk + pantau semua Kru, Kru sendiri (izin_pekerjaan_
-    // lihat saja) checklist/riwayat/laporan aktivitas miliknya sendiri (lihat
-    // pages/pekerjaan.js, role dibedakan DI DALAM file itu sendiri).
-    { hash: "#/pekerjaan", label: "Pekerjaan", roles: ["admin", "staff"], izin: "izin_pekerjaan_lihat", icon: MugenIcons.pekerjaan },
+    // lihat saja) checklist/riwayat miliknya sendiri (lihat pages/pekerjaan.js,
+    // role dibedakan DI DALAM file itu sendiri). PERMINTAAN Owner: label menu
+    // ini "Operasional Kru" (bukan "Pekerjaan") -- hash/key/izin TIDAK berubah.
+    { hash: "#/pekerjaan", label: "Operasional Kru", roles: ["admin", "staff"], izin: "izin_pekerjaan_lihat", icon: MugenIcons.pekerjaan },
     // BOOKING: Owner/Admin full access; Barber hanya lihat booking
     // miliknya sendiri (dibedakan DI DALAM booking.js sendiri lewat user.role).
     { hash: "#/booking", label: "Booking", roles: ["admin", "staff", "barber"], izin: "izin_booking_lihat",
