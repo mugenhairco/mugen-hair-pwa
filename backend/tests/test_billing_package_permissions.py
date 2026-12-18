@@ -59,6 +59,48 @@ def test_paket_lama_otomatis_akses_penuh_setelah_grandfather(app_client):
         assert not (aktif & kunci_absensi), f"paket {kode} seharusnya TIDAK punya akses Absensi"
 
 
+# ============================= FITUR Kru (OB): grandfather key BARU setelah Work #2 =============================
+
+def test_seed_grandfather_izin_pekerjaan_kru_assign_ke_semua_paket(app_client):
+    """BUGFIX: izin_pekerjaan_lihat/_kelola, izin_riwayat_pekerjaan_lihat,
+    izin_laporan_aktivitas_lihat baru ditambah ke permissions.PERMISSION_TREE
+    SETELAH migrasi_grandfather_package_permissions() di atas SUDAH PERNAH
+    jalan di database produksi (flag-nya sudah "1") -- TANPA
+    seed_grandfather_izin_pekerjaan_kru(), key BARU ini TIDAK PERNAH
+    ter-backfill ke paket yang sudah ada, bikin Owner/tenant lama 403
+    upgrade_required padahal fitur Kru bukan fitur berbayar baru. Simulasikan
+    kondisi "sebelum deploy ini" (flag seed-nya di-reset, key dicabut manual
+    dari SEMUA paket) lalu panggil ulang -- harus ter-assign kembali ke
+    SEMUA paket, SAMA seperti seed_grandfather_fitur_baru_digerbang()."""
+    kunci_kru = {"izin_pekerjaan_lihat", "izin_pekerjaan_kelola",
+                 "izin_riwayat_pekerjaan_lihat", "izin_laporan_aktivitas_lihat"}
+    for paket in billing_db.list_packages():
+        aktif = billing_db.get_package_permission_keys(paket["id"])
+        billing_db.set_package_permission_keys(paket["id"], aktif - kunci_kru)
+    billing_db.set_setting("billing_seed_izin_pekerjaan_kru_selesai", "0")
+
+    billing_db.seed_grandfather_izin_pekerjaan_kru()
+
+    for paket in billing_db.list_packages():
+        aktif = billing_db.get_package_permission_keys(paket["id"])
+        assert kunci_kru <= aktif, f"paket {paket['kode']} harus tetap punya akses Pekerjaan (grandfather)"
+
+
+def test_seed_grandfather_izin_pekerjaan_kru_tidak_mengembalikan_yang_dicabut_manual(app_client):
+    """Pola SAMA PERSIS seed_grandfather_fitur_baru_digerbang() -- flag
+    sekali-jalan supaya Super Admin mencabut izin_pekerjaan_lihat manual
+    lewat Dashboard TIDAK diam-diam dikembalikan tiap kali migrasi ini
+    dipanggil ulang (mis. restart server)."""
+    free = billing_db.get_package_by_kode("free")
+    aktif = billing_db.get_package_permission_keys(free["id"])
+    billing_db.set_package_permission_keys(free["id"], aktif - {"izin_pekerjaan_lihat", "izin_pekerjaan_kelola"})
+
+    billing_db.seed_grandfather_izin_pekerjaan_kru()  # flag sudah "1" (jalan saat app_client startup) -- early return
+
+    aktif_sesudah = billing_db.get_package_permission_keys(free["id"])
+    assert "izin_pekerjaan_lihat" not in aktif_sesudah
+
+
 def test_tenant_di_paket_lama_bisa_akses_menu_apa_pun(single_tenant):
     client, headers = single_tenant["client"], single_tenant["headers"]
     tenant_id = single_tenant["tenant_id"]

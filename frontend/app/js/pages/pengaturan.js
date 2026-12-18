@@ -908,11 +908,33 @@ const PagePengaturan = (() => {
       // login sama sekali, lihat karyawan_migrasi.py).
       const inputNomorWhatsapp = MugenUI.el("input", { type: "text", placeholder: "Contoh: 081234567890" });
 
+      // FITUR Kru (OB): jam kerja PER-INDIVIDU (PERMINTAAN Owner, TERPISAH
+      // dari jam operasional toko/jadwal shift Barber) -- HANYA tampil
+      // untuk jabatan 'kru' SAAT EDIT (karyawan baru belum punya barber_id
+      // yang bisa langsung disimpan jam kerjanya di form yang sama, lebih
+      // sederhana: simpan dulu, atur jam kerja lewat Edit sesudahnya).
+      const wrapJamKerja = MugenUI.el("div");
+      const inputJamMulai = MugenUI.el("input", { type: "time" });
+      const inputJamSelesai = MugenUI.el("input", { type: "time" });
+      const hintJamKerjaBaru = MugenUI.el("div", { class: "subtitle" },
+        "Simpan dulu karyawan ini, lalu atur jam kerja lewat tombol Edit.");
+      wrapJamKerja.appendChild(MugenUI.el("label", {}, "Jam Kerja (kosongkan kalau tidak terikat jadwal)"));
+      wrapJamKerja.appendChild(MugenUI.el("div", { class: "row" }, [inputJamMulai, inputJamSelesai]));
+
       function terapkanTampilanJabatan() {
         const barber = selJabatan.value === "barber";
+        const kru = selJabatan.value === "kru";
         wrapUangHarian.style.display = barber ? "" : "none";
         wrapGajiPerHari.style.display = barber ? "none" : "";
         wrapJabatanKustom.style.display = selJabatan.value === "__lainnya__" ? "" : "none";
+        wrapJamKerja.style.display = kru ? "" : "none";
+        wrapJamKerja.innerHTML = "";
+        wrapJamKerja.appendChild(MugenUI.el("label", {}, "Jam Kerja (kosongkan kalau tidak terikat jadwal)"));
+        if (editingId) {
+          wrapJamKerja.appendChild(MugenUI.el("div", { class: "row" }, [inputJamMulai, inputJamSelesai]));
+        } else {
+          wrapJamKerja.appendChild(hintJamKerjaBaru);
+        }
       }
       selJabatan.addEventListener("change", terapkanTampilanJabatan);
 
@@ -927,6 +949,7 @@ const PagePengaturan = (() => {
       formCard.appendChild(wrapJabatanKustom);
       formCard.appendChild(wrapUangHarian);
       formCard.appendChild(wrapGajiPerHari);
+      formCard.appendChild(wrapJamKerja);
       formCard.appendChild(MugenUI.el("label", {}, "Nomor WhatsApp (opsional)"));
       formCard.appendChild(inputNomorWhatsapp);
       formCard.appendChild(formError);
@@ -943,6 +966,8 @@ const PagePengaturan = (() => {
         wrapJabatanKustom.style.display = "none";
         inputUangHarian.value = "";
         inputGajiPerHari.value = "";
+        inputJamMulai.value = "";
+        inputJamSelesai.value = "";
         inputNomorWhatsapp.value = "";
         terapkanTampilanJabatan();
         formError.textContent = "";
@@ -983,6 +1008,17 @@ const PagePengaturan = (() => {
             jabatan: jabatanDikirim, gaji_per_hari: gajiPerHari,
             nomor_whatsapp: inputNomorWhatsapp.value.trim(),
           };
+          // FITUR Kru (OB): jam kerja HANYA dikirim saat Edit jabatan 'kru'
+          // (lihat terapkanTampilanJabatan()) -- kosongkan KEDUA field =
+          // lepas jadwal (hapus_penugasan-style, lihat routers/pengaturan.py).
+          if (editingId && jabatanDikirim === "kru") {
+            if (!inputJamMulai.value && !inputJamSelesai.value) {
+              body2.hapus_jadwal_kerja = true;
+            } else {
+              body2.jam_kerja_mulai = inputJamMulai.value;
+              body2.jam_kerja_selesai = inputJamSelesai.value;
+            }
+          }
           await MugenUI.withButtonLoading(btnSubmit, async () => {
             if (editingId) {
               await MugenApi.put(`/api/pengaturan/barber/${editingId}`, body2);
@@ -1091,6 +1127,8 @@ const PagePengaturan = (() => {
                       }
                       inputUangHarian.value = MugenUI.nilaiTampilAngka(r.uang_harian);
                       inputGajiPerHari.value = MugenUI.nilaiTampilAngka(r.gaji_per_hari);
+                      inputJamMulai.value = r.jam_kerja_mulai || "";
+                      inputJamSelesai.value = r.jam_kerja_selesai || "";
                       inputNomorWhatsapp.value = r.nomor_whatsapp || "";
                       terapkanTampilanJabatan();
                       formError.textContent = "";
@@ -1465,6 +1503,15 @@ const PagePengaturan = (() => {
 
       let barbers = [];
       try { barbers = await MugenApi.get("/api/input-data/barbers", { useCache: true }); } catch (e) { /* opsional */ }
+      // FITUR Kru (OB): daftar karyawan jabatan 'kru' untuk dikaitkan ke
+      // akun login role='staff' (Role "Kru (OB)", lihat selRole di bawah) --
+      // endpoint SENDIRI (bukan /api/input-data/karyawan, yang perlu
+      // izin_input_data_lihat) supaya Owner (SATU-SATUNYA yang bisa sampai
+      // ke cabang ini, lihat guard isStaffActor) selalu bisa memilihnya.
+      let kruList = [];
+      if (!isStaffActor) {
+        try { kruList = await MugenApi.get("/api/jobdesk/daftar-kru", { useCache: true }); } catch (e) { /* opsional */ }
+      }
 
       // REVISI Struktur Role: USER -> ROLE -> HAK AKSES. Role custom BUKAN
       // lagi "ditempelkan ke Admin" -- role custom adalah Role sungguhan,
@@ -1528,10 +1575,22 @@ const PagePengaturan = (() => {
       selBarberAkun.appendChild(MugenUI.el("option", { value: "" }, "-- pilih barber --"));
       for (const b of barbers) selBarberAkun.appendChild(MugenUI.el("option", { value: String(b.id) }, b.nama));
       const wrapBarberAkun = MugenUI.selectIcon(MugenIcons.karyawan, selBarberAkun);
-      wrapBarberAkun.style.display = isStaffActor ? "" : "none";
-      selRole.addEventListener("change", () => {
+
+      // FITUR Kru (OB): kalau Role yang dipilih adalah Role "Kru (OB)"
+      // (ber-izin_pekerjaan_lihat), tampilkan picker karyawan Kru -- SELAIN
+      // itu (Role Admin biasa) picker ini TIDAK tampil (akun staff BIASA
+      // tidak perlu/tidak boleh dikaitkan ke barber_id apapun).
+      const selKruAkun = MugenUI.el("select");
+      selKruAkun.appendChild(MugenUI.el("option", { value: "" }, "-- tidak dikaitkan ke Kru --"));
+      for (const k of kruList) selKruAkun.appendChild(MugenUI.el("option", { value: String(k.id) }, k.nama));
+      const wrapKruAkun = MugenUI.selectIcon(MugenIcons.karyawan, selKruAkun);
+
+      function _terapkanTampilanRole() {
         wrapBarberAkun.style.display = selRole.value === "barber" ? "" : "none";
-      });
+        wrapKruAkun.style.display = selRole.value.startsWith("staff:") ? "" : "none";
+      }
+      selRole.addEventListener("change", _terapkanTampilanRole);
+      _terapkanTampilanRole();
 
       const btnSubmit = MugenUI.el("button", { class: "btn-primary" }, "Tambah User");
       const formError = MugenUI.el("div", { class: "login-error" });
@@ -1554,6 +1613,8 @@ const PagePengaturan = (() => {
       }
       formCard.appendChild(MugenUI.el("label", {}, "Terhubung ke Barber (khusus role Barber)"));
       formCard.appendChild(wrapBarberAkun);
+      formCard.appendChild(MugenUI.el("label", {}, "Terhubung ke Karyawan Kru (khusus Role staff)"));
+      formCard.appendChild(wrapKruAkun);
       formCard.appendChild(formError);
       formCard.appendChild(MugenUI.el("div", { style: "margin-top:12px;" }, btnSubmit));
 
@@ -1568,13 +1629,15 @@ const PagePengaturan = (() => {
             username: inputUsername.value.trim(),
             password: inputPassword.value,
             role: dipilih.role,
-            barber_id: dipilih.role === "barber" ? Number(selBarberAkun.value) : null,
+            barber_id: dipilih.role === "barber" ? Number(selBarberAkun.value)
+              : (dipilih.role === "staff" && selKruAkun.value ? Number(selKruAkun.value) : null),
             email: inputEmail.value.trim(),
             custom_role_id: dipilih.custom_role_id,
           }));
           MugenUI.toast(inputEmail.value.trim() ? "User ditambahkan, email undangan terkirim." : "User ditambahkan.", "success");
-          inputUsername.value = ""; inputPassword.value = ""; inputEmail.value = "";
+          inputUsername.value = ""; inputPassword.value = ""; inputEmail.value = ""; selKruAkun.value = "";
           if (isStaffActor) { selBarberAkun.style.display = ""; } else { selRole.value = "admin"; selBarberAkun.style.display = "none"; }
+          _terapkanTampilanRole();
           loadList();
         } catch (e) {
           formError.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message;

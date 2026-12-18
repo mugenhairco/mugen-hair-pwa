@@ -69,6 +69,7 @@ from bonus_service_migrasi import migrasi_bonus_service
 from tampilan_migrasi import migrasi_tampilan
 from revisi_setting_migrasi import migrasi_revisi_setting
 from karyawan_migrasi import migrasi_karyawan
+from jobdesk_migrasi import migrasi_jobdesk
 from email_auth_migrasi import migrasi_email_auth
 from r2_storage_migrasi import migrasi_r2_storage
 from lokasi_user_migrasi import migrasi_lokasi_user  # FITUR Izin Lokasi APK Android: kolom users.lokasi_lat/lokasi_lng/lokasi_updated_at (idempotent)
@@ -98,7 +99,6 @@ import pos_db  # FITUR BARU Point of Sale (Kasir walk-in): tabel pos_transaksi/p
 import pos_draft_db  # FITUR BARU Draft POS (Kasir siapkan Barber+Customer lebih awal): tabel pos_draft (idempotent, berdiri sendiri)
 import superadmin_audit_db
 import attendance_db  # Modul BARU Absensi (GPS Check In/Out Geofencing): tabel attendance_settings/attendance_logs/attendance_audit_logs (idempotent, berdiri sendiri)
-import absen_mandiri_db  # FITUR BARU Absen Mandiri: kolom barbers.device_id_terikat/device_label_terikat/device_terikat_sejak (idempotent, device-lock Non-Barber tanpa login)
 import absensi_reminder_db  # FITUR Reminder Absensi via WhatsApp: tabel absensi_reminder_log (idempotent, berdiri sendiri)
 import uang_harian_dinamis_db  # FITUR Uang Harian Dinamis: tabel uang_harian_dinamis_settings, opt-in per tenant (idempotent)
 import push_db  # FITUR Notifikasi Push: tabel push_subscriptions (idempotent, berdiri sendiri)
@@ -118,7 +118,7 @@ from booking_slug_migrasi import migrasi_booking_slug  # FITUR URL Booking Publi
 from booking_gateway_migrasi import migrasi_booking_gateway  # Implementasi Payment Gateway & Riwayat Transaksi Multi-Tenant: tabel booking_payment_transactions/booking_payment_status_log (idempotent)
 from faspay_settlement_migrasi import migrasi_faspay_settlement  # Settlement Faspay per Terminal (Tenant): tabel faspay_settlements/faspay_settlement_items (idempotent)
 from snap_payment_migrasi import migrasi_snap_payment  # Migrasi Faspay SNAP Advance: tabel snap_payment_transactions/snap_payment_status_log TERPADU Booking+SaaS Billing (idempotent)
-from routers import auth_router, dashboard, input_data, rekap, pengeluaran, pengaturan, produk, booking, website, slip_gaji, kasbon, komisi, reimburse, izin_cuti, pemasukan, uang_kas, data_non_barber, manual_customer, pos, superadmin, branding, subscription, billing, billing_webhook, landing, tenant_registration, payment_gateway, booking_gateway_webhook, transaction_report, gateway_notification, attendance, uang_harian_dinamis, push, snap_advance, faspay_settlement, faspay_settlement_superadmin, cron_reminder, cron_purge_data, sales, absen_mandiri, live_chat, live_chat_baileys, cron_live_chat_purge, cron_pos_upload
+from routers import auth_router, dashboard, input_data, rekap, pengeluaran, pengaturan, produk, booking, website, slip_gaji, kasbon, komisi, reimburse, izin_cuti, pemasukan, uang_kas, data_non_barber, manual_customer, pos, superadmin, branding, subscription, billing, billing_webhook, landing, tenant_registration, payment_gateway, booking_gateway_webhook, transaction_report, gateway_notification, attendance, uang_harian_dinamis, push, snap_advance, faspay_settlement, faspay_settlement_superadmin, cron_reminder, cron_purge_data, sales, live_chat, live_chat_baileys, cron_live_chat_purge, cron_pos_upload, jobdesk
 
 # FITUR BARU Monitoring Error (Sentry, PERMINTAAN Owner): opt-in murni lewat
 # env var SENTRY_DSN -- kosong (default, belum diisi) -> sentry_sdk TIDAK
@@ -421,7 +421,7 @@ app.include_router(snap_advance.notification_router)
 app.include_router(faspay_settlement.router)
 app.include_router(faspay_settlement_superadmin.router)
 app.include_router(attendance.router)
-app.include_router(absen_mandiri.public_router)
+app.include_router(jobdesk.router)
 app.include_router(cron_reminder.router)
 app.include_router(cron_purge_data.router)
 app.include_router(sales.router)
@@ -540,7 +540,7 @@ async def on_startup():
         migrasi_user_roles()    # FITUR Role User Custom: kolom users.custom_role_id (idempotent)
         migrasi_revisi_setting()  # REVISI Setting: target Uang Harian bisa diatur + Harga Modal per-service (idempotent)
         migrasi_karyawan()      # Karyawan Non-Barber: kolom barbers.jabatan + barbers.gaji_per_hari (idempotent)
-        absen_mandiri_db.migrasi_absen_mandiri()  # FITUR BARU Absen Mandiri: kolom barbers.device_id_terikat/device_label_terikat/device_terikat_sejak (idempotent)
+        migrasi_jobdesk()       # FITUR Kru (OB): kolom barbers.jam_kerja_mulai/selesai + tabel jobdesk/jobdesk_completion (idempotent)
         migrasi_izin_cuti()     # REVISI Sistem Dinamis Cuti & Izin: kolom mode_kuota/kuota_izin_hari/kuota_gabungan_hari/periode_mulai_dasar/h_min_pengajuan_izin di izin_cuti_settings + tabel izin_cuti_saldo_awal (idempotent)
         migrasi_absensi_libur_sumber()  # Migrasi skema kolom absensi_libur.sumber (idempotent) -- dipakai Kuota Libur (Tandai Libur manual), lihat kuota_libur_db.py
         db.migrasi_transaksi_idempotency_key()  # Migrasi skema kolom transaksi.idempotency_key + unique index (idempotent) -- cegah Transaksi dobel dari "Kirim Ulang", lihat database.py
@@ -568,6 +568,7 @@ async def on_startup():
         billing_db.seed_fitur_dekoratif_marketing()  # diminta Owner: 5 kode dekoratif (Manajemen Bisnis/Barber/Layanan, Role & Hak Akses, Komisi & Gaji) -- MURNI tampilan kartu harga, TIDAK menggerbang apa pun -- assign bertahap per paket SEKALI SAJA (idempotent lewat flag settings, lihat docstring)
         billing_db.migrasi_grandfather_package_permissions()  # Work #2 (Superadmin Package Permission Tree): beri SEMUA paket yang sudah ada akses PENUH ke seluruh permissions.PERMISSION_TREE, SEKALI SAJA -- WAJIB jalan SEBELUM auth.py menegakkan gate ini, supaya tidak ada tenant yang tiba-tiba kehilangan akses (idempotent lewat flag settings, lihat docstring)
         billing_db.hapus_fitur_absorbed_ke_tree()  # Work #2: hapus permanen 5 kode dekoratif + absensi/whatsapp_reminder dari katalog fitur lama -- diganti sepenuhnya oleh Package Permission Tree di atas, SEKALI SAJA (idempotent lewat flag settings, lihat docstring)
+        billing_db.seed_grandfather_izin_pekerjaan_kru()  # FITUR Kru (OB): izin_pekerjaan_lihat/_kelola + izin_riwayat_pekerjaan_lihat + izin_laporan_aktivitas_lihat baru ditambah SETELAH migrasi_grandfather_package_permissions() di atas sudah pernah jalan -- assign ke SEMUA paket yang sudah ada SEKALI SAJA supaya tidak 403 upgrade_required padahal bukan fitur berbayar baru (idempotent lewat flag settings, lihat docstring)
         billing_db.migrasi_harga_pricing_v2()  # FITUR Landing Page & Pricing (paket 6 bulan): set harga bulanan + 6 bulan basic/pro/enterprise ke daftar harga resmi terbaru, SEKALI SAJA (idempotent lewat flag settings, lihat docstring)
         billing_db.migrasi_harga_tahunan_v1()  # FITUR Landing Page & Pricing (paket Tahunan): set harga_tahunan basic/pro/enterprise, SEKALI SAJA (idempotent lewat flag settings, lihat docstring)
         billing_invoice_db.init_billing_invoice_db()  # FONDASI Multi-Tenant Phase 4: tabel subscription_invoices + subscription_invoice_status_log (idempotent)

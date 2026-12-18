@@ -41,6 +41,8 @@ import booking_db  # noqa: E402
 import attendance_db  # noqa: E402
 import billing_db  # noqa: E402
 import subscription_db  # noqa: E402
+import jobdesk_db  # noqa: E402
+import user_roles_db  # noqa: E402
 
 
 # BUGFIX (CI E2E gagal sejak "on_event" dipindah ke "async def"): on_startup()
@@ -135,8 +137,25 @@ with database.get_conn() as conn:
         (_kemarin_iso,),
     )
 
+# FITUR Kru (OB): akun staff+barber_id dikaitkan ke Role custom "Kru (OB)"
+# ber-izin_pekerjaan_lihat/izin_riwayat_pekerjaan_lihat/izin_laporan_
+# aktivitas_lihat/izin_absensi_lihat -- dipakai e2e/kru.spec.js. Sengaja
+# TANPA jam_kerja_mulai/selesai (tidak diset) supaya Check In/Out tidak
+# terikat jendela waktu tambahan apa pun di luar pengaturan absensi toko
+# di atas (sudah dibuka lebar 00:00-23:59).
+KRU_BARBER_ID = database.add_barber("E2E Kru", jabatan="kru", tenant_id=TENANT_ID)
+KRU_ROLE_ID = user_roles_db.create_role(TENANT_ID, "Kru (OB)")["id"]
+user_roles_db.set_role_permission_keys(KRU_ROLE_ID, {
+    "izin_pekerjaan_lihat", "izin_riwayat_pekerjaan_lihat",
+    "izin_laporan_aktivitas_lihat", "izin_absensi_lihat",
+})
+auth_db.tambah_user("e2ekru", "e2epassword123", role="staff", barber_id=KRU_BARBER_ID,
+                     tenant_id=TENANT_ID, custom_role_id=KRU_ROLE_ID)
+jobdesk_db.tambah_jobdesk("Menyapu area barbershop", tenant_id=TENANT_ID, barber_id=KRU_BARBER_ID)
+jobdesk_db.tambah_jobdesk("Mengepel lantai", tenant_id=TENANT_ID, barber_id=KRU_BARBER_ID)
+
 print(f"[e2e_server] Seed selesai -- tenant_id={TENANT_ID} barber_id={BARBER_ID} "
-      f"service_id={SERVICE_ID} db={TEST_DB}", flush=True)
+      f"service_id={SERVICE_ID} kru_barber_id={KRU_BARBER_ID} db={TEST_DB}", flush=True)
 
 import uvicorn  # noqa: E402
 

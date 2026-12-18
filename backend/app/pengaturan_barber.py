@@ -91,10 +91,17 @@ def tambah_barber_validated(nama: str, is_rafiq: bool = False, uang_harian: int 
         raise ValueError(f"Nama karyawan '{nama.strip()}' sudah dipakai.")
 
 
+def _jam_valid(jam: str) -> bool:
+    import re
+    return bool(re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", jam or ""))
+
+
 def update_barber_validated(barber_id: int, nama: str = None, is_rafiq: bool = None, aktif: bool = None,
                              uang_harian: int = None, jabatan: str = None, gaji_per_hari: int = None,
-                             nomor_whatsapp: str = None):
-    if db.get_barber(barber_id) is None:
+                             nomor_whatsapp: str = None, jam_kerja_mulai: str = None,
+                             jam_kerja_selesai: str = None, hapus_jadwal_kerja: bool = False):
+    barber = db.get_barber(barber_id)
+    if barber is None:
         raise ValueError("Karyawan tidak ditemukan.")
     if nama is not None and not nama.strip():
         raise ValueError("Nama karyawan tidak boleh kosong.")
@@ -106,8 +113,21 @@ def update_barber_validated(barber_id: int, nama: str = None, is_rafiq: bool = N
         raise ValueError("Uang harian tidak boleh negatif.")
     if gaji_per_hari is not None and gaji_per_hari < 0:
         raise ValueError("Gaji per hari tidak boleh negatif.")
+    # FITUR Kru (OB): jam kerja PER-INDIVIDU (PERMINTAAN Owner, TERPISAH
+    # dari jam operasional toko/jadwal shift Barber) -- hanya relevan untuk
+    # jabatan 'kru', tapi divalidasi di sini apa adanya (bukan Owner yang
+    # salah pilih jabatan jadi tanggung jawab endpoint pemanggil).
+    if not hapus_jadwal_kerja and (jam_kerja_mulai is not None or jam_kerja_selesai is not None):
+        mulai = jam_kerja_mulai if jam_kerja_mulai is not None else barber.get("jam_kerja_mulai")
+        selesai = jam_kerja_selesai if jam_kerja_selesai is not None else barber.get("jam_kerja_selesai")
+        if not _jam_valid(mulai) or not _jam_valid(selesai):
+            raise ValueError("Jam kerja harus format HH:MM.")
+        if mulai >= selesai:
+            raise ValueError("Jam mulai kerja harus lebih awal dari jam selesai kerja.")
     try:
         db.update_barber(barber_id, nama=nama, is_rafiq=is_rafiq, aktif=aktif, uang_harian=uang_harian,
-                          jabatan=jabatan, gaji_per_hari=gaji_per_hari, nomor_whatsapp=nomor_whatsapp)
+                          jabatan=jabatan, gaji_per_hari=gaji_per_hari, nomor_whatsapp=nomor_whatsapp,
+                          jam_kerja_mulai=jam_kerja_mulai, jam_kerja_selesai=jam_kerja_selesai,
+                          hapus_jadwal_kerja=hapus_jadwal_kerja)
     except IntegrityError:
         raise ValueError(f"Nama karyawan '{(nama or '').strip()}' sudah dipakai.")

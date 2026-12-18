@@ -538,7 +538,8 @@ def add_barber(nama: str, is_rafiq: bool = False, uang_harian: int = 0,
 
 def update_barber(barber_id: int, nama: str = None, is_rafiq: bool = None, aktif: bool = None,
                    uang_harian: int = None, jabatan: str = None, gaji_per_hari: int = None,
-                   nomor_whatsapp: str = None):
+                   nomor_whatsapp: str = None, jam_kerja_mulai: str = None, jam_kerja_selesai: str = None,
+                   hapus_jadwal_kerja: bool = False):
     fields, values = [], []
     if nama is not None:
         fields.append("nama = ?"); values.append(nama.strip())
@@ -554,6 +555,18 @@ def update_barber(barber_id: int, nama: str = None, is_rafiq: bool = None, aktif
         fields.append("gaji_per_hari = ?"); values.append(int(gaji_per_hari))
     if nomor_whatsapp is not None:
         fields.append("nomor_whatsapp = ?"); values.append(nomor_whatsapp.strip() or None)
+    # FITUR Kru (OB): jam kerja per-individu -- `hapus_jadwal_kerja=True`
+    # mengosongkan KEDUA kolom ke NULL (beda dari None di parameter biasa,
+    # yang berarti "tidak diubah", pola sama seperti jobdesk_db.py::
+    # update_jobdesk(hapus_penugasan=...)).
+    if hapus_jadwal_kerja:
+        fields.append("jam_kerja_mulai = ?"); values.append(None)
+        fields.append("jam_kerja_selesai = ?"); values.append(None)
+    else:
+        if jam_kerja_mulai is not None:
+            fields.append("jam_kerja_mulai = ?"); values.append(jam_kerja_mulai)
+        if jam_kerja_selesai is not None:
+            fields.append("jam_kerja_selesai = ?"); values.append(jam_kerja_selesai)
     if not fields:
         return
     values.append(barber_id)

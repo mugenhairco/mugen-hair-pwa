@@ -257,6 +257,34 @@ def require_barber(user: dict = Depends(get_current_user)) -> dict:
     return user
 
 
+def require_barber_atau_kru(user: dict = Depends(get_current_user)) -> dict:
+    """Dipakai endpoint self-service Absensi (Check In/Out/riwayat/status
+    hari ini) yang SEKARANG dipakai BERSAMA oleh role='barber' (lama) DAN
+    akun Kru (role='staff' + barber_id terhubung, lihat require_kru di
+    bawah) -- keduanya self-scoped lewat user['barber_id'] masing-masing
+    di badan endpoint, jadi aman digabung satu dependency tanpa permission
+    tambahan (SAMA PERSIS alasan require_barber tidak butuh permission)."""
+    if user["role"] == "barber":
+        return user
+    if user["role"] == "staff" and user.get("barber_id") is not None:
+        return user
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Khusus akun Barber atau Kru.")
+
+
+def require_kru(user: dict = Depends(get_current_user)) -> dict:
+    """FITUR Kru (OB): akun login role='staff' (Role custom "Kru (OB)",
+    lihat permissions.py izin_pekerjaan_lihat) yang TERHUBUNG ke baris
+    `barbers` (jabatan='kru') lewat users.barber_id -- dipakai endpoint
+    self-service Kru sendiri (check-in/out, checklist Pekerjaan, riwayat,
+    laporan aktivitas milik sendiri). SENGAJA BUKAN require_barber (yang
+    hanya menerima role=='barber' persis) -- Kru tetap role='staff' supaya
+    akses menu lain (POS/Keuangan/Booking/Setting) tetap diatur permission
+    biasa (require_permission), bukan jalur khusus baru."""
+    if user["role"] != "staff" or user.get("barber_id") is None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Khusus akun Kru.")
+    return user
+
+
 def require_superadmin(user: dict = Depends(get_current_user)) -> dict:
     """FONDASI Multi-Tenant Phase 2.1: Super Admin Dashboard -- akun
     `role='superadmin'` (selalu `tenant_id=None`, lihat auth_db.tambah_user())

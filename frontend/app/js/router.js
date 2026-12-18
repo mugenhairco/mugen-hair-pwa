@@ -45,14 +45,6 @@ const MugenRouter = (() => {
     return p === "/book" || p.startsWith("/book/") || p === "/app/book" || p.startsWith("/app/book/");
   }
 
-  // FITUR BARU Absen Mandiri (Check In/Out tanpa login untuk karyawan Non-
-  // Barber): pola SAMA PERSIS pathAdalahHalamanBook() di atas -- lihat
-  // render.yaml routes untuk "/absen"/"/app/absen".
-  function pathAdalahHalamanAbsen() {
-    const p = location.pathname;
-    return p === "/absen" || p.startsWith("/absen/") || p === "/app/absen" || p.startsWith("/app/absen/");
-  }
-
   function _simpanScrollLama() {
     const contentLama = document.getElementById("content");
     if (contentLama && _lastHash) _scrollPos.set(_lastHash, contentLama.scrollTop);
@@ -300,7 +292,7 @@ const MugenRouter = (() => {
     return main;
   }
 
-  function resolveDashboardPage(user) {
+  async function resolveDashboardPage(user) {
     // REVISI Hak Akses Admin: 'staff' (Admin) melihat versi Dashboard Owner
     // yang sudah difilter kartunya oleh backend sesuai hak akses yang
     // diatur Owner (lihat routers/dashboard.py::_filter_dashboard_untuk_staff)
@@ -309,6 +301,30 @@ const MugenRouter = (() => {
     // objek Page-nya lagi) -- dashboard_owner.js/dashboard_barber.js
     // sekarang dimuat DINAMIS lewat _renderLazy(), lihat pemanggilnya di
     // handle().
+    // FITUR Kru (OB): akun staff+barber_id dengan izin_pekerjaan_lihat TAPI
+    // TANPA izin_pekerjaan_kelola (= genuinely Kru, bukan Admin biasa yang
+    // kebetulan juga diberi akses Pekerjaan) dapat dashboard sendiri --
+    // Dashboard Owner (kartu omzet/komisi dll) jelas tidak relevan buat Kru.
+    // BUGFIX: fungsi ini SEBELUMNYA memakai MugenMenuAccess.hasSync() (fail-
+    // open ke true SEBELUM cache izin terisi, lihat menu_access.js) --
+    // tepat setelah login (navigasi PERTAMA ke #/dashboard, cache MASIH
+    // kosong), KEDUA syarat di bawah jadi true && !true = FALSE, Kru selalu
+    // jatuh ke cabang PageDashboardOwner yang lalu menolaknya sendiri
+    // ("Anda tidak memiliki akses ke menu ini.", lihat dashboard_owner.js::
+    // MugenMenuAccess.get("dashboard")) -- Kru TIDAK PERNAH sungguhan
+    // melihat dashboard sendiri. Sekarang fungsi ini async + memakai has()
+    // (menunggu cache ASLI, bukan fail-open) -- pemanggil (handle() di
+    // bawah) sudah menerima renderResult berupa Promise (lihat
+    // `Promise.resolve(renderResult).then(...)` di akhir handle()).
+    if (user.role === "staff") {
+      const [bolehLihatPekerjaan, bolehKelolaPekerjaan] = await Promise.all([
+        MugenMenuAccess.has("izin_pekerjaan_lihat"),
+        MugenMenuAccess.has("izin_pekerjaan_kelola"),
+      ]);
+      if (bolehLihatPekerjaan && !bolehKelolaPekerjaan) {
+        return { globalName: "PageDashboardKru", src: "js/pages/dashboard_kru.js" };
+      }
+    }
     return (user.role === "admin" || user.role === "staff")
       ? { globalName: "PageDashboardOwner", src: "js/pages/dashboard_owner.js" }
       : { globalName: "PageDashboardBarber", src: "js/pages/dashboard_barber.js" };
@@ -387,24 +403,6 @@ const MugenRouter = (() => {
       appRoot.appendChild(MugenUI.el("div", { style: "display:flex;justify-content:center;padding:48px 0;" }, MugenUI.loadingRing(72).el));
       MugenPageLoader.ensure("PageBookPublic", "js/pages/book_public.js")
         .then(() => { appRoot.innerHTML = ""; PageBookPublic.render(appRoot); })
-        .catch((err) => {
-          appRoot.innerHTML = "";
-          appRoot.appendChild(MugenUI.errorState("Gagal memuat halaman. Cek koneksi internet Anda, lalu muat ulang halaman."));
-          console.error(err);
-        });
-      return;
-    }
-
-    // FITUR BARU Absen Mandiri (Check In/Out tanpa login untuk karyawan Non-
-    // Barber: Kasir/OB/Kru/dst) -- pola SAMA PERSIS blok "/book" di atas
-    // (Dark Mode dipaksa Light, guard hash sama, lazy-load page module).
-    if (pathAdalahHalamanAbsen() || hash === "#/absen" || hash.startsWith("#/absen/") || hash.startsWith("#/absen?")) {
-      MugenTheme.forceLight();
-      if (hash === hashSebelumnya) return;
-      appRoot.innerHTML = "";
-      appRoot.appendChild(MugenUI.el("div", { style: "display:flex;justify-content:center;padding:48px 0;" }, MugenUI.loadingRing(72).el));
-      MugenPageLoader.ensure("PageAbsenMandiri", "js/pages/absen_mandiri.js")
-        .then(() => { appRoot.innerHTML = ""; PageAbsenMandiri.render(appRoot); })
         .catch((err) => {
           appRoot.innerHTML = "";
           appRoot.appendChild(MugenUI.errorState("Gagal memuat halaman. Cek koneksi internet Anda, lalu muat ulang halaman."));
@@ -579,7 +577,7 @@ const MugenRouter = (() => {
     }
 
     if (hash.startsWith("#/dashboard")) {
-      { const dp = resolveDashboardPage(user); renderResult = _renderLazy(content, dp.globalName, dp.src); }
+      renderResult = resolveDashboardPage(user).then((dp) => _renderLazy(content, dp.globalName, dp.src));
     } else if (hash.startsWith("#/input-data")) {
       // REVISI: khusus Owner/Admin (Barber tidak lagi mengakses Input Data).
       // REVISI Hak Akses Admin (kedua): 'staff' (Admin) sekarang akses PENUH
@@ -647,6 +645,12 @@ const MugenRouter = (() => {
       // sidebar TETAP tampil, diredupkan + ikon gembok (bukan disembunyikan
       // -- lihat nav.js::_terkunciFitur()).
       renderResult = _renderLazy(content, "PageAbsensi", "js/pages/absensi.js");
+    } else if (hash.startsWith("#/pekerjaan")) {
+      // FITUR Kru (OB): checklist Jobdesk -- pola akses SAMA PERSIS
+      // absensi.js di atas (self-service Kru vs kelola Owner/Admin,
+      // dibedakan DI DALAM pekerjaan.js lewat user.role + izin_pekerjaan_
+      // kelola). Perlindungan sebenarnya tetap di backend (routers/jobdesk.py).
+      renderResult = _renderLazy(content, "PagePekerjaan", "js/pages/pekerjaan.js");
     } else if (hash.startsWith("#/keuangan/pemasukan")) {
       // Modul Keuangan (Fase 1): data operasional TOKO, Owner/'staff' akses
       // PENUH tanpa sistem izin, Barber tidak ada akses -- pola sama

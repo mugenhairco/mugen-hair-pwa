@@ -893,25 +893,23 @@ def _validasi_koordinat(latitude, longitude, accuracy):
     return latitude, longitude
 
 
-def validasi_checkin(tenant_id: int, barber_id: int, latitude, longitude, accuracy=None, device_id: str = None):
+def validasi_checkin(tenant_id: int, barber_id: int, latitude, longitude, accuracy=None):
     """Return (settings, jarak_meter, status_ketepatan) kalau valid, raise
-    ValueError (pesan siap ditampilkan ke Barber) kalau tidak.
+    ValueError (pesan siap ditampilkan ke user) kalau tidak.
 
-    FITUR BARU Absen Mandiri (keputusan Owner): karyawan Non-Barber (jabatan
-    != 'barber', Check In/Out TANPA LOGIN lewat halaman publik /absen, lihat
-    routers/absen_mandiri.py) TIDAK terikat jendela waktu jam_masuk/
-    jam_pulang/toleransi sama sekali (tidak punya jam operasional) -- radius
-    GPS TETAP berlaku sama seperti Barber. `device_id` (opsional, HANYA
-    dikirim jalur Absen Mandiri) dicek lewat absen_mandiri_db.cek_device_lock()
-    supaya device yang belum terdaftar untuk karyawan ini ditolak (anti
-    "titip absen")."""
+    Non-Barber TANPA jadwal kerja pribadi (jabatan kasir/ob, atau kru yang
+    jam_kerja_mulai/selesai-nya belum diisi Owner) TIDAK terikat jendela
+    waktu sama sekali -- radius GPS TETAP berlaku untuk semua jabatan.
+    Kru YANG SUDAH diberi jam_kerja_mulai/jam_kerja_selesai (PERMINTAAN
+    Owner: jadwal kerja Kru per-individu, TERPISAH dari jam operasional
+    toko/jadwal Barber) terikat jendela waktunya SENDIRI, bukan jam_masuk/
+    jam_pulang toko -- lihat cabang `is_kru_berjadwal` di bawah."""
     barber = get_barber(barber_id)
     if barber is None or (tenant_id is not None and barber["tenant_id"] != tenant_id):
         raise ValueError("Barber tidak ditemukan.")
-    is_barber = (barber.get("jabatan") or "barber") == "barber"
-    if not is_barber:
-        import absen_mandiri_db
-        absen_mandiri_db.cek_device_lock(barber, device_id)
+    jabatan = barber.get("jabatan") or "barber"
+    is_barber = jabatan == "barber"
+    is_kru_berjadwal = jabatan == "kru" and barber.get("jam_kerja_mulai") and barber.get("jam_kerja_selesai")
     settings = get_settings(tenant_id)
     if settings.get("lokasi_latitude") is None or settings.get("lokasi_longitude") is None:
         raise ValueError("Lokasi Toko belum diatur Owner. Hubungi Owner untuk mengatur Pengaturan Absensi.")
@@ -923,6 +921,7 @@ def validasi_checkin(tenant_id: int, barber_id: int, latitude, longitude, accura
 
     sekarang = _sekarang_wib()
     tanggal = sekarang.strftime("%Y-%m-%d")
+    jam_masuk_pribadi_dt = None
     if is_barber:
         jam_masuk_dt = _gabung_jam(tanggal, settings["jam_masuk"])
         # FITUR Toleransi Absen Lebih Awal (feedback Owner): jam_masuk_dt TETAP
@@ -938,6 +937,13 @@ def validasi_checkin(tenant_id: int, barber_id: int, latitude, longitude, accura
         jam_pulang_dt = _gabung_jam(tanggal, settings["jam_pulang"])
         if sekarang >= jam_pulang_dt:
             raise ValueError("Sudah melewati jam pulang. Tidak bisa Check In lagi hari ini.")
+    elif is_kru_berjadwal:
+        jam_masuk_pribadi_dt = _gabung_jam(tanggal, barber["jam_kerja_mulai"])
+        jam_pulang_pribadi_dt = _gabung_jam(tanggal, barber["jam_kerja_selesai"])
+        if sekarang < jam_masuk_pribadi_dt:
+            raise ValueError(f"Belum waktunya Check In (jadwal kerja Anda mulai jam {barber['jam_kerja_mulai']}).")
+        if sekarang >= jam_pulang_pribadi_dt:
+            raise ValueError("Sudah melewati jadwal jam kerja Anda. Tidak bisa Check In lagi hari ini.")
 
     jarak = haversine_meter(latitude, longitude, settings["lokasi_latitude"], settings["lokasi_longitude"])
     if jarak > settings["radius_meter"]:
@@ -947,21 +953,20 @@ def validasi_checkin(tenant_id: int, barber_id: int, latitude, longitude, accura
     if is_barber:
         batas_toleransi_dt = _gabung_jam(tanggal, settings["jam_masuk"]) + timedelta(minutes=settings["toleransi_menit"])
         status_ketepatan = "terlambat" if sekarang > batas_toleransi_dt else "tepat_waktu"
+    elif is_kru_berjadwal:
+        status_ketepatan = "terlambat" if sekarang > jam_masuk_pribadi_dt else "tepat_waktu"
     else:
-        # Non-Barber: tanpa jam operasional -> tanpa klasifikasi tepat
-        # waktu/terlambat (lihat _menit_terlambat_baris(), yang hanya
+        # Non-Barber tanpa jadwal: tanpa jam operasional -> tanpa klasifikasi
+        # tepat waktu/terlambat (lihat _menit_terlambat_baris(), yang hanya
         # menganggap "terlambat" sebagai keterlambatan).
         status_ketepatan = None
     return settings, jarak, status_ketepatan
 
 
-def validasi_checkout(tenant_id: int, barber_id: int, latitude, longitude, accuracy=None, device_id: str = None):
+def validasi_checkout(tenant_id: int, barber_id: int, latitude, longitude, accuracy=None):
     barber = get_barber(barber_id)
     if barber is None or (tenant_id is not None and barber["tenant_id"] != tenant_id):
         raise ValueError("Barber tidak ditemukan.")
-    if (barber.get("jabatan") or "barber") != "barber":
-        import absen_mandiri_db
-        absen_mandiri_db.cek_device_lock(barber, device_id)
     settings = get_settings(tenant_id)
     latitude, longitude = _validasi_koordinat(latitude, longitude, accuracy)
 
@@ -987,13 +992,8 @@ def validasi_checkout(tenant_id: int, barber_id: int, latitude, longitude, accur
 
 
 def check_in(tenant_id: int, barber_id: int, latitude, longitude, accuracy=None, speed=None,
-             heading=None, browser: str = None, device: str = None, ip_address: str = None,
-             device_id: str = None, sumber: str = None) -> dict:
-    """`device_id`/`sumber` HANYA diisi jalur Absen Mandiri (Check In TANPA
-    LOGIN, lihat routers/absen_mandiri.py) -- None/kosong untuk Check In
-    Barber biasa lewat akun login, perilaku lama 100% tidak berubah."""
-    settings, jarak, status_ketepatan = validasi_checkin(
-        tenant_id, barber_id, latitude, longitude, accuracy, device_id=device_id)
+             heading=None, browser: str = None, device: str = None, ip_address: str = None) -> dict:
+    settings, jarak, status_ketepatan = validasi_checkin(tenant_id, barber_id, latitude, longitude, accuracy)
     sekarang = _sekarang_wib()
     now_iso = sekarang.isoformat(timespec="seconds")
     with get_conn() as conn:
@@ -1011,11 +1011,11 @@ def check_in(tenant_id: int, barber_id: int, latitude, longitude, accuracy=None,
             """INSERT INTO attendance_logs
                    (barber_id, tanggal, check_in_at, check_in_latitude, check_in_longitude, check_in_accuracy,
                     check_in_speed, check_in_heading, check_in_jarak_meter, check_in_status, check_in_browser,
-                    check_in_device, check_in_ip, created_at, tenant_id, sumber)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    check_in_device, check_in_ip, created_at, tenant_id)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(barber_id, tanggal) DO NOTHING""",
             (barber_id, sekarang.strftime("%Y-%m-%d"), now_iso, latitude, longitude, accuracy, speed, heading,
-             jarak, status_ketepatan, browser, device, ip_address, now_iso, tenant_id, sumber),
+             jarak, status_ketepatan, browser, device, ip_address, now_iso, tenant_id),
         )
         gagal_race = cur.rowcount == 0
     # catat_audit() dipanggil SETELAH blok `with` di atas selesai (commit +
@@ -1051,22 +1051,12 @@ def check_in(tenant_id: int, barber_id: int, latitude, longitude, accuracy=None,
         )
     catat_audit(barber_id, "check_in", True, latitude=latitude, longitude=longitude, accuracy=accuracy,
                 browser=browser, device=device, ip_address=ip_address, tenant_id=tenant_id)
-    # FITUR BARU Absen Mandiri: ikat device_id ke karyawan ini pada Check In
-    # PERTAMA yang berhasil (sekali saja -- lihat absen_mandiri_db.
-    # ikat_device_jika_belum()). Tidak berpengaruh apa pun untuk Check In
-    # Barber biasa (device_id selalu None di jalur itu).
-    if device_id:
-        import absen_mandiri_db
-        absen_mandiri_db.ikat_device_jika_belum(barber_id, device_id, device)
     return _lengkapi(get_log_hari_ini(barber_id, tenant_id), settings)
 
 
 def check_out(tenant_id: int, barber_id: int, latitude, longitude, accuracy=None, speed=None,
-              heading=None, browser: str = None, device: str = None, ip_address: str = None,
-              device_id: str = None) -> dict:
-    """`device_id` HANYA diisi jalur Absen Mandiri -- lihat check_in()."""
-    settings, existing, jarak = validasi_checkout(tenant_id, barber_id, latitude, longitude, accuracy,
-                                                   device_id=device_id)
+              heading=None, browser: str = None, device: str = None, ip_address: str = None) -> dict:
+    settings, existing, jarak = validasi_checkout(tenant_id, barber_id, latitude, longitude, accuracy)
     sekarang = _sekarang_wib()
     now_iso = sekarang.isoformat(timespec="seconds")
     check_in_at = datetime.fromisoformat(existing["check_in_at"])
