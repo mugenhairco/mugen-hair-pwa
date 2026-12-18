@@ -31,6 +31,9 @@ const MugenIcons = (() => {
     liveChat: `<svg ${S}><path d="M4 4.5h16v11H8.5L4 19.5z"/><path d="M8 9h8"/><path d="M8 12.5h5"/></svg>`,
     billing: `<svg ${S}><rect x="2.5" y="5" width="19" height="14" rx="2.2"/><path d="M2.5 10h19"/><path d="M6 15h4"/></svg>`,
     setting: `<svg ${S}><circle cx="12" cy="12" r="3"/><path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.4-2-3.4-2.3.8a7.6 7.6 0 0 0-2.6-1.5L14 2.5h-4l-.5 2.5a7.6 7.6 0 0 0-2.6 1.5l-2.3-.8-2 3.4 2 1.4a7.6 7.6 0 0 0 0 3l-2 1.4 2 3.4 2.3-.8a7.6 7.6 0 0 0 2.6 1.5l.5 2.5h4l.5-2.5a7.6 7.6 0 0 0 2.6-1.5l2.3.8 2-3.4z"/></svg>`,
+    // FITUR Kru (OB): ikon checklist (clipboard + centang) untuk menu
+    // "Pekerjaan".
+    pekerjaan: `<svg ${S}><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3.5h6v2H9z"/><path d="M8.5 12.5l2 2 4-4.2"/></svg>`,
 
     // ---- Kartu statistik Dashboard ----
     service: `<svg ${S}><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.3 7.8 19 19"/><path d="M19 5 8.3 16.2"/></svg>`,

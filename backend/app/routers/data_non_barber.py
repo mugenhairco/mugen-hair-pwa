@@ -16,6 +16,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 import data_non_barber_db
+import database as db
+import jobdesk_db
 from auth import require_permission
 
 router = APIRouter(prefix="/api/data-non-barber", tags=["data-non-barber"])
@@ -58,6 +60,23 @@ def list_data_non_barber(barber_id: int = None, tahun: int = None, bulan: int = 
                           user: dict = Depends(require_permission("izin_data_non_barber_kelola"))):
     return data_non_barber_db.get_data_non_barber_list(barber_id=barber_id, tahun=tahun, bulan=bulan,
                                                          tenant_id=user["tenant_id"])
+
+
+@router.get("/hitung-hari-kru")
+def hitung_hari_kru(barber_id: int, tanggal_mulai: str, tanggal_selesai: str,
+                     user: dict = Depends(require_permission("izin_data_non_barber_kelola"))):
+    """FITUR Kru (OB), payroll otomatis (PERMINTAAN Owner): hitung "hari
+    masuk" dari data Absensi SUNGGUHAN (check-in DAN check-out lengkap,
+    lihat jobdesk_db.hitung_hari_valid_payroll()) -- murni ANGKA SARAN,
+    Owner TETAP yang mengisi/mengonfirmasi form Input Data Non-Barber di
+    bawah (data_non_barber TIDAK diisi otomatis tanpa sepengetahuan Owner).
+    Kasir/OB TIDAK punya absensi (tidak login) -- selalu 0 untuk jabatan
+    selain 'kru', Owner tetap mengisi manual seperti sekarang."""
+    barber = db.get_barber(barber_id)
+    if barber is None or barber.get("tenant_id") != user["tenant_id"]:
+        raise HTTPException(status_code=404, detail="Karyawan tidak ditemukan.")
+    jumlah = jobdesk_db.hitung_hari_valid_payroll(barber_id, user["tenant_id"], tanggal_mulai, tanggal_selesai)
+    return {"hari_masuk": jumlah}
 
 
 @router.post("")

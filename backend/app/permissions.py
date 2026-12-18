@@ -154,6 +154,16 @@ PERMISSION_TREE = {
     "izin_cuti_karyawan": ("Setujui / Tolak Pengajuan", "izin_cuti_karyawan_lihat"),
     "izin_cuti_karyawan_hapus": ("Hapus / Batalkan Pengajuan", "izin_cuti_karyawan"),
 
+    # ---- FITUR Kru (OB): Pekerjaan (checklist harian) ----
+    # Role "Kru (OB)" (akun login role='staff' + Role custom) HANYA punya
+    # izin_pekerjaan_lihat (checklist milik sendiri, lihat dashboard_kru.js/
+    # jobdesk_db.py) -- izin_pekerjaan_kelola KHUSUS Owner/Admin (CRUD
+    # master jobdesk + penugasan ke Kru + lihat checklist SEMUA Kru).
+    "izin_pekerjaan_lihat": ("Pekerjaan", None),
+    "izin_pekerjaan_kelola": ("Kelola Daftar Pekerjaan & Penugasan Kru", "izin_pekerjaan_lihat"),
+    "izin_riwayat_pekerjaan_lihat": ("Riwayat Pekerjaan", None),
+    "izin_laporan_aktivitas_lihat": ("Laporan Aktivitas", None),
+
     # ---- Booking ----
     "izin_booking_lihat": ("Booking", None),
     "izin_booking_list": ("Booking List", "izin_booking_lihat"),

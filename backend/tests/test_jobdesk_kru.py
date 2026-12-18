@@ -1,0 +1,280 @@
+"""test_jobdesk_kru.py — FITUR Kru (OB): role login (staff + Role custom
+"Kru (OB)"), checklist Jobdesk (dinamis, ditugaskan per-Kru), self-service
+Absensi (reuse endpoint Barber lewat auth.require_barber_atau_kru), jadwal
+kerja per-individu (jam_kerja_mulai/selesai, TERPISAH dari jam operasional
+toko/jadwal shift Barber), dan koreksi absensi self-submit.
+"""
+
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+import auth_db
+import database as db
+import jobdesk_db
+import user_roles_db
+
+WIB = ZoneInfo("Asia/Jakarta")
+
+TOKO_LAT, TOKO_LNG = -6.175392, 106.827153
+DEKAT_LAT, DEKAT_LNG = -6.175800, 106.827153  # ~45 meter dari toko
+
+
+def _buat_role_kru(tenant_id, izin=("izin_pekerjaan_lihat", "izin_riwayat_pekerjaan_lihat",
+                                      "izin_laporan_aktivitas_lihat", "izin_absensi_lihat")):
+    role = user_roles_db.create_role(tenant_id, "Kru (OB)")
+    user_roles_db.set_role_permission_keys(role["id"], set(izin))
+    return role["id"]
+
+
+def _buat_kru_dan_login(client, tenant_id, nama="Kru Test", username="kru1", password="password123",
+                         izin=("izin_pekerjaan_lihat",)):
+    barber_id = db.add_barber(nama, jabatan="kru", tenant_id=tenant_id)
+    role_id = _buat_role_kru(tenant_id, izin=izin)
+    auth_db.tambah_user(username, password, role="staff", barber_id=barber_id,
+                         tenant_id=tenant_id, custom_role_id=role_id)
+    r = client.post("/api/auth/login", json={"username": username, "password": password})
+    assert r.status_code == 200, r.text
+    headers = {"Authorization": f"Bearer {r.json()['token']}"}
+    return barber_id, headers
+
+
+def _atur_lokasi_toko(tenant_id):
+    import attendance_db
+    attendance_db.set_settings(tenant_id, jam_masuk="09:00", toleransi_menit=15, jam_pulang="20:00",
+                                radius_meter=500, lokasi_nama="Toko Test",
+                                lokasi_latitude=TOKO_LAT, lokasi_longitude=TOKO_LNG)
+
+
+# ============================= Owner: CRUD jobdesk =============================
+
+def test_owner_crud_jobdesk(single_tenant):
+    client, headers = single_tenant["client"], single_tenant["headers"]
+    tenant_id = single_tenant["tenant_id"]
+    barber_id = db.add_barber("Kru A", jabatan="kru", tenant_id=tenant_id)
+
+    r = client.post("/api/jobdesk", json={"nama": "Menyapu area barbershop", "barber_id": barber_id}, headers=headers)
+    assert r.status_code == 200, r.text
+    jobdesk_id = r.json()["id"]
+    assert r.json()["barber_id"] == barber_id
+
+    r2 = client.put(f"/api/jobdesk/{jobdesk_id}", json={"nama": "Menyapu & mengepel"}, headers=headers)
+    assert r2.status_code == 200, r2.text
+    assert r2.json()["nama"] == "Menyapu & mengepel"
+
+    r3 = client.put(f"/api/jobdesk/{jobdesk_id}", json={"aktif": False}, headers=headers)
+    assert r3.json()["aktif"] == 0
+
+    r4 = client.delete(f"/api/jobdesk/{jobdesk_id}", headers=headers)
+    assert r4.status_code == 200
+    assert jobdesk_db.get_jobdesk(jobdesk_id) is None
+
+
+def test_kru_tidak_bisa_kelola_jobdesk(single_tenant):
+    client = single_tenant["client"]
+    tenant_id = single_tenant["tenant_id"]
+    _, headers_kru = _buat_kru_dan_login(client, tenant_id)
+    r = client.post("/api/jobdesk", json={"nama": "Coba Tambah"}, headers=headers_kru)
+    assert r.status_code == 403
+
+
+# ============================= Kru: checklist self-service =============================
+
+def test_kru_lihat_dan_centang_checklist_sendiri(single_tenant):
+    client = single_tenant["client"]
+    tenant_id = single_tenant["tenant_id"]
+    owner_headers = single_tenant["headers"]
+    barber_id, headers_kru = _buat_kru_dan_login(client, tenant_id)
+
+    client.post("/api/jobdesk", json={"nama": "Mencuci handuk", "barber_id": barber_id}, headers=owner_headers)
+    client.post("/api/jobdesk", json={"nama": "Membersihkan kaca", "barber_id": barber_id}, headers=owner_headers)
+
+    r = client.get("/api/jobdesk/checklist-saya", headers=headers_kru)
+    assert r.status_code == 200, r.text
+    checklist = r.json()
+    assert len(checklist) == 2
+    assert all(item["selesai"] is False for item in checklist)
+
+    jobdesk_id = checklist[0]["id"]
+    r2 = client.post(f"/api/jobdesk/{jobdesk_id}/selesai", headers=headers_kru)
+    assert r2.status_code == 200, r2.text
+    assert r2.json()["selesai_at"] is not None
+
+    r3 = client.get("/api/jobdesk/checklist-saya", headers=headers_kru)
+    selesai_map = {item["id"]: item["selesai"] for item in r3.json()}
+    assert selesai_map[jobdesk_id] is True
+
+    # Tap dobel -- ditolak, bukan diam-diam duplikat.
+    r4 = client.post(f"/api/jobdesk/{jobdesk_id}/selesai", headers=headers_kru)
+    assert r4.status_code == 422
+
+
+def test_kru_tidak_bisa_centang_jobdesk_kru_lain(single_tenant):
+    client = single_tenant["client"]
+    tenant_id = single_tenant["tenant_id"]
+    owner_headers = single_tenant["headers"]
+    barber_a, headers_a = _buat_kru_dan_login(client, tenant_id, nama="Kru A", username="krua")
+    barber_b, headers_b = _buat_kru_dan_login(client, tenant_id, nama="Kru B", username="krub")
+
+    r = client.post("/api/jobdesk", json={"nama": "Tugas Kru A", "barber_id": barber_a}, headers=owner_headers)
+    jobdesk_a = r.json()["id"]
+
+    # Checklist Kru B TIDAK berisi tugas Kru A.
+    checklist_b = client.get("/api/jobdesk/checklist-saya", headers=headers_b).json()
+    assert all(item["id"] != jobdesk_a for item in checklist_b)
+
+    # Kru B mencoba centang tugas Kru A langsung -- ditolak.
+    r2 = client.post(f"/api/jobdesk/{jobdesk_a}/selesai", headers=headers_b)
+    assert r2.status_code == 422
+
+
+def test_riwayat_permanen_setelah_jobdesk_dihapus(single_tenant):
+    client = single_tenant["client"]
+    tenant_id = single_tenant["tenant_id"]
+    owner_headers = single_tenant["headers"]
+    barber_id, headers_kru = _buat_kru_dan_login(client, tenant_id)
+
+    r = client.post("/api/jobdesk", json={"nama": "Menyiapkan handuk panas", "barber_id": barber_id},
+                     headers=owner_headers)
+    jobdesk_id = r.json()["id"]
+    client.post(f"/api/jobdesk/{jobdesk_id}/selesai", headers=headers_kru)
+
+    client.delete(f"/api/jobdesk/{jobdesk_id}", headers=owner_headers)
+
+    riwayat = jobdesk_db.get_riwayat_pekerjaan(tenant_id, barber_id=barber_id)
+    assert len(riwayat) == 1
+    assert riwayat[0]["nama_snapshot"] == "Menyiapkan handuk panas"
+    assert riwayat[0]["jobdesk_id"] == jobdesk_id
+
+
+# ============================= Kru: Absensi self-service (reuse endpoint Barber) =============================
+
+def test_kru_checkin_checkout_lewat_endpoint_absensi_lama(single_tenant):
+    client = single_tenant["client"]
+    tenant_id = single_tenant["tenant_id"]
+    _atur_lokasi_toko(tenant_id)
+    _, headers_kru = _buat_kru_dan_login(client, tenant_id)
+
+    r = client.post("/api/attendance/check-in", json={"latitude": DEKAT_LAT, "longitude": DEKAT_LNG},
+                     headers=headers_kru)
+    assert r.status_code == 200, r.text
+
+    r2 = client.get("/api/attendance/today", headers=headers_kru)
+    assert r2.json()["log"]["check_in_at"] is not None
+
+    r3 = client.post("/api/attendance/check-out", json={"latitude": DEKAT_LAT, "longitude": DEKAT_LNG},
+                      headers=headers_kru)
+    assert r3.status_code == 200, r3.text
+    assert r3.json()["check_out_at"] is not None
+
+
+def test_jam_kerja_kru_membatasi_checkin(single_tenant, monkeypatch):
+    client = single_tenant["client"]
+    tenant_id = single_tenant["tenant_id"]
+    owner_headers = single_tenant["headers"]
+    _atur_lokasi_toko(tenant_id)
+    barber_id, headers_kru = _buat_kru_dan_login(client, tenant_id)
+
+    # Owner atur jam kerja Kru ini 14:00-22:00 (BEDA dari jam operasional
+    # toko 09:00-20:00 yang dipakai Barber).
+    r = client.put(f"/api/pengaturan/barber/{barber_id}",
+                   json={"jam_kerja_mulai": "14:00", "jam_kerja_selesai": "22:00"}, headers=owner_headers)
+    assert r.status_code == 200, r.text
+    assert r.json()["jam_kerja_mulai"] == "14:00"
+
+    import attendance_db
+    monkeypatch.setattr(attendance_db, "_sekarang_wib", lambda: datetime(2026, 2, 10, 8, 0, tzinfo=WIB))
+    r2 = client.post("/api/attendance/check-in", json={"latitude": DEKAT_LAT, "longitude": DEKAT_LNG},
+                      headers=headers_kru)
+    assert r2.status_code == 422
+    assert "Belum waktunya" in r2.json()["detail"]
+
+    monkeypatch.setattr(attendance_db, "_sekarang_wib", lambda: datetime(2026, 2, 10, 15, 0, tzinfo=WIB))
+    r3 = client.post("/api/attendance/check-in", json={"latitude": DEKAT_LAT, "longitude": DEKAT_LNG},
+                      headers=headers_kru)
+    assert r3.status_code == 200, r3.text
+
+
+def test_kru_tanpa_jadwal_tidak_terikat_jendela_waktu(single_tenant, monkeypatch):
+    """Perilaku LAMA Non-Barber tetap berlaku kalau Owner belum mengisi
+    jam_kerja_mulai/selesai Kru ini -- regresi untuk Kasir/OB yang TIDAK
+    diberi jadwal sama sekali."""
+    client = single_tenant["client"]
+    tenant_id = single_tenant["tenant_id"]
+    _atur_lokasi_toko(tenant_id)
+    _, headers_kru = _buat_kru_dan_login(client, tenant_id)
+
+    import attendance_db
+    monkeypatch.setattr(attendance_db, "_sekarang_wib", lambda: datetime(2026, 2, 10, 2, 0, tzinfo=WIB))
+    r = client.post("/api/attendance/check-in", json={"latitude": DEKAT_LAT, "longitude": DEKAT_LNG},
+                     headers=headers_kru)
+    assert r.status_code == 200, r.text
+
+
+def test_kru_ajukan_koreksi_untuk_diri_sendiri(single_tenant):
+    client = single_tenant["client"]
+    tenant_id = single_tenant["tenant_id"]
+    barber_id, headers_kru = _buat_kru_dan_login(client, tenant_id)
+
+    r = client.post("/api/attendance/koreksi", json={
+        "tanggal": "2026-01-10", "jenis": "check_in", "waktu_diajukan": "09:00", "alasan": "Lupa check-in",
+    }, headers=headers_kru)
+    assert r.status_code == 200, r.text
+    assert r.json()["barber_id"] == barber_id
+
+    # Kru melihat daftar koreksi -- hanya miliknya sendiri.
+    r2 = client.get("/api/attendance/koreksi", headers=headers_kru)
+    assert r2.status_code == 200, r2.text
+    assert all(k["barber_id"] == barber_id for k in r2.json())
+
+
+# ============================= Payroll otomatis =============================
+
+def test_hitung_hari_valid_payroll(single_tenant):
+    tenant_id = single_tenant["tenant_id"]
+    barber_id = db.add_barber("Kru Payroll", jabatan="kru", tenant_id=tenant_id)
+    with db.get_conn() as conn:
+        conn.execute(
+            "INSERT INTO attendance_logs (barber_id, tanggal, check_in_at, check_out_at, created_at, tenant_id) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (barber_id, "2026-02-01", "2026-02-01T09:00:00", "2026-02-01T17:00:00", "2026-02-01T09:00:00", tenant_id),
+        )
+        conn.execute(
+            "INSERT INTO attendance_logs (barber_id, tanggal, check_in_at, check_out_at, created_at, tenant_id) "
+            "VALUES (?, ?, ?, NULL, ?, ?)",
+            (barber_id, "2026-02-02", "2026-02-02T09:00:00", "2026-02-02T09:00:00", tenant_id),
+        )
+    jumlah = jobdesk_db.hitung_hari_valid_payroll(barber_id, tenant_id, "2026-02-01", "2026-02-28")
+    assert jumlah == 1  # hanya tanggal yang check-in DAN check-out lengkap
+
+
+# ============================= Isolasi multi-tenant =============================
+
+def test_isolasi_jobdesk_antar_tenant(two_tenants):
+    client = two_tenants["client"]
+    tenant_a, tenant_b = two_tenants["tenant_a"], two_tenants["tenant_b"]
+    headers_a, headers_b = two_tenants["headers_a"], two_tenants["headers_b"]
+
+    barber_a = db.add_barber("Kru Tenant A", jabatan="kru", tenant_id=tenant_a)
+    client.post("/api/jobdesk", json={"nama": "Tugas Tenant A", "barber_id": barber_a}, headers=headers_a)
+
+    r = client.get("/api/jobdesk", headers=headers_b)
+    assert r.status_code == 200
+    assert r.json() == []
+
+
+def test_endpoint_hitung_hari_kru_untuk_payroll(single_tenant):
+    client = single_tenant["client"]
+    tenant_id = single_tenant["tenant_id"]
+    owner_headers = single_tenant["headers"]
+    barber_id = db.add_barber("Kru Payroll Endpoint", jabatan="kru", tenant_id=tenant_id)
+    with db.get_conn() as conn:
+        conn.execute(
+            "INSERT INTO attendance_logs (barber_id, tanggal, check_in_at, check_out_at, created_at, tenant_id) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (barber_id, "2026-03-01", "2026-03-01T09:00:00", "2026-03-01T17:00:00", "2026-03-01T09:00:00", tenant_id),
+        )
+    r = client.get("/api/data-non-barber/hitung-hari-kru", params={
+        "barber_id": barber_id, "tanggal_mulai": "2026-03-01", "tanggal_selesai": "2026-03-31",
+    }, headers=owner_headers)
+    assert r.status_code == 200, r.text
+    assert r.json()["hari_masuk"] == 1

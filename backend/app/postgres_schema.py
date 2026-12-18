@@ -343,6 +343,13 @@ ALTER TABLE barbers ADD COLUMN IF NOT EXISTS gaji_pokok INTEGER NOT NULL DEFAULT
 ALTER TABLE barbers ADD COLUMN IF NOT EXISTS jabatan TEXT NOT NULL DEFAULT 'barber';
 ALTER TABLE barbers ADD COLUMN IF NOT EXISTS gaji_per_hari INTEGER NOT NULL DEFAULT 0;
 
+-- FITUR Kru (OB): jam kerja PER-INDIVIDU (TERPISAH dari jam operasional
+-- toko/jadwal shift Barber) -- lihat jobdesk_migrasi.py untuk penjelasan
+-- lengkap & jalur SQLite-nya. NULL = Kru itu belum diberi jadwal, tidak
+-- terikat jendela waktu Check In/Out sama sekali (perilaku lama).
+ALTER TABLE barbers ADD COLUMN IF NOT EXISTS jam_kerja_mulai TEXT;
+ALTER TABLE barbers ADD COLUMN IF NOT EXISTS jam_kerja_selesai TEXT;
+
 -- Tahap 16: isi foto barber (BLOB) pindah dari disk lokal ke sini (disk
 -- lokal Render Free tier TIDAK persisten) -- foto_filename (kolom lama)
 -- TETAP dipakai untuk tentukan Content-Type dari ekstensi, tidak berubah.
@@ -353,9 +360,10 @@ ALTER TABLE barbers ADD COLUMN IF NOT EXISTS foto_data BYTEA;
 -- karyawan_migrasi.py::_migrasi_kolom_nomor_whatsapp() untuk jalur SQLite.
 ALTER TABLE barbers ADD COLUMN IF NOT EXISTS nomor_whatsapp TEXT;
 
--- FITUR BARU Absen Mandiri (Check In/Out tanpa login untuk karyawan Non-
--- Barber): device-lock anti "titip absen" -- lihat absen_mandiri_db.py
--- untuk penjelasan lengkap & jalur SQLite-nya (migrasi_absen_mandiri()).
+-- Fitur Absen Mandiri (Check In/Out tanpa login untuk karyawan Non-Barber,
+-- device-lock anti "titip absen") SUDAH DIHAPUS TOTAL (permintaan Owner) --
+-- 3 kolom di bawah DIBIARKAN (tidak pernah ditulis/dibaca kode manapun
+-- lagi) supaya tidak perlu migrasi DROP COLUMN yang berisiko di Postgres.
 ALTER TABLE barbers ADD COLUMN IF NOT EXISTS device_id_terikat TEXT;
 ALTER TABLE barbers ADD COLUMN IF NOT EXISTS device_label_terikat TEXT;
 ALTER TABLE barbers ADD COLUMN IF NOT EXISTS device_terikat_sejak TEXT;
@@ -647,6 +655,40 @@ CREATE TABLE IF NOT EXISTS data_non_barber (
     created_at       TEXT NOT NULL,
     updated_at       TEXT
 );
+
+-- FITUR Kru (OB): master Jobdesk (checklist pekerjaan harian, SEPENUHNYA
+-- diatur Owner -- TIDAK ADA daftar hardcoded) + riwayat selesai (PERMANEN,
+-- lihat jobdesk_migrasi.py untuk penjelasan lengkap & jalur SQLite-nya).
+CREATE TABLE IF NOT EXISTS jobdesk (
+    id          SERIAL PRIMARY KEY,
+    tenant_id   INTEGER,
+    nama        TEXT NOT NULL,
+    aktif       INTEGER NOT NULL DEFAULT 1,
+    barber_id   INTEGER REFERENCES barbers(id),
+    urutan      INTEGER NOT NULL DEFAULT 0,
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_jobdesk_tenant_id ON jobdesk(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_jobdesk_barber_id ON jobdesk(barber_id);
+
+-- `jobdesk_id` SENGAJA tanpa FK -- riwayat ini harus tetap utuh walau baris
+-- jobdesk induknya nanti DIHAPUS, lihat nama_snapshot (PERMINTAAN Owner:
+-- "perubahan jobdesk tidak boleh menghilangkan riwayat pekerjaan lama").
+CREATE TABLE IF NOT EXISTS jobdesk_completion (
+    id             SERIAL PRIMARY KEY,
+    tenant_id      INTEGER,
+    jobdesk_id     INTEGER,
+    nama_snapshot  TEXT NOT NULL,
+    barber_id      INTEGER NOT NULL,
+    tanggal        TEXT NOT NULL,
+    selesai_at     TEXT NOT NULL,
+    created_at     TEXT NOT NULL,
+    UNIQUE(jobdesk_id, tanggal)
+);
+CREATE INDEX IF NOT EXISTS idx_jobdesk_completion_tenant_id ON jobdesk_completion(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_jobdesk_completion_barber_id ON jobdesk_completion(barber_id);
+CREATE INDEX IF NOT EXISTS idx_jobdesk_completion_tanggal ON jobdesk_completion(tanggal);
 
 -- FITUR BARU Manual Customer (Waiting List/Booking) -- lihat penjelasan
 -- lengkap di manual_customer_db.py (jalur SQLite, SAMA PERSIS niatnya).

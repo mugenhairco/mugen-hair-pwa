@@ -4,15 +4,22 @@ Hak akses (SESUAI SPESIFIKASI, dibahas & disetujui Owner sebelum implementasi):
 - superadmin: TIDAK PUNYA akses sama sekali ke modul ini (akun platform,
   bukan operasional tenant -- tidak didaftarkan lewat get_current_user
   biasa, endpoint di sini otomatis menolaknya lewat require_owner_or_staff/
-  require_barber, konsisten seluruh modul operasional lain).
+  require_barber_atau_kru, konsisten seluruh modul operasional lain).
 - admin (Owner): akses PENUH tanpa syarat (lihat semua endpoint).
 - staff (Admin, label UI): boleh MELIHAT (dashboard/riwayat/laporan/audit)
-  TANPA butuh permission apa pun (pola sama seperti pengeluaran.py) --
+  kalau punya salah satu izin_absensi_* (lihat _cek_akses_lihat()) --
   TAPI mengubah Pengaturan Absensi (PUT /settings) wajib izin eksplisit
   Owner (permissions.izin_absensi_pengaturan).
 - barber: HANYA self-service (Check In/Out milik sendiri, status hari ini
   sendiri, riwayat sendiri) -- endpoint /settings, /dashboard, list semua
   barber, dan /audit SEMUA ditolak untuk role ini.
+- FITUR Kru (OB): akun role='staff' yang TERHUBUNG ke barber_id (jabatan
+  'kru', lihat require_kru/require_barber_atau_kru di auth.py) BERBAGI
+  endpoint self-service yang SAMA dengan barber (Check In/Out/status/
+  riwayat milik sendiri) -- TIDAK otomatis dapat akses oversight
+  (dashboard/daftar/audit) kecuali Owner juga meng-grant salah satu
+  izin_absensi_* ke Role "Kru (OB)"-nya (biasanya TIDAK, lihat
+  permissions.py::izin_pekerjaan_lihat untuk menu Kru yang sesungguhnya).
 
 "Semua validasi dilakukan di backend. Frontend hanya menampilkan hasil
 validasi." -- endpoint check-in/check-out di sini murni meneruskan input
@@ -26,13 +33,11 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel
 
-import absen_mandiri_db
 import attendance_db
 import izin_cuti_db
 import laporan_pdf
 import permissions
-import tenant_db
-from auth import (get_current_user, require_barber, require_feature, require_menu_feature,
+from auth import (get_current_user, require_barber_atau_kru, require_feature, require_menu_feature,
                    require_owner_or_staff, require_permission)
 
 # FITUR Feature Gating "Absensi Karyawan": SELURUH endpoint di router ini
@@ -148,7 +153,7 @@ def ubah_settings(body: SettingsBody, user: dict = Depends(require_permission("i
 # ---------------------------------------------------------------------------
 
 @router.get("/today")
-def status_hari_ini(user: dict = Depends(require_barber)):
+def status_hari_ini(user: dict = Depends(require_barber_atau_kru)):
     if user.get("barber_id") is None:
         raise HTTPException(status_code=400, detail="Akun ini belum dikaitkan ke data Barber.")
     settings = attendance_db.get_settings(user["tenant_id"])
@@ -171,7 +176,7 @@ class GpsBody(BaseModel):
 
 
 @router.post("/check-in")
-def check_in(body: GpsBody, request: Request, user: dict = Depends(require_barber)):
+def check_in(body: GpsBody, request: Request, user: dict = Depends(require_barber_atau_kru)):
     if user.get("barber_id") is None:
         raise HTTPException(status_code=400, detail="Akun ini belum dikaitkan ke data Barber.")
     browser, device, ip = _ekstrak_metadata(request)
@@ -209,7 +214,7 @@ def check_in(body: GpsBody, request: Request, user: dict = Depends(require_barbe
 
 
 @router.post("/check-out")
-def check_out(body: GpsBody, request: Request, user: dict = Depends(require_barber)):
+def check_out(body: GpsBody, request: Request, user: dict = Depends(require_barber_atau_kru)):
     if user.get("barber_id") is None:
         raise HTTPException(status_code=400, detail="Akun ini belum dikaitkan ke data Barber.")
     browser, device, ip = _ekstrak_metadata(request)
@@ -227,7 +232,7 @@ def check_out(body: GpsBody, request: Request, user: dict = Depends(require_barb
 
 @router.get("/history")
 def riwayat_sendiri(tanggal_dari: str = None, tanggal_sampai: str = None,
-                     user: dict = Depends(require_barber)):
+                     user: dict = Depends(require_barber_atau_kru)):
     if user.get("barber_id") is None:
         raise HTTPException(status_code=400, detail="Akun ini belum dikaitkan ke data Barber.")
     return attendance_db.get_log_list(user["tenant_id"], tanggal_dari=tanggal_dari,
@@ -297,36 +302,6 @@ def daftar_absensi_excel(tanggal: str = None, tanggal_dari: str = None, tanggal_
                      headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
 
-@router.get("/absen-mandiri-link")
-def absen_mandiri_link(user: dict = Depends(get_current_user)):
-    """FITUR BARU Absen Mandiri: link publik "/absen" (Setting > Absensi,
-    kartu "Link Absen Mandiri" -- REUSE booking_slug tenant yang sama
-    dipakai "Link Booking", lihat tenant_db.py::get_absen_mandiri_url())."""
-    _cek_akses_lihat(user)
-    t = tenant_db.get_tenant(user["tenant_id"])
-    return {"booking_slug": t.get("booking_slug") if t else None,
-            "absen_mandiri_url": tenant_db.get_absen_mandiri_url(t or {})}
-
-
-@router.get("/perangkat-terikat")
-def daftar_perangkat_terikat(user: dict = Depends(get_current_user)):
-    """FITUR BARU Absen Mandiri: panel Admin "Perangkat Terikat" (Setting >
-    Absensi) -- daftar karyawan Non-Barber beserta status device-lock-nya."""
-    _cek_akses_lihat(user)
-    return absen_mandiri_db.get_daftar_device_terikat(user["tenant_id"])
-
-
-@router.post("/perangkat-terikat/{barber_id}/reset")
-def reset_perangkat_terikat(barber_id: int, user: dict = Depends(require_permission("izin_absensi_pengaturan"))):
-    """Lepas ikatan device karyawan ini -- Check In/Out Absen Mandiri
-    berikutnya mengikat device BARU lagi. Digerbang izin yang sama dengan
-    PUT /settings (Owner selalu punya, Admin wajib izin eksplisit)."""
-    try:
-        return absen_mandiri_db.reset_device(barber_id, user["tenant_id"])
-    except ValueError as e:
-        raise HTTPException(status_code=422, detail=str(e))
-
-
 @router.get("/audit")
 def audit_log(barber_id: int = None, tanggal_dari: str = None, tanggal_sampai: str = None,
               user: dict = Depends(require_owner_or_staff)):
@@ -372,16 +347,30 @@ def ringkasan_bulan(tahun: int = None, bulan: int = None, barber_id: int = None,
 # izin_absensi_koreksi untuk staff (Owner selalu boleh).
 # ---------------------------------------------------------------------------
 
+def _staff_boleh_lihat_koreksi_semua(user: dict) -> bool:
+    # Hak Akses Menu: level "Baca" (izin_absensi_lihat) atau tulis
+    # (izin_absensi_pengaturan/izin_absensi_koreksi) cukup untuk melihat
+    # SEMUA koreksi (oversight) -- lihat _cek_akses_koreksi().
+    return permissions.has_any(
+        ["izin_absensi_lihat", "izin_absensi_pengaturan", "izin_absensi_koreksi"],
+        tenant_id=user.get("tenant_id"), role_id=user.get("custom_role_id"),
+    )
+
+
 def _cek_akses_koreksi(user: dict, koreksi: dict = None):
     if user["role"] == "admin":
         return
     if user["role"] == "staff":
-        # Hak Akses Menu: level "Baca" (izin_absensi_lihat) atau tulis
-        # (izin_absensi_pengaturan/izin_absensi_koreksi) cukup untuk melihat.
-        if not permissions.has_any(
-            ["izin_absensi_lihat", "izin_absensi_pengaturan", "izin_absensi_koreksi"],
-            tenant_id=user.get("tenant_id"), role_id=user.get("custom_role_id"),
-        ):
+        if user.get("barber_id") is not None and not _staff_boleh_lihat_koreksi_semua(user):
+            # FITUR Kru (OB): staff+barber_id TANPA izin oversight apa pun
+            # (Role "Kru (OB)" minimal, lihat permissions.py) -- HANYA
+            # boleh lihat pengajuan MILIK SENDIRI, sama seperti barber di
+            # bawah (self-service, bukan menu oversight Absensi).
+            if koreksi is not None and koreksi["barber_id"] != user["barber_id"]:
+                raise HTTPException(status_code=403,
+                                     detail="Tidak bisa melihat pengajuan koreksi milik karyawan lain.")
+            return
+        if not _staff_boleh_lihat_koreksi_semua(user):
             raise HTTPException(status_code=403, detail="Admin tidak punya akses ke menu ini. Hubungi Owner.")
         return
     if user["role"] == "barber":
@@ -401,6 +390,8 @@ def list_koreksi(barber_id: int = None, status: str = None, user: dict = Depends
     _cek_akses_koreksi(user)
     if user["role"] == "barber":
         barber_id = user.get("barber_id")
+    elif user["role"] == "staff" and user.get("barber_id") is not None and not _staff_boleh_lihat_koreksi_semua(user):
+        barber_id = user["barber_id"]
     return attendance_db.get_koreksi_list(user["tenant_id"], barber_id=barber_id, status=status)
 
 
@@ -426,6 +417,13 @@ def buat_koreksi(body: KoreksiBody, user: dict = Depends(get_current_user)):
         if user.get("barber_id") is None:
             raise HTTPException(status_code=400, detail="Akun ini belum dikaitkan ke data Barber.")
         barber_id = user["barber_id"]
+    elif user["role"] == "staff" and user.get("barber_id") is not None and body.barber_id is None:
+        # FITUR Kru (OB): akun staff+barber_id mengajukan koreksi utk
+        # DIRINYA SENDIRI, SAMA PERSIS alur barber (cabang di atas) --
+        # HANYA kalau body.barber_id tidak diisi (kosong = "punya saya
+        # sendiri"); staff yang mengajukan ATAS NAMA karyawan lain (kirim
+        # barber_id eksplisit) tetap lewat cabang admin/staff di bawah.
+        barber_id = user["barber_id"]
     elif user["role"] in ("admin", "staff"):
         if body.barber_id is None:
             raise HTTPException(status_code=422, detail="barber_id wajib diisi.")
@@ -446,6 +444,12 @@ def hapus_koreksi(koreksi_id: int, user: dict = Depends(get_current_user)):
     koreksi = attendance_db.get_koreksi(koreksi_id)
     _pastikan_koreksi_tenant_sama(user, koreksi)
     if user["role"] == "barber" and koreksi["barber_id"] != user.get("barber_id"):
+        raise HTTPException(status_code=403, detail="Bukan pengajuan milik Anda.")
+    elif user["role"] == "staff" and user.get("barber_id") is not None and koreksi["barber_id"] != user["barber_id"]:
+        # FITUR Kru (OB): akun staff+barber_id (Kru) HANYA boleh hapus
+        # pengajuan milik sendiri -- SAMA PERSIS batasan barber di atas
+        # (BEDA dari staff BIASA tanpa barber_id, yang tetap boleh hapus
+        # pengajuan siapa saja, perilaku lama tidak berubah).
         raise HTTPException(status_code=403, detail="Bukan pengajuan milik Anda.")
     elif user["role"] not in ("admin", "staff", "barber"):
         raise HTTPException(status_code=403, detail="Tidak diizinkan.")

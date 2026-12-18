@@ -502,6 +502,11 @@ class BarberUpdateBody(BaseModel):
     jabatan: str | None = None
     gaji_per_hari: int | None = None
     nomor_whatsapp: str | None = None
+    # FITUR Kru (OB): jam kerja per-individu (HH:MM, hanya relevan jabatan
+    # 'kru') -- lihat jobdesk_migrasi.py/pengaturan_barber.py.
+    jam_kerja_mulai: str | None = None
+    jam_kerja_selesai: str | None = None
+    hapus_jadwal_kerja: bool = False
 
 
 def _tanpa_kolom_biner(barber: dict | None) -> dict | None:
@@ -554,7 +559,8 @@ def update_barber(barber_id: int, body: BarberUpdateBody, user: dict = Depends(r
         pengaturan_barber.update_barber_validated(
             barber_id, nama=body.nama, is_rafiq=body.is_rafiq, aktif=body.aktif,
             uang_harian=body.uang_harian, jabatan=body.jabatan, gaji_per_hari=body.gaji_per_hari,
-            nomor_whatsapp=body.nomor_whatsapp,
+            nomor_whatsapp=body.nomor_whatsapp, jam_kerja_mulai=body.jam_kerja_mulai,
+            jam_kerja_selesai=body.jam_kerja_selesai, hapus_jadwal_kerja=body.hapus_jadwal_kerja,
         )
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))

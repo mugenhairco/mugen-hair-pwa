@@ -2212,7 +2212,12 @@
 // kelipatan interval tersebut (maks 240 menit/4 jam) -- mencegah durasi
 // "ganjil" (mis. 35/45 menit) yang menyisakan sisa waktu antar-booking
 // tidak bisa ditawarkan sebagai slot berikutnya.
-const ASSET_VERSION = "484";
+// v484 -> v485: FITUR Kru (OB) -- akun Kru (role=staff + Role custom
+// ber-izin_pekerjaan_lihat, dikaitkan ke barber jabatan='kru'), dashboard
+// & menu "Pekerjaan" (checklist harian, riwayat, laporan aktivitas),
+// jam kerja per-Kru (Setting > Karyawan), absensi self-service dipakai
+// bersama Barber. Fitur "Absen Mandiri" (non-login) DIHAPUS TOTAL.
+const ASSET_VERSION = "485";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
@@ -2275,6 +2280,7 @@ const _APP_SHELL_BER_VERSI = [
   "/app/js/pages/verify_email.js",
   "/app/js/pages/dashboard_owner.js",
   "/app/js/pages/dashboard_barber.js",
+  "/app/js/pages/dashboard_kru.js",
   "/app/js/pages/input_data.js",
   "/app/js/pages/rekap.js",
   "/app/js/pages/pengeluaran.js",
@@ -2286,6 +2292,7 @@ const _APP_SHELL_BER_VERSI = [
   "/app/js/pages/reimburse.js",
   "/app/js/pages/izin_cuti.js",
   "/app/js/pages/absensi.js",
+  "/app/js/pages/pekerjaan.js",
   "/app/js/pages/pengaturan.js",
   "/app/js/pages/billing.js",
   // FITUR Notifikasi H-7 & Perpanjangan Cepat: alur checkout dipakai
@@ -2305,10 +2312,6 @@ const _APP_SHELL_BER_VERSI = [
   // catatan page_loader.js soal file lazy-load tetap wajib masuk APP_SHELL).
   "/app/js/pages/whatsapp.js",
   "/app/js/pages/book_public.js",
-  // FITUR BARU Absen Mandiri (Check In/Out tanpa login untuk karyawan Non-
-  // Barber): file baru, harus terdaftar di sini juga (lihat catatan
-  // page_loader.js soal file lazy-load tetap wajib masuk APP_SHELL).
-  "/app/js/pages/absen_mandiri.js",
   "/app/js/pages/riwayat_transaksi.js",
   "/app/js/pages/settlement_faspay.js",
   "/app/js/pages/superadmin.js",
