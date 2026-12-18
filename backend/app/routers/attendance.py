@@ -60,6 +60,28 @@ router = APIRouter(prefix="/api/attendance", tags=["attendance"],
                     dependencies=[Depends(require_menu_feature("izin_absensi_lihat"))])
 
 
+def _boleh_oversight_absensi(user: dict) -> bool:
+    """True kalau staff ini boleh melihat data Absensi SEMUA karyawan
+    (oversight: dashboard/daftar/export/koreksi semua orang) --
+    izin_absensi_pengaturan/izin_absensi_koreksi SELALU cukup (keduanya
+    memang izin administratif eksplisit). izin_absensi_lihat (root, HANYA
+    untuk memunculkan menu Absensi di sidebar, lihat nav.js) ikut dihitung
+    HANYA untuk staff TANPA barber_id (Admin biasa, pola dari SEBELUM
+    fitur Kru (OB) ada, saat role=='staff' selalu berarti akun Admin).
+
+    BUGFIX (laporan: tab Riwayat Koreksi "bocor" ke akun Kru): staff
+    DENGAN barber_id (Kru (OB), lihat auth.require_kru) WAJIB punya
+    izin_absensi_lihat HANYA supaya bisa memakai Absensi self-service
+    sama sekali (Check In/Out miliknya sendiri) -- key itu TIDAK BOLEH
+    lagi otomatis berarti oversight untuk akun seperti ini, HARUS izin
+    administratif eksplisit (izin_absensi_pengaturan/izin_absensi_koreksi)
+    yang sengaja TIDAK diberikan Role "Kru (OB)" minimal manapun."""
+    kunci = ["izin_absensi_pengaturan", "izin_absensi_koreksi"]
+    if user.get("barber_id") is None:
+        kunci.append("izin_absensi_lihat")
+    return permissions.has_any(kunci, tenant_id=user.get("tenant_id"), role_id=user.get("custom_role_id"))
+
+
 def _cek_akses_lihat(user: dict):
     """Owner boleh MELIHAT tanpa syarat -- 'staff' sekarang digerbang level
     menu "Absensi" (Hak Akses Menu, izin_absensi_lihat, REVISI dari
@@ -70,10 +92,7 @@ def _cek_akses_lihat(user: dict):
         return
     if user["role"] != "staff":
         raise HTTPException(status_code=403, detail="Tidak diizinkan.")
-    if not permissions.has_any(
-        ["izin_absensi_lihat", "izin_absensi_pengaturan", "izin_absensi_koreksi"],
-        tenant_id=user.get("tenant_id"), role_id=user.get("custom_role_id"),
-    ):
+    if not _boleh_oversight_absensi(user):
         raise HTTPException(status_code=403, detail="Admin tidak punya akses ke menu ini. Hubungi Owner.")
 
 
@@ -348,13 +367,11 @@ def ringkasan_bulan(tahun: int = None, bulan: int = None, barber_id: int = None,
 # ---------------------------------------------------------------------------
 
 def _staff_boleh_lihat_koreksi_semua(user: dict) -> bool:
-    # Hak Akses Menu: level "Baca" (izin_absensi_lihat) atau tulis
-    # (izin_absensi_pengaturan/izin_absensi_koreksi) cukup untuk melihat
-    # SEMUA koreksi (oversight) -- lihat _cek_akses_koreksi().
-    return permissions.has_any(
-        ["izin_absensi_lihat", "izin_absensi_pengaturan", "izin_absensi_koreksi"],
-        tenant_id=user.get("tenant_id"), role_id=user.get("custom_role_id"),
-    )
+    # Sama persis _boleh_oversight_absensi() di atas (dipakai _cek_akses_
+    # lihat()) -- lihat docstring-nya untuk BUGFIX staff+barber_id (Kru
+    # (OB)) yang izin_absensi_lihat-nya TIDAK BOLEH lagi otomatis berarti
+    # oversight ke SEMUA koreksi.
+    return _boleh_oversight_absensi(user)
 
 
 def _cek_akses_koreksi(user: dict, koreksi: dict = None):

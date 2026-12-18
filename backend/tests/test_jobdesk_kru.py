@@ -227,6 +227,49 @@ def test_kru_ajukan_koreksi_untuk_diri_sendiri(single_tenant):
     assert all(k["barber_id"] == barber_id for k in r2.json())
 
 
+def test_kru_dengan_izin_absensi_lihat_tidak_bocor_koreksi_kru_lain(single_tenant):
+    """BUGFIX (laporan Owner: "tab riwayat koreksi absen bocor ke user
+    kru"): Role "Kru (OB)" yang WAJAR -- izin_pekerjaan_lihat (menu
+    Pekerjaan) + izin_absensi_lihat (WAJIB supaya menu Absensi muncul di
+    sidebar sama sekali, lihat nav.js) -- SEBELUM fix,
+    _staff_boleh_lihat_koreksi_semua()/_cek_akses_lihat() di routers/
+    attendance.py menganggap izin_absensi_lihat SENDIRIAN sudah cukup
+    untuk oversight (lihat SEMUA koreksi tenant), padahal key itu HANYA
+    seharusnya memunculkan menu -- akibatnya GET /koreksi milik Kru
+    sendiri diam-diam mengembalikan koreksi SEMUA karyawan lain juga.
+    Test ini pakai DUA Kru berbeda di tenant yang sama, masing-masing
+    mengajukan koreksi sendiri, lalu memastikan Kru pertama HANYA melihat
+    koreksinya sendiri -- TIDAK melihat punya Kru kedua."""
+    client = single_tenant["client"]
+    tenant_id = single_tenant["tenant_id"]
+    izin_kru_wajar = ("izin_pekerjaan_lihat", "izin_absensi_lihat")
+    barber_id_a, headers_a = _buat_kru_dan_login(client, tenant_id, nama="Kru A", username="krua",
+                                                  izin=izin_kru_wajar)
+    barber_id_b, headers_b = _buat_kru_dan_login(client, tenant_id, nama="Kru B", username="krub",
+                                                  izin=izin_kru_wajar)
+
+    r_a = client.post("/api/attendance/koreksi", json={
+        "tanggal": "2026-01-10", "jenis": "check_in", "waktu_diajukan": "09:00", "alasan": "Lupa check-in A",
+    }, headers=headers_a)
+    assert r_a.status_code == 200, r_a.text
+    r_b = client.post("/api/attendance/koreksi", json={
+        "tanggal": "2026-01-11", "jenis": "check_in", "waktu_diajukan": "09:00", "alasan": "Lupa check-in B",
+    }, headers=headers_b)
+    assert r_b.status_code == 200, r_b.text
+
+    r_list_a = client.get("/api/attendance/koreksi", headers=headers_a)
+    assert r_list_a.status_code == 200, r_list_a.text
+    hasil_a = r_list_a.json()
+    assert all(k["barber_id"] == barber_id_a for k in hasil_a), \
+        "Kru A tidak boleh melihat pengajuan koreksi milik Kru B"
+    assert any(k["barber_id"] == barber_id_a for k in hasil_a)
+
+    # Dashboard/daftar oversight Absensi (gerbang sama, _cek_akses_lihat())
+    # juga HARUS tetap ditolak untuk Kru dengan izin_absensi_lihat polos.
+    r_dash = client.get("/api/attendance/dashboard", headers=headers_a)
+    assert r_dash.status_code == 403, r_dash.text
+
+
 # ============================= Payroll otomatis =============================
 
 def test_hitung_hari_valid_payroll(single_tenant):
