@@ -1,11 +1,15 @@
-// pages/pekerjaan.js — FITUR Kru (OB): checklist Jobdesk harian.
+// pages/pekerjaan.js — FITUR Kru (OB): checklist Jobdesk harian ("Operasional
+// Kru" di sidebar, lihat nav.js).
 // Kru (akun staff+barber_id, lihat auth.require_kru) -- tab "Checklist Hari
-// Ini" (centang pekerjaan miliknya), "Riwayat Pekerjaan" (miliknya sendiri),
-// "Laporan Aktivitas" (ringkasan absensi+pekerjaan per periode).
+// Ini" (centang pekerjaan miliknya), "Riwayat Pekerjaan" (miliknya sendiri).
 // Owner/Admin (izin_pekerjaan_kelola) -- tab "Kelola Pekerjaan" (CRUD
 // master jobdesk + tugaskan ke Kru + pantau checklist semua Kru hari ini),
 // "Riwayat Pekerjaan" (SEMUA Kru, bisa difilter per karyawan/tanggal).
 // Perlindungan sesungguhnya tetap di backend (routers/jobdesk.py).
+//
+// PERMINTAAN Owner: tab "Laporan Aktivitas" DIHAPUS TOTAL (dianggap tidak
+// berguna) -- bukan disembunyikan, endpoint backend-nya (GET /api/jobdesk/
+// laporan-aktivitas-saya) & izin_laporan_aktivitas_lihat juga sudah dihapus.
 
 const PagePekerjaan = (() => {
   function _adalahKru(user) {
@@ -15,7 +19,7 @@ const PagePekerjaan = (() => {
   async function render(root) {
     root.innerHTML = "";
     const user = MugenState.getUser();
-    root.appendChild(MugenUI.pageTitle("Pekerjaan", MugenIcons.pekerjaan));
+    root.appendChild(MugenUI.pageTitle("Operasional Kru", MugenIcons.pekerjaan));
 
     const isKru = _adalahKru(user);
     let bolehKelola = false;
@@ -27,7 +31,6 @@ const PagePekerjaan = (() => {
     if (isKru) tabItems.push({ key: "checklist", label: "Checklist Hari Ini" });
     if (bolehKelola) tabItems.push({ key: "kelola", label: "Kelola Pekerjaan" });
     tabItems.push({ key: "riwayat", label: "Riwayat Pekerjaan" });
-    if (isKru) tabItems.push({ key: "laporan", label: "Laporan Aktivitas" });
 
     if (!tabItems.length) {
       root.appendChild(MugenUI.emptyState("Anda tidak memiliki akses ke menu ini."));
@@ -45,7 +48,6 @@ const PagePekerjaan = (() => {
       if (activeTab === "checklist") await renderChecklist(body);
       else if (activeTab === "kelola") await renderKelola(body);
       else if (activeTab === "riwayat") await renderRiwayat(body, bolehKelola);
-      else if (activeTab === "laporan") await renderLaporan(body);
     }
     await renderBody(tabsCtl.active);
   }
@@ -343,49 +345,6 @@ const PagePekerjaan = (() => {
         }
         return tabelRiwayat(rows);
       }, { skeleton: { kind: "table", cols: bolehKelola ? 4 : 3, rows: 4 } });
-    }
-    btnFilter.addEventListener("click", muat);
-    await muat();
-  }
-
-  // ============================= Kru: Laporan Aktivitas =============================
-
-  async function renderLaporan(root) {
-    const card = MugenUI.el("div", { class: "card" });
-    root.appendChild(card);
-    card.appendChild(MugenUI.el("h2", {}, "Laporan Aktivitas"));
-    card.appendChild(MugenUI.el("div", { class: "subtitle" },
-      "Ringkasan absensi (check-in/out) dan jumlah pekerjaan selesai per hari."));
-
-    const hariIni = new Date();
-    const awalBulan = new Date(hariIni.getFullYear(), hariIni.getMonth(), 1);
-    const filterRow = MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;gap:10px;margin:12px 0;" });
-    const inputDari = MugenUI.el("input", { type: "date", value: awalBulan.toISOString().slice(0, 10) });
-    const inputSampai = MugenUI.el("input", { type: "date", value: hariIni.toISOString().slice(0, 10) });
-    const btnFilter = MugenUI.el("button", {}, "Terapkan");
-    filterRow.appendChild(inputDari);
-    filterRow.appendChild(inputSampai);
-    filterRow.appendChild(btnFilter);
-    card.appendChild(filterRow);
-
-    const listBody = MugenUI.el("div");
-    card.appendChild(listBody);
-
-    async function muat() {
-      await MugenUI.refreshInto(listBody, async () => {
-        let rows;
-        try {
-          rows = await MugenApi.get(`/api/jobdesk/laporan-aktivitas-saya?tanggal_dari=${inputDari.value}&tanggal_sampai=${inputSampai.value}`);
-        } catch (e) {
-          return MugenUI.errorState(e.detail && e.detail.detail ? e.detail.detail : e.message);
-        }
-        return MugenUI.buildTable([
-          { key: "tanggal", label: "Tanggal" },
-          { key: "check_in_at", label: "Check In", format: (v) => v ? v.slice(11, 16) : "-" },
-          { key: "check_out_at", label: "Check Out", format: (v) => v ? v.slice(11, 16) : "-" },
-          { key: "jumlah_pekerjaan_selesai", label: "Pekerjaan Selesai" },
-        ], rows, { emptyText: "Belum ada aktivitas di periode ini." });
-      }, { skeleton: { kind: "table", cols: 4, rows: 4 } });
     }
     btnFilter.addEventListener("click", muat);
     await muat();

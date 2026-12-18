@@ -81,6 +81,14 @@ AMBANG_PERINGATAN_MENIT = 40
 JENIS_KOREKSI_VALID = {"check_in", "check_out"}
 STATUS_KOREKSI_VALID = {"pending", "disetujui", "ditolak"}
 
+# PERMINTAAN Owner: Kru (jam_kerja_mulai/selesai per-individu, lihat cabang
+# `is_kru_berjadwal` di validasi_checkin()) boleh Check In SATU JAM lebih
+# awal dari jadwal kerjanya -- HARDCODE, SENGAJA TIDAK ada setting UI untuk
+# ini (beda dari toleransi_absen_awal_menit milik Barber yang bisa diatur
+# Owner lewat Pengaturan Absensi). Status ketepatan (tepat_waktu/terlambat)
+# TETAP memakai jam_kerja_mulai asli, TIDAK ikut bergeser oleh toleransi ini.
+TOLERANSI_CHECKIN_AWAL_KRU_MENIT = 60
+
 DEFAULT_SETTINGS = {
     "jam_masuk": "09:00",
     "toleransi_menit": 15,
@@ -940,8 +948,10 @@ def validasi_checkin(tenant_id: int, barber_id: int, latitude, longitude, accura
     elif is_kru_berjadwal:
         jam_masuk_pribadi_dt = _gabung_jam(tanggal, barber["jam_kerja_mulai"])
         jam_pulang_pribadi_dt = _gabung_jam(tanggal, barber["jam_kerja_selesai"])
-        if sekarang < jam_masuk_pribadi_dt:
-            raise ValueError(f"Belum waktunya Check In (jadwal kerja Anda mulai jam {barber['jam_kerja_mulai']}).")
+        batas_awal_pribadi_dt = jam_masuk_pribadi_dt - timedelta(minutes=TOLERANSI_CHECKIN_AWAL_KRU_MENIT)
+        if sekarang < batas_awal_pribadi_dt:
+            raise ValueError(f"Belum waktunya Check In (jadwal kerja Anda mulai jam {barber['jam_kerja_mulai']}, "
+                              f"Check In bisa dimulai jam {batas_awal_pribadi_dt.strftime('%H:%M')}).")
         if sekarang >= jam_pulang_pribadi_dt:
             raise ValueError("Sudah melewati jadwal jam kerja Anda. Tidak bisa Check In lagi hari ini.")
 

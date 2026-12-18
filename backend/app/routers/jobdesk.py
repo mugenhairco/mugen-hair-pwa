@@ -6,14 +6,13 @@ Hak akses:
   penugasan ke Kru + lihat checklist/riwayat SEMUA Kru (oversight).
 - Kru (akun role='staff' + barber_id terhubung, lihat auth.require_kru):
   HANYA self-service -- checklist miliknya sendiri, tandai selesai, riwayat
-  & laporan aktivitas miliknya sendiri. TIDAK PERNAH bisa CRUD master
-  ataupun lihat data Kru lain (endpoint di bawah memaksa barber_id =
-  user['barber_id'] sendiri, bukan dari query/body)."""
+  miliknya sendiri. TIDAK PERNAH bisa CRUD master ataupun lihat data Kru
+  lain (endpoint di bawah memaksa barber_id = user['barber_id'] sendiri,
+  bukan dari query/body)."""
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-import attendance_db
 import jobdesk_db
 from auth import require_kru, require_permission
 
@@ -121,25 +120,3 @@ def riwayat_semua(barber_id: int = None, tanggal_dari: str = None, tanggal_sampa
                                              tanggal_dari=tanggal_dari, tanggal_sampai=tanggal_sampai)
 
 
-@router.get("/laporan-aktivitas-saya")
-def laporan_aktivitas_saya(tanggal_dari: str, tanggal_sampai: str, user: dict = Depends(require_kru)):
-    """PERMINTAAN Owner: "Laporan Aktivitas" -- ringkasan gabungan absensi
-    (check-in/out) + jumlah pekerjaan selesai per tanggal, milik Kru
-    sendiri. BEDA dari "Riwayat Pekerjaan" (daftar checklist selesai per
-    item) -- ini ringkasan per HARI."""
-    log_absensi = attendance_db.get_log_list(user["tenant_id"], tanggal_dari=tanggal_dari,
-                                              tanggal_sampai=tanggal_sampai, barber_id=user["barber_id"])
-    riwayat = jobdesk_db.get_riwayat_pekerjaan(user["tenant_id"], barber_id=user["barber_id"],
-                                                tanggal_dari=tanggal_dari, tanggal_sampai=tanggal_sampai)
-    jumlah_per_tanggal = {}
-    for r in riwayat:
-        jumlah_per_tanggal[r["tanggal"]] = jumlah_per_tanggal.get(r["tanggal"], 0) + 1
-    hasil = []
-    for log in log_absensi:
-        hasil.append({
-            "tanggal": log["tanggal"],
-            "check_in_at": log.get("check_in_at"),
-            "check_out_at": log.get("check_out_at"),
-            "jumlah_pekerjaan_selesai": jumlah_per_tanggal.get(log["tanggal"], 0),
-        })
-    return hasil

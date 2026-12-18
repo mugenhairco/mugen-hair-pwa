@@ -661,7 +661,13 @@ const PageAbsensi = (() => {
     // Tenant sudah opt-in (aktif=True) -- tenant yang belum mengaktifkan
     // (mayoritas) tidak melihat kartu ini sama sekali, supaya halaman
     // Absensi tetap seperti sebelumnya untuk mereka.
-    (async () => {
+    //
+    // PERMINTAAN Owner: Kru TIDAK PERNAH melihat kartu ini SAMA SEKALI
+    // (bukan disembunyikan -- panggilan API-nya pun tidak dijalankan) --
+    // Kru dibayar lewat gaji_per_hari (Data Non-Barber), bukan Uang Harian
+    // Dinamis (fitur itu murni untuk Barber).
+    const _userAbsensiBarberView = MugenState.getUser();
+    if (!(_userAbsensiBarberView.role === "staff" && _userAbsensiBarberView.barber_id != null)) (async () => {
       let cfg;
       try {
         cfg = await MugenApi.get("/api/uang-harian-dinamis/config", { useCache: true });

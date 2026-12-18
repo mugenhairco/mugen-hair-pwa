@@ -813,24 +813,30 @@ _KUNCI_SEED_IZIN_PEKERJAAN_KRU = "billing_seed_izin_pekerjaan_kru_selesai"
 def seed_grandfather_izin_pekerjaan_kru():
     """SEKALI SAJA sepanjang umur database -- FITUR Kru (OB): root baru
     `izin_pekerjaan_lihat` (+ anaknya `izin_pekerjaan_kelola`),
-    `izin_riwayat_pekerjaan_lihat`, `izin_laporan_aktivitas_lihat` baru
-    ditambahkan ke permissions.PERMISSION_TREE SETELAH migrasi_grandfather_
-    package_permissions() di atas sudah pernah jalan di database produksi
-    (flag-nya sudah "1") -- TANPA seed di sini, key BARU ini TIDAK PERNAH
-    ikut ter-backfill ke paket yang sudah ada (migrasi itu SEKALI SAJA,
-    memakai snapshot permissions.PERMISSION_KEYS SAAT itu jalan), sehingga
-    SEMUA tenant (termasuk Owner, tenant_has_menu_access() adalah gerbang
-    LUAR yang berlaku untuk SEMUA role) akan 403 upgrade_required begitu
-    fitur Kru dideploy -- padahal ini BUKAN fitur berbayar baru, cuma
-    menu/permission baru untuk fitur yang sudah included. Pola SAMA PERSIS
+    `izin_riwayat_pekerjaan_lihat` baru ditambahkan ke permissions.
+    PERMISSION_TREE SETELAH migrasi_grandfather_package_permissions() di
+    atas sudah pernah jalan di database produksi (flag-nya sudah "1") --
+    TANPA seed di sini, key BARU ini TIDAK PERNAH ikut ter-backfill ke
+    paket yang sudah ada (migrasi itu SEKALI SAJA, memakai snapshot
+    permissions.PERMISSION_KEYS SAAT itu jalan), sehingga SEMUA tenant
+    (termasuk Owner, tenant_has_menu_access() adalah gerbang LUAR yang
+    berlaku untuk SEMUA role) akan 403 upgrade_required begitu fitur Kru
+    dideploy -- padahal ini BUKAN fitur berbayar baru, cuma menu/permission
+    baru untuk fitur yang sudah included. Pola SAMA PERSIS
     seed_grandfather_fitur_baru_digerbang() di atas, tapi untuk Permission
-    Tree (bukan katalog fitur checkbox): assign KEEMPAT key ini ke SELURUH
+    Tree (bukan katalog fitur checkbox): assign KETIGA key ini ke SELURUH
     paket yang sudah ada SEKALI, idempotent lewat flag `settings` -- Super
-    Admin tetap bebas mencabutnya lagi per paket kapan pun setelahnya."""
+    Admin tetap bebas mencabutnya lagi per paket kapan pun setelahnya.
+
+    (`izin_laporan_aktivitas_lihat` sempat ikut di sini -- fitur "Laporan
+    Aktivitas" DIHAPUS TOTAL per permintaan Owner, lihat pekerjaan.js/
+    routers/jobdesk.py -- baris lama yang sudah sempat ter-seed di
+    database produksi dibiarkan apa adanya, orphan key tanpa efek apa
+    pun, BUKAN dibersihkan aktif di sini.)"""
     if get_setting(_KUNCI_SEED_IZIN_PEKERJAAN_KRU, default=None) == "1":
         return
     import permissions  # import lokal: hindari import siklik (permissions.py -> database.py)
-    kunci_baru = {"izin_pekerjaan_lihat", "izin_riwayat_pekerjaan_lihat", "izin_laporan_aktivitas_lihat"}
+    kunci_baru = {"izin_pekerjaan_lihat", "izin_riwayat_pekerjaan_lihat"}
     kunci_baru |= permissions._descendants("izin_pekerjaan_lihat")
     for paket in list_packages():
         sudah_ada = get_package_permission_keys(paket["id"])
