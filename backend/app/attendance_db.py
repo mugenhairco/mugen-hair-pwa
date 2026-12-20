@@ -81,14 +81,6 @@ AMBANG_PERINGATAN_MENIT = 40
 JENIS_KOREKSI_VALID = {"check_in", "check_out"}
 STATUS_KOREKSI_VALID = {"pending", "disetujui", "ditolak"}
 
-# PERMINTAAN Owner: Kru (jam_kerja_mulai/selesai per-individu, lihat cabang
-# `is_kru_berjadwal` di validasi_checkin()) boleh Check In SATU JAM lebih
-# awal dari jadwal kerjanya -- HARDCODE, SENGAJA TIDAK ada setting UI untuk
-# ini (beda dari toleransi_absen_awal_menit milik Barber yang bisa diatur
-# Owner lewat Pengaturan Absensi). Status ketepatan (tepat_waktu/terlambat)
-# TETAP memakai jam_kerja_mulai asli, TIDAK ikut bergeser oleh toleransi ini.
-TOLERANSI_CHECKIN_AWAL_KRU_MENIT = 60
-
 DEFAULT_SETTINGS = {
     "jam_masuk": "09:00",
     "toleransi_menit": 15,
@@ -408,10 +400,19 @@ def _menit_terlambat_baris(row: dict, settings: dict) -> int | None:
     (BUKAN dari batas toleransi -- toleransi hanya menentukan status
     tepat_waktu/terlambat, tapi menit yang mengurangi limit dihitung penuh
     dari jam_masuk supaya "Terlambat 10 menit" cocok dengan selisih
-    sungguhan antara jam kedatangan dan jam masuk)."""
+    sungguhan antara jam kedatangan dan jam masuk).
+
+    REVISI (PERMINTAAN Owner): Kru (jabatan='kru') yang punya jam_kerja_
+    mulai SENDIRI dihitung dari jadwal PRIBADI-nya itu, BUKAN jam_masuk
+    toko -- konsisten dengan status_ketepatan yang sudah dihitung begitu
+    sejak awal di validasi_checkin()::is_kru_berjadwal."""
     if row.get("check_in_status") != "terlambat" or not row.get("check_in_at"):
         return None
-    jam_masuk_dt = _gabung_jam(row["tanggal"], settings["jam_masuk"])
+    jam_masuk_acuan = settings["jam_masuk"]
+    barber = get_barber(row["barber_id"])
+    if barber is not None and (barber.get("jabatan") or "barber") == "kru" and barber.get("jam_kerja_mulai"):
+        jam_masuk_acuan = barber["jam_kerja_mulai"]
+    jam_masuk_dt = _gabung_jam(row["tanggal"], jam_masuk_acuan)
     check_in_dt = datetime.fromisoformat(row["check_in_at"])
     return max(0, round((check_in_dt - jam_masuk_dt).total_seconds() / 60))
 
@@ -421,16 +422,24 @@ def _menit_pulang_awal_baris(row: dict, settings: dict) -> int | None:
     out di atas atau tepat jam_pulang) -- else jumlah menit pulang lebih
     awal (>=0).
 
-    FITUR BARU Absen Mandiri (keputusan Owner: Non-Barber TIDAK terikat jam
-    operasional sama sekali): karyawan Non-Barber (jabatan != 'barber')
-    TIDAK PERNAH dianggap "pulang lebih awal" -- jam_pulang di
-    attendance_settings murni acuan Barber, tidak relevan untuk Non-Barber."""
+    Karyawan Non-Barber TANPA jam kerja pribadi (jabatan kasir/ob, atau kru
+    yang jam_kerja_selesai-nya belum diisi Owner) TIDAK PERNAH dianggap
+    "pulang lebih awal" -- jam_pulang di attendance_settings murni acuan
+    Barber, tidak relevan untuk mereka. REVISI (PERMINTAAN Owner): Kru
+    (jabatan='kru') yang SUDAH diberi jam_kerja_selesai SEKARANG JUGA
+    dihitung "pulang lebih awal", memakai jam_kerja_selesai PRIBADI-nya
+    sendiri (bukan jam_pulang toko)."""
     if not row.get("check_out_at"):
         return None
     barber = get_barber(row["barber_id"])
-    if barber is not None and (barber.get("jabatan") or "barber") != "barber":
+    jabatan = (barber.get("jabatan") or "barber") if barber is not None else "barber"
+    if jabatan == "barber":
+        jam_pulang_acuan = settings["jam_pulang"]
+    elif jabatan == "kru" and barber.get("jam_kerja_selesai"):
+        jam_pulang_acuan = barber["jam_kerja_selesai"]
+    else:
         return None
-    jam_pulang_dt = _gabung_jam(row["tanggal"], settings["jam_pulang"])
+    jam_pulang_dt = _gabung_jam(row["tanggal"], jam_pulang_acuan)
     check_out_dt = datetime.fromisoformat(row["check_out_at"])
     if check_out_dt >= jam_pulang_dt:
         return None
@@ -614,6 +623,17 @@ def hitung_ringkasan_bulan(barber_id: int, tenant_id: int, tahun: int = None, bu
     vs pulang lebih awal) diambil dari attendance_settings -- BISA DIATUR
     Owner/Admin lewat menu Absensi, kartu Pengaturan Absensi (lihat set_settings()).
 
+    REVISI (PERMINTAAN Owner: "khusus kru hapus limit keterlambatan dan
+    pulang lebih awal"): Kru (jabatan='kru') TIDAK PUNYA konsep limit/kuota
+    bulanan sama sekali -- `keterangan_per_tanggal` TETAP berisi "Terlambat/
+    Pulang lebih awal X menit" per baris (mengikuti jam kerja PRIBADI Kru
+    itu sendiri, lihat _menit_terlambat_baris()/_menit_pulang_awal_baris()),
+    TAPI TANPA suffix "... limit ... sudah habis" apa pun -- lihat
+    `berlaku_limit` di bawah. `sisa_limit_terlambat`/`sisa_limit_pulang_awal`
+    yang dikembalikan untuk Kru TIDAK dipakai/ditampilkan di mana pun
+    (panel "Sisa Limit Bulan Ini" tidak pernah dipanggil untuk Kru, lihat
+    pages/absensi.js).
+
     PEMBEKUAN (PERMINTAAN OWNER): kalau bulan ini sudah dibekukan (lihat
     _bekukan_sebelum_hapus_riwayat(), dipanggil hapus_riwayat_absensi()
     sebelum attendance_logs-nya dihapus), nilai beku itu SELALU dipakai
@@ -642,6 +662,10 @@ def hitung_ringkasan_bulan(barber_id: int, tenant_id: int, tahun: int = None, bu
     settings = get_settings(tenant_id)
     batas_terlambat = settings["batas_menit_terlambat"]
     batas_pulang_awal = settings["batas_menit_pulang_awal"]
+    # PERMINTAAN Owner: Kru TIDAK PUNYA limit/kuota bulanan sama sekali --
+    # lihat docstring fungsi ini.
+    barber = get_barber(barber_id)
+    berlaku_limit = not (barber is not None and (barber.get("jabatan") or "barber") == "kru")
     prefix = f"{tahun:04d}-{bulan:02d}"
     with get_conn() as conn:
         rows = [dict(r) for r in conn.execute(
@@ -661,7 +685,7 @@ def hitung_ringkasan_bulan(barber_id: int, tenant_id: int, tahun: int = None, bu
             sudah_habis_sebelumnya = total_terlambat >= batas_terlambat
             total_terlambat += menit_terlambat
             teks = f"Terlambat {menit_terlambat} menit pada {_format_tanggal_id(row['tanggal'])}"
-            if sudah_habis_sebelumnya or total_terlambat >= batas_terlambat:
+            if berlaku_limit and (sudah_habis_sebelumnya or total_terlambat >= batas_terlambat):
                 teks += " — limit keterlambatan bulan ini sudah habis"
             catatan.append(teks)
         menit_pulang_awal = _menit_pulang_awal_baris(row, settings)
@@ -669,7 +693,7 @@ def hitung_ringkasan_bulan(barber_id: int, tenant_id: int, tahun: int = None, bu
             sudah_habis_sebelumnya = total_pulang_awal >= batas_pulang_awal
             total_pulang_awal += menit_pulang_awal
             teks = f"Pulang lebih awal {menit_pulang_awal} menit pada {_format_tanggal_id(row['tanggal'])}"
-            if sudah_habis_sebelumnya or total_pulang_awal >= batas_pulang_awal:
+            if berlaku_limit and (sudah_habis_sebelumnya or total_pulang_awal >= batas_pulang_awal):
                 teks += " — limit pulang lebih awal bulan ini sudah habis"
             catatan.append(teks)
         if catatan:
@@ -693,10 +717,15 @@ def hitung_ringkasan_bulan(barber_id: int, tenant_id: int, tahun: int = None, bu
 def get_ringkasan_bulan_semua_barber(tenant_id: int, tahun: int = None, bulan: int = None) -> list:
     """Ringkasan limit SEMUA barber aktif milik tenant, untuk satu bulan
     (default bulan berjalan) -- dipakai Owner/Admin di menu Absensi (panel
-    "Sisa Limit Bulan Ini")."""
+    "Sisa Limit Bulan Ini").
+
+    PERMINTAAN Owner: Kru TIDAK PUNYA konsep limit/kuota bulanan sama
+    sekali (lihat hitung_ringkasan_bulan()) -- dikeluarkan total dari
+    daftar ini, bukan cuma suffix "sudah habis"-nya yang disembunyikan."""
     with get_conn() as conn:
         aktif = [dict(r) for r in conn.execute(
-            "SELECT id, nama FROM barbers WHERE tenant_id = ? AND aktif = 1 ORDER BY nama", (tenant_id,)
+            "SELECT id, nama FROM barbers WHERE tenant_id = ? AND aktif = 1 "
+            "AND COALESCE(jabatan, 'barber') != 'kru' ORDER BY nama", (tenant_id,)
         ).fetchall()]
     hasil = []
     for b in aktif:
@@ -905,13 +934,19 @@ def validasi_checkin(tenant_id: int, barber_id: int, latitude, longitude, accura
     """Return (settings, jarak_meter, status_ketepatan) kalau valid, raise
     ValueError (pesan siap ditampilkan ke user) kalau tidak.
 
-    Non-Barber TANPA jadwal kerja pribadi (jabatan kasir/ob, atau kru yang
-    jam_kerja_mulai/selesai-nya belum diisi Owner) TIDAK terikat jendela
-    waktu sama sekali -- radius GPS TETAP berlaku untuk semua jabatan.
-    Kru YANG SUDAH diberi jam_kerja_mulai/jam_kerja_selesai (PERMINTAAN
-    Owner: jadwal kerja Kru per-individu, TERPISAH dari jam operasional
-    toko/jadwal Barber) terikat jendela waktunya SENDIRI, bukan jam_masuk/
-    jam_pulang toko -- lihat cabang `is_kru_berjadwal` di bawah."""
+    Non-Barber (jabatan kasir/ob/kru) TIDAK PERNAH terikat jendela waktu
+    sama sekali -- radius GPS TETAP berlaku untuk semua jabatan. REVISI
+    (PERMINTAAN Owner: "kru boleh checkin dan checkout di jam berapa saja"):
+    Kru yang SUDAH diberi jam_kerja_mulai/jam_kerja_selesai (jadwal kerja
+    per-individu, TERPISAH dari jam operasional toko/jadwal Barber,
+    cabang `is_kru_berjadwal` di bawah) TIDAK LAGI dibatasi kapan boleh
+    Check In -- jadwal pribadinya HANYA dipakai untuk klasifikasi
+    status_ketepatan (tepat_waktu/terlambat), yang lalu menghasilkan
+    keterangan "Terlambat X menit"/"Pulang lebih awal X menit" di Riwayat
+    Absensi (lihat _menit_terlambat_baris()/_menit_pulang_awal_baris()) --
+    BUKAN untuk memblokir absensi. Limit/kuota bulanan keterlambatan &
+    pulang lebih awal (lihat hitung_ringkasan_bulan()) juga TIDAK berlaku
+    untuk Kru sama sekali (keputusan Owner terpisah)."""
     barber = get_barber(barber_id)
     if barber is None or (tenant_id is not None and barber["tenant_id"] != tenant_id):
         raise ValueError("Barber tidak ditemukan.")
@@ -946,14 +981,15 @@ def validasi_checkin(tenant_id: int, barber_id: int, latitude, longitude, accura
         if sekarang >= jam_pulang_dt:
             raise ValueError("Sudah melewati jam pulang. Tidak bisa Check In lagi hari ini.")
     elif is_kru_berjadwal:
+        # PERMINTAAN Owner (REVISI): Kru boleh Check In jam berapa saja --
+        # TIDAK ADA LAGI jendela waktu yang memblokir (sebelumnya ditolak
+        # kalau >1 jam sebelum jam_kerja_mulai / sudah lewat jam_kerja_
+        # selesai). jam_kerja_mulai HANYA dipakai untuk klasifikasi
+        # status_ketepatan di bawah, yang lalu dipakai _menit_terlambat_
+        # baris() menyusun keterangan "Terlambat X menit" di Riwayat
+        # Absensi (mengikuti jam kerja PRIBADI Kru ini, bukan jam toko) --
+        # BUKAN untuk membatasi kapan boleh Check In.
         jam_masuk_pribadi_dt = _gabung_jam(tanggal, barber["jam_kerja_mulai"])
-        jam_pulang_pribadi_dt = _gabung_jam(tanggal, barber["jam_kerja_selesai"])
-        batas_awal_pribadi_dt = jam_masuk_pribadi_dt - timedelta(minutes=TOLERANSI_CHECKIN_AWAL_KRU_MENIT)
-        if sekarang < batas_awal_pribadi_dt:
-            raise ValueError(f"Belum waktunya Check In (jadwal kerja Anda mulai jam {barber['jam_kerja_mulai']}, "
-                              f"Check In bisa dimulai jam {batas_awal_pribadi_dt.strftime('%H:%M')}).")
-        if sekarang >= jam_pulang_pribadi_dt:
-            raise ValueError("Sudah melewati jadwal jam kerja Anda. Tidak bisa Check In lagi hari ini.")
 
     jarak = haversine_meter(latitude, longitude, settings["lokasi_latitude"], settings["lokasi_longitude"])
     if jarak > settings["radius_meter"]:
