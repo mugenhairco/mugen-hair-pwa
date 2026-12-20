@@ -4495,6 +4495,92 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
   .bh-chip { font-size: 12.5px; padding: 8px 2px; }
 }
 
+/* REDESIGN UI/UX Checklist & Riwayat Pekerjaan Kru (PERMINTAAN Owner):
+   kartu accordion generik (lihat ui.js::accordionCard()) -- pola serupa
+   .bh-* di atas, BEDANYA max-height body dihitung dari scrollHeight lewat
+   JS (bukan konstanta 260px -- isi di sini jauh lebih panjang/variabel),
+   jadi TIDAK perlu aturan max-height per kelas state di sini sama sekali. */
+.jk-acc {
+  background: var(--bg-card); border: 1px solid var(--border);
+  border-radius: var(--radius-card); box-shadow: var(--shadow-card);
+  overflow: hidden; margin-bottom: 10px;
+}
+.jk-acc-header {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 12px 16px; cursor: pointer; user-select: none;
+}
+.jk-acc-headcontent { min-width: 0; flex: 1; }
+.jk-acc-chevron {
+  flex-shrink: 0; font-size: 18px; line-height: 1; color: var(--text-dim);
+  transition: transform 200ms var(--ease-press);
+}
+.jk-acc--open .jk-acc-chevron { transform: rotate(180deg); }
+.jk-acc-body { overflow: hidden; max-height: 0; transition: max-height 260ms var(--ease-press); }
+.jk-acc-body-inner { padding: 0 16px 14px; }
+
+/* Ikon kecil inline (pola sama seperti .card-collapse-icon svg yang sudah
+   ada -- ukuran diatur lewat descendant selector ke <svg>, bukan atribut
+   width/height di SVG itu sendiri, lihat icons.js). */
+.jk-icon-sm { display: inline-flex; flex-shrink: 0; color: var(--info); }
+.jk-icon-sm svg { width: 15px; height: 15px; }
+
+/* Checklist: header kartu pekerjaan berkala (nama + badge frekuensi +
+   ringkasan selesai/terlewat + SATU checkbox periode aktif/berikutnya). */
+.jk-job-title { font-weight: 700; font-size: 14.5px; color: var(--text); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.jk-job-freq { font-size: 11px; font-weight: 600; color: var(--info); background: rgba(37,99,235,0.08); padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.jk-job-summary { font-size: 12.5px; color: var(--text-dim); margin-top: 4px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.jk-job-checkrow { display: flex; align-items: center; gap: 10px; }
+
+/* Isi kartu berkala -- daftar SEMUA periode hari itu (termasuk yang belum
+   waktunya, redup -- TIDAK disembunyikan, PERMINTAAN eksplisit Owner). */
+.jk-periode-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px;
+}
+.jk-periode-row:last-child { border-bottom: none; }
+.jk-periode-row--redup { opacity: 0.55; }
+.jk-periode-jam { color: var(--text-dim); min-width: 95px; }
+
+/* Pekerjaan satu_kali -- grid kartu kecil (mobile 2 kolom), bukan baris. */
+.jk-grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+@media (min-width: 640px) { .jk-grid-2 { grid-template-columns: repeat(3, 1fr); } }
+.jk-card-simple {
+  background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card); padding: 14px; display: flex; flex-direction: column; gap: 8px;
+}
+.jk-card-simple--selesai { background: rgba(22,163,74,0.07); border-color: rgba(22,163,74,0.25); }
+.jk-card-simple-nama { font-weight: 600; font-size: 13.5px; color: var(--text); line-height: 1.3; }
+.jk-card-simple-status { font-size: 12px; color: var(--text-dim); display: flex; align-items: center; gap: 6px; }
+.jk-card-simple-checkrow { display: flex; align-items: center; justify-content: space-between; }
+
+/* Header "Checklist Hari Ini" -- judul+tanggal+ringkasan+progress bar. */
+.jk-header-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.jk-header-title { font-weight: 700; font-size: 16px; color: var(--text); }
+.jk-header-date { font-size: 12.5px; color: var(--text-dim); }
+.jk-header-ringkasan { font-size: 13px; color: var(--text-dim); margin-top: 6px; }
+.jk-progress-track { width: 100%; height: 7px; border-radius: 999px; background: var(--bg-input); overflow: hidden; margin-top: 8px; }
+.jk-progress-fill { height: 100%; background: var(--success); border-radius: 999px; transition: width 300ms var(--ease-standard); }
+
+/* Riwayat Pekerjaan (Kru/Owner/Admin) -- grup per tanggal, kartu accordion
+   per Kru di dalamnya, rincian berkala/satu_kali di dalam kartu Kru itu. */
+.jk-date-group { margin-bottom: 18px; }
+.jk-date-heading { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; color: var(--text); margin-bottom: 8px; }
+.jk-rincian-heading {
+  font-size: 12px; font-weight: 700; color: var(--text-dim); text-transform: uppercase;
+  letter-spacing: 0.03em; margin: 10px 0 6px;
+}
+.jk-rincian-job { margin-bottom: 10px; }
+.jk-rincian-job-nama { font-weight: 600; font-size: 13px; color: var(--text); margin-bottom: 4px; }
+.jk-rincian-satukali-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 13px;
+}
+.jk-rincian-satukali-row:last-child { border-bottom: none; }
+@media (max-width: 480px) {
+  .jk-grid-2 { gap: 8px; }
+  .jk-card-simple { padding: 12px; }
+}
+
 /* REDESIGN Dashboard Absensi "Modern -- Colorful Professional" (referensi
    desain dari Owner): kartu ringkasan kehadiran + progress bar di atas
    grid kartu statistik berwarna (.card--blue/green/orange/purple/red/teal

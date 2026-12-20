@@ -954,6 +954,61 @@ const MugenUI = (() => {
     }, 0);
   }
 
+  // REDESIGN UI/UX Checklist & Riwayat Pekerjaan (PERMINTAAN Owner): kartu
+  // accordion generik (header selalu terlihat + body buka/tutup) -- pola
+  // SAMA seperti pages/booking.js::_buatKartuBarberHoliday() (.bh-card dkk),
+  // BEDANYA max-height body dihitung dari `scrollHeight` ASLI kontennya
+  // setiap dibuka (bukan konstanta 260px seperti punya booking.js, yang
+  // pas untuk grid hari libur pendek tapi akan memotong isi yang jauh
+  // lebih panjang/variabel di sini) -- pola pengukuran sama seperti
+  // pages/pos.js::_animasiAccordionMasuk(). Dipakai pages/pekerjaan.js utk
+  // kartu pekerjaan berkala (Checklist) & kartu kru per-tanggal (Riwayat),
+  // SATU helper dipakai di beberapa tempat supaya logiknya tidak
+  // terduplikasi. `header`/`body` adalah elemen DOM yang SUDAH jadi
+  // (caller yang membangun isinya) -- helper ini murni mengurus bungkus
+  // kartu + mekanisme buka/tutupnya.
+  function accordionCard({ header, body, className = "", startOpen = false } = {}) {
+    const card = el("div", { class: "jk-acc" + (className ? " " + className : "") + (startOpen ? " jk-acc--open" : "") });
+    const headerEl = el("div", {
+      class: "jk-acc-header", role: "button", tabindex: "0",
+      "aria-expanded": startOpen ? "true" : "false",
+    }, [
+      el("div", { class: "jk-acc-headcontent" }, [header]),
+      el("div", { class: "jk-acc-chevron" }, "⌄"),
+    ]);
+    card.appendChild(headerEl);
+    const bodyWrap = el("div", { class: "jk-acc-body" }, [body]);
+    card.appendChild(bodyWrap);
+
+    function bukaTutup() {
+      const akanTerbuka = !card.classList.contains("jk-acc--open");
+      // Kunci max-height ke tinggi SEKARANG (dari "none"/"0") dulu sebelum
+      // diubah ke target -- transisi CSS tidak akan jalan kalau titik
+      // awalnya "none".
+      bodyWrap.style.maxHeight = bodyWrap.scrollHeight + "px";
+      void bodyWrap.offsetHeight; // paksa reflow supaya nilai di atas ke-apply dulu.
+      card.classList.toggle("jk-acc--open", akanTerbuka);
+      headerEl.setAttribute("aria-expanded", akanTerbuka ? "true" : "false");
+      bodyWrap.style.maxHeight = akanTerbuka ? bodyWrap.scrollHeight + "px" : "0px";
+    }
+    headerEl.addEventListener("click", bukaTutup);
+    headerEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); bukaTutup(); }
+    });
+    // Begitu transisi "membuka" selesai, lepas max-height ke "none" --
+    // supaya konten yang berubah tinggi belakangan (mis. checkbox di
+    // dalam body berubah status) tidak ikut kepotong oleh angka
+    // scrollHeight lama yang sudah basi.
+    bodyWrap.addEventListener("transitionend", (e) => {
+      if (e.propertyName !== "max-height") return;
+      if (card.classList.contains("jk-acc--open")) bodyWrap.style.maxHeight = "none";
+    });
+    if (startOpen) {
+      requestAnimationFrame(() => { bodyWrap.style.maxHeight = "none"; });
+    }
+    return card;
+  }
+
   function offlineBanner(cachedAt) {
     const waktu = new Date(cachedAt).toLocaleString("id-ID");
     return el("div", { class: "offline-banner" },
@@ -1636,6 +1691,6 @@ const MugenUI = (() => {
     skeleton, refreshInto, withButtonLoading, tabs, emptyState, errorState, pageTitle, ambilQueryHash,
     loadingRing, pindahkanLoadingKeSamping,
     isoHariIniWib, tambahHariWib, awalBulanWib, bankLogoBadge, bankNamaLengkap, qrisGatewayFrame,
-    attachNumericKeypad, dropdownSelect, selectIcon, dateRangePicker, morphDariTombol,
+    attachNumericKeypad, dropdownSelect, selectIcon, dateRangePicker, morphDariTombol, accordionCard,
   };
 })();
