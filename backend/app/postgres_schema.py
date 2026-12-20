@@ -1713,8 +1713,13 @@ CREATE TABLE IF NOT EXISTS absensi_reminder_log (
     tanggal     TEXT NOT NULL,
     jenis       TEXT NOT NULL,
     dikirim_at  TEXT NOT NULL,
+    status      TEXT NOT NULL DEFAULT 'terkirim',
     UNIQUE(barber_id, tanggal, jenis)
 );
+-- FITUR "batas waktu kadaluarsa" (PERMINTAAN Owner): instalasi yang sudah
+-- ada sebelum kolom `status` ditambahkan -- lihat BATAS_TELAT_JAM di
+-- absensi_reminder_db.py.
+ALTER TABLE absensi_reminder_log ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'terkirim';
 
 CREATE INDEX IF NOT EXISTS idx_attendance_logs_tenant_tanggal ON attendance_logs(tenant_id, tanggal);
 CREATE INDEX IF NOT EXISTS idx_attendance_logs_barber_id ON attendance_logs(barber_id);

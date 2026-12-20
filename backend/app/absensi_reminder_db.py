@@ -27,9 +27,27 @@ per hari (lihat _sudah_diingatkan()/_klaim_pengingat()).
 DIKECUALIKAN dari pengingat (PERMINTAAN Owner): barber yang sedang
 Libur/Cuti/Izin pada tanggal itu (lihat _barber_sedang_libur_cuti_izin()),
 dan barber yang belum mengisi nomor WhatsApp pribadinya sama sekali.
-"""
 
-from datetime import datetime
+BATAS WAKTU KADALUARSA (PERMINTAAN Owner, lihat BATAS_TELAT_JAM): root
+cause laporan "reminder Check In baru nyampe jam 20:00 padahal jam buka
+toko 10:00" -- provider WhatsApp Baileys gagal/rate-limited berkepanjangan
+DAN (sejak revisi "Baileys harus berhasil, jangan fallback ke Fonnte",
+lihat whatsapp_service.py) TIDAK ADA LAGI fallback provider lain, sehingga
+jalankan_pengecekan() terus mencoba lagi di SETIAP tick cron berikutnya
+TANPA BATAS WAKTU sampai akhirnya berhasil, kapan pun itu -- bisa jauh
+lebih telat dari gunanya (mis. reminder Check In nyampe pas toko mau
+tutup). Sekarang: kalau sudah lewat BATAS_TELAT_JAM jam sejak jam buka
+(checkin)/jam tutup (checkout) TANPA berhasil terkirim, reminder itu
+dianggap "kadaluarsa" utk hari itu -- BERHENTI mencoba (TIDAK pernah
+memanggil whatsapp_service.kirim_whatsapp() lagi), dicatat jelas di log
+server (logger.error, muncul di Sentry) supaya Owner tahu ada masalah
+pengiriman WhatsApp yang perlu dicek, TAPI TIDAK mengirim pesan yang sudah
+tidak lagi berguna. HANYA mengubah jalur reminder absensi ini -- Live
+Chat/notifikasi booking Baileys TIDAK disentuh (tetap retry-sampai-habis
+tanpa fallback, PERMINTAAN Owner sebelumnya)."""
+
+import logging
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import attendance_db
@@ -41,7 +59,25 @@ import tenant_db
 import whatsapp_service
 from database import get_conn
 
+logger = logging.getLogger("mugen.absensi_reminder")
+
 WIB = ZoneInfo("Asia/Jakarta")
+
+# PERMINTAAN Owner (laporan: reminder Check In baru terkirim jam 20:00,
+# padahal jam buka toko 10:00 -- root cause: Baileys gagal/rate-limited
+# sepanjang hari, DAN sejak provider="baileys" tidak lagi fallback ke
+# Fonnte -- lihat whatsapp_service.py -- jalankan_pengecekan() terus
+# mencoba lagi TANPA BATAS WAKTU di setiap tick cron berikutnya sampai
+# AKHIRNYA berhasil, kapan pun itu): kalau SATU jam (BATAS_TELAT_JAM) sudah
+# lewat sejak jam buka (utk "checkin") / jam tutup (utk "checkout") TANPA
+# berhasil terkirim sama sekali, reminder itu dianggap KADALUARSA utk hari
+# itu -- BERHENTI mencoba (TIDAK pernah memanggil whatsapp_service.
+# kirim_whatsapp() lagi, baik Baileys MAUPUN Fonnte), dicatat di log server
+# supaya Owner tahu ada masalah pengiriman, TAPI TIDAK mengirim pesan yang
+# sudah tidak lagi berguna (mis. "tolong Check In" yang baru nyampe pas
+# toko sudah mau tutup). TIDAK menyentuh perilaku Live Chat/notifikasi
+# booking Baileys yang lain -- HANYA jalur reminder absensi ini.
+BATAS_TELAT_JAM = 1
 
 SETTING_AKTIF_KEY = "absensi_reminder_aktif"
 TEMPLATE_SETTING_KEYS = {
@@ -104,9 +140,16 @@ def init_absensi_reminder_db():
                 tanggal     TEXT NOT NULL,
                 jenis       TEXT NOT NULL,
                 dikirim_at  TEXT NOT NULL,
+                status      TEXT NOT NULL DEFAULT 'terkirim',
                 UNIQUE(barber_id, tanggal, jenis)
             )
         """)
+        # Instalasi SQLite yang SUDAH ADA sebelum kolom `status` ditambahkan
+        # (FITUR "batas waktu kadaluarsa", lihat BATAS_TELAT_JAM di bawah) --
+        # pola sama seperti attendance_db.py::init_attendance_db().
+        kolom = [r["name"] for r in conn.execute("PRAGMA table_info(absensi_reminder_log)").fetchall()]
+        if kolom and "status" not in kolom:
+            conn.execute("ALTER TABLE absensi_reminder_log ADD COLUMN status TEXT NOT NULL DEFAULT 'terkirim'")
 
 
 # ---------------------------------------------------------------------------
@@ -160,7 +203,7 @@ def _sudah_diingatkan(barber_id: int, tanggal: str, jenis: str) -> bool:
         return row is not None
 
 
-def _klaim_pengingat(tenant_id: int, barber_id: int, tanggal: str, jenis: str) -> bool:
+def _klaim_pengingat(tenant_id: int, barber_id: int, tanggal: str, jenis: str, status: str = "terkirim") -> bool:
     """BUGFIX (audit "susuri menyeluruh" -- "reminder absensi WA bisa
     dobel"): SEBELUMNYA (nama lama _catat_pengingat()) baris log ini
     ditulis SETELAH WhatsApp berhasil terkirim -- _sudah_diingatkan() (cek
@@ -182,12 +225,22 @@ def _klaim_pengingat(tenant_id: int, barber_id: int, tanggal: str, jenis: str) -
     PERNAH mengirim WA sama sekali. Kalau WA yang dikirim pemenang klaim
     ternyata GAGAL, panggil _lepas_klaim_pengingat() supaya tick cron
     BERIKUTNYA tetap mencoba lagi (perilaku retry-on-failure yang SUDAH
-    ADA sebelumnya TIDAK berubah)."""
+    ADA sebelumnya TIDAK berubah).
+
+    `status` (PERMINTAAN Owner, FITUR "batas waktu kadaluarsa" -- lihat
+    BATAS_TELAT_JAM): klaim jenis BARU "kadaluarsa" dipakai jalankan_
+    pengecekan() utk MENYERAH mengirim sama sekali (TIDAK pernah memanggil
+    whatsapp_service.kirim_whatsapp()) begitu sudah lewat batas waktu sejak
+    jam buka/tutup toko -- baris klaim ini TETAP memblokir percobaan
+    berikutnya hari itu (lewat _sudah_diingatkan(), yang tidak peduli nilai
+    `status`), persis seperti klaim "terkirim" biasa, TAPI TIDAK PERNAH
+    dilepas lagi (lihat jalankan_pengecekan() -- tidak ada WA yang dicoba,
+    jadi tidak ada kegagalan utk memicu _lepas_klaim_pengingat())."""
     with get_conn() as conn:
         cur = conn.execute(
-            "INSERT INTO absensi_reminder_log (tenant_id, barber_id, tanggal, jenis, dikirim_at) "
-            "VALUES (?, ?, ?, ?, ?) ON CONFLICT(barber_id, tanggal, jenis) DO NOTHING",
-            (tenant_id, barber_id, tanggal, jenis, _sekarang_wib().isoformat()),
+            "INSERT INTO absensi_reminder_log (tenant_id, barber_id, tanggal, jenis, dikirim_at, status) "
+            "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(barber_id, tanggal, jenis) DO NOTHING",
+            (tenant_id, barber_id, tanggal, jenis, _sekarang_wib().isoformat(), status),
         )
         return cur.rowcount > 0
 
@@ -230,7 +283,10 @@ def jalankan_pengecekan() -> dict:
     sekarang = _sekarang_wib()
     tanggal = sekarang.strftime("%Y-%m-%d")
     hari_ini_nama = booking_db.HARI_LIST[sekarang.weekday()]
-    ringkasan = {"tenant_diperiksa": 0, "checkin_terkirim": 0, "checkout_terkirim": 0}
+    ringkasan = {
+        "tenant_diperiksa": 0, "checkin_terkirim": 0, "checkout_terkirim": 0,
+        "checkin_kadaluarsa": 0, "checkout_kadaluarsa": 0,
+    }
 
     for tenant in tenant_db.list_tenants():
         tenant_id = tenant["id"]
@@ -258,6 +314,12 @@ def jalankan_pengecekan() -> dict:
         lewat_batas_checkout = sekarang >= batas_checkout
         if not lewat_jam_buka and not lewat_batas_checkout:
             continue
+        # FITUR "batas waktu kadaluarsa" (lihat BATAS_TELAT_JAM) -- dihitung
+        # dari TITIK PEMICU masing-masing jenis (jam buka utk checkin, jam
+        # tutup utk checkout), BUKAN dari sekarang, supaya tetap sama walau
+        # tick cron yang menemukannya beda-beda.
+        kadaluarsa_checkin = sekarang > _gabung_jam(tanggal, jam_buka) + timedelta(hours=BATAS_TELAT_JAM)
+        kadaluarsa_checkout = sekarang > batas_checkout + timedelta(hours=BATAS_TELAT_JAM)
 
         ringkasan["tenant_diperiksa"] += 1
         nama_toko = pengaturan_identitas.get_identitas(tenant_id=tenant_id).get("nama_barbershop") or "Kami"
@@ -274,21 +336,37 @@ def jalankan_pengecekan() -> dict:
             nilai = {**nilai_placeholder, "nama_barber": b["nama"]}
 
             if (lewat_jam_buka and (log is None or not log.get("check_in_at"))
-                    and not _sudah_diingatkan(b["id"], tanggal, "checkin")
-                    and _klaim_pengingat(tenant_id, b["id"], tanggal, "checkin")):
-                pesan = render("checkin", nilai, templates.get("checkin"))
-                if whatsapp_service.kirim_whatsapp(nomor, pesan, tenant_id=tenant_id):
-                    ringkasan["checkin_terkirim"] += 1
-                else:
-                    _lepas_klaim_pengingat(b["id"], tanggal, "checkin")
+                    and not _sudah_diingatkan(b["id"], tanggal, "checkin")):
+                if kadaluarsa_checkin:
+                    if _klaim_pengingat(tenant_id, b["id"], tanggal, "checkin", status="kadaluarsa"):
+                        ringkasan["checkin_kadaluarsa"] += 1
+                        logger.error(
+                            "Reminder Check In KE %s (tenant_id=%s) KADALUARSA -- lebih dari %s jam sejak jam "
+                            "buka (%s) TANPA berhasil terkirim, TIDAK dicoba lagi hari ini (%s). Cek status "
+                            "pengiriman WhatsApp (provider=%s).",
+                            nomor, tenant_id, BATAS_TELAT_JAM, jam_buka, tanggal, whatsapp_service.get_provider(tenant_id))
+                elif _klaim_pengingat(tenant_id, b["id"], tanggal, "checkin"):
+                    pesan = render("checkin", nilai, templates.get("checkin"))
+                    if whatsapp_service.kirim_whatsapp(nomor, pesan, tenant_id=tenant_id):
+                        ringkasan["checkin_terkirim"] += 1
+                    else:
+                        _lepas_klaim_pengingat(b["id"], tanggal, "checkin")
 
             if (lewat_batas_checkout and log is not None and log.get("check_in_at") and not log.get("check_out_at")
-                    and not _sudah_diingatkan(b["id"], tanggal, "checkout")
-                    and _klaim_pengingat(tenant_id, b["id"], tanggal, "checkout")):
-                pesan = render("checkout", nilai, templates.get("checkout"))
-                if whatsapp_service.kirim_whatsapp(nomor, pesan, tenant_id=tenant_id):
-                    ringkasan["checkout_terkirim"] += 1
-                else:
-                    _lepas_klaim_pengingat(b["id"], tanggal, "checkout")
+                    and not _sudah_diingatkan(b["id"], tanggal, "checkout")):
+                if kadaluarsa_checkout:
+                    if _klaim_pengingat(tenant_id, b["id"], tanggal, "checkout", status="kadaluarsa"):
+                        ringkasan["checkout_kadaluarsa"] += 1
+                        logger.error(
+                            "Reminder Check Out KE %s (tenant_id=%s) KADALUARSA -- lebih dari %s jam sejak jam "
+                            "tutup (%s) TANPA berhasil terkirim, TIDAK dicoba lagi hari ini (%s). Cek status "
+                            "pengiriman WhatsApp (provider=%s).",
+                            nomor, tenant_id, BATAS_TELAT_JAM, jam_tutup, tanggal, whatsapp_service.get_provider(tenant_id))
+                elif _klaim_pengingat(tenant_id, b["id"], tanggal, "checkout"):
+                    pesan = render("checkout", nilai, templates.get("checkout"))
+                    if whatsapp_service.kirim_whatsapp(nomor, pesan, tenant_id=tenant_id):
+                        ringkasan["checkout_terkirim"] += 1
+                    else:
+                        _lepas_klaim_pengingat(b["id"], tanggal, "checkout")
 
     return ringkasan
