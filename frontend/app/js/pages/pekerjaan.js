@@ -154,15 +154,14 @@ const PagePekerjaan = (() => {
   }
 
   // Satu KARTU ACCORDION per jobdesk berkala -- tertutup default, header
-  // selalu terlihat (nama + badge frekuensi + ringkasan selesai/terlewat +
-  // SATU checkbox utk periode aktif/berikutnya kalau `interaktif`), isi
-  // (saat dibuka) = SEMUA periode hari itu termasuk yang belum waktunya
-  // (redup, TIDAK disembunyikan -- PERMINTAAN eksplisit Owner).
+  // selalu terlihat (nama + badge frekuensi + ringkasan selesai/terlewat,
+  // TANPA checkbox -- REVISI PERMINTAAN Owner: Kru WAJIB buka kartu dulu
+  // utk menandai selesai, checkbox-nya ada DI DALAM baris periode yang
+  // sedang "bisa_dikerjakan"), isi (saat dibuka) = SEMUA periode hari itu
+  // termasuk yang belum waktunya (redup, TIDAK disembunyikan -- PERMINTAAN
+  // eksplisit Owner).
   function _kartuPekerjaanBerkala(grup, { interaktif, muatUlang }) {
     const { nama, items } = grup;
-    const aktif = interaktif ? items.find((i) => i.status === "bisa_dikerjakan") : null;
-    const berikutnya = interaktif && !aktif ? items.find((i) => i.status === "belum_waktunya") : null;
-    const tampil = aktif || berikutnya;
     const selesaiCount = items.filter((i) => i.status === "selesai").length;
     const terlewatCount = items.filter((i) => i.status === "terlewat").length;
 
@@ -178,26 +177,25 @@ const PagePekerjaan = (() => {
       ]),
     ]);
 
-    const headerChildren = [headerTeks];
-    if (interaktif) {
-      const checkbox = MugenUI.el("input", { type: "checkbox" });
-      checkbox.disabled = !aktif;
-      const labelJam = tampil ? `${tampil.periode_mulai}–${tampil.periode_selesai}`
-        : "Semua periode hari ini sudah selesai/berakhir.";
-      const checkRow = MugenUI.el("label", { class: "jk-job-checkrow" }, [
-        checkbox,
-        MugenUI.el("span", { style: !aktif ? "color:var(--text-dim);" : "" }, labelJam),
-      ]);
-      // Checkbox ada DI DALAM header kartu (yang klik-nya membuka/menutup
-      // accordion) -- stopPropagation supaya menandai selesai TIDAK ikut
-      // membuka/menutup kartu, dan sebaliknya.
-      checkRow.addEventListener("click", (e) => e.stopPropagation());
-      if (aktif) {
+    // REVISI (PERMINTAAN Owner): checkbox periode aktif DIHAPUS dari
+    // header -- Kru WAJIB buka kartu (tap header utk expand) dulu utk
+    // menandai selesai, checkbox-nya sekarang ada DI DALAM baris periode
+    // "bisa_dikerjakan" itu sendiri (lihat loop bodyInner di bawah),
+    // BUKAN lagi di header yang selalu terlihat saat tertutup.
+    const bodyInner = MugenUI.el("div", { class: "jk-acc-body-inner" });
+    for (const it of items) {
+      const row = MugenUI.el("div", {
+        class: "jk-periode-row" + (it.status === "belum_waktunya" ? " jk-periode-row--redup" : ""),
+      });
+      row.appendChild(MugenUI.el("span", { class: "jk-periode-jam" }, `${it.periode_mulai}–${it.periode_selesai}`));
+      if (interaktif && it.status === "bisa_dikerjakan") {
+        const checkbox = MugenUI.el("input", { type: "checkbox" });
+        const checkRow = MugenUI.el("label", { class: "jk-job-checkrow" }, [checkbox, "Tandai selesai"]);
         checkbox.addEventListener("change", async () => {
           if (!checkbox.checked) { checkbox.checked = true; return; }
           checkbox.disabled = true;
           try {
-            await MugenApi.post(`/api/jobdesk/${aktif.id}/selesai`, {});
+            await MugenApi.post(`/api/jobdesk/${it.id}/selesai`, {});
             MugenUI.toast("Pekerjaan ditandai selesai.", "success");
             muatUlang();
           } catch (e2) {
@@ -206,23 +204,16 @@ const PagePekerjaan = (() => {
             MugenUI.toast(e2.detail && e2.detail.detail ? e2.detail.detail : e2.message, "error");
           }
         });
+        row.appendChild(checkRow);
+      } else if (it.status === "selesai") {
+        row.appendChild(MugenUI.el("span", {}, `Selesai (${it.selesai_at.slice(11, 16)})`));
+      } else {
+        row.appendChild(badgeStatusPeriode(it.status));
       }
-      headerChildren.push(checkRow);
-    }
-
-    const bodyInner = MugenUI.el("div", { class: "jk-acc-body-inner" });
-    for (const it of items) {
-      const row = MugenUI.el("div", {
-        class: "jk-periode-row" + (it.status === "belum_waktunya" ? " jk-periode-row--redup" : ""),
-      });
-      row.appendChild(MugenUI.el("span", { class: "jk-periode-jam" }, `${it.periode_mulai}–${it.periode_selesai}`));
-      row.appendChild(it.status === "selesai"
-        ? MugenUI.el("span", {}, `Selesai (${it.selesai_at.slice(11, 16)})`)
-        : badgeStatusPeriode(it.status));
       bodyInner.appendChild(row);
     }
 
-    return MugenUI.accordionCard({ header: MugenUI.el("div", {}, headerChildren), body: bodyInner });
+    return MugenUI.accordionCard({ header: headerTeks, body: bodyInner });
   }
 
   // Satu KARTU KECIL (grid 2 kolom di HP) utk pekerjaan satu_kali -- tanpa
