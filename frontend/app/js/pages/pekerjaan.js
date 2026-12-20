@@ -19,22 +19,55 @@
 // klien). Checklist berkala tampil di ATAS checklist satu kali (urutan
 // dari backend, TIDAK diubah di sini).
 //
-// REVISI LANJUTAN (PERMINTAAN Owner: "jangan tampilkan setiap periode
-// sebagai baris terpisah"): tab "Checklist Hari Ini" sekarang
-// MENGELOMPOKKAN baris API (satu baris/periode, dari backend, TIDAK
-// diubah -- lihat _kelompokkanChecklist()) jadi SATU kartu per jobdesk
-// berkala (_kartuBerkala()) -- satu checkbox utk periode yang SEDANG
-// AKTIF/berikutnya saja, ringkasan jumlah terlewat, dan "Lihat detail"
-// utk membuka daftar SEMUA periode (dibaca apa adanya dari data yang
-// SAMA, tidak ada data yang hilang/disembunyikan permanen). Pekerjaan
-// 'satu_kali' TETAP baris sederhana seperti sebelumnya (_barisChecklist(),
-// TIDAK disentuh) -- grouping HANYA berubah TAMPILAN, endpoint & validasi
-// backend (routers/jobdesk.py, jobdesk_db.py) SAMA SEKALI TIDAK berubah.
+// REDESIGN UI/UX "Checklist & Riwayat Pekerjaan" (PERMINTAAN Owner,
+// lanjutan dari revisi berkala di atas) -- MURNI TAMPILAN, backend/skema/
+// validasi/mekanisme checklist & pencatatan SAMA SEKALI TIDAK disentuh:
+// - Checklist Hari Ini (Kru): header ringkas (judul+tanggal+progress bar
+//   linear) + SATU kartu accordion per pekerjaan berkala (tertutup
+//   default, isi = SEMUA periode hari itu termasuk yang belum waktunya --
+//   redup, TIDAK disembunyikan) + grid 2 kolom kartu kecil utk satu_kali
+//   (hijau lembut = selesai, netral = belum).
+// - Riwayat Pekerjaan (Kru/Owner/Admin, SATU fungsi `renderRiwayat()`
+//   dipakai ketiganya persis seperti sebelumnya): dikelompokkan per
+//   TANGGAL, di dalamnya SATU kartu accordion per Kru (tertutup default),
+//   isinya rincian pekerjaan berkala (dikelompokkan per nama, semua
+//   periode tetap terlihat) + daftar ringkas pekerjaan satu_kali -- TIDAK
+//   ADA riwayat yang dihilangkan/digabung, cuma dikumpulkan di balik
+//   accordion.
+// - Pantauan Owner/Admin "Checklist Hari Ini -- Semua Kru" (di tab Kelola
+//   Pekerjaan, DIKONFIRMASI Owner ikut diredesain konsisten): SATU kartu
+//   accordion per Kru, isinya PAKAI ULANG helper kartu checklist yang
+//   sama (`_bangunIsiChecklist()`, interaktif=false -- read-only, backend
+//   memang menolak Owner menandai selesai atas nama Kru lain).
+// Komponen baru yang dipakai: `MugenUI.accordionCard()` (ui.js, generik,
+// max-height dihitung dari scrollHeight asli -- bukan konstanta, supaya
+// tidak pernah kepotong apa pun isinya) + CSS `.jk-*` (style.css).
 
 const PagePekerjaan = (() => {
   function _formatInterval(menit) {
     if (!menit) return "-";
     return menit % 60 === 0 ? `${menit / 60} jam` : `${menit} menit`;
+  }
+
+  function _keMenit(jamHHMM) {
+    const [j, m] = jamHHMM.split(":").map(Number);
+    return j * 60 + m;
+  }
+
+  // Frekuensi pengulangan TIDAK dikirim langsung oleh /checklist-saya
+  // (endpoint itu tidak membocorkan interval_menit, murni status per
+  // periode) -- dihitung dari SELISIH periode_mulai 2 periode BERURUTAN
+  // (periode_mulai TIDAK PERNAH dipotong jam tutup, beda dari periode_
+  // selesai periode TERAKHIR yang bisa terpotong) supaya SELALU akurat
+  // kalau harinya punya >1 periode. Kalau cuma ada SATU periode hari itu
+  // (kasus pinggir), fallback ke selisih periode_selesai-nya sendiri --
+  // best-effort, bisa under-estimate HANYA kalau periode tunggal itu
+  // kebetulan terpotong jam tutup Kru (jarang, murni kosmetik di label).
+  function _frekuensiBerkala(items) {
+    const menit = items.length > 1
+      ? _keMenit(items[1].periode_mulai) - _keMenit(items[0].periode_mulai)
+      : _keMenit(items[0].periode_selesai) - _keMenit(items[0].periode_mulai);
+    return _formatInterval(menit);
   }
 
   const LABEL_STATUS = {
@@ -90,53 +123,14 @@ const PagePekerjaan = (() => {
     await renderBody(tabsCtl.active);
   }
 
-  // ============================= Kru: Checklist Hari Ini =============================
+  // ============================= Checklist: helper kartu bersama =============================
+  // Dipakai dari DUA tempat: renderChecklist() (Kru sendiri, interaktif)
+  // dan panel Pantauan Owner/Admin di renderKelola() (read-only).
 
-  // Satu baris checklist -- item.status salah satu dari "bisa_dikerjakan"/
-  // "belum_waktunya"/"selesai"/"terlewat" (dihitung backend, TIDAK ada
-  // logika waktu di sisi klien sama sekali). `item.id` adalah jobdesk_id
-  // yang SAMA utk semua baris periode jobdesk berkala yang sama -- backend
-  // (tandai_selesai()) sendiri yang menentukan periode mana yang aktif
-  // SEKARANG, jadi aman dipanggil apa adanya: HANYA baris berstatus
-  // "bisa_dikerjakan" yang checkbox-nya aktif, jadi tidak pernah ambigu
-  // periode mana yang dimaksud.
-  function _barisChecklist(item, muatUlang) {
-    const baris = MugenUI.el("label", {
-      class: "row", style: "align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border);",
-    });
-    const checkbox = MugenUI.el("input", { type: "checkbox" });
-    checkbox.checked = item.status === "selesai";
-    checkbox.disabled = item.status !== "bisa_dikerjakan";
-    baris.appendChild(checkbox);
-
-    const labelJam = item.periode_mulai ? `${item.periode_mulai}–${item.periode_selesai} ` : "";
-    let teksEl;
-    if (item.status === "selesai") {
-      teksEl = MugenUI.el("span", { style: "text-decoration:line-through;color:var(--text-muted);" },
-        `${labelJam}${item.nama} (selesai ${item.selesai_at.slice(11, 16)})`);
-    } else if (item.status === "terlewat") {
-      teksEl = MugenUI.el("span", {}, [`${labelJam}${item.nama} `, badgeStatusPeriode("terlewat")]);
-    } else if (item.status === "belum_waktunya") {
-      teksEl = MugenUI.el("span", { style: "color:var(--text-muted);" }, `${labelJam}${item.nama}`);
-    } else {
-      teksEl = MugenUI.el("span", {}, `${labelJam}${item.nama}`);
-    }
-    baris.appendChild(teksEl);
-
-    checkbox.addEventListener("change", async () => {
-      if (!checkbox.checked) { checkbox.checked = true; return; }
-      checkbox.disabled = true;
-      try {
-        await MugenApi.post(`/api/jobdesk/${item.id}/selesai`, {});
-        MugenUI.toast("Pekerjaan ditandai selesai.", "success");
-        muatUlang();
-      } catch (e) {
-        checkbox.checked = false;
-        checkbox.disabled = false;
-        MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
-      }
-    });
-    return baris;
+  function _ringkasanChecklist(checklist) {
+    const total = checklist.length;
+    const selesai = checklist.filter((i) => i.status === "selesai").length;
+    return { total, selesai };
   }
 
   // Kelompokkan baris API (satu baris/periode utk jobdesk berkala, satu
@@ -159,94 +153,100 @@ const PagePekerjaan = (() => {
     return urutanId.map((id) => map.get(id));
   }
 
-  // Satu baris READ-ONLY (tanpa checkbox) di dalam panel "Lihat detail" --
-  // dipakai utk melihat SEMUA periode (selesai/terlewat/belum_waktunya)
-  // satu jobdesk berkala tanpa kehilangan catatannya, walau cuma SATU
-  // checkbox aktif yang ditampilkan di kartu (menghindari dua elemen
-  // interaktif terikat ke aksi "tandai selesai" yang sama).
-  function _barisDetailPeriode(item) {
-    const baris = MugenUI.el("div", {
-      class: "row", style: "align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--border);font-size:13px;",
-    });
-    baris.appendChild(MugenUI.el("span", { style: "color:var(--text-muted);min-width:100px;" },
-      `${item.periode_mulai}–${item.periode_selesai}`));
-    if (item.status === "selesai") {
-      baris.appendChild(MugenUI.el("span", {}, `Selesai (${item.selesai_at.slice(11, 16)})`));
-    } else {
-      baris.appendChild(badgeStatusPeriode(item.status));
-    }
-    return baris;
-  }
-
-  // Satu KARTU per jobdesk berkala (PERMINTAAN Owner: "jangan tampilkan
-  // setiap periode sebagai baris terpisah") -- SATU checkbox utk periode
-  // yang SEDANG AKTIF ("bisa_dikerjakan"); kalau tidak ada yang aktif
-  // sekarang, checkbox mewakili periode BERIKUTNYA ("belum_waktunya"
-  // paling awal) dalam keadaan disabled+redup; kalau SEMUA periode hari
-  // itu sudah tutup (selesai/terlewat semua), tidak ada checkbox sama
-  // sekali, cuma keterangan ringkas. Ringkasan jumlah terlewat + tombol
-  // "Lihat detail" (daftar SEMUA periode, lihat _barisDetailPeriode())
-  // SELALU tersedia -- data periode TIDAK PERNAH hilang, cuma tidak jadi
-  // baris terpisah di tampilan utama.
-  function _kartuBerkala(grup, muatUlang) {
+  // Satu KARTU ACCORDION per jobdesk berkala -- tertutup default, header
+  // selalu terlihat (nama + badge frekuensi + ringkasan selesai/terlewat +
+  // SATU checkbox utk periode aktif/berikutnya kalau `interaktif`), isi
+  // (saat dibuka) = SEMUA periode hari itu termasuk yang belum waktunya
+  // (redup, TIDAK disembunyikan -- PERMINTAAN eksplisit Owner).
+  function _kartuPekerjaanBerkala(grup, { interaktif, muatUlang }) {
     const { nama, items } = grup;
-    const card = MugenUI.el("div", { class: "card", style: "margin-bottom:10px;" });
-
-    const aktif = items.find((i) => i.status === "bisa_dikerjakan");
-    const berikutnya = !aktif ? items.find((i) => i.status === "belum_waktunya") : null;
+    const aktif = interaktif ? items.find((i) => i.status === "bisa_dikerjakan") : null;
+    const berikutnya = interaktif && !aktif ? items.find((i) => i.status === "belum_waktunya") : null;
     const tampil = aktif || berikutnya;
-
-    const headerRow = MugenUI.el("label", { class: "row", style: "align-items:center;gap:10px;" });
-    let checkbox = null;
-    if (tampil) {
-      checkbox = MugenUI.el("input", { type: "checkbox" });
-      checkbox.disabled = !aktif;
-      headerRow.appendChild(checkbox);
-    }
-    const labelJam = tampil ? ` (${tampil.periode_mulai}–${tampil.periode_selesai})` : "";
-    headerRow.appendChild(MugenUI.el("span", { style: (tampil && !aktif) ? "color:var(--text-muted);" : "" },
-      `${nama}${labelJam}`));
-    card.appendChild(headerRow);
-
-    if (!tampil) {
-      card.appendChild(MugenUI.el("div", { style: "color:var(--text-muted);font-size:13px;margin-top:4px;" },
-        "Semua periode hari ini sudah selesai/berakhir."));
-    }
-
     const selesaiCount = items.filter((i) => i.status === "selesai").length;
     const terlewatCount = items.filter((i) => i.status === "terlewat").length;
-    const ringkasan = MugenUI.el("div", {
-      style: "font-size:13px;margin-top:8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;",
-    });
-    ringkasan.appendChild(MugenUI.el("span", { style: "color:var(--text-muted);" },
-      `${selesaiCount}/${items.length} periode selesai`));
-    if (terlewatCount > 0) {
-      ringkasan.appendChild(MugenUI.el("span", { class: "badge badge-warning" }, `${terlewatCount} periode terlewat`));
-    }
-    const btnDetail = MugenUI.el("button", { type: "button", style: "font-size:13px;padding:3px 12px;" }, "Lihat detail");
-    ringkasan.appendChild(btnDetail);
-    card.appendChild(ringkasan);
 
-    const detailWrap = MugenUI.el("div", {
-      style: "display:none;margin-top:10px;border-top:1px solid var(--border);padding-top:8px;",
-    });
-    card.appendChild(detailWrap);
-    let detailDibuka = false;
-    btnDetail.addEventListener("click", () => {
-      detailDibuka = !detailDibuka;
-      detailWrap.style.display = detailDibuka ? "" : "none";
-      btnDetail.textContent = detailDibuka ? "Sembunyikan detail" : "Lihat detail";
-      if (detailDibuka && !detailWrap.childElementCount) {
-        for (const it of items) detailWrap.appendChild(_barisDetailPeriode(it));
+    const headerTeks = MugenUI.el("div", {}, [
+      MugenUI.el("div", { class: "jk-job-title" }, [
+        MugenUI.el("span", { class: "jk-icon-sm", html: MugenIcons.refreshCcw }),
+        nama,
+        MugenUI.el("span", { class: "jk-job-freq" }, `Tiap ${_frekuensiBerkala(items)}`),
+      ]),
+      MugenUI.el("div", { class: "jk-job-summary" }, [
+        `${selesaiCount}/${items.length} periode selesai`,
+        ...(terlewatCount > 0 ? [MugenUI.el("span", { class: "badge badge-warning" }, `${terlewatCount} terlewat`)] : []),
+      ]),
+    ]);
+
+    const headerChildren = [headerTeks];
+    if (interaktif) {
+      const checkbox = MugenUI.el("input", { type: "checkbox" });
+      checkbox.disabled = !aktif;
+      const labelJam = tampil ? `${tampil.periode_mulai}–${tampil.periode_selesai}`
+        : "Semua periode hari ini sudah selesai/berakhir.";
+      const checkRow = MugenUI.el("label", { class: "jk-job-checkrow" }, [
+        checkbox,
+        MugenUI.el("span", { style: !aktif ? "color:var(--text-dim);" : "" }, labelJam),
+      ]);
+      // Checkbox ada DI DALAM header kartu (yang klik-nya membuka/menutup
+      // accordion) -- stopPropagation supaya menandai selesai TIDAK ikut
+      // membuka/menutup kartu, dan sebaliknya.
+      checkRow.addEventListener("click", (e) => e.stopPropagation());
+      if (aktif) {
+        checkbox.addEventListener("change", async () => {
+          if (!checkbox.checked) { checkbox.checked = true; return; }
+          checkbox.disabled = true;
+          try {
+            await MugenApi.post(`/api/jobdesk/${aktif.id}/selesai`, {});
+            MugenUI.toast("Pekerjaan ditandai selesai.", "success");
+            muatUlang();
+          } catch (e2) {
+            checkbox.checked = false;
+            checkbox.disabled = false;
+            MugenUI.toast(e2.detail && e2.detail.detail ? e2.detail.detail : e2.message, "error");
+          }
+        });
       }
-    });
+      headerChildren.push(checkRow);
+    }
 
-    if (aktif && checkbox) {
+    const bodyInner = MugenUI.el("div", { class: "jk-acc-body-inner" });
+    for (const it of items) {
+      const row = MugenUI.el("div", {
+        class: "jk-periode-row" + (it.status === "belum_waktunya" ? " jk-periode-row--redup" : ""),
+      });
+      row.appendChild(MugenUI.el("span", { class: "jk-periode-jam" }, `${it.periode_mulai}–${it.periode_selesai}`));
+      row.appendChild(it.status === "selesai"
+        ? MugenUI.el("span", {}, `Selesai (${it.selesai_at.slice(11, 16)})`)
+        : badgeStatusPeriode(it.status));
+      bodyInner.appendChild(row);
+    }
+
+    return MugenUI.accordionCard({ header: MugenUI.el("div", {}, headerChildren), body: bodyInner });
+  }
+
+  // Satu KARTU KECIL (grid 2 kolom di HP) utk pekerjaan satu_kali -- tanpa
+  // accordion (isinya cuma nama+status, tidak perlu dibuka). Hijau lembut
+  // kalau selesai, netral kalau belum (PERMINTAAN eksplisit Owner).
+  function _kartuPekerjaanSatuKali(item, { interaktif, muatUlang }) {
+    const selesai = item.status === "selesai";
+    const card = MugenUI.el("div", { class: "jk-card-simple" + (selesai ? " jk-card-simple--selesai" : "") });
+    card.appendChild(MugenUI.el("div", { class: "jk-card-simple-nama" }, item.nama));
+
+    if (interaktif) {
+      const checkbox = MugenUI.el("input", { type: "checkbox" });
+      checkbox.checked = selesai;
+      checkbox.disabled = selesai;
+      const row = MugenUI.el("label", { class: "jk-card-simple-checkrow" }, [
+        checkbox,
+        MugenUI.el("span", { class: "jk-card-simple-status" },
+          selesai ? `Selesai ${item.selesai_at.slice(11, 16)}` : "Belum selesai"),
+      ]);
       checkbox.addEventListener("change", async () => {
         if (!checkbox.checked) { checkbox.checked = true; return; }
         checkbox.disabled = true;
         try {
-          await MugenApi.post(`/api/jobdesk/${aktif.id}/selesai`, {});
+          await MugenApi.post(`/api/jobdesk/${item.id}/selesai`, {});
           MugenUI.toast("Pekerjaan ditandai selesai.", "success");
           muatUlang();
         } catch (e) {
@@ -255,16 +255,61 @@ const PagePekerjaan = (() => {
           MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
         }
       });
+      card.appendChild(row);
+    } else {
+      card.appendChild(MugenUI.el("div", { class: "jk-card-simple-status" },
+        selesai ? `Selesai ${item.selesai_at.slice(11, 16)}` : "Belum selesai"));
     }
     return card;
   }
 
+  // Bangun isi checklist LENGKAP (kartu berkala + grid satu_kali) dari
+  // SATU array hasil /checklist-saya ATAU /checklist/{barber_id} -- dipakai
+  // Checklist Kru sendiri (interaktif=true) MAUPUN Pantauan Owner/Admin
+  // (interaktif=false, read-only -- backend require_kru toh menolak Owner
+  // menandai selesai atas nama Kru lain).
+  function _bangunIsiChecklist(checklist, { interaktif, muatUlang }) {
+    const wrap = MugenUI.el("div");
+    if (!checklist.length) {
+      wrap.appendChild(MugenUI.emptyState("Belum ada pekerjaan yang ditugaskan."));
+      return wrap;
+    }
+    const grupBerkala = [];
+    const itemSatuKali = [];
+    for (const grup of _kelompokkanChecklist(checklist)) {
+      if (grup.jenis === "berkala") grupBerkala.push(grup);
+      else itemSatuKali.push(grup.items[0]);
+    }
+    for (const grup of grupBerkala) wrap.appendChild(_kartuPekerjaanBerkala(grup, { interaktif, muatUlang }));
+    if (itemSatuKali.length) {
+      const grid = MugenUI.el("div", { class: "jk-grid-2" });
+      for (const item of itemSatuKali) grid.appendChild(_kartuPekerjaanSatuKali(item, { interaktif, muatUlang }));
+      wrap.appendChild(grid);
+    }
+    return wrap;
+  }
+
+  // ============================= Kru: Checklist Hari Ini =============================
+
+  function _perbaruiHeaderChecklist(headerCard, total, selesai) {
+    headerCard.innerHTML = "";
+    const persen = total ? Math.round((selesai / total) * 100) : 0;
+    headerCard.appendChild(MugenUI.el("div", { class: "jk-header-top" }, [
+      MugenUI.el("div", { class: "jk-header-title" }, "Checklist Hari Ini"),
+      MugenUI.el("div", { class: "jk-header-date" }, MugenUI.namaTanggalIndo(MugenUI.isoHariIniWib())),
+    ]));
+    headerCard.appendChild(MugenUI.el("div", { class: "jk-header-ringkasan" },
+      total ? `${selesai} dari ${total} pekerjaan selesai` : "Belum ada pekerjaan yang ditugaskan Owner untuk Anda."));
+    const track = MugenUI.el("div", { class: "jk-progress-track" });
+    track.appendChild(MugenUI.el("div", { class: "jk-progress-fill", style: `width:${persen}%;` }));
+    headerCard.appendChild(track);
+  }
+
   async function renderChecklist(root) {
-    const card = MugenUI.el("div", { class: "card" });
-    root.appendChild(card);
-    card.appendChild(MugenUI.el("h2", {}, "Checklist Hari Ini"));
+    const headerCard = MugenUI.el("div", { class: "card" });
+    root.appendChild(headerCard);
     const listEl = MugenUI.el("div");
-    card.appendChild(listEl);
+    root.appendChild(listEl);
 
     async function muat() {
       await MugenUI.refreshInto(listEl, async () => {
@@ -272,14 +317,12 @@ const PagePekerjaan = (() => {
         try {
           checklist = await MugenApi.get("/api/jobdesk/checklist-saya");
         } catch (e) {
+          _perbaruiHeaderChecklist(headerCard, 0, 0);
           return MugenUI.errorState(e.detail && e.detail.detail ? e.detail.detail : e.message);
         }
-        if (!checklist.length) return MugenUI.emptyState("Belum ada pekerjaan yang ditugaskan Owner untuk Anda.");
-        const wrap = MugenUI.el("div");
-        for (const grup of _kelompokkanChecklist(checklist)) {
-          wrap.appendChild(grup.jenis === "berkala" ? _kartuBerkala(grup, muat) : _barisChecklist(grup.items[0], muat));
-        }
-        return wrap;
+        const { total, selesai } = _ringkasanChecklist(checklist);
+        _perbaruiHeaderChecklist(headerCard, total, selesai);
+        return _bangunIsiChecklist(checklist, { interaktif: true, muatUlang: muat });
       }, { skeleton: { kind: "table", cols: 1, rows: 4 } });
     }
     await muat();
@@ -497,6 +540,8 @@ const PagePekerjaan = (() => {
     // Dashboard Owner -- "pekerjaan selesai/belum selesai, nama Kru yang
     // menyelesaikan, waktu aktual penyelesaian"). Pakai endpoint yang sudah
     // ada (GET /api/jobdesk/checklist/{barber_id}), satu panggilan per Kru.
+    // REDESIGN (DIKONFIRMASI Owner): SATU kartu accordion per Kru, isinya
+    // PAKAI ULANG _bangunIsiChecklist() (interaktif=false, read-only).
     pantauCard.appendChild(MugenUI.el("h2", {}, "Checklist Hari Ini — Semua Kru"));
     const pantauBody = MugenUI.el("div");
     pantauCard.appendChild(pantauBody);
@@ -513,22 +558,22 @@ const PagePekerjaan = (() => {
         }));
         const wrap = MugenUI.el("div");
         for (const { kru, checklist } of hasil) {
-          const sub = MugenUI.el("div", { style: "margin-bottom:18px;" });
-          const jumlahSelesai = checklist ? checklist.filter((c) => c.selesai).length : 0;
-          sub.appendChild(MugenUI.el("h3", {}, `${kru.nama} (${jumlahSelesai}/${checklist ? checklist.length : 0} selesai)`));
+          const headerTeks = MugenUI.el("div", {}, [
+            MugenUI.el("div", { class: "jk-job-title" }, kru.nama),
+          ]);
+          const bodyInner = MugenUI.el("div", { class: "jk-acc-body-inner" });
           if (!checklist) {
-            sub.appendChild(MugenUI.errorState("Gagal memuat checklist Kru ini."));
-          } else if (!checklist.length) {
-            sub.appendChild(MugenUI.emptyState("Belum ada pekerjaan ditugaskan ke Kru ini."));
+            headerTeks.appendChild(MugenUI.el("div", { class: "jk-job-summary" }, "Gagal memuat checklist."));
+            bodyInner.appendChild(MugenUI.errorState("Gagal memuat checklist Kru ini."));
           } else {
-            sub.appendChild(MugenUI.buildTable([
-              { key: "nama", label: "Pekerjaan" },
-              { key: "periode_mulai", label: "Jam Periode", format: (v, r) => v ? `${v}–${r.periode_selesai}` : "-" },
-              { key: "status", label: "Status", format: (v) => badgeStatusPeriode(v) },
-              { key: "selesai_at", label: "Waktu Selesai", format: (v) => v ? v.slice(11, 16) : "-" },
-            ], checklist));
+            const { total, selesai } = _ringkasanChecklist(checklist);
+            headerTeks.appendChild(MugenUI.el("div", { class: "jk-job-summary" },
+              total ? `${selesai}/${total} pekerjaan selesai` : "Belum ada pekerjaan ditugaskan."));
+            bodyInner.appendChild(checklist.length
+              ? _bangunIsiChecklist(checklist, { interaktif: false, muatUlang: null })
+              : MugenUI.emptyState("Belum ada pekerjaan ditugaskan ke Kru ini."));
           }
-          wrap.appendChild(sub);
+          wrap.appendChild(MugenUI.accordionCard({ header: headerTeks, body: bodyInner }));
         }
         return wrap;
       }, { skeleton: { kind: "table", cols: 3, rows: 4 } });
@@ -537,6 +582,117 @@ const PagePekerjaan = (() => {
   }
 
   // ============================= Riwayat Pekerjaan =============================
+  // Dikelompokkan per TANGGAL -> SATU kartu accordion per Kru di dalamnya
+  // (tertutup default) -- SATU fungsi dipakai Kru sendiri (bolehKelola=
+  // false, 1 kartu/tanggal = dirinya sendiri) MAUPUN Owner/Admin
+  // (bolehKelola=true, bisa banyak kru per tanggal), PERSIS seperti
+  // sebelumnya (cuma isi body-nya beda). Filter Owner/Admin yang sudah
+  // ada (dropdown Kru, tanggal dari/sampai) TIDAK berubah.
+
+  // Pisahkan baris riwayat SATU Kru SATU tanggal jadi 2 bagian: berkala
+  // (dikelompokkan lagi per jobdesk -- SATU nama pekerjaan = SATU
+  // kelompok, PERMINTAAN eksplisit) dan satu_kali (daftar ringkas).
+  // `periode_mulai` adalah pembeda jenisnya (null = satu_kali, terisi =
+  // berkala) -- SAMA PERSIS logika yang sudah dipakai backend, dibaca apa
+  // adanya, TIDAK ada data yang diubah maknanya.
+  function _pisahRincianKru(rows) {
+    const berkalaMap = new Map();
+    const urutanBerkala = [];
+    const satuKali = [];
+    for (const r of rows) {
+      if (r.periode_mulai != null) {
+        if (!berkalaMap.has(r.jobdesk_id)) {
+          berkalaMap.set(r.jobdesk_id, { nama: r.nama_snapshot, rows: [] });
+          urutanBerkala.push(r.jobdesk_id);
+        }
+        berkalaMap.get(r.jobdesk_id).rows.push(r);
+      } else {
+        satuKali.push(r);
+      }
+    }
+    return { berkala: urutanBerkala.map((id) => berkalaMap.get(id)), satuKali };
+  }
+
+  // Satu kartu accordion per Kru per tanggal -- ringkasan "selesai vs
+  // terlewat" (SATU-SATUNYA pasangan yang BENAR-BENAR tercatat di
+  // jobdesk_completion -- pekerjaan satu_kali yang tidak pernah dicentang
+  // TIDAK PERNAH masuk riwayat sama sekali, perilaku lama, TIDAK diubah).
+  function _kartuRiwayatKru(grupKru, { tampilkanNama }) {
+    const { nama_barber, rows } = grupKru;
+    const selesaiCount = rows.filter((r) => r.status === "selesai").length;
+    const terlewatCount = rows.filter((r) => r.status === "terlewat").length;
+
+    const header = MugenUI.el("div", {}, [
+      MugenUI.el("div", { class: "jk-job-title" }, tampilkanNama ? nama_barber : "Riwayat Saya"),
+      MugenUI.el("div", { class: "jk-job-summary" }, [
+        MugenUI.el("span", { class: "badge badge-success" }, `${selesaiCount} selesai`),
+        ...(terlewatCount > 0 ? [MugenUI.el("span", { class: "badge badge-warning" }, `${terlewatCount} terlewat`)] : []),
+      ]),
+    ]);
+
+    const bodyInner = MugenUI.el("div", { class: "jk-acc-body-inner" });
+    const { berkala, satuKali } = _pisahRincianKru(rows);
+    if (berkala.length) {
+      bodyInner.appendChild(MugenUI.el("div", { class: "jk-rincian-heading" }, "Pekerjaan Berulang"));
+      for (const job of berkala) {
+        const jobWrap = MugenUI.el("div", { class: "jk-rincian-job" });
+        jobWrap.appendChild(MugenUI.el("div", { class: "jk-rincian-job-nama" }, job.nama));
+        for (const r of job.rows) {
+          const row = MugenUI.el("div", { class: "jk-periode-row" });
+          row.appendChild(MugenUI.el("span", { class: "jk-periode-jam" }, r.periode_mulai));
+          row.appendChild(r.status === "selesai"
+            ? MugenUI.el("span", {}, `Selesai (${r.selesai_at.slice(11, 16)})`)
+            : badgeStatusPeriode(r.status));
+          jobWrap.appendChild(row);
+        }
+        bodyInner.appendChild(jobWrap);
+      }
+    }
+    if (satuKali.length) {
+      bodyInner.appendChild(MugenUI.el("div", { class: "jk-rincian-heading" }, "Pekerjaan Tidak Berulang"));
+      for (const r of satuKali) {
+        const row = MugenUI.el("div", { class: "jk-rincian-satukali-row" });
+        row.appendChild(MugenUI.el("span", {}, r.nama_snapshot));
+        row.appendChild(MugenUI.el("span", { style: "color:var(--text-dim);font-size:12px;" },
+          r.selesai_at ? `Selesai ${r.selesai_at.slice(11, 16)}` : "-"));
+        bodyInner.appendChild(row);
+      }
+    }
+    return MugenUI.accordionCard({ header, body: bodyInner });
+  }
+
+  // Group by tanggal (urutan dari backend, DESC, dipertahankan) -> dalam
+  // tiap tanggal, group by barber_id (urutan kemunculan pertama).
+  function _kelompokkanRiwayat(rows) {
+    const tanggalMap = new Map();
+    const urutanTanggal = [];
+    for (const r of rows) {
+      if (!tanggalMap.has(r.tanggal)) {
+        tanggalMap.set(r.tanggal, { kruMap: new Map(), urutanKru: [] });
+        urutanTanggal.push(r.tanggal);
+      }
+      const grupTanggal = tanggalMap.get(r.tanggal);
+      if (!grupTanggal.kruMap.has(r.barber_id)) {
+        grupTanggal.kruMap.set(r.barber_id, { barber_id: r.barber_id, nama_barber: r.nama_barber, rows: [] });
+        grupTanggal.urutanKru.push(r.barber_id);
+      }
+      grupTanggal.kruMap.get(r.barber_id).rows.push(r);
+    }
+    return urutanTanggal.map((tanggal) => {
+      const g = tanggalMap.get(tanggal);
+      return { tanggal, kruList: g.urutanKru.map((id) => g.kruMap.get(id)) };
+    });
+  }
+
+  function _renderGrupTanggalRiwayat(grup, bolehKelola) {
+    const wrap = MugenUI.el("div", { class: "jk-date-group" });
+    wrap.appendChild(MugenUI.el("div", { class: "jk-date-heading" }, [
+      MugenUI.el("span", { class: "jk-icon-sm", html: MugenIcons.calendar }),
+      MugenUI.namaTanggalIndo(grup.tanggal),
+    ]));
+    for (const kru of grup.kruList) wrap.appendChild(_kartuRiwayatKru(kru, { tampilkanNama: bolehKelola }));
+    return wrap;
+  }
 
   async function renderRiwayat(root, bolehKelola) {
     const card = MugenUI.el("div", { class: "card" });
@@ -570,18 +726,6 @@ const PagePekerjaan = (() => {
     const listBody = MugenUI.el("div");
     card.appendChild(listBody);
 
-    function tabelRiwayat(rows) {
-      const kolom = [
-        { key: "tanggal", label: "Tanggal" },
-        { key: "nama_snapshot", label: "Pekerjaan" },
-        { key: "periode_mulai", label: "Periode", format: (v) => v || "-" },
-        { key: "status", label: "Status", format: (v) => badgeStatusPeriode(v) },
-        { key: "selesai_at", label: "Waktu Selesai", format: (v) => v ? v.slice(11, 16) : "-" },
-      ];
-      if (bolehKelola) kolom.splice(1, 0, { key: "nama_barber", label: "Kru" });
-      return MugenUI.buildTable(kolom, rows, { emptyText: "Belum ada riwayat pekerjaan." });
-    }
-
     async function muat() {
       await MugenUI.refreshInto(listBody, async () => {
         const endpoint = bolehKelola ? "/api/jobdesk/riwayat" : "/api/jobdesk/riwayat-saya";
@@ -596,7 +740,10 @@ const PagePekerjaan = (() => {
         } catch (e) {
           return MugenUI.errorState(e.detail && e.detail.detail ? e.detail.detail : e.message);
         }
-        return tabelRiwayat(rows);
+        if (!rows.length) return MugenUI.emptyState("Belum ada riwayat pekerjaan.");
+        const wrap = MugenUI.el("div");
+        for (const grup of _kelompokkanRiwayat(rows)) wrap.appendChild(_renderGrupTanggalRiwayat(grup, bolehKelola));
+        return wrap;
       }, { skeleton: { kind: "table", cols: bolehKelola ? 6 : 5, rows: 4 } });
     }
     btnFilter.addEventListener("click", muat);

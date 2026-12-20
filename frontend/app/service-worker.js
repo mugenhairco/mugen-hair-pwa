@@ -2251,7 +2251,18 @@
 // detail" utk membuka daftar semua periode). Backend/data periode TIDAK
 // berubah sama sekali (murni tampilan) -- pekerjaan "Satu Kali Sehari"
 // tetap baris sederhana seperti sebelumnya, di bagian bawah.
-const ASSET_VERSION = "490";
+// v490 -> v491: REDESAIN UI Checklist & Riwayat Pekerjaan (permintaan Owner)
+// -- Checklist Kru: header ringkas (tanggal + progress bar), pekerjaan
+// berkala jadi kartu accordion (helper baru MugenUI.accordionCard() di
+// ui.js, bukan tombol "Lihat detail" lagi), pekerjaan satu_kali jadi grid
+// 2 kolom kartu kecil. Pantauan Owner/Admin "Checklist Hari Ini Semua Kru"
+// ikut dirombak pakai helper kartu yang sama. Riwayat Pekerjaan (Kru/
+// Owner/Admin) dirombak dari tabel panjang jadi kartu dikelompokkan per
+// tanggal -> per kru (accordion). SEMUA logika jadwal/status/mekanisme
+// checklist/riwayat/hak akses TIDAK berubah -- murni tampilan (CSS baru
+// blok ".jk-*" di style.css, helper baru di ui.js, render ulang di
+// pekerjaan.js).
+const ASSET_VERSION = "491";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
