@@ -2,11 +2,13 @@
 =============================================================================
 Cakupan: database.py::arsipkan_dan_hapus_mutasi_lama() (carry-forward saldo
 Produk), slip_gaji_db.py::hapus_slip_gaji_sebelum() (hapus TANPA PANDANG
-STATUS + lepas rujukan kasbon_pembayaran TANPA membalikkan saldo), dan
-data_purge_db.py::jalankan_pembersihan() end-to-end (penjaga TANGGAL_JALAN,
-cutoff "tanggal < awal bulan berjalan", email arsip all-or-nothing untuk
-Transaksi/Absensi/Produk, kategori tanpa PDF selalu terhapus terlepas dari
-hasil email, idempotensi "by construction")."""
+STATUS + lepas rujukan kasbon_pembayaran TANPA membalikkan saldo),
+jobdesk_db.py::hapus_riwayat_pekerjaan_sebelum() (Riwayat Pekerjaan Kru,
+PERMINTAAN Owner -- tanpa arsip PDF), dan data_purge_db.py::
+jalankan_pembersihan() end-to-end (penjaga TANGGAL_JALAN, cutoff "tanggal
+< awal bulan berjalan", email arsip all-or-nothing untuk Transaksi/
+Absensi/Produk, kategori tanpa PDF selalu terhapus terlepas dari hasil
+email, idempotensi "by construction")."""
 
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -19,6 +21,7 @@ import data_non_barber_db
 import data_purge_db
 import database
 import izin_cuti_db
+import jobdesk_db
 import kasbon_db
 import kuota_libur_db
 import slip_gaji_db
@@ -35,6 +38,21 @@ def _set_created_at(tenant_id, tanggal):
 def _set_email(tenant_id, email):
     with database.get_conn() as conn:
         conn.execute("UPDATE tenants SET email = ? WHERE id = ?", (email, tenant_id))
+
+
+def _insert_riwayat_pekerjaan(tenant_id, jobdesk_id, barber_id, nama, tanggal):
+    """Insert baris jobdesk_completion LANGSUNG ke tabel (pola SAMA seperti
+    _mutasi_lama() di atas) -- tandai_selesai() SELALU memakai waktu
+    SERVER SAAT INI (attendance_db._sekarang_wib()), tidak ada parameter
+    tanggal lampau, jadi tidak bisa dipakai utk menyiapkan data riwayat
+    bulan-bulan lalu di test ini."""
+    selesai_at = f"{tanggal}T10:00:00+07:00"
+    with database.get_conn() as conn:
+        conn.execute(
+            "INSERT INTO jobdesk_completion (tenant_id, jobdesk_id, nama_snapshot, barber_id, tanggal, "
+            "periode_mulai, status, selesai_at, created_at) VALUES (?, ?, ?, ?, ?, NULL, 'selesai', ?, ?)",
+            (tenant_id, jobdesk_id, nama, barber_id, tanggal, selesai_at, selesai_at),
+        )
 
 
 def _mutasi_lama(produk_id, tanggal, tipe, jumlah):
@@ -735,3 +753,55 @@ def test_jalankan_pembersihan_hapus_riwayat_pembayaran_kasbon_tanpa_pandang_stat
     assert per["kasbon_pembayaran_dihapus"] == 1
     assert kasbon_db.get_riwayat_pembayaran(kasbon["id"]) == []
     assert kasbon_db.get_kasbon(kasbon["id"])["sisa"] == 0  # saldo tidak berubah
+
+
+def test_hapus_riwayat_pekerjaan_sebelum_hapus_sesuai_cutoff_sisakan_baru(single_tenant):
+    tenant_id = single_tenant["tenant_id"]
+    barber_id = database.add_barber("Barber Pekerjaan Purge", tenant_id=tenant_id)
+    jobdesk_id = jobdesk_db.tambah_jobdesk("Menyapu area barbershop", tenant_id=tenant_id, barber_id=barber_id)
+    _insert_riwayat_pekerjaan(tenant_id, jobdesk_id, barber_id, "Menyapu area barbershop", "2026-07-15")  # SEBELUM cutoff
+    _insert_riwayat_pekerjaan(tenant_id, jobdesk_id, barber_id, "Menyapu area barbershop", "2026-09-05")  # SETELAH cutoff
+
+    jumlah = jobdesk_db.hapus_riwayat_pekerjaan_sebelum(tenant_id, "2026-09-01")
+    assert jumlah == 1
+    riwayat_tersisa = jobdesk_db.get_riwayat_pekerjaan(tenant_id, barber_id=barber_id)
+    assert len(riwayat_tersisa) == 1
+    assert riwayat_tersisa[0]["tanggal"] == "2026-09-05"
+
+    # Jobdesk master (`jobdesk`) itu SENDIRI TIDAK ikut terhapus.
+    assert jobdesk_db.get_jobdesk(jobdesk_id) is not None
+
+    # Idempotent: tidak ada lagi baris < cutoff -> 0.
+    assert jobdesk_db.hapus_riwayat_pekerjaan_sebelum(tenant_id, "2026-09-01") == 0
+
+
+def test_hapus_riwayat_pekerjaan_sebelum_tenant_scoped(two_tenants):
+    tenant_a, tenant_b = two_tenants["tenant_a"], two_tenants["tenant_b"]
+    barber_a = database.add_barber("Barber Pekerjaan A", tenant_id=tenant_a)
+    barber_b = database.add_barber("Barber Pekerjaan B", tenant_id=tenant_b)
+    jobdesk_a = jobdesk_db.tambah_jobdesk("Tugas A", tenant_id=tenant_a, barber_id=barber_a)
+    jobdesk_b = jobdesk_db.tambah_jobdesk("Tugas B", tenant_id=tenant_b, barber_id=barber_b)
+    _insert_riwayat_pekerjaan(tenant_a, jobdesk_a, barber_a, "Tugas A", "2026-07-10")
+    _insert_riwayat_pekerjaan(tenant_b, jobdesk_b, barber_b, "Tugas B", "2026-07-10")
+
+    jumlah = jobdesk_db.hapus_riwayat_pekerjaan_sebelum(tenant_a, "2026-09-01")
+    assert jumlah == 1
+    assert jobdesk_db.get_riwayat_pekerjaan(tenant_a, barber_id=barber_a) == []
+    assert len(jobdesk_db.get_riwayat_pekerjaan(tenant_b, barber_id=barber_b)) == 1  # tenant lain TIDAK ikut tersentuh
+
+
+def test_jalankan_pembersihan_hapus_riwayat_pekerjaan_tanpa_pandang_status_email(single_tenant, monkeypatch):
+    """Kelompok 2 (hapus langsung) -- TETAP terhapus walau tenant belum
+    punya email terdaftar, sama seperti Log Audit/Koreksi/Slip Gaji/Libur/
+    Kasbon."""
+    tenant_id = single_tenant["tenant_id"]
+    barber_id = database.add_barber("Barber Pekerjaan Orkestrator", tenant_id=tenant_id)
+    jobdesk_id = jobdesk_db.tambah_jobdesk("Rapikan rak produk", tenant_id=tenant_id, barber_id=barber_id)
+    _insert_riwayat_pekerjaan(tenant_id, jobdesk_id, barber_id, "Rapikan rak produk", "2026-07-15")
+
+    monkeypatch.setattr(data_purge_db, "_sekarang_wib", lambda: datetime(2026, 9, 10, 8, 0, tzinfo=WIB))
+    hasil = data_purge_db.jalankan_pembersihan()
+    per = hasil["per_tenant"][str(tenant_id)]
+    assert per["email_terkirim"] is None  # tidak ada kerjaan Kelompok 1 sama sekali
+    assert per["riwayat_pekerjaan_dihapus"] == 1
+    assert jobdesk_db.get_riwayat_pekerjaan(tenant_id, barber_id=barber_id) == []

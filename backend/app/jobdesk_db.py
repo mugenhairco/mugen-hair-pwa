@@ -430,3 +430,32 @@ def hitung_hari_valid_payroll(barber_id: int, tenant_id: int, tanggal_dari: str,
             (barber_id, tenant_id, tanggal_dari, tanggal_sampai),
         ).fetchone()
         return row["jumlah"]
+
+
+def hapus_riwayat_pekerjaan_sebelum(tenant_id: int, sebelum_tanggal: str) -> int:
+    """FITUR Pembersihan Data Bulanan Otomatis (PERMINTAAN Owner, lihat
+    data_purge_db.py): hapus PERMANEN baris `jobdesk_completion` (Riwayat
+    Pekerjaan -- dilihat User Kru MAUPUN Owner/Admin lewat get_riwayat_
+    pekerjaan() di atas) milik tenant ini bertanggal lebih lama dari
+    `sebelum_tanggal` ("YYYY-MM-01").
+
+    TIDAK butuh arsip PDF (PERMINTAAN eksplisit Owner) -- masuk "Kelompok
+    2" data_purge_db.py (hapus langsung, pola SAMA seperti Booking/Log
+    Audit/Pengajuan Koreksi/Libur): riwayat checklist pekerjaan murni
+    catatan operasional harian, tidak ada nilai uang yang perlu diarsipkan
+    dulu sebelum dihapus.
+
+    AMAN dihapus tanpa penjagaan "cutoff tercapai" tambahan (beda dari
+    kuota_libur_db.hapus_riwayat_libur_sebelum()) -- baris 'terlewat'
+    HANYA pernah dimaterialisasi utk HARI BERJALAN (lihat docstring modul,
+    `_materialisasi_terlewat()`), TIDAK PERNAH dibuat ulang utk tanggal
+    lampau, jadi tidak ada risiko baris yang sudah dihapus "hidup lagi"
+    saat Riwayat bulan itu dilihat ulang. `jobdesk_id` di baris riwayat
+    SENGAJA tanpa FK (lihat docstring modul) -- menghapus di sini TIDAK
+    menyentuh `jobdesk` master sama sekali, termasuk yang masih aktif.
+    Mengembalikan jumlah baris yang terhapus."""
+    with get_conn() as conn:
+        return conn.execute(
+            "DELETE FROM jobdesk_completion WHERE tenant_id = ? AND tanggal < ?",
+            (tenant_id, sebelum_tanggal),
+        ).rowcount
