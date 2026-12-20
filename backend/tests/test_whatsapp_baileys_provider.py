@@ -2,10 +2,18 @@
 Alternatif WhatsApp (OTP + Reminder), PERMINTAAN Owner
 =============================================================================
 Cakupan: whatsapp_service.get_provider()/set_provider() (default "fonnte",
-validasi nilai), kirim_whatsapp() jadi dispatcher provider+fallback (TANPA
-kirim dobel di jalur apa pun), is_enabled() provider-aware, endpoint
-Setting > WhatsApp (PUT/GET provider, validasi 422), dan fast-fail Baileys
-(TIDAK sleep sama sekali saat percobaan_maks=1).
+validasi nilai), kirim_whatsapp() jadi dispatcher provider (TANPA kirim
+dobel di jalur apa pun), is_enabled() provider-aware, endpoint Setting >
+WhatsApp (PUT/GET provider, validasi 422), dan fast-fail baileys_client
+generik (TIDAK sleep sama sekali saat percobaan_maks=1 dipaksa eksplisit).
+
+REVISI (PERMINTAAN Owner: "ada perubahan saat yang digunakan baileys,
+pastikan baileys berhasil, jangan dilemparkan ke fonte" -- lihat docstring
+whatsapp_service.py): fallback OTOMATIS ke Fonnte kalau provider="baileys"
+gagal DIHAPUS TOTAL -- provider="baileys" sekarang retry sendiri (pola SAMA
+seperti Live Chat, baileys_client.PERCOBAAN_MAKS=8 default, TIDAK LAGI
+di-override jadi 1/fast-fail dari whatsapp_service.py) dan GAGAL TOTAL
+(bukan fallback) kalau retry itu tetap habis.
 
 SEMUA test memonkeypatch live_chat_baileys_db.kirim_terpasang/
 baileys_client.kirim_pesan_lewat_baileys/whatsapp_service.requests.post --
@@ -96,7 +104,11 @@ def test_baileys_tersambung_sukses_fonnte_tidak_dipanggil(single_tenant, monkeyp
     assert whatsapp_service.kirim_whatsapp("081234567890", "halo", tenant_id=tenant_id) is True
     assert len(panggilan_baileys) == 1
     assert panggilan_baileys[0][0] == tenant_id
-    assert panggilan_baileys[0][3]["percobaan_maks"] == whatsapp_service._BAILEYS_PERCOBAAN_MAKS
+    # REVISI: TIDAK ADA LAGI override percobaan_maks=1 (fast-fail) dari
+    # whatsapp_service.py -- dipanggil TANPA kwarg apa pun, supaya
+    # baileys_client.kirim_pesan_lewat_baileys() pakai default retry-nya
+    # SENDIRI (PERCOBAAN_MAKS=8, sama seperti Live Chat).
+    assert panggilan_baileys[0][3] == {}
 
 
 def test_kirim_whatsapp_dengan_id_mengembalikan_baileys_msg_id(single_tenant, monkeypatch):
@@ -128,21 +140,31 @@ def test_kirim_whatsapp_dengan_id_fonnte_tidak_ada_baileys_msg_id(single_tenant,
     assert baileys_msg_id is None
 
 
-def test_baileys_belum_tersambung_langsung_fonnte(single_tenant, monkeypatch):
+def test_baileys_belum_tersambung_gagal_total_tidak_fallback_fonnte(single_tenant, monkeypatch):
+    """REVISI (PERMINTAAN Owner: "jangan dilemparkan ke fonte"): sesi Baileys
+    belum tersambung sama sekali -> GAGAL TOTAL, Fonnte TIDAK PERNAH
+    disentuh walau token fallback-nya ada -- beda dari perilaku LAMA yang
+    langsung lempar ke Fonnte di sini."""
     tenant_id = single_tenant["tenant_id"]
     whatsapp_service.set_provider(whatsapp_service.PROVIDER_BAILEYS, tenant_id=tenant_id)
-    whatsapp_service.set_token("token-fallback", tenant_id=tenant_id)
+    whatsapp_service.set_token("token-tidak-boleh-dipakai", tenant_id=tenant_id)
     monkeypatch.setattr(live_chat_baileys_db, "kirim_terpasang", lambda tid: False)
     monkeypatch.setattr(baileys_client, "kirim_pesan_lewat_baileys", _gagal_kalau_dipanggil)
-    monkeypatch.setattr(whatsapp_service.requests, "post", lambda *a, **kw: _RespFonnteSukses())
+    monkeypatch.setattr(whatsapp_service.requests, "post", _gagal_kalau_dipanggil)
 
-    assert whatsapp_service.kirim_whatsapp("081234567890", "halo", tenant_id=tenant_id) is True
+    assert whatsapp_service.kirim_whatsapp("081234567890", "halo", tenant_id=tenant_id) is False
 
 
-def test_baileys_tersambung_tapi_gagal_fallback_fonnte_tepat_sekali(single_tenant, monkeypatch):
+def test_baileys_tersambung_tapi_gagal_tidak_fallback_fonnte(single_tenant, monkeypatch):
+    """REVISI (PERMINTAAN Owner: "pastikan baileys berhasil, jangan
+    dilemparkan ke fonte"): Baileys gagal (retry internalnya sudah habis,
+    disimulasikan di sini lewat exception pada SATU panggilan ke fungsi
+    level-tinggi kirim_pesan_lewat_baileys()) -> GAGAL TOTAL, Fonnte TIDAK
+    PERNAH dipanggil sama sekali -- beda dari perilaku LAMA yang fallback
+    Fonnte tepat satu kali di sini."""
     tenant_id = single_tenant["tenant_id"]
     whatsapp_service.set_provider(whatsapp_service.PROVIDER_BAILEYS, tenant_id=tenant_id)
-    whatsapp_service.set_token("token-fallback", tenant_id=tenant_id)
+    whatsapp_service.set_token("token-tidak-boleh-dipakai", tenant_id=tenant_id)
     monkeypatch.setattr(live_chat_baileys_db, "kirim_terpasang", lambda tid: True)
 
     panggilan_baileys = []
@@ -150,29 +172,10 @@ def test_baileys_tersambung_tapi_gagal_fallback_fonnte_tepat_sekali(single_tenan
         panggilan_baileys.append(1)
         raise RuntimeError("Service Baileys menolak kirim: {...}")
     monkeypatch.setattr(baileys_client, "kirim_pesan_lewat_baileys", _kirim_baileys_gagal)
-
-    panggilan_fonnte = []
-    def _post(url, data=None, headers=None, timeout=None):
-        panggilan_fonnte.append(1)
-        return _RespFonnteSukses()
-    monkeypatch.setattr(whatsapp_service.requests, "post", _post)
-
-    assert whatsapp_service.kirim_whatsapp("081234567890", "halo", tenant_id=tenant_id) is True
-    # Regresi anti-kirim-dobel: PERSIS satu percobaan di masing-masing jalur.
-    assert len(panggilan_baileys) == 1
-    assert len(panggilan_fonnte) == 1
-
-
-def test_baileys_dan_fonnte_keduanya_gagal(single_tenant, monkeypatch):
-    tenant_id = single_tenant["tenant_id"]
-    whatsapp_service.set_provider(whatsapp_service.PROVIDER_BAILEYS, tenant_id=tenant_id)
-    whatsapp_service.set_token("token-fallback", tenant_id=tenant_id)
-    monkeypatch.setattr(live_chat_baileys_db, "kirim_terpasang", lambda tid: True)
-    monkeypatch.setattr(baileys_client, "kirim_pesan_lewat_baileys",
-                         lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("gagal")))
-    monkeypatch.setattr(whatsapp_service.requests, "post", lambda *a, **kw: _RespFonnteGagal())
+    monkeypatch.setattr(whatsapp_service.requests, "post", _gagal_kalau_dipanggil)
 
     assert whatsapp_service.kirim_whatsapp("081234567890", "halo", tenant_id=tenant_id) is False
+    assert len(panggilan_baileys) == 1
 
 
 # ---------------------------------------------------------------------------
@@ -187,14 +190,16 @@ def test_is_enabled_fonnte_default_tidak_berubah(single_tenant):
 
 
 def test_is_enabled_baileys_provider(single_tenant, monkeypatch):
+    """REVISI (fallback Fonnte untuk provider=baileys dihapus total): token
+    Fonnte TIDAK LAGI relevan untuk tenant provider=baileys -- HANYA
+    kirim_terpasang() yang menentukan is_enabled(), beda dari perilaku LAMA
+    yang menganggap token fallback cukup walau Baileys belum tersambung."""
     tenant_id = single_tenant["tenant_id"]
     whatsapp_service.set_provider(whatsapp_service.PROVIDER_BAILEYS, tenant_id=tenant_id)
+    whatsapp_service.set_token("token-tidak-lagi-relevan", tenant_id=tenant_id)
 
     monkeypatch.setattr(live_chat_baileys_db, "kirim_terpasang", lambda tid: False)
-    assert whatsapp_service.is_enabled(tenant_id=tenant_id) is False  # tidak tersambung, tidak ada fallback token
-
-    whatsapp_service.set_token("token-fallback", tenant_id=tenant_id)
-    assert whatsapp_service.is_enabled(tenant_id=tenant_id) is True  # fallback token ada
+    assert whatsapp_service.is_enabled(tenant_id=tenant_id) is False  # token Fonnte TIDAK ikut dihitung lagi
 
     monkeypatch.setattr(live_chat_baileys_db, "kirim_terpasang", lambda tid: True)
     assert whatsapp_service.is_enabled(tenant_id=tenant_id) is True  # tersambung
@@ -260,6 +265,68 @@ def test_fast_fail_percobaan_maks_satu_tidak_sleep(monkeypatch):
 
     with pytest.raises(requests_asli.exceptions.ConnectionError):
         baileys_client.request_baileys_retry("POST", "/tenant/1/kirim", percobaan_maks=1)
+
+
+# ---------------------------------------------------------------------------
+# REVISI (PERMINTAAN Owner, laporan produksi "reminder absensi & notifikasi
+# booking Baileys kadang tidak terkirim" -- ditemukan via Sentry: Baileys
+# gagal berulang dengan HTTP 429 "Too Many Requests" dan ReadTimeout untuk
+# tenant_id=4, KEDUANYA sebelumnya TIDAK di-retry sama sekali oleh
+# request_baileys_retry(), cuma 502/503/ConnectionError): 429 & Timeout
+# sekarang JUGA di-retry, bukan langsung dilempar sebagai kegagalan akhir.
+# ---------------------------------------------------------------------------
+
+def test_retry_429_rate_limit(monkeypatch):
+    """HTTP 429 (rate limit sidecar/gowa) -- SEBELUMNYA langsung dikembalikan
+    apa adanya (lalu raise_for_status() di kirim_pesan_lewat_baileys()
+    melempar HTTPError seketika, TANPA retry) -- sekarang di-retry sampai
+    berhasil, sama seperti 502/503."""
+    class _Resp429:
+        status_code = 429
+    class _Resp200:
+        status_code = 200
+        def json(self): return {"ok": True, "baileys_msg_id": "abc"}
+        def raise_for_status(self): pass
+
+    percobaan = []
+    def _request(method, url, timeout=None, **kw):
+        percobaan.append(1)
+        return _Resp429() if len(percobaan) == 1 else _Resp200()
+    monkeypatch.setattr(baileys_client.requests, "request", _request)
+    monkeypatch.setattr(baileys_client.time, "sleep", lambda *a, **kw: None)
+    monkeypatch.setattr(baileys_client, "BAILEYS_SERVICE_URL", "https://baileys.contoh.test")
+
+    hasil = baileys_client.kirim_pesan_lewat_baileys(1, "081234567890", "halo")
+    assert hasil == "abc"
+    assert len(percobaan) == 2  # gagal 429 sekali, lalu berhasil di percobaan kedua
+
+
+def test_retry_readtimeout(monkeypatch):
+    """requests.exceptions.ReadTimeout (BUKAN ConnectionError) -- SEBELUMNYA
+    tidak tertangkap sama sekali oleh `except requests.exceptions.
+    ConnectionError`, langsung lolos sebagai kegagalan akhir tanpa retry --
+    sekarang tertangkap juga (via requests.exceptions.Timeout, parent class
+    ReadTimeout) dan di-retry."""
+    import requests as requests_asli
+
+    class _Resp200:
+        status_code = 200
+        def json(self): return {"ok": True, "baileys_msg_id": "xyz"}
+        def raise_for_status(self): pass
+
+    percobaan = []
+    def _request(method, url, timeout=None, **kw):
+        percobaan.append(1)
+        if len(percobaan) == 1:
+            raise requests_asli.exceptions.ReadTimeout("read timed out")
+        return _Resp200()
+    monkeypatch.setattr(baileys_client.requests, "request", _request)
+    monkeypatch.setattr(baileys_client.time, "sleep", lambda *a, **kw: None)
+    monkeypatch.setattr(baileys_client, "BAILEYS_SERVICE_URL", "https://baileys.contoh.test")
+
+    hasil = baileys_client.kirim_pesan_lewat_baileys(1, "081234567890", "halo")
+    assert hasil == "xyz"
+    assert len(percobaan) == 2
 
 
 def test_live_chat_retry_lama_tidak_berubah(monkeypatch):

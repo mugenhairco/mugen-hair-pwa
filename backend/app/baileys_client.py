@@ -45,25 +45,29 @@ JEDA_RETRY_DETIK = 3
 def request_baileys_retry(method: str, path: str, *, percobaan_maks: int = PERCOBAAN_MAKS,
                            jeda_retry_detik: int = JEDA_RETRY_DETIK,
                            timeout_detik: int = TIMEOUT_DETIK, **kwargs) -> requests.Response:
-    """Coba ulang kalau kena 502/503 (container masih bangun) atau
-    ConnectionError (belum mendengarkan port sama sekali), BUKAN kalau error
-    lain (4xx dari Baileys sendiri, dst -- itu kegagalan asli, langsung
-    dilempar). `percobaan_maks=1` (dipakai whatsapp_service.py) berarti
-    TIDAK ADA retry sama sekali -- gagal sekali, lempar exception segera,
-    tanpa jeda sisa (sleep HANYA dijalankan kalau masih ada percobaan
-    berikutnya)."""
+    """Coba ulang kalau kena 502/503 (container masih bangun), 429 (rate
+    limit -- REVISI PERMINTAAN Owner: "pastikan Baileys berhasil, jangan
+    lempar ke Fonnte", lihat whatsapp_service.py), ConnectionError (belum
+    mendengarkan port sama sekali), ATAU Timeout (termasuk ReadTimeout --
+    SEBELUMNYA tidak di-retry sama sekali karena ConnectionError tidak
+    mencakup ReadTimeout, lihat `requests.exceptions` hierarchy), BUKAN
+    kalau error lain (4xx lain dari Baileys sendiri, dst -- itu kegagalan
+    asli, langsung dilempar). `percobaan_maks=1` berarti TIDAK ADA retry
+    sama sekali -- gagal sekali, lempar exception segera, tanpa jeda sisa
+    (sleep HANYA dijalankan kalau masih ada percobaan berikutnya)."""
     error_terakhir = None
     for percobaan in range(1, percobaan_maks + 1):
         try:
             resp = requests.request(method, f"{BAILEYS_SERVICE_URL}{path}", timeout=timeout_detik, **kwargs)
-        except requests.exceptions.ConnectionError as e:
+        except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as e:
             error_terakhir = e
             if percobaan < percobaan_maks:
                 time.sleep(jeda_retry_detik)
             continue
-        if resp.status_code in (502, 503):
+        if resp.status_code in (429, 502, 503):
+            keterangan = ("rate limit" if resp.status_code == 429 else "service masih bangun")
             error_terakhir = requests.exceptions.HTTPError(
-                f"{resp.status_code} dari Render -- service masih bangun (percobaan {percobaan}/{percobaan_maks})")
+                f"{resp.status_code} dari Render -- {keterangan} (percobaan {percobaan}/{percobaan_maks})")
             if percobaan < percobaan_maks:
                 time.sleep(jeda_retry_detik)
             continue
