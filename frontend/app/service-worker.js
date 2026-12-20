@@ -2244,7 +2244,14 @@
 // menu "⋮" (pola sama seperti Daftar Produk); Checklist Hari Ini & Riwayat
 // menampilkan status 4 nilai (Bisa Dikerjakan/Belum Waktunya/Selesai/
 // Terlewat) per periode.
-const ASSET_VERSION = "489";
+// v489 -> v490: REVISI PERMINTAAN Owner -- tab "Checklist Hari Ini" tidak
+// lagi menampilkan SETIAP periode pekerjaan berkala sebagai baris terpisah
+// -- dikelompokkan jadi SATU kartu per pekerjaan (satu checkbox utk periode
+// aktif/berikutnya, ringkasan jumlah periode terlewat, tombol "Lihat
+// detail" utk membuka daftar semua periode). Backend/data periode TIDAK
+// berubah sama sekali (murni tampilan) -- pekerjaan "Satu Kali Sehari"
+// tetap baris sederhana seperti sebelumnya, di bagian bawah.
+const ASSET_VERSION = "490";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
