@@ -476,3 +476,221 @@ def test_endpoint_hitung_hari_kru_untuk_payroll(single_tenant):
     }, headers=owner_headers)
     assert r.status_code == 200, r.text
     assert r.json()["hari_masuk"] == 1
+
+
+# ============================= Jobdesk Berkala (PERMINTAAN Owner) =============================
+# Pekerjaan yang dicentang ULANG tiap interval tertentu dalam satu hari
+# (mis. menyapu tiap 2 jam) -- batas jam periode mengikuti jam_kerja_selesai
+# PRIBADI Kru yang ditugaskan (DIKONFIRMASI Owner, bukan jam toko/booking).
+
+def _atur_jam_kerja_kru(barber_id, jam_mulai="08:00", jam_selesai="20:00"):
+    db.update_barber(barber_id, jam_kerja_mulai=jam_mulai, jam_kerja_selesai=jam_selesai)
+
+
+def test_hitung_periode_jadwal_dan_batas():
+    assert jobdesk_db._hitung_periode("08:00", 120, "20:00") == [
+        ("08:00", "10:00"), ("10:00", "12:00"), ("12:00", "14:00"),
+        ("14:00", "16:00"), ("16:00", "18:00"), ("18:00", "20:00"),
+    ]
+    assert jobdesk_db._hitung_periode("14:00", 30, "14:00") == []  # mulai >= tutup -> tidak ada periode.
+
+
+def test_tambah_jobdesk_berkala_sukses(single_tenant):
+    client, owner_headers = single_tenant["client"], single_tenant["headers"]
+    tenant_id = single_tenant["tenant_id"]
+    barber_id = db.add_barber("Kru Berkala", jabatan="kru", tenant_id=tenant_id)
+    _atur_jam_kerja_kru(barber_id)
+
+    r = client.post("/api/jobdesk", json={
+        "nama": "Menyapu area barbershop", "barber_id": barber_id,
+        "jenis": "berkala", "jam_mulai_pengulangan": "08:00", "interval_menit": 120,
+    }, headers=owner_headers)
+    assert r.status_code == 200, r.text
+    assert r.json()["jenis"] == "berkala"
+    assert r.json()["jam_mulai_pengulangan"] == "08:00"
+    assert r.json()["interval_menit"] == 120
+
+
+def test_tambah_jobdesk_berkala_tanpa_kru_ditolak(single_tenant):
+    client, owner_headers = single_tenant["client"], single_tenant["headers"]
+    r = client.post("/api/jobdesk", json={
+        "nama": "Pekerjaan Berkala Tanpa Kru",
+        "jenis": "berkala", "jam_mulai_pengulangan": "08:00", "interval_menit": 120,
+    }, headers=owner_headers)
+    assert r.status_code == 422, r.text
+
+
+def test_tambah_jobdesk_berkala_kru_tanpa_jam_kerja_ditolak(single_tenant):
+    """Kru belum/sudah tidak punya jam_kerja_mulai/selesai (lihat fitur jam
+    kerja Kru) -- tidak ada acuan batas periode, jadi ditolak saat simpan,
+    BUKAN dibiarkan tersimpan lalu error diam-diam saat checklist dibaca."""
+    client, owner_headers = single_tenant["client"], single_tenant["headers"]
+    tenant_id = single_tenant["tenant_id"]
+    barber_id = db.add_barber("Kru Tanpa Jadwal", jabatan="kru", tenant_id=tenant_id)
+    r = client.post("/api/jobdesk", json={
+        "nama": "Pekerjaan Berkala", "barber_id": barber_id,
+        "jenis": "berkala", "jam_mulai_pengulangan": "08:00", "interval_menit": 120,
+    }, headers=owner_headers)
+    assert r.status_code == 422, r.text
+    assert "jam kerja" in r.json()["detail"].lower()
+
+
+def test_update_jobdesk_berkala_hapus_penugasan_ditolak(single_tenant):
+    """PERMINTAAN Owner (dikonfirmasi lewat pertanyaan desain): jobdesk
+    berkala TIDAK BISA dilepas penugasannya -- jadwalnya mengikuti jam
+    kerja Kru yang ditugaskan, tidak ada acuan lagi kalau dilepas."""
+    client, owner_headers = single_tenant["client"], single_tenant["headers"]
+    tenant_id = single_tenant["tenant_id"]
+    barber_id = db.add_barber("Kru Berkala 2", jabatan="kru", tenant_id=tenant_id)
+    _atur_jam_kerja_kru(barber_id)
+    r = client.post("/api/jobdesk", json={
+        "nama": "Pel Lantai", "barber_id": barber_id,
+        "jenis": "berkala", "jam_mulai_pengulangan": "08:00", "interval_menit": 60,
+    }, headers=owner_headers)
+    jobdesk_id = r.json()["id"]
+
+    r2 = client.put(f"/api/jobdesk/{jobdesk_id}", json={"hapus_penugasan": True}, headers=owner_headers)
+    assert r2.status_code == 422, r2.text
+
+
+def test_checklist_satu_kali_tetap_kompat_lama(single_tenant):
+    """Regresi: jobdesk 'satu_kali' (default, TIDAK diubah) -- field BARU
+    (`jenis`/`periode_mulai`/`status`) ikut ada di response, TAPI makna
+    LAMA (`selesai`/`selesai_at`, dipakai dashboard_kru.js) byte-for-byte
+    sama seperti sebelum fitur berkala ada."""
+    client = single_tenant["client"]
+    tenant_id = single_tenant["tenant_id"]
+    owner_headers = single_tenant["headers"]
+    barber_id, headers_kru = _buat_kru_dan_login(client, tenant_id)
+    client.post("/api/jobdesk", json={"nama": "Mencuci Handuk", "barber_id": barber_id}, headers=owner_headers)
+
+    r = client.get("/api/jobdesk/checklist-saya", headers=headers_kru)
+    item = r.json()[0]
+    assert item["jenis"] == "satu_kali"
+    assert item["periode_mulai"] is None
+    assert item["status"] == "bisa_dikerjakan"
+    assert item["selesai"] is False
+
+
+def test_checklist_berkala_status_mengikuti_waktu(single_tenant, monkeypatch):
+    """Jam kerja Kru 08:00-20:00, pekerjaan berkala mulai 08:00 interval 2
+    jam -> 6 periode (08-10, 10-12, ..., 18-20). Sebelum 08:00 -> SEMUA
+    'belum_waktunya'; pada 09:00 -> HANYA periode 08-10 'bisa_dikerjakan',
+    periode lain tetap 'belum_waktunya' (status per-periode, bukan global)."""
+    client = single_tenant["client"]
+    tenant_id = single_tenant["tenant_id"]
+    owner_headers = single_tenant["headers"]
+    barber_id, headers_kru = _buat_kru_dan_login(client, tenant_id, izin=("izin_pekerjaan_lihat",))
+    _atur_jam_kerja_kru(barber_id)
+    client.post("/api/jobdesk", json={
+        "nama": "Menyapu", "barber_id": barber_id,
+        "jenis": "berkala", "jam_mulai_pengulangan": "08:00", "interval_menit": 120,
+    }, headers=owner_headers)
+
+    import attendance_db
+    monkeypatch.setattr(attendance_db, "_sekarang_wib", lambda: datetime(2026, 3, 2, 7, 0, tzinfo=WIB))
+    r = client.get("/api/jobdesk/checklist-saya", headers=headers_kru)
+    checklist = r.json()
+    assert len(checklist) == 6
+    assert all(item["status"] == "belum_waktunya" for item in checklist)
+
+    monkeypatch.setattr(attendance_db, "_sekarang_wib", lambda: datetime(2026, 3, 2, 9, 0, tzinfo=WIB))
+    r2 = client.get("/api/jobdesk/checklist-saya", headers=headers_kru)
+    status_per_periode = {item["periode_mulai"]: item["status"] for item in r2.json()}
+    assert status_per_periode["08:00"] == "bisa_dikerjakan"
+    assert status_per_periode["10:00"] == "belum_waktunya"
+
+
+def test_tandai_selesai_berkala_periode_aktif_dan_tolak_diluar_waktu(single_tenant, monkeypatch):
+    client = single_tenant["client"]
+    tenant_id = single_tenant["tenant_id"]
+    owner_headers = single_tenant["headers"]
+    barber_id, headers_kru = _buat_kru_dan_login(client, tenant_id, izin=("izin_pekerjaan_lihat",))
+    _atur_jam_kerja_kru(barber_id)
+    r = client.post("/api/jobdesk", json={
+        "nama": "Menyapu", "barber_id": barber_id,
+        "jenis": "berkala", "jam_mulai_pengulangan": "08:00", "interval_menit": 120,
+    }, headers=owner_headers)
+    jobdesk_id = r.json()["id"]
+
+    import attendance_db
+    # Belum waktunya sama sekali (sebelum periode pertama hari itu).
+    monkeypatch.setattr(attendance_db, "_sekarang_wib", lambda: datetime(2026, 3, 2, 7, 0, tzinfo=WIB))
+    r_gagal = client.post(f"/api/jobdesk/{jobdesk_id}/selesai", headers=headers_kru)
+    assert r_gagal.status_code == 422, r_gagal.text
+
+    # Dalam periode 08:00-10:00.
+    monkeypatch.setattr(attendance_db, "_sekarang_wib", lambda: datetime(2026, 3, 2, 9, 0, tzinfo=WIB))
+    r_sukses = client.post(f"/api/jobdesk/{jobdesk_id}/selesai", headers=headers_kru)
+    assert r_sukses.status_code == 200, r_sukses.text
+    assert r_sukses.json()["periode_mulai"] == "08:00"
+
+    # Tap dobel MASIH di periode yang sama -- ditolak (anti-duplikat per periode).
+    r_dobel = client.post(f"/api/jobdesk/{jobdesk_id}/selesai", headers=headers_kru)
+    assert r_dobel.status_code == 422, r_dobel.text
+
+    # Pindah ke periode BERIKUTNYA (10:00-12:00) -- boleh centang lagi,
+    # PERMINTAAN Owner: "satu pekerjaan bisa punya beberapa catatan
+    # penyelesaian dalam satu hari" (berkala).
+    monkeypatch.setattr(attendance_db, "_sekarang_wib", lambda: datetime(2026, 3, 2, 11, 0, tzinfo=WIB))
+    r_periode2 = client.post(f"/api/jobdesk/{jobdesk_id}/selesai", headers=headers_kru)
+    assert r_periode2.status_code == 200, r_periode2.text
+    assert r_periode2.json()["periode_mulai"] == "10:00"
+
+
+def test_periode_terlewat_termaterialisasi_dan_jadwal_tidak_bergeser(single_tenant, monkeypatch):
+    """PERMINTAAN Owner: jadwal TIDAK bergeser walau Kru lupa/telat centang
+    periode sebelumnya -- periode 10:00-12:00 tetap mulai PERSIS jam 10:00
+    (bukan mundur karena periode 08-10 terlewat), dan periode yang terlewat
+    itu tercatat PERMANEN (status='terlewat') begitu checklist HARI ITU
+    dibaca setelah periodenya tutup -- bisa dilihat lagi lewat Riwayat."""
+    client = single_tenant["client"]
+    tenant_id = single_tenant["tenant_id"]
+    owner_headers = single_tenant["headers"]
+    barber_id, headers_kru = _buat_kru_dan_login(client, tenant_id, izin=("izin_pekerjaan_lihat",))
+    _atur_jam_kerja_kru(barber_id)
+    client.post("/api/jobdesk", json={
+        "nama": "Menyapu", "barber_id": barber_id,
+        "jenis": "berkala", "jam_mulai_pengulangan": "08:00", "interval_menit": 120,
+    }, headers=owner_headers)
+
+    import attendance_db
+    # Kru TIDAK centang apa pun saat periode 08-10 berjalan -- lompat ke
+    # 11:00 (dalam periode 10-12) lalu baca checklist.
+    monkeypatch.setattr(attendance_db, "_sekarang_wib", lambda: datetime(2026, 3, 2, 11, 0, tzinfo=WIB))
+    r_checklist = client.get("/api/jobdesk/checklist-saya", headers=headers_kru)
+    status_map = {item["periode_mulai"]: item["status"] for item in r_checklist.json()}
+    assert status_map["08:00"] == "terlewat"
+    assert status_map["10:00"] == "bisa_dikerjakan"  # PERSIS mulai 10:00, TIDAK ikut mundur.
+
+    # "Terlewat" itu PERMANEN (tersimpan), bukan cuma tampilan sesaat.
+    riwayat = jobdesk_db.get_riwayat_pekerjaan(tenant_id, barber_id=barber_id)
+    terlewat_rows = [r for r in riwayat if r["status"] == "terlewat"]
+    assert len(terlewat_rows) == 1
+    assert terlewat_rows[0]["periode_mulai"] == "08:00"
+    assert terlewat_rows[0]["selesai_at"] is None
+
+
+def test_riwayat_owner_tampilkan_periode_dan_status(single_tenant, monkeypatch):
+    """Owner (GET /api/jobdesk/riwayat) melihat periode_mulai + status
+    (selesai/terlewat) per baris, bukan cuma tanggal+jam selesai."""
+    client = single_tenant["client"]
+    tenant_id = single_tenant["tenant_id"]
+    owner_headers = single_tenant["headers"]
+    barber_id, headers_kru = _buat_kru_dan_login(client, tenant_id, izin=("izin_pekerjaan_lihat",))
+    _atur_jam_kerja_kru(barber_id)
+    r = client.post("/api/jobdesk", json={
+        "nama": "Menyapu", "barber_id": barber_id,
+        "jenis": "berkala", "jam_mulai_pengulangan": "08:00", "interval_menit": 120,
+    }, headers=owner_headers)
+    jobdesk_id = r.json()["id"]
+
+    import attendance_db
+    monkeypatch.setattr(attendance_db, "_sekarang_wib", lambda: datetime(2026, 3, 2, 9, 0, tzinfo=WIB))
+    client.post(f"/api/jobdesk/{jobdesk_id}/selesai", headers=headers_kru)
+
+    r_riwayat = client.get("/api/jobdesk/riwayat", headers=owner_headers)
+    assert r_riwayat.status_code == 200, r_riwayat.text
+    baris = [b for b in r_riwayat.json() if b["jobdesk_id"] == jobdesk_id][0]
+    assert baris["periode_mulai"] == "08:00"
+    assert baris["status"] == "selesai"

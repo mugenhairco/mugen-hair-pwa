@@ -2236,7 +2236,15 @@
 // untuk Kru); Riwayat Absensi Kru tetap dapat keterangan "Terlambat/Pulang
 // lebih awal X menit" mengikuti jam kerja PRIBADI Kru (backend-only,
 // attendance_db.py, tidak butuh bump versi sendiri).
-const ASSET_VERSION = "488";
+// v488 -> v489: PERMINTAAN Owner -- jenis pekerjaan "Berkala" (checklist
+// Pekerjaan Kru dicentang ULANG tiap interval tertentu dalam satu hari,
+// mis. tiap 2 jam), di samping "Satu Kali Sehari" yang sudah ada. Batas
+// jam periode berkala mengikuti jam kerja PRIBADI Kru yang ditugaskan.
+// Form Kelola Pekerjaan dapat pilihan jenis + jadwal; tabel aksinya diganti
+// menu "⋮" (pola sama seperti Daftar Produk); Checklist Hari Ini & Riwayat
+// menampilkan status 4 nilai (Bisa Dikerjakan/Belum Waktunya/Selesai/
+// Terlewat) per periode.
+const ASSET_VERSION = "489";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
