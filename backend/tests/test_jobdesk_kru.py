@@ -167,7 +167,15 @@ def test_kru_checkin_checkout_lewat_endpoint_absensi_lama(single_tenant):
     assert r3.json()["check_out_at"] is not None
 
 
-def test_jam_kerja_kru_membatasi_checkin(single_tenant, monkeypatch):
+def test_kru_berjadwal_tidak_pernah_diblokir_jendela_waktu_checkin(single_tenant, monkeypatch):
+    """REVISI (PERMINTAAN Owner: "khusus kru tolong hapus limit keterlambatan
+    dan pulang lebih awal, kru boleh checkin dan checkout di jam berapa
+    saja"): Kru yang SUDAH punya jam_kerja_mulai/selesai (14:00-22:00) TIDAK
+    LAGI dibatasi kapan boleh Check In -- jam 03:00 (jauh sebelum jadwal)
+    MAUPUN jam 23:30 (sudah lewat jam_kerja_selesai) harus SAMA-SAMA
+    diterima (200). Perilaku LAMA menolak keduanya dengan 422 "Belum
+    waktunya" (lihat test_jam_kerja_kru_membatasi_checkin yang sudah
+    dihapus/diganti test ini)."""
     client = single_tenant["client"]
     tenant_id = single_tenant["tenant_id"]
     owner_headers = single_tenant["headers"]
@@ -182,24 +190,31 @@ def test_jam_kerja_kru_membatasi_checkin(single_tenant, monkeypatch):
     assert r.json()["jam_kerja_mulai"] == "14:00"
 
     import attendance_db
-    monkeypatch.setattr(attendance_db, "_sekarang_wib", lambda: datetime(2026, 2, 10, 8, 0, tzinfo=WIB))
-    r2 = client.post("/api/attendance/check-in", json={"latitude": DEKAT_LAT, "longitude": DEKAT_LNG},
-                      headers=headers_kru)
-    assert r2.status_code == 422
-    assert "Belum waktunya" in r2.json()["detail"]
+    # Jauh SEBELUM jam_kerja_mulai -- dulu ditolak 422 "Belum waktunya".
+    monkeypatch.setattr(attendance_db, "_sekarang_wib", lambda: datetime(2026, 2, 10, 3, 0, tzinfo=WIB))
+    r_pagi = client.post("/api/attendance/check-in", json={"latitude": DEKAT_LAT, "longitude": DEKAT_LNG},
+                          headers=headers_kru)
+    assert r_pagi.status_code == 200, r_pagi.text
+    # Check In sebelum jam_kerja_mulai -> TETAP "tepat_waktu" (klasifikasi
+    # status_ketepatan TIDAK berubah, cuma blokirnya yang dihapus).
+    assert r_pagi.json()["check_in_status"] == "tepat_waktu"
 
-    monkeypatch.setattr(attendance_db, "_sekarang_wib", lambda: datetime(2026, 2, 10, 15, 0, tzinfo=WIB))
-    r3 = client.post("/api/attendance/check-in", json={"latitude": DEKAT_LAT, "longitude": DEKAT_LNG},
-                      headers=headers_kru)
-    assert r3.status_code == 200, r3.text
+    # Hari BERBEDA, SETELAH jam_kerja_selesai -- dulu juga ditolak 422.
+    monkeypatch.setattr(attendance_db, "_sekarang_wib", lambda: datetime(2026, 2, 11, 23, 30, tzinfo=WIB))
+    r_malam = client.post("/api/attendance/check-in", json={"latitude": DEKAT_LAT, "longitude": DEKAT_LNG},
+                           headers=headers_kru)
+    assert r_malam.status_code == 200, r_malam.text
+    assert r_malam.json()["check_in_status"] == "terlambat"
 
 
-def test_kru_boleh_checkin_satu_jam_sebelum_jadwal(single_tenant, monkeypatch):
-    """PERMINTAAN Owner: Kru boleh Check In SATU JAM lebih awal dari jadwal
-    kerjanya (hardcode, TANPA setting UI -- lihat attendance_db.py::
-    TOLERANSI_CHECKIN_AWAL_KRU_MENIT). Jam kerja 14:00-22:00: jam 13:00
-    (tepat 1 jam lebih awal) harus BOLEH, jam 12:59 (1 jam 1 menit lebih
-    awal) HARUS tetap ditolak."""
+def test_kru_keterangan_terlambat_pakai_jam_pribadi_bukan_jam_toko(single_tenant, monkeypatch):
+    """REVISI (PERMINTAAN Owner: keterangan di Riwayat Absensi menyebutkan
+    berapa menit terlambat, MENGIKUTI jam operasional PRIBADI Kru, bukan
+    jam toko): _menit_terlambat_baris() harus menghitung dari jam_kerja_
+    mulai Kru (14:00), BUKAN jam_masuk toko (09:00, lihat _atur_lokasi_
+    toko()) -- kalau salah pakai acuan toko, Check In jam 14:10 akan
+    keliru dilaporkan "Terlambat 310 menit", padahal yang benar cuma 10
+    menit dari jadwal pribadinya."""
     client = single_tenant["client"]
     tenant_id = single_tenant["tenant_id"]
     owner_headers = single_tenant["headers"]
@@ -210,20 +225,112 @@ def test_kru_boleh_checkin_satu_jam_sebelum_jadwal(single_tenant, monkeypatch):
     assert r.status_code == 200, r.text
 
     import attendance_db
-    monkeypatch.setattr(attendance_db, "_sekarang_wib", lambda: datetime(2026, 2, 10, 12, 59, tzinfo=WIB))
-    r_terlalu_awal = client.post("/api/attendance/check-in", json={"latitude": DEKAT_LAT, "longitude": DEKAT_LNG},
-                                  headers=headers_kru)
-    assert r_terlalu_awal.status_code == 422, r_terlalu_awal.text
-    assert "Belum waktunya" in r_terlalu_awal.json()["detail"]
+    monkeypatch.setattr(attendance_db, "_sekarang_wib", lambda: datetime(2026, 2, 10, 14, 10, tzinfo=WIB))
+    r_checkin = client.post("/api/attendance/check-in", json={"latitude": DEKAT_LAT, "longitude": DEKAT_LNG},
+                             headers=headers_kru)
+    assert r_checkin.status_code == 200, r_checkin.text
+    assert r_checkin.json()["check_in_status"] == "terlambat"
 
-    monkeypatch.setattr(attendance_db, "_sekarang_wib", lambda: datetime(2026, 2, 10, 13, 0, tzinfo=WIB))
-    r_boleh = client.post("/api/attendance/check-in", json={"latitude": DEKAT_LAT, "longitude": DEKAT_LNG},
-                           headers=headers_kru)
-    assert r_boleh.status_code == 200, r_boleh.text
-    # Check In 1 jam lebih awal TETAP diklasifikasi "tepat_waktu" (bukan
-    # "terlambat" ataupun kategori baru) -- status ketepatan TIDAK ikut
-    # bergeser oleh toleransi early check-in ini.
-    assert r_boleh.json()["check_in_status"] == "tepat_waktu"
+    r_hist = client.get("/api/attendance/history", headers=headers_kru)
+    assert r_hist.status_code == 200, r_hist.text
+    baris = r_hist.json()[0]
+    assert baris["keterangan"] == ["Terlambat 10 menit pada 10 Februari 2026"]
+
+
+def test_kru_keterangan_pulang_awal_pakai_jam_pribadi(single_tenant, monkeypatch):
+    """REVISI: Kru (jabatan='kru') yang SUDAH diberi jam_kerja_selesai
+    SEKARANG JUGA dianggap "pulang lebih awal" kalau Check Out sebelum
+    jam itu (sebelumnya seluruh Non-Barber dikecualikan total dari
+    _menit_pulang_awal_baris(), lihat docstring fungsi itu) -- dihitung
+    dari jam_kerja_selesai PRIBADI (22:00), bukan jam_pulang toko (20:00)."""
+    client = single_tenant["client"]
+    tenant_id = single_tenant["tenant_id"]
+    owner_headers = single_tenant["headers"]
+    _atur_lokasi_toko(tenant_id)
+    barber_id, headers_kru = _buat_kru_dan_login(client, tenant_id)
+    r = client.put(f"/api/pengaturan/barber/{barber_id}",
+                   json={"jam_kerja_mulai": "14:00", "jam_kerja_selesai": "22:00"}, headers=owner_headers)
+    assert r.status_code == 200, r.text
+
+    import attendance_db
+    monkeypatch.setattr(attendance_db, "_sekarang_wib", lambda: datetime(2026, 2, 10, 14, 0, tzinfo=WIB))
+    r_checkin = client.post("/api/attendance/check-in", json={"latitude": DEKAT_LAT, "longitude": DEKAT_LNG},
+                             headers=headers_kru)
+    assert r_checkin.status_code == 200, r_checkin.text
+
+    monkeypatch.setattr(attendance_db, "_sekarang_wib", lambda: datetime(2026, 2, 10, 21, 45, tzinfo=WIB))
+    r_checkout = client.post("/api/attendance/check-out", json={"latitude": DEKAT_LAT, "longitude": DEKAT_LNG},
+                              headers=headers_kru)
+    assert r_checkout.status_code == 200, r_checkout.text
+
+    r_hist = client.get("/api/attendance/history", headers=headers_kru)
+    assert r_hist.status_code == 200, r_hist.text
+    baris = r_hist.json()[0]
+    assert "Pulang lebih awal 15 menit pada 10 Februari 2026" in baris["keterangan"]
+
+
+def test_kru_tidak_pernah_limit_habis_walau_lewat_batas_bulanan(single_tenant):
+    """REVISI (PERMINTAAN Owner: "khusus kru tolong hapus limit keterlambatan
+    dan pulang lebih awal"): Kru TIDAK PUNYA konsep limit/kuota bulanan sama
+    sekali -- keterangan "Terlambat X menit" tetap muncul per hari, TAPI
+    suffix "... limit ... sudah habis" TIDAK PERNAH ditambahkan untuk Kru
+    walau total keterlambatan bulan itu jauh melewati batas tenant (default
+    120 menit) -- regresi dibandingkan Barber dalam situasi PERSIS SAMA
+    (menit terlambat sama persis), yang HARUS tetap dapat suffix itu."""
+    import attendance_db
+    tenant_id = single_tenant["tenant_id"]
+    _atur_lokasi_toko(tenant_id)  # toko jam_masuk=09:00
+    barber_kru = db.add_barber("Kru Limit Test", jabatan="kru", tenant_id=tenant_id)
+    db.update_barber(barber_kru, jam_kerja_mulai="14:00", jam_kerja_selesai="22:00")
+    barber_biasa = db.add_barber("Barber Limit Test", jabatan="barber", tenant_id=tenant_id)
+
+    # Dua baris @ 70 menit terlambat/baris -> total 140 menit, TEMBUS batas
+    # default 120 menit tenant ini. Kru terlambat dari jam_kerja_mulai-nya
+    # sendiri (14:00 -> check-in 15:10); Barber dari jam_masuk toko
+    # (09:00 -> check-in 10:10) -- keduanya 70 menit.
+    baris = [
+        (barber_kru, "2026-02-05", "2026-02-05T15:10:00+07:00"),
+        (barber_kru, "2026-02-06", "2026-02-06T15:10:00+07:00"),
+        (barber_biasa, "2026-02-05", "2026-02-05T10:10:00+07:00"),
+        (barber_biasa, "2026-02-06", "2026-02-06T10:10:00+07:00"),
+    ]
+    with db.get_conn() as conn:
+        for barber_id, tanggal, check_in_at in baris:
+            conn.execute(
+                "INSERT INTO attendance_logs (barber_id, tanggal, check_in_at, check_in_status, created_at, tenant_id) "
+                "VALUES (?, ?, ?, 'terlambat', ?, ?)",
+                (barber_id, tanggal, check_in_at, check_in_at, tenant_id),
+            )
+
+    ringkasan_kru = attendance_db.hitung_ringkasan_bulan(barber_kru, tenant_id, 2026, 2)
+    ringkasan_biasa = attendance_db.hitung_ringkasan_bulan(barber_biasa, tenant_id, 2026, 2)
+
+    teks_kru = [t for lst in ringkasan_kru["keterangan_per_tanggal"].values() for t in lst]
+    teks_biasa = [t for lst in ringkasan_biasa["keterangan_per_tanggal"].values() for t in lst]
+    assert teks_kru, "Kru tetap harus dapat keterangan 'Terlambat X menit' per hari"
+    assert not any("sudah habis" in t for t in teks_kru), \
+        "Kru TIDAK BOLEH pernah dapat suffix 'limit ... sudah habis'"
+    assert any("sudah habis" in t for t in teks_biasa), \
+        "Barber (kontrol regresi) HARUS tetap dapat suffix itu saat limit tembus"
+
+
+def test_kru_dikecualikan_dari_daftar_sisa_limit_bulan_semua_barber(single_tenant):
+    """REVISI: panel Owner "Sisa Limit Bulan Ini" (GET /ringkasan-bulan TANPA
+    barber_id) HARUS mengecualikan Kru TOTAL dari daftarnya (bukan cuma
+    menyembunyikan suffix "sudah habis"-nya) -- lihat get_ringkasan_bulan_
+    semua_barber(). Barber biasa tetap harus muncul."""
+    client = single_tenant["client"]
+    tenant_id = single_tenant["tenant_id"]
+    owner_headers = single_tenant["headers"]
+    db.add_barber("Barber Biasa", jabatan="barber", tenant_id=tenant_id)
+    barber_kru = db.add_barber("Kru Dikecualikan", jabatan="kru", tenant_id=tenant_id)
+    db.update_barber(barber_kru, jam_kerja_mulai="14:00", jam_kerja_selesai="22:00")
+
+    r = client.get("/api/attendance/ringkasan-bulan", headers=owner_headers)
+    assert r.status_code == 200, r.text
+    nama_di_daftar = {row["nama_barber"] for row in r.json()}
+    assert "Barber Biasa" in nama_di_daftar
+    assert "Kru Dikecualikan" not in nama_di_daftar
 
 
 def test_kru_tanpa_jadwal_tidak_terikat_jendela_waktu(single_tenant, monkeypatch):

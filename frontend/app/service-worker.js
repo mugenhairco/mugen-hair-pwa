@@ -2229,7 +2229,14 @@
 // Aktivitas" DIHAPUS TOTAL (bukan disembunyikan); kartu "Rincian Uang
 // Harian" TIDAK PERNAH muncul untuk Kru (tetap untuk Barber); label menu
 // sidebar "Pekerjaan" diganti "Operasional Kru" (hash/izin tidak berubah).
-const ASSET_VERSION = "487";
+// v487 -> v488: REVISI PERMINTAAN Owner -- Kru TIDAK LAGI dibatasi jendela
+// waktu Check In/Out sama sekali (toleransi 1 jam v487 di atas DIHAPUS,
+// diganti "boleh jam berapa saja"); kartu "Sisa Limit Bulan Ini" DIHAPUS
+// TOTAL untuk Kru (bukan disembunyikan, limit/kuota bulanan tidak berlaku
+// untuk Kru); Riwayat Absensi Kru tetap dapat keterangan "Terlambat/Pulang
+// lebih awal X menit" mengikuti jam kerja PRIBADI Kru (backend-only,
+// attendance_db.py, tidak butuh bump versi sendiri).
+const ASSET_VERSION = "488";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --

@@ -631,31 +631,42 @@ const PageAbsensi = (() => {
     }
     loadHistory();
 
-    // ---- Sisa Limit Keterlambatan & Pulang Lebih Awal (bulan berjalan) ----
-    const limitCard = MugenUI.el("div", { class: "card" });
-    panelAbsensi.appendChild(limitCard);
-    limitCard.appendChild(MugenUI.el("h2", {}, "Sisa Limit Bulan Ini"));
-    const limitSubtitle = MugenUI.el("div", { class: "subtitle", style: "margin-bottom:10px;" },
-      "Keterlambatan & Pulang Lebih Awal masing-masing punya limit menit/bulan (diatur Owner/Admin), otomatis reset tiap tanggal 1. Limit habis TIDAK menghalangi Check In/Out, hanya tercatat di Keterangan.");
-    limitCard.appendChild(limitSubtitle);
-    const limitBody = MugenUI.el("div");
-    limitCard.appendChild(limitBody);
-    async function loadLimitSaya() {
-      await MugenUI.refreshInto(limitBody, async () => {
-        let r;
-        try {
-          r = await MugenApi.get("/api/attendance/ringkasan-bulan");
-        } catch (e) {
-          return MugenUI.errorState(e.detail && e.detail.detail ? e.detail.detail : e.message);
-        }
-        limitSubtitle.textContent = `Limit Keterlambatan: ${r.batas_menit_terlambat} menit/bulan. Limit Pulang Lebih Awal: ${r.batas_menit_pulang_awal} menit/bulan. Diatur Owner/Admin di menu Absensi, otomatis reset tiap tanggal 1. Limit habis TIDAK menghalangi Check In/Out, hanya tercatat di Keterangan.`;
-        return MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;gap:32px;justify-content:center;" }, [
-          ringLimit("Sisa Limit Terlambat", r.sisa_limit_terlambat, r.batas_menit_terlambat, r.ambang_peringatan_menit),
-          ringLimit("Sisa Limit Pulang Lebih Awal", r.sisa_limit_pulang_awal, r.batas_menit_pulang_awal, r.ambang_peringatan_menit),
-        ]);
-      }, { skeleton: { kind: "card", lines: 1 } });
+    // PERMINTAAN Owner: akun Kru (staff+barber_id) TIDAK PUNYA konsep
+    // limit/kuota bulanan keterlambatan & pulang lebih awal SAMA SEKALI
+    // (beda dari Barber) -- dipakai di bawah untuk kartu "Sisa Limit Bulan
+    // Ini" (dihapus TOTAL, bukan disembunyikan) dan "Rincian Uang Harian"
+    // (Kru dibayar gaji_per_hari, bukan Uang Harian Dinamis).
+    const _userAbsensiBarberView = MugenState.getUser();
+    const _isKruAbsensiBarberView = _userAbsensiBarberView.role === "staff" && _userAbsensiBarberView.barber_id != null;
+
+    // ---- Sisa Limit Keterlambatan & Pulang Lebih Awal (bulan berjalan) --
+    // TIDAK PERNAH untuk Kru (lihat komentar di atas) -- panggilan API-nya
+    // pun tidak dijalankan.
+    if (!_isKruAbsensiBarberView) {
+      const limitCard = MugenUI.el("div", { class: "card" });
+      panelAbsensi.appendChild(limitCard);
+      limitCard.appendChild(MugenUI.el("h2", {}, "Sisa Limit Bulan Ini"));
+      const limitSubtitle = MugenUI.el("div", { class: "subtitle", style: "margin-bottom:10px;" },
+        "Keterlambatan & Pulang Lebih Awal masing-masing punya limit menit/bulan (diatur Owner/Admin), otomatis reset tiap tanggal 1. Limit habis TIDAK menghalangi Check In/Out, hanya tercatat di Keterangan.");
+      limitCard.appendChild(limitSubtitle);
+      const limitBody = MugenUI.el("div");
+      limitCard.appendChild(limitBody);
+      (async function loadLimitSaya() {
+        await MugenUI.refreshInto(limitBody, async () => {
+          let r;
+          try {
+            r = await MugenApi.get("/api/attendance/ringkasan-bulan");
+          } catch (e) {
+            return MugenUI.errorState(e.detail && e.detail.detail ? e.detail.detail : e.message);
+          }
+          limitSubtitle.textContent = `Limit Keterlambatan: ${r.batas_menit_terlambat} menit/bulan. Limit Pulang Lebih Awal: ${r.batas_menit_pulang_awal} menit/bulan. Diatur Owner/Admin di menu Absensi, otomatis reset tiap tanggal 1. Limit habis TIDAK menghalangi Check In/Out, hanya tercatat di Keterangan.`;
+          return MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;gap:32px;justify-content:center;" }, [
+            ringLimit("Sisa Limit Terlambat", r.sisa_limit_terlambat, r.batas_menit_terlambat, r.ambang_peringatan_menit),
+            ringLimit("Sisa Limit Pulang Lebih Awal", r.sisa_limit_pulang_awal, r.batas_menit_pulang_awal, r.ambang_peringatan_menit),
+          ]);
+        }, { skeleton: { kind: "card", lines: 1 } });
+      })();
     }
-    loadLimitSaya();
 
     // FITUR Uang Harian Dinamis Berdasarkan Absensi: kartu HANYA tampil kalau
     // Tenant sudah opt-in (aktif=True) -- tenant yang belum mengaktifkan
@@ -666,8 +677,7 @@ const PageAbsensi = (() => {
     // (bukan disembunyikan -- panggilan API-nya pun tidak dijalankan) --
     // Kru dibayar lewat gaji_per_hari (Data Non-Barber), bukan Uang Harian
     // Dinamis (fitur itu murni untuk Barber).
-    const _userAbsensiBarberView = MugenState.getUser();
-    if (!(_userAbsensiBarberView.role === "staff" && _userAbsensiBarberView.barber_id != null)) (async () => {
+    if (!_isKruAbsensiBarberView) (async () => {
       let cfg;
       try {
         cfg = await MugenApi.get("/api/uang-harian-dinamis/config", { useCache: true });
