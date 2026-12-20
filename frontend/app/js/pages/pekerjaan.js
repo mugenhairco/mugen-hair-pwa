@@ -10,8 +10,34 @@
 // PERMINTAAN Owner: tab "Laporan Aktivitas" DIHAPUS TOTAL (dianggap tidak
 // berguna) -- bukan disembunyikan, endpoint backend-nya (GET /api/jobdesk/
 // laporan-aktivitas-saya) & izin_laporan_aktivitas_lihat juga sudah dihapus.
+//
+// REVISI (PERMINTAAN Owner): jenis pekerjaan "Berkala" (dicentang ULANG
+// tiap interval tertentu, mis. tiap 2 jam) di samping "Satu Kali Sehari"
+// yang sudah ada -- backend (jobdesk_db.py) yang menghitung status 4 nilai
+// per periode (bisa_dikerjakan/belum_waktunya/selesai/terlewat), halaman
+// ini murni menampilkan apa adanya (TIDAK ada hitung mundur/waktu di sisi
+// klien). Checklist berkala tampil di ATAS checklist satu kali (urutan
+// dari backend, TIDAK diubah di sini).
 
 const PagePekerjaan = (() => {
+  function _formatInterval(menit) {
+    if (!menit) return "-";
+    return menit % 60 === 0 ? `${menit / 60} jam` : `${menit} menit`;
+  }
+
+  const LABEL_STATUS = {
+    selesai: "Selesai", terlewat: "Terlewat",
+    bisa_dikerjakan: "Bisa Dikerjakan", belum_waktunya: "Belum Waktunya",
+  };
+  const BADGE_STATUS = {
+    selesai: "badge-success", terlewat: "badge-warning", belum_waktunya: "badge-libur",
+  };
+
+  function badgeStatusPeriode(status) {
+    const cls = BADGE_STATUS[status] || "";
+    return MugenUI.el("span", { class: "badge" + (cls ? " " + cls : "") }, LABEL_STATUS[status] || status);
+  }
+
   function _adalahKru(user) {
     return user.role === "staff" && user.barber_id != null;
   }
@@ -54,6 +80,53 @@ const PagePekerjaan = (() => {
 
   // ============================= Kru: Checklist Hari Ini =============================
 
+  // Satu baris checklist -- item.status salah satu dari "bisa_dikerjakan"/
+  // "belum_waktunya"/"selesai"/"terlewat" (dihitung backend, TIDAK ada
+  // logika waktu di sisi klien sama sekali). `item.id` adalah jobdesk_id
+  // yang SAMA utk semua baris periode jobdesk berkala yang sama -- backend
+  // (tandai_selesai()) sendiri yang menentukan periode mana yang aktif
+  // SEKARANG, jadi aman dipanggil apa adanya: HANYA baris berstatus
+  // "bisa_dikerjakan" yang checkbox-nya aktif, jadi tidak pernah ambigu
+  // periode mana yang dimaksud.
+  function _barisChecklist(item, muatUlang) {
+    const baris = MugenUI.el("label", {
+      class: "row", style: "align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border);",
+    });
+    const checkbox = MugenUI.el("input", { type: "checkbox" });
+    checkbox.checked = item.status === "selesai";
+    checkbox.disabled = item.status !== "bisa_dikerjakan";
+    baris.appendChild(checkbox);
+
+    const labelJam = item.periode_mulai ? `${item.periode_mulai}–${item.periode_selesai} ` : "";
+    let teksEl;
+    if (item.status === "selesai") {
+      teksEl = MugenUI.el("span", { style: "text-decoration:line-through;color:var(--text-muted);" },
+        `${labelJam}${item.nama} (selesai ${item.selesai_at.slice(11, 16)})`);
+    } else if (item.status === "terlewat") {
+      teksEl = MugenUI.el("span", {}, [`${labelJam}${item.nama} `, badgeStatusPeriode("terlewat")]);
+    } else if (item.status === "belum_waktunya") {
+      teksEl = MugenUI.el("span", { style: "color:var(--text-muted);" }, `${labelJam}${item.nama}`);
+    } else {
+      teksEl = MugenUI.el("span", {}, `${labelJam}${item.nama}`);
+    }
+    baris.appendChild(teksEl);
+
+    checkbox.addEventListener("change", async () => {
+      if (!checkbox.checked) { checkbox.checked = true; return; }
+      checkbox.disabled = true;
+      try {
+        await MugenApi.post(`/api/jobdesk/${item.id}/selesai`, {});
+        MugenUI.toast("Pekerjaan ditandai selesai.", "success");
+        muatUlang();
+      } catch (e) {
+        checkbox.checked = false;
+        checkbox.disabled = false;
+        MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
+      }
+    });
+    return baris;
+  }
+
   async function renderChecklist(root) {
     const card = MugenUI.el("div", { class: "card" });
     root.appendChild(card);
@@ -71,32 +144,7 @@ const PagePekerjaan = (() => {
         }
         if (!checklist.length) return MugenUI.emptyState("Belum ada pekerjaan yang ditugaskan Owner untuk Anda.");
         const wrap = MugenUI.el("div");
-        for (const item of checklist) {
-          const baris = MugenUI.el("label", {
-            class: "row", style: "align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border);",
-          });
-          const checkbox = MugenUI.el("input", { type: "checkbox" });
-          checkbox.checked = item.selesai;
-          checkbox.disabled = item.selesai;
-          baris.appendChild(checkbox);
-          const teks = MugenUI.el("span", { style: item.selesai ? "text-decoration:line-through;color:var(--text-muted);" : "" },
-            item.nama + (item.selesai ? ` (selesai ${item.selesai_at.slice(11, 16)})` : ""));
-          baris.appendChild(teks);
-          checkbox.addEventListener("change", async () => {
-            if (!checkbox.checked) { checkbox.checked = true; return; }
-            checkbox.disabled = true;
-            try {
-              await MugenApi.post(`/api/jobdesk/${item.id}/selesai`, {});
-              MugenUI.toast("Pekerjaan ditandai selesai.", "success");
-              muat();
-            } catch (e) {
-              checkbox.checked = false;
-              checkbox.disabled = false;
-              MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
-            }
-          });
-          wrap.appendChild(baris);
-        }
+        for (const item of checklist) wrap.appendChild(_barisChecklist(item, muat));
         return wrap;
       }, { skeleton: { kind: "table", cols: 1, rows: 4 } });
     }
@@ -122,9 +170,28 @@ const PagePekerjaan = (() => {
     formCard.appendChild(MugenUI.el("h2", {}, "Tambah Pekerjaan"));
     const formTitle = formCard.lastChild;
     const inputNama = MugenUI.el("input", { type: "text", placeholder: "mis. Menyapu area barbershop" });
+    // REVISI (PERMINTAAN Owner: jenis "Berkala"): "Jenis Pekerjaan" + (kalau
+    // Berkala) jam mulai pengulangan + interval (angka + satuan menit/jam,
+    // dikonversi ke menit sebelum dikirim -- backend HANYA menyimpan menit).
+    const selJenis = MugenUI.el("select", {}, [
+      MugenUI.el("option", { value: "satu_kali" }, "Satu Kali Sehari"),
+      MugenUI.el("option", { value: "berkala" }, "Berkala (berulang per interval)"),
+    ]);
     const selKru = MugenUI.el("select", {}, [
       MugenUI.el("option", { value: "" }, "— Belum ditugaskan —"),
       ...daftarKru.map((k) => MugenUI.el("option", { value: String(k.id) }, k.nama)),
+    ]);
+    const inputJamMulai = MugenUI.el("input", { type: "time" });
+    const inputIntervalAngka = MugenUI.el("input", { type: "number", min: "1", style: "width:90px;" });
+    const selIntervalSatuan = MugenUI.el("select", {}, [
+      MugenUI.el("option", { value: "menit" }, "Menit"),
+      MugenUI.el("option", { value: "jam" }, "Jam"),
+    ]);
+    const wrapBerkala = MugenUI.el("div", { style: "display:none;" }, [
+      MugenUI.el("label", {}, "Jam Mulai Pengulangan"),
+      inputJamMulai,
+      MugenUI.el("label", {}, "Interval Pengulangan"),
+      MugenUI.el("div", { class: "row", style: "flex:none;gap:8px;" }, [inputIntervalAngka, selIntervalSatuan]),
     ]);
     const btnSubmit = MugenUI.el("button", { class: "btn-primary" }, "Simpan");
     const btnBatal = MugenUI.el("button", { style: "display:none;" }, "Batal Edit");
@@ -132,10 +199,17 @@ const PagePekerjaan = (() => {
 
     formCard.appendChild(MugenUI.el("label", {}, "Nama Pekerjaan"));
     formCard.appendChild(inputNama);
+    formCard.appendChild(MugenUI.el("label", {}, "Jenis Pekerjaan"));
+    formCard.appendChild(selJenis);
     formCard.appendChild(MugenUI.el("label", {}, "Tugaskan ke Kru"));
     formCard.appendChild(selKru);
+    formCard.appendChild(wrapBerkala);
     formCard.appendChild(formError);
     formCard.appendChild(MugenUI.el("div", { class: "row", style: "flex:none;margin-top:12px;" }, [btnSubmit, btnBatal]));
+
+    selJenis.addEventListener("change", () => {
+      wrapBerkala.style.display = selJenis.value === "berkala" ? "" : "none";
+    });
 
     function resetForm() {
       editingId = null;
@@ -144,6 +218,11 @@ const PagePekerjaan = (() => {
       btnBatal.style.display = "none";
       inputNama.value = "";
       selKru.value = "";
+      selJenis.value = "satu_kali";
+      inputJamMulai.value = "";
+      inputIntervalAngka.value = "";
+      selIntervalSatuan.value = "menit";
+      wrapBerkala.style.display = "none";
       formError.textContent = "";
     }
     btnBatal.addEventListener("click", resetForm);
@@ -152,15 +231,24 @@ const PagePekerjaan = (() => {
       formError.textContent = "";
       if (!inputNama.value.trim()) { formError.textContent = "Nama pekerjaan tidak boleh kosong."; return; }
       const barber_id = selKru.value ? Number(selKru.value) : null;
+      const jenis = selJenis.value;
+      let jam_mulai_pengulangan = null, interval_menit = null;
+      if (jenis === "berkala") {
+        if (!barber_id) { formError.textContent = "Pekerjaan berkala harus ditugaskan ke Kru dulu."; return; }
+        if (!inputJamMulai.value) { formError.textContent = "Isi jam mulai pengulangan."; return; }
+        const angka = Number(inputIntervalAngka.value);
+        if (!angka || angka <= 0) { formError.textContent = "Isi interval pengulangan (lebih dari 0)."; return; }
+        jam_mulai_pengulangan = inputJamMulai.value;
+        interval_menit = selIntervalSatuan.value === "jam" ? angka * 60 : angka;
+      }
+      const payload = { nama: inputNama.value.trim(), barber_id, jenis, jam_mulai_pengulangan, interval_menit };
       try {
         await MugenUI.withButtonLoading(btnSubmit, async () => {
           if (editingId) {
-            await MugenApi.put(`/api/jobdesk/${editingId}`, {
-              nama: inputNama.value.trim(), barber_id, hapus_penugasan: !barber_id,
-            });
+            await MugenApi.put(`/api/jobdesk/${editingId}`, { ...payload, hapus_penugasan: !barber_id });
             MugenUI.toast("Pekerjaan diperbarui.", "success");
           } else {
-            await MugenApi.post("/api/jobdesk", { nama: inputNama.value.trim(), barber_id });
+            await MugenApi.post("/api/jobdesk", payload);
             MugenUI.toast("Pekerjaan ditambahkan.", "success");
           }
         });
@@ -182,46 +270,77 @@ const PagePekerjaan = (() => {
       return MugenUI.buildTable([
         { key: "nama", label: "Nama" },
         { key: "barber_id", label: "Ditugaskan ke", format: (v) => v ? (namaKru[v] || "(karyawan dihapus)") : "— Belum ditugaskan —" },
+        {
+          key: "jenis", label: "Jenis",
+          format: (v, r) => v === "berkala"
+            ? `Berkala (${r.jam_mulai_pengulangan || "-"}, tiap ${_formatInterval(r.interval_menit)})`
+            : "Satu Kali Sehari",
+        },
         { key: "aktif", label: "Status", format: (v) => MugenUI.el("span", { class: "badge" + (v ? "" : " badge-libur") }, v ? "Aktif" : "Nonaktif") },
         {
+          // PERMINTAAN Owner (pola "⋮" yang sudah ada di halaman lain, lihat
+          // pages/produk.js) -- 3 tombol sejajar (Edit/Nonaktifkan/Hapus)
+          // diganti SATU menu aksi.
           key: "aksi", label: "Aksi", format: (_, r) => {
-            const btnEdit = MugenUI.el("button", {}, "Edit");
-            btnEdit.addEventListener("click", () => {
-              editingId = r.id;
-              formTitle.textContent = `Edit Pekerjaan #${r.id}`;
-              btnSubmit.textContent = "Simpan Perubahan";
-              btnBatal.style.display = "";
-              inputNama.value = r.nama;
-              selKru.value = r.barber_id ? String(r.barber_id) : "";
-              formError.textContent = "";
-              formCard.scrollIntoView({ behavior: "smooth" });
+            const items = [
+              {
+                label: "Edit", onClick: () => {
+                  editingId = r.id;
+                  formTitle.textContent = `Edit Pekerjaan #${r.id}`;
+                  btnSubmit.textContent = "Simpan Perubahan";
+                  btnBatal.style.display = "";
+                  inputNama.value = r.nama;
+                  selKru.value = r.barber_id ? String(r.barber_id) : "";
+                  selJenis.value = r.jenis || "satu_kali";
+                  wrapBerkala.style.display = selJenis.value === "berkala" ? "" : "none";
+                  inputJamMulai.value = r.jam_mulai_pengulangan || "";
+                  if (r.interval_menit && r.interval_menit % 60 === 0) {
+                    inputIntervalAngka.value = r.interval_menit / 60;
+                    selIntervalSatuan.value = "jam";
+                  } else {
+                    inputIntervalAngka.value = r.interval_menit || "";
+                    selIntervalSatuan.value = "menit";
+                  }
+                  formError.textContent = "";
+                  formCard.scrollIntoView({ behavior: "smooth" });
+                },
+              },
+              {
+                label: r.aktif ? "Nonaktifkan" : "Aktifkan", onClick: async () => {
+                  try {
+                    await MugenApi.put(`/api/jobdesk/${r.id}`, { aktif: !r.aktif });
+                    loadList();
+                  } catch (e) {
+                    MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
+                  }
+                },
+              },
+              {
+                label: "Hapus", danger: true, onClick: async () => {
+                  const ok = await MugenUI.confirmModal({
+                    title: "Hapus Pekerjaan",
+                    message: `Hapus pekerjaan "${r.nama}" permanen? Riwayat yang sudah ada tetap tersimpan.`,
+                    confirmText: "Ya, Hapus",
+                  });
+                  if (!ok) return;
+                  try {
+                    await MugenApi.del(`/api/jobdesk/${r.id}`);
+                    MugenUI.toast("Pekerjaan dihapus.", "success");
+                    loadList();
+                  } catch (e) {
+                    MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
+                  }
+                },
+              },
+            ];
+            const btnAksi = MugenUI.el("button", {
+              type: "button", class: "aksi-btn", "aria-label": "Aksi", html: MugenIcons.moreVertical,
             });
-            const btnToggle = MugenUI.el("button", {}, r.aktif ? "Nonaktifkan" : "Aktifkan");
-            btnToggle.addEventListener("click", async () => {
-              try {
-                await MugenApi.put(`/api/jobdesk/${r.id}`, { aktif: !r.aktif });
-                loadList();
-              } catch (e) {
-                MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
-              }
+            btnAksi.addEventListener("click", (e) => {
+              e.stopPropagation();
+              MugenUI.bukaMenuAksi(btnAksi, items);
             });
-            const btnHapus = MugenUI.el("button", {}, "Hapus");
-            btnHapus.addEventListener("click", async () => {
-              const ok = await MugenUI.confirmModal({
-                title: "Hapus Pekerjaan",
-                message: `Hapus pekerjaan "${r.nama}" permanen? Riwayat yang sudah ada tetap tersimpan.`,
-                confirmText: "Ya, Hapus",
-              });
-              if (!ok) return;
-              try {
-                await MugenApi.del(`/api/jobdesk/${r.id}`);
-                MugenUI.toast("Pekerjaan dihapus.", "success");
-                loadList();
-              } catch (e) {
-                MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
-              }
-            });
-            return MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;gap:6px;" }, [btnEdit, btnToggle, btnHapus]);
+            return btnAksi;
           },
         },
       ], rows, { emptyText: "Belum ada pekerjaan. Tambahkan lewat form di atas." });
@@ -236,7 +355,7 @@ const PagePekerjaan = (() => {
           return MugenUI.errorState(e.detail && e.detail.detail ? e.detail.detail : e.message);
         }
         return tabelPekerjaan(rows);
-      }, { skeleton: { kind: "table", cols: 4, rows: 3 } });
+      }, { skeleton: { kind: "table", cols: 5, rows: 3 } });
     }
     await loadList();
 
@@ -270,10 +389,8 @@ const PagePekerjaan = (() => {
           } else {
             sub.appendChild(MugenUI.buildTable([
               { key: "nama", label: "Pekerjaan" },
-              {
-                key: "selesai", label: "Status",
-                format: (v) => MugenUI.el("span", { class: "badge" + (v ? "" : " badge-libur") }, v ? "Selesai" : "Belum Selesai"),
-              },
+              { key: "periode_mulai", label: "Jam Periode", format: (v, r) => v ? `${v}–${r.periode_selesai}` : "-" },
+              { key: "status", label: "Status", format: (v) => badgeStatusPeriode(v) },
               { key: "selesai_at", label: "Waktu Selesai", format: (v) => v ? v.slice(11, 16) : "-" },
             ], checklist));
           }
@@ -323,6 +440,8 @@ const PagePekerjaan = (() => {
       const kolom = [
         { key: "tanggal", label: "Tanggal" },
         { key: "nama_snapshot", label: "Pekerjaan" },
+        { key: "periode_mulai", label: "Periode", format: (v) => v || "-" },
+        { key: "status", label: "Status", format: (v) => badgeStatusPeriode(v) },
         { key: "selesai_at", label: "Waktu Selesai", format: (v) => v ? v.slice(11, 16) : "-" },
       ];
       if (bolehKelola) kolom.splice(1, 0, { key: "nama_barber", label: "Kru" });
@@ -344,7 +463,7 @@ const PagePekerjaan = (() => {
           return MugenUI.errorState(e.detail && e.detail.detail ? e.detail.detail : e.message);
         }
         return tabelRiwayat(rows);
-      }, { skeleton: { kind: "table", cols: bolehKelola ? 4 : 3, rows: 4 } });
+      }, { skeleton: { kind: "table", cols: bolehKelola ? 6 : 5, rows: 4 } });
     }
     btnFilter.addEventListener("click", muat);
     await muat();

@@ -26,6 +26,9 @@ router = APIRouter(prefix="/api/jobdesk", tags=["jobdesk"])
 class JobdeskBody(BaseModel):
     nama: str
     barber_id: int | None = None
+    jenis: str = "satu_kali"
+    jam_mulai_pengulangan: str | None = None
+    interval_menit: int | None = None
 
 
 class JobdeskUpdateBody(BaseModel):
@@ -33,6 +36,9 @@ class JobdeskUpdateBody(BaseModel):
     aktif: bool | None = None
     barber_id: int | None = None
     hapus_penugasan: bool = False
+    jenis: str | None = None
+    jam_mulai_pengulangan: str | None = None
+    interval_menit: int | None = None
 
 
 @router.get("")
@@ -53,7 +59,10 @@ def daftar_kru(user: dict = Depends(require_permission("izin_pekerjaan_kelola"))
 @router.post("")
 def tambah_jobdesk(body: JobdeskBody, user: dict = Depends(require_permission("izin_pekerjaan_kelola"))):
     try:
-        new_id = jobdesk_db.tambah_jobdesk(body.nama, user["tenant_id"], barber_id=body.barber_id)
+        new_id = jobdesk_db.tambah_jobdesk(
+            body.nama, user["tenant_id"], barber_id=body.barber_id, jenis=body.jenis,
+            jam_mulai_pengulangan=body.jam_mulai_pengulangan, interval_menit=body.interval_menit,
+        )
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
     return jobdesk_db.get_jobdesk(new_id)
@@ -66,6 +75,7 @@ def update_jobdesk(jobdesk_id: int, body: JobdeskUpdateBody,
         jobdesk_db.update_jobdesk(
             jobdesk_id, user["tenant_id"], nama=body.nama, aktif=body.aktif,
             barber_id=body.barber_id, hapus_penugasan=body.hapus_penugasan,
+            jenis=body.jenis, jam_mulai_pengulangan=body.jam_mulai_pengulangan, interval_menit=body.interval_menit,
         )
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))

@@ -682,6 +682,13 @@ CREATE TABLE IF NOT EXISTS jobdesk (
 CREATE INDEX IF NOT EXISTS idx_jobdesk_tenant_id ON jobdesk(tenant_id);
 CREATE INDEX IF NOT EXISTS idx_jobdesk_barber_id ON jobdesk(barber_id);
 
+-- REVISI (PERMINTAAN Owner: pekerjaan "Berkala" -- dicentang ULANG tiap
+-- interval tertentu dalam satu hari, mis. menyapu tiap 2 jam) -- lihat
+-- jobdesk_migrasi.py::_migrasi_kolom_berkala_jobdesk() untuk jalur SQLite.
+ALTER TABLE jobdesk ADD COLUMN IF NOT EXISTS jenis TEXT NOT NULL DEFAULT 'satu_kali';
+ALTER TABLE jobdesk ADD COLUMN IF NOT EXISTS jam_mulai_pengulangan TEXT;
+ALTER TABLE jobdesk ADD COLUMN IF NOT EXISTS interval_menit INTEGER;
+
 -- `jobdesk_id` SENGAJA tanpa FK -- riwayat ini harus tetap utuh walau baris
 -- jobdesk induknya nanti DIHAPUS, lihat nama_snapshot (PERMINTAAN Owner:
 -- "perubahan jobdesk tidak boleh menghilangkan riwayat pekerjaan lama").
@@ -693,12 +700,27 @@ CREATE TABLE IF NOT EXISTS jobdesk_completion (
     barber_id      INTEGER NOT NULL,
     tanggal        TEXT NOT NULL,
     selesai_at     TEXT NOT NULL,
-    created_at     TEXT NOT NULL,
-    UNIQUE(jobdesk_id, tanggal)
+    created_at     TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_jobdesk_completion_tenant_id ON jobdesk_completion(tenant_id);
 CREATE INDEX IF NOT EXISTS idx_jobdesk_completion_barber_id ON jobdesk_completion(barber_id);
 CREATE INDEX IF NOT EXISTS idx_jobdesk_completion_tanggal ON jobdesk_completion(tanggal);
+
+-- REVISI (PERMINTAAN Owner: pekerjaan "Berkala"): constraint lama
+-- UNIQUE(jobdesk_id, tanggal) (inline di CREATE TABLE di atas, SUDAH
+-- DIHAPUS dari definisi barunya kalau instalasi ini baru -- tapi instalasi
+-- LAMA masih punya constraint auto-generated-nya, lihat DROP CONSTRAINT di
+-- bawah) mengasumsikan SATU baris completion/hari -- tidak cukup lagi
+-- begitu SATU jobdesk berkala bisa punya BANYAK periode dalam satu hari.
+-- Diganti DUA index UNIQUE PARSIAL, pola PERSIS slip_gaji (tanggal_mulai)
+-- di atas. `selesai_at` jadi NULLABLE -- baris status='terlewat' tidak
+-- punya waktu selesai (lihat jobdesk_db.py::_materialisasi_terlewat()).
+ALTER TABLE jobdesk_completion ADD COLUMN IF NOT EXISTS periode_mulai TEXT;
+ALTER TABLE jobdesk_completion ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'selesai';
+ALTER TABLE jobdesk_completion ALTER COLUMN selesai_at DROP NOT NULL;
+ALTER TABLE jobdesk_completion DROP CONSTRAINT IF EXISTS jobdesk_completion_jobdesk_id_tanggal_key;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_jobdesk_completion_satu_kali ON jobdesk_completion(jobdesk_id, tanggal) WHERE periode_mulai IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_jobdesk_completion_periode ON jobdesk_completion(jobdesk_id, tanggal, periode_mulai) WHERE periode_mulai IS NOT NULL;
 
 -- FITUR BARU Manual Customer (Waiting List/Booking) -- lihat penjelasan
 -- lengkap di manual_customer_db.py (jalur SQLite, SAMA PERSIS niatnya).
