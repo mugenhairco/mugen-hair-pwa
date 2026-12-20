@@ -10,7 +10,7 @@ spesial. Dipicu EKSTERNAL lewat routers/cron_purge_data.py (pola SAMA PERSIS
 absensi_reminder_db.py/routers/cron_reminder.py) -- TIDAK ada proses latar
 belakang di dalam aplikasi.
 
-Sepuluh kategori, DUA kelompok:
+Sebelas kategori, DUA kelompok:
 
 1. PERLU ARSIP PDF dulu (dikirim ke email tenant SEBELUM dihapus):
    - Rekap Transaksi Barber -- 1 PDF Detail PER barber (termasuk yang
@@ -70,6 +70,13 @@ Sepuluh kategori, DUA kelompok:
      kenapa aman (kasbon.sisa kolom tersimpan, TIDAK dihitung ulang dari
      riwayat pembayarannya). Baris kasbon (pinjaman) itu sendiri TIDAK
      ikut terhapus, HANYA riwayat pembayarannya.
+   - Riwayat Pekerjaan Kru (jobdesk_completion -- dilihat User Kru MAUPUN
+     Owner/Admin lewat tab "Riwayat Pekerjaan", lihat jobdesk_db.py::
+     get_riwayat_pekerjaan()) -- PERMINTAAN Owner eksplisit, tidak butuh
+     arsip PDF (lihat jobdesk_db.hapus_riwayat_pekerjaan_sebelum() untuk
+     alasan aman dihapus tanpa penjagaan "cutoff tercapai" tambahan).
+     Jobdesk master (`jobdesk`) TIDAK ikut terhapus, HANYA riwayat
+     penyelesaiannya.
 
 Riwayat Mutasi Produk PERLU langkah tambahan SEBELUM dihapus: saldo stok
 dihitung ulang dari SELURUH riwayat produk_mutasi (TIDAK ada kolom stok
@@ -98,6 +105,7 @@ import booking_db
 import data_non_barber_db
 import database as db
 import izin_cuti_db
+import jobdesk_db
 import kasbon_db
 import kuota_libur_db
 import laporan_pdf
@@ -298,8 +306,9 @@ def _kirim_arsip_dan_hapus_kategori_pdf(tenant: dict, cutoff: str) -> dict:
 
 def _hapus_kategori_tanpa_pdf(tenant_id: int, cutoff: str) -> dict:
     """Kelompok 2 (lihat catatan modul): Booking/Log Audit/Pengajuan
-    Koreksi (yang sudah diputuskan)/Slip Gaji -- dihapus LANGSUNG, TIDAK
-    bergantung sama sekali pada hasil email arsip kelompok 1."""
+    Koreksi (yang sudah diputuskan)/Slip Gaji/Riwayat Pekerjaan -- dihapus
+    LANGSUNG, TIDAK bergantung sama sekali pada hasil email arsip
+    kelompok 1."""
     return {
         "booking_dihapus": booking_db.hapus_riwayat_booking(tenant_id, sebelum_tanggal=cutoff),
         "audit_log_dihapus": attendance_db.hapus_audit_log_sebelum(tenant_id, cutoff),
@@ -307,6 +316,12 @@ def _hapus_kategori_tanpa_pdf(tenant_id: int, cutoff: str) -> dict:
         "slip_gaji_dihapus": slip_gaji_db.hapus_slip_gaji_sebelum(tenant_id, cutoff),
         "libur_dihapus": kuota_libur_db.hapus_riwayat_libur_sebelum(tenant_id, cutoff),
         "kasbon_pembayaran_dihapus": kasbon_db.hapus_riwayat_pembayaran_sebelum(tenant_id, cutoff),
+        # PERMINTAAN Owner: Riwayat Pekerjaan (jobdesk_completion -- dilihat
+        # User Kru MAUPUN Owner/Admin, lihat jobdesk_db.py::get_riwayat_
+        # pekerjaan()) ikut dibersihkan rutin tiap tanggal TANGGAL_JALAN,
+        # TANPA arsip PDF (eksplisit diminta Owner -- murni catatan
+        # operasional, tidak ada nilai uang yang perlu diarsipkan dulu).
+        "riwayat_pekerjaan_dihapus": jobdesk_db.hapus_riwayat_pekerjaan_sebelum(tenant_id, cutoff),
     }
 
 
