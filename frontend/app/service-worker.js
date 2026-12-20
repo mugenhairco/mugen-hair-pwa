@@ -2262,7 +2262,13 @@
 // checklist/riwayat/hak akses TIDAK berubah -- murni tampilan (CSS baru
 // blok ".jk-*" di style.css, helper baru di ui.js, render ulang di
 // pekerjaan.js).
-const ASSET_VERSION = "491";
+// v491 -> v492: REVISI PERMINTAAN Owner -- checkbox periode aktif kartu
+// berkala DIHAPUS dari header (yang selalu terlihat saat kartu tertutup),
+// Kru WAJIB buka kartu (tap header) dulu utk menandai periode selesai --
+// checkbox-nya sekarang ada DI DALAM baris periode "bisa_dikerjakan" itu
+// sendiri. Murni tampilan (pekerjaan.js), mekanisme checklist tidak
+// berubah.
+const ASSET_VERSION = "492";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
