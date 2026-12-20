@@ -77,6 +77,9 @@ const MugenIcons = (() => {
     login: `<svg ${S}><path d="M15 21h4a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-4"/><polyline points="8 7 3 12 8 17"/><line x1="3" y1="12" x2="15" y2="12"/></svg>`,
     personX: `<svg ${S}><circle cx="8" cy="8" r="3.2"/><path d="M2 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M17 8l5 5"/><path d="M22 8l-5 5"/></svg>`,
 
+    // REDESIGN Dashboard Kru: ikon profil sederhana (header sapaan).
+    user: `<svg ${S}><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg>`,
+
     // PERMINTAAN Owner (aksi per-baris tabel Daftar Produk jadi satu
     // tombol menu, bukan banyak tombol sejajar): titik tiga vertikal,
     // isi solid (BUKAN outline seperti ikon lain -- fill/stroke di-override

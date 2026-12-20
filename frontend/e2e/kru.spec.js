@@ -10,9 +10,17 @@ const API_LOCAL = "http://127.0.0.1:8031";
 test.describe("Kru (OB) — Dashboard & Pekerjaan", () => {
   test("Login Kru langsung ke dashboard khusus Kru (bukan dashboard Owner/Barber)", async ({ page }) => {
     await login(page, "e2ekru", "e2epassword123");
-    await expect(page.locator("text=Selamat datang, e2ekru").first()).toBeVisible({ timeout: 10000 });
-    await expect(page.locator("text=Pekerjaan Hari Ini")).toBeVisible();
+    // REDESIGN Dashboard Kru (PERMINTAAN Owner): header sekarang menyapa
+    // berdasarkan waktu ("Selamat Pagi/Siang/Sore/Malam") + NAMA barber
+    // asli ("E2E Kru", lihat e2e_server.py -- BUKAN username login
+    // "e2ekru") -- regex supaya tidak bergantung jam sungguhan saat test
+    // dijalankan.
+    await expect(page.locator("text=/Selamat (Pagi|Siang|Sore|Malam), E2E Kru/").first())
+      .toBeVisible({ timeout: 10000 });
+    await expect(page.locator("text=Progress Pekerjaan")).toBeVisible();
     await expect(page.locator("text=Absensi Hari Ini")).toBeVisible();
+    await expect(page.locator("text=Pekerjaan Terjadwal")).toBeVisible();
+    await expect(page.locator("text=Pekerjaan Insidental")).toBeVisible();
   });
 
   test("Kru mencentang checklist -- waktu selesai tercatat & tidak bisa dicentang ulang", async ({ page }) => {

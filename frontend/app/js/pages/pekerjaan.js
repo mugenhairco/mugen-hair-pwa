@@ -70,8 +70,11 @@ const PagePekerjaan = (() => {
     return _formatInterval(menit);
   }
 
+  // REVISI PENAMAAN (PERMINTAAN Owner): label "Terlewat" -> "Terlambat" di
+  // SELURUH tampilan (Checklist, Riwayat, Dashboard Kru) -- HANYA teks yang
+  // ditampilkan, nilai status "terlewat" di backend/data TIDAK berubah.
   const LABEL_STATUS = {
-    selesai: "Selesai", terlewat: "Terlewat",
+    selesai: "Selesai", terlewat: "Terlambat",
     bisa_dikerjakan: "Bisa Dikerjakan", belum_waktunya: "Belum Waktunya",
   };
   const BADGE_STATUS = {
@@ -173,7 +176,7 @@ const PagePekerjaan = (() => {
       ]),
       MugenUI.el("div", { class: "jk-job-summary" }, [
         `${selesaiCount}/${items.length} periode selesai`,
-        ...(terlewatCount > 0 ? [MugenUI.el("span", { class: "badge badge-warning" }, `${terlewatCount} terlewat`)] : []),
+        ...(terlewatCount > 0 ? [MugenUI.el("span", { class: "badge badge-warning" }, `${terlewatCount} terlambat`)] : []),
       ]),
     ]);
 
@@ -271,8 +274,19 @@ const PagePekerjaan = (() => {
       if (grup.jenis === "berkala") grupBerkala.push(grup);
       else itemSatuKali.push(grup.items[0]);
     }
-    for (const grup of grupBerkala) wrap.appendChild(_kartuPekerjaanBerkala(grup, { interaktif, muatUlang }));
+    // PERMINTAAN Owner (penamaan kategori konsisten di seluruh aplikasi):
+    // "Pekerjaan Terjadwal" (jenis berkala) SELALU di atas "Pekerjaan
+    // Insidental" (jenis satu_kali) -- urutan append di bawah SUDAH
+    // mengikuti ini (grupBerkala dulu, baru itemSatuKali), judul bagian
+    // ditambahkan di sini supaya konsisten dgn Riwayat Pekerjaan & Dashboard
+    // Kru yang SAMA-SAMA menampilkan judul ini. Hanya muncul kalau isinya
+    // ADA (jangan tampilkan judul kosong).
+    if (grupBerkala.length) {
+      wrap.appendChild(MugenUI.el("div", { class: "jk-rincian-heading" }, "Pekerjaan Terjadwal"));
+      for (const grup of grupBerkala) wrap.appendChild(_kartuPekerjaanBerkala(grup, { interaktif, muatUlang }));
+    }
     if (itemSatuKali.length) {
+      wrap.appendChild(MugenUI.el("div", { class: "jk-rincian-heading" }, "Pekerjaan Insidental"));
       const grid = MugenUI.el("div", { class: "jk-grid-2" });
       for (const item of itemSatuKali) grid.appendChild(_kartuPekerjaanSatuKali(item, { interaktif, muatUlang }));
       wrap.appendChild(grid);
@@ -342,8 +356,8 @@ const PagePekerjaan = (() => {
     // Berkala) jam mulai pengulangan + interval (angka + satuan menit/jam,
     // dikonversi ke menit sebelum dikirim -- backend HANYA menyimpan menit).
     const selJenis = MugenUI.el("select", {}, [
-      MugenUI.el("option", { value: "satu_kali" }, "Satu Kali Sehari"),
-      MugenUI.el("option", { value: "berkala" }, "Berkala (berulang per interval)"),
+      MugenUI.el("option", { value: "satu_kali" }, "Satu Kali Sehari (Insidental)"),
+      MugenUI.el("option", { value: "berkala" }, "Berkala (Terjadwal, tiap interval)"),
     ]);
     const selKru = MugenUI.el("select", {}, [
       MugenUI.el("option", { value: "" }, "— Belum ditugaskan —"),
@@ -441,8 +455,8 @@ const PagePekerjaan = (() => {
         {
           key: "jenis", label: "Jenis",
           format: (v, r) => v === "berkala"
-            ? `Berkala (${r.jam_mulai_pengulangan || "-"}, tiap ${_formatInterval(r.interval_menit)})`
-            : "Satu Kali Sehari",
+            ? `Berkala -- Terjadwal (${r.jam_mulai_pengulangan || "-"}, tiap ${_formatInterval(r.interval_menit)})`
+            : "Satu Kali Sehari (Insidental)",
         },
         { key: "aktif", label: "Status", format: (v) => MugenUI.el("span", { class: "badge" + (v ? "" : " badge-libur") }, v ? "Aktif" : "Nonaktif") },
         {
@@ -617,14 +631,14 @@ const PagePekerjaan = (() => {
       MugenUI.el("div", { class: "jk-job-title" }, tampilkanNama ? nama_barber : "Riwayat Saya"),
       MugenUI.el("div", { class: "jk-job-summary" }, [
         MugenUI.el("span", { class: "badge badge-success" }, `${selesaiCount} selesai`),
-        ...(terlewatCount > 0 ? [MugenUI.el("span", { class: "badge badge-warning" }, `${terlewatCount} terlewat`)] : []),
+        ...(terlewatCount > 0 ? [MugenUI.el("span", { class: "badge badge-warning" }, `${terlewatCount} terlambat`)] : []),
       ]),
     ]);
 
     const bodyInner = MugenUI.el("div", { class: "jk-acc-body-inner" });
     const { berkala, satuKali } = _pisahRincianKru(rows);
     if (berkala.length) {
-      bodyInner.appendChild(MugenUI.el("div", { class: "jk-rincian-heading" }, "Pekerjaan Berulang"));
+      bodyInner.appendChild(MugenUI.el("div", { class: "jk-rincian-heading" }, "Pekerjaan Terjadwal"));
       for (const job of berkala) {
         const jobWrap = MugenUI.el("div", { class: "jk-rincian-job" });
         jobWrap.appendChild(MugenUI.el("div", { class: "jk-rincian-job-nama" }, job.nama));
@@ -640,7 +654,7 @@ const PagePekerjaan = (() => {
       }
     }
     if (satuKali.length) {
-      bodyInner.appendChild(MugenUI.el("div", { class: "jk-rincian-heading" }, "Pekerjaan Tidak Berulang"));
+      bodyInner.appendChild(MugenUI.el("div", { class: "jk-rincian-heading" }, "Pekerjaan Insidental"));
       for (const r of satuKali) {
         const row = MugenUI.el("div", { class: "jk-rincian-satukali-row" });
         row.appendChild(MugenUI.el("span", {}, r.nama_snapshot));

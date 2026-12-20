@@ -2268,7 +2268,17 @@
 // checkbox-nya sekarang ada DI DALAM baris periode "bisa_dikerjakan" itu
 // sendiri. Murni tampilan (pekerjaan.js), mekanisme checklist tidak
 // berubah.
-const ASSET_VERSION = "492";
+// v492 -> v493: REDESIGN Dashboard Kru + penamaan kategori "Pekerjaan
+// Terjadwal"/"Pekerjaan Insidental" (PERMINTAAN Owner, ganti nama
+// "Pekerjaan Berulang"/"Pekerjaan Tidak Berulang" -- HANYA label tampilan,
+// field/enum/API TIDAK berubah) -- dashboard_kru.js dirombak total (header
+// sapaan+nama+tanggal, kartu Absensi, kartu Progress Pekerjaan, bagian
+// Pekerjaan Terjadwal/Insidental ringkas, TANPA riwayat/grafik/keuangan).
+// Label "Terlewat" -> "Terlambat" konsisten di Checklist/Riwayat/Dashboard.
+// Ikon baru MugenIcons.user (icons.js). Backend HANYA tambah field
+// nama_barber di GET /api/attendance/today (routers/attendance.py) --
+// logika/skema/mekanisme lain TIDAK disentuh.
+const ASSET_VERSION = "493";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
