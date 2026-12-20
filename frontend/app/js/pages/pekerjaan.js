@@ -18,6 +18,18 @@
 // ini murni menampilkan apa adanya (TIDAK ada hitung mundur/waktu di sisi
 // klien). Checklist berkala tampil di ATAS checklist satu kali (urutan
 // dari backend, TIDAK diubah di sini).
+//
+// REVISI LANJUTAN (PERMINTAAN Owner: "jangan tampilkan setiap periode
+// sebagai baris terpisah"): tab "Checklist Hari Ini" sekarang
+// MENGELOMPOKKAN baris API (satu baris/periode, dari backend, TIDAK
+// diubah -- lihat _kelompokkanChecklist()) jadi SATU kartu per jobdesk
+// berkala (_kartuBerkala()) -- satu checkbox utk periode yang SEDANG
+// AKTIF/berikutnya saja, ringkasan jumlah terlewat, dan "Lihat detail"
+// utk membuka daftar SEMUA periode (dibaca apa adanya dari data yang
+// SAMA, tidak ada data yang hilang/disembunyikan permanen). Pekerjaan
+// 'satu_kali' TETAP baris sederhana seperti sebelumnya (_barisChecklist(),
+// TIDAK disentuh) -- grouping HANYA berubah TAMPILAN, endpoint & validasi
+// backend (routers/jobdesk.py, jobdesk_db.py) SAMA SEKALI TIDAK berubah.
 
 const PagePekerjaan = (() => {
   function _formatInterval(menit) {
@@ -127,6 +139,126 @@ const PagePekerjaan = (() => {
     return baris;
   }
 
+  // Kelompokkan baris API (satu baris/periode utk jobdesk berkala, satu
+  // baris polos utk satu_kali, lihat jobdesk_db.py::get_checklist_hari_
+  // ini()) jadi satu grup PER jobdesk (`item.id` SAMA utk semua periode
+  // jobdesk berkala yang sama) -- urutan grup mengikuti urutan baris
+  // PERTAMA kali muncul (backend SUDAH mengurutkan berkala dulu baru
+  // satu_kali, jadi urutan grup otomatis ikut itu, TIDAK perlu diurut
+  // ulang di sini).
+  function _kelompokkanChecklist(checklist) {
+    const urutanId = [];
+    const map = new Map();
+    for (const item of checklist) {
+      if (!map.has(item.id)) {
+        map.set(item.id, { id: item.id, nama: item.nama, jenis: item.jenis, items: [] });
+        urutanId.push(item.id);
+      }
+      map.get(item.id).items.push(item);
+    }
+    return urutanId.map((id) => map.get(id));
+  }
+
+  // Satu baris READ-ONLY (tanpa checkbox) di dalam panel "Lihat detail" --
+  // dipakai utk melihat SEMUA periode (selesai/terlewat/belum_waktunya)
+  // satu jobdesk berkala tanpa kehilangan catatannya, walau cuma SATU
+  // checkbox aktif yang ditampilkan di kartu (menghindari dua elemen
+  // interaktif terikat ke aksi "tandai selesai" yang sama).
+  function _barisDetailPeriode(item) {
+    const baris = MugenUI.el("div", {
+      class: "row", style: "align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--border);font-size:13px;",
+    });
+    baris.appendChild(MugenUI.el("span", { style: "color:var(--text-muted);min-width:100px;" },
+      `${item.periode_mulai}–${item.periode_selesai}`));
+    if (item.status === "selesai") {
+      baris.appendChild(MugenUI.el("span", {}, `Selesai (${item.selesai_at.slice(11, 16)})`));
+    } else {
+      baris.appendChild(badgeStatusPeriode(item.status));
+    }
+    return baris;
+  }
+
+  // Satu KARTU per jobdesk berkala (PERMINTAAN Owner: "jangan tampilkan
+  // setiap periode sebagai baris terpisah") -- SATU checkbox utk periode
+  // yang SEDANG AKTIF ("bisa_dikerjakan"); kalau tidak ada yang aktif
+  // sekarang, checkbox mewakili periode BERIKUTNYA ("belum_waktunya"
+  // paling awal) dalam keadaan disabled+redup; kalau SEMUA periode hari
+  // itu sudah tutup (selesai/terlewat semua), tidak ada checkbox sama
+  // sekali, cuma keterangan ringkas. Ringkasan jumlah terlewat + tombol
+  // "Lihat detail" (daftar SEMUA periode, lihat _barisDetailPeriode())
+  // SELALU tersedia -- data periode TIDAK PERNAH hilang, cuma tidak jadi
+  // baris terpisah di tampilan utama.
+  function _kartuBerkala(grup, muatUlang) {
+    const { nama, items } = grup;
+    const card = MugenUI.el("div", { class: "card", style: "margin-bottom:10px;" });
+
+    const aktif = items.find((i) => i.status === "bisa_dikerjakan");
+    const berikutnya = !aktif ? items.find((i) => i.status === "belum_waktunya") : null;
+    const tampil = aktif || berikutnya;
+
+    const headerRow = MugenUI.el("label", { class: "row", style: "align-items:center;gap:10px;" });
+    let checkbox = null;
+    if (tampil) {
+      checkbox = MugenUI.el("input", { type: "checkbox" });
+      checkbox.disabled = !aktif;
+      headerRow.appendChild(checkbox);
+    }
+    const labelJam = tampil ? ` (${tampil.periode_mulai}–${tampil.periode_selesai})` : "";
+    headerRow.appendChild(MugenUI.el("span", { style: (tampil && !aktif) ? "color:var(--text-muted);" : "" },
+      `${nama}${labelJam}`));
+    card.appendChild(headerRow);
+
+    if (!tampil) {
+      card.appendChild(MugenUI.el("div", { style: "color:var(--text-muted);font-size:13px;margin-top:4px;" },
+        "Semua periode hari ini sudah selesai/berakhir."));
+    }
+
+    const selesaiCount = items.filter((i) => i.status === "selesai").length;
+    const terlewatCount = items.filter((i) => i.status === "terlewat").length;
+    const ringkasan = MugenUI.el("div", {
+      style: "font-size:13px;margin-top:8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;",
+    });
+    ringkasan.appendChild(MugenUI.el("span", { style: "color:var(--text-muted);" },
+      `${selesaiCount}/${items.length} periode selesai`));
+    if (terlewatCount > 0) {
+      ringkasan.appendChild(MugenUI.el("span", { class: "badge badge-warning" }, `${terlewatCount} periode terlewat`));
+    }
+    const btnDetail = MugenUI.el("button", { type: "button", style: "font-size:13px;padding:3px 12px;" }, "Lihat detail");
+    ringkasan.appendChild(btnDetail);
+    card.appendChild(ringkasan);
+
+    const detailWrap = MugenUI.el("div", {
+      style: "display:none;margin-top:10px;border-top:1px solid var(--border);padding-top:8px;",
+    });
+    card.appendChild(detailWrap);
+    let detailDibuka = false;
+    btnDetail.addEventListener("click", () => {
+      detailDibuka = !detailDibuka;
+      detailWrap.style.display = detailDibuka ? "" : "none";
+      btnDetail.textContent = detailDibuka ? "Sembunyikan detail" : "Lihat detail";
+      if (detailDibuka && !detailWrap.childElementCount) {
+        for (const it of items) detailWrap.appendChild(_barisDetailPeriode(it));
+      }
+    });
+
+    if (aktif && checkbox) {
+      checkbox.addEventListener("change", async () => {
+        if (!checkbox.checked) { checkbox.checked = true; return; }
+        checkbox.disabled = true;
+        try {
+          await MugenApi.post(`/api/jobdesk/${aktif.id}/selesai`, {});
+          MugenUI.toast("Pekerjaan ditandai selesai.", "success");
+          muatUlang();
+        } catch (e) {
+          checkbox.checked = false;
+          checkbox.disabled = false;
+          MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
+        }
+      });
+    }
+    return card;
+  }
+
   async function renderChecklist(root) {
     const card = MugenUI.el("div", { class: "card" });
     root.appendChild(card);
@@ -144,7 +276,9 @@ const PagePekerjaan = (() => {
         }
         if (!checklist.length) return MugenUI.emptyState("Belum ada pekerjaan yang ditugaskan Owner untuk Anda.");
         const wrap = MugenUI.el("div");
-        for (const item of checklist) wrap.appendChild(_barisChecklist(item, muat));
+        for (const grup of _kelompokkanChecklist(checklist)) {
+          wrap.appendChild(grup.jenis === "berkala" ? _kartuBerkala(grup, muat) : _barisChecklist(grup.items[0], muat));
+        }
         return wrap;
       }, { skeleton: { kind: "table", cols: 1, rows: 4 } });
     }
