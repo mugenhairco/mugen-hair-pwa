@@ -312,6 +312,10 @@ def test_api_barber_check_in_dan_today(single_tenant):
     r_today = client.get("/api/attendance/today", headers=headers_barber)
     assert r_today.status_code == 200
     assert r_today.json()["log"] is None
+    # REDESIGN Dashboard Kru (PERMINTAAN Owner): endpoint ini sekarang ikut
+    # mengembalikan nama_barber (barbers.nama, BUKAN username login) --
+    # dipakai header sapaan "Selamat Pagi, {nama}".
+    assert r_today.json()["nama_barber"] == "Barber API"
 
     r_checkin = client.post("/api/attendance/check-in",
                              json={"latitude": TOKO_LAT, "longitude": TOKO_LNG, "accuracy": 15},

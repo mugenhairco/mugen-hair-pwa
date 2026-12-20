@@ -34,6 +34,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel
 
 import attendance_db
+import database as db
 import izin_cuti_db
 import laporan_pdf
 import permissions
@@ -178,7 +179,13 @@ def status_hari_ini(user: dict = Depends(require_barber_atau_kru)):
     settings = attendance_db.get_settings(user["tenant_id"])
     log = attendance_db.get_log_hari_ini(user["barber_id"], user["tenant_id"])
     status = attendance_db.hitung_status_hari_ini(log, settings)
-    return {"log": log, "status": status, "settings": settings}
+    # REDESIGN Dashboard Kru (PERMINTAAN Owner): header sapaan butuh nama
+    # ASLI akun ini (barbers.nama), BUKAN username login -- endpoint ini
+    # SUDAH dipanggil pages/dashboard_kru.js, jadi field tambahan di sini
+    # menghindari endpoint/roundtrip baru. Barber tidak mungkin None (sudah
+    # dicek barber_id di atas), tapi dijaga null-safe seperti pola lain.
+    barber = db.get_barber(user["barber_id"])
+    return {"log": log, "status": status, "settings": settings, "nama_barber": barber["nama"] if barber else None}
 
 
 class GpsBody(BaseModel):
