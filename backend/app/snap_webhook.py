@@ -468,10 +468,21 @@ def rekonsiliasi_manual(transaksi_id: int, tenant_id: int) -> dict:
     BUKAN data masuk dari luar), tetap lewat terapkan_status_transaksi()
     yang SAMA PERSIS dipakai webhook resmi.
 
-    Direct Debit SENGAJA tidak didukung di sini (channel itu belum bisa
-    dipakai checkout sama sekali -- lihat payment_provider_client.py --
-    jadi tidak akan pernah ada baris snap_payment_transactions
-    channel="direct_debit" yang perlu direkonsiliasi)."""
+    REVISI (FITUR BARU E-Wallet via Direct Debit, PERMINTAAN Owner):
+    channel="direct_debit" SEKARANG BISA dipakai checkout (lihat
+    payment_provider_client.py) -- TAPI rekonsiliasi MANUAL untuk channel
+    ini (fungsi ini) SENGAJA TETAP TIDAK diimplementasikan (lihat cabang
+    `else` di bawah, pesan error khusus) -- field respons SNAP Direct
+    Debit Status (servis 55) yang menandakan "sudah dibayar" BELUM
+    dikonfirmasi byte-demi-byte seperti paymentFlagStatus (VA)/
+    latestTransactionStatus (QRIS) sudah dikonfirmasi, jadi SENGAJA tidak
+    ditebak untuk kode yang menyentuh uang sungguhan. Status transaksi
+    E-Wallet TETAP ter-update OTOMATIS lewat webhook notifikasi resmi
+    Faspay (proses_notifikasi() di atas, JENIS_VALID SUDAH mencakup
+    "direct_debit") -- jalur SATU-SATUNYA yang dipakai untuk channel ini
+    SEKARANG, "Saya Sudah Bayar"/"I've Paid" customer akan menampilkan
+    pesan error yang jelas (BUKAN crash) kalau dipencet untuk transaksi
+    E-Wallet."""
     transaksi = snap_payment_db.get_transaksi(transaksi_id, tenant_id=tenant_id)
     if transaksi is None:
         raise ValueError("Transaksi tidak ditemukan.")
@@ -536,6 +547,15 @@ def rekonsiliasi_manual(transaksi_id: int, tenant_id: int) -> dict:
         )
         status_code = hasil_provider.get("latestTransactionStatus")
         status_baru = _map_latest_transaction_status(status_code)
+    elif transaksi["channel"] == "direct_debit":
+        # Lihat docstring fungsi ini -- SENGAJA tidak coba cek status manual
+        # (field respons Faspay belum terkonfirmasi), pesan khusus supaya
+        # customer tidak melihat teks internal "channel tidak didukung".
+        raise ValueError(
+            "Pengecekan manual belum tersedia untuk E-Wallet -- status akan "
+            "diperbarui otomatis begitu notifikasi pembayaran dari Faspay diterima. "
+            "Kalau sudah membayar tapi status belum berubah, hubungi admin toko."
+        )
     else:
         raise ValueError(f"Rekonsiliasi manual belum didukung untuk channel {transaksi['channel']!r}.")
 
