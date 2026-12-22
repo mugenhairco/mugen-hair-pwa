@@ -3032,14 +3032,16 @@ def get_mutasi_produk_list(produk_id: int = None, tipe: str = None,
     """Urutan: tanggal terbaru dulu. Ikut menyertakan nama_produk supaya UI tidak
     perlu join sendiri. `tenant_id`: lihat catatan di get_mutasi_produk().
 
-    REVISI Branding Rivoir (Produk PDF): tiap baris juga disertai
-    `sisa_stok` -- SISA STOK PRODUK ITU SAAT INI (sama seperti kolom "Sisa
-    Stok" di get_produk_list(), BUKAN saldo berjalan setelah transaksi itu
-    -- kolom "Sisa Stok" di seluruh halaman Produk sudah konsisten berarti
-    stok terkini, jadi baris riwayat mutasi mengikuti arti yang sama supaya
-    tidak ada dua makna "Sisa Stok" berbeda di halaman yang sama). Dihitung
-    ulang PER produk_id (di-cache di sini) supaya produk dengan banyak
-    baris mutasi tidak memicu query berulang.
+    REVISI (PERMINTAAN Owner -- laporan "Sisa Stok sama di semua baris,
+    membingungkan"): tiap baris `sisa_stok` SEKARANG saldo BERJALAN --
+    stok produk TEPAT SETELAH mutasi baris itu terjadi, bukan lagi stok
+    SAAT INI diulang di semua baris (perilaku LAMA, lihat git history
+    kalau perlu). Dihitung dengan mengambil SELURUH riwayat mutasi produk
+    terkait (tanpa filter tipe/tanggal -- termasuk baris 'koreksi_rahasia'
+    yang SENGAJA tidak ikut ditampilkan tapi TETAP memengaruhi saldo, lihat
+    get_stok_produk()), diurutkan kronologis, lalu diakumulasi per baris --
+    WAJIB pakai aturan tanda yang SAMA PERSIS get_stok_produk() (restock/
+    saldo_awal/koreksi_rahasia menambah APA ADANYA, tipe lain mengurangi).
 
     FITUR Pembersihan Data Bulanan Otomatis: `tanggal_mulai`/`tanggal_selesai`
     (opsional, pola SAMA seperti get_transaksi_list()) MENGGANTIKAN
@@ -3077,11 +3079,25 @@ def get_mutasi_produk_list(produk_id: int = None, tipe: str = None,
     q += " ORDER BY pm.tanggal DESC, pm.id DESC"
     with get_conn() as conn:
         rows = [dict(r) for r in conn.execute(q, params).fetchall()]
-    stok_cache = {}
+        # Saldo berjalan per produk_id -- SELURUH riwayat (tanpa filter
+        # tipe/tanggal yang dipakai `rows` di atas, TERMASUK 'koreksi_
+        # rahasia') diambil & diurutkan kronologis, lalu diakumulasi SEKALI
+        # per produk_id yang muncul di hasil (bukan per baris) supaya
+        # produk dengan banyak baris mutasi tidak memicu query berulang.
+        saldo_per_mutasi_id = {}
+        for produk_id_terkait in {r["produk_id"] for r in rows}:
+            saldo = 0
+            for m in conn.execute(
+                "SELECT id, tipe, jumlah FROM produk_mutasi WHERE produk_id = ? ORDER BY tanggal ASC, id ASC",
+                (produk_id_terkait,),
+            ).fetchall():
+                if m["tipe"] in ("restock", "saldo_awal", "koreksi_rahasia"):
+                    saldo += m["jumlah"]
+                else:
+                    saldo -= m["jumlah"]
+                saldo_per_mutasi_id[m["id"]] = saldo
     for r in rows:
-        if r["produk_id"] not in stok_cache:
-            stok_cache[r["produk_id"]] = get_stok_produk(r["produk_id"])
-        r["sisa_stok"] = stok_cache[r["produk_id"]]
+        r["sisa_stok"] = saldo_per_mutasi_id[r["id"]]
     return rows
 
 
