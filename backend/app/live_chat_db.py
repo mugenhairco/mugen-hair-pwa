@@ -156,12 +156,24 @@ def init_live_chat_db():
 # ---------------------------------------------------------------------------
 
 def simpan_pesan_teks_masuk(tenant_id: int, nomor_wa: str, nama_kontak: str, isi_teks: str,
-                             waktu_wa_epoch: int | None = None) -> int:
+                             waktu_wa_epoch: int | None = None, baileys_msg_id: str | None = None,
+                             balas_ke_pesan_id: int | None = None, balas_ke_fallback_teks: str | None = None,
+                             balas_ke_fallback_jenis: str | None = None) -> int:
+    """FITUR BARU Reply WhatsApp (PERMINTAAN Owner): `baileys_msg_id` SEKARANG
+    ikut disimpan utk pesan MASUK juga (sebelumnya HANYA pesan keluar,
+    lihat simpan_pesan_teks_keluar()) -- WAJIB supaya kalau Admin membalas
+    pesan customer ini LEWAT Live Chat, kirim_balasan() di routers/
+    live_chat.py tahu ID WhatsApp pesan ini untuk dikirim sebagai
+    `reply_message_id` ke GOWA. `balas_ke_*` -- lihat docstring
+    live_chat_baileys_db.py::init_live_chat_baileys_db() utk penjelasan
+    masing-masing kolom."""
     with get_conn() as conn:
         cur = conn.execute(
-            "INSERT INTO live_chat_pesan (tenant_id, arah, nomor_wa, nama_kontak, jenis, isi_teks, waktu) "
-            "VALUES (?, 'masuk', ?, ?, 'teks', ?, ?)",
-            (tenant_id, nomor_wa, nama_kontak, isi_teks, _waktu_pesan(waktu_wa_epoch).isoformat(timespec="seconds")),
+            "INSERT INTO live_chat_pesan (tenant_id, arah, nomor_wa, nama_kontak, jenis, isi_teks, waktu, "
+            "baileys_msg_id, balas_ke_pesan_id, balas_ke_fallback_teks, balas_ke_fallback_jenis) "
+            "VALUES (?, 'masuk', ?, ?, 'teks', ?, ?, ?, ?, ?, ?)",
+            (tenant_id, nomor_wa, nama_kontak, isi_teks, _waktu_pesan(waktu_wa_epoch).isoformat(timespec="seconds"),
+             baileys_msg_id, balas_ke_pesan_id, balas_ke_fallback_teks, balas_ke_fallback_jenis),
         )
         return cur.lastrowid
 
@@ -263,7 +275,9 @@ def _kompres_gambar_penuh(konten: bytes, ext: str) -> bytes | None:
 
 
 def simpan_pesan_gambar_masuk(tenant_id: int, nomor_wa: str, nama_kontak: str,
-                               filename_asli: str, konten: bytes) -> int:
+                               filename_asli: str, konten: bytes, baileys_msg_id: str | None = None,
+                               balas_ke_pesan_id: int | None = None, balas_ke_fallback_teks: str | None = None,
+                               balas_ke_fallback_jenis: str | None = None) -> int:
     nama_file, content_type = r2_storage.validasi_dan_beri_nama(
         filename_asli, konten, GAMBAR_EXT_KE_CONTENT_TYPE, "gambar",
         maks_ukuran_bytes=MAKS_UKURAN_GAMBAR_BYTES)
@@ -279,28 +293,39 @@ def simpan_pesan_gambar_masuk(tenant_id: int, nomor_wa: str, nama_kontak: str,
         cur = conn.execute(
             "INSERT INTO live_chat_pesan (tenant_id, arah, nomor_wa, nama_kontak, jenis, "
             "gambar_filename, gambar_data, gambar_r2_key, gambar_content_type, "
-            "gambar_thumb_data, gambar_thumb_content_type, waktu) "
-            "VALUES (?, 'masuk', ?, ?, 'gambar', ?, ?, ?, ?, ?, ?, ?)",
+            "gambar_thumb_data, gambar_thumb_content_type, waktu, baileys_msg_id, "
+            "balas_ke_pesan_id, balas_ke_fallback_teks, balas_ke_fallback_jenis) "
+            "VALUES (?, 'masuk', ?, ?, 'gambar', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (tenant_id, nomor_wa, nama_kontak, nama_file, data_kolom, r2_key, content_type,
              thumb_data, "image/webp" if thumb_data else None,
-             _sekarang_wib().isoformat(timespec="seconds")),
+             _sekarang_wib().isoformat(timespec="seconds"), baileys_msg_id,
+             balas_ke_pesan_id, balas_ke_fallback_teks, balas_ke_fallback_jenis),
         )
         return cur.lastrowid
 
 
 def simpan_pesan_teks_keluar(tenant_id: int, nomor_wa: str, isi_teks: str, baileys_msg_id: str = None,
-                              waktu_wa_epoch: int | None = None) -> int:
+                              waktu_wa_epoch: int | None = None, balas_ke_pesan_id: int | None = None,
+                              balas_ke_fallback_teks: str | None = None,
+                              balas_ke_fallback_jenis: str | None = None) -> int:
     """`baileys_msg_id` HANYA diisi kalau pesan ini dikirim lewat jalur
     Baileys (lihat live_chat_baileys_db.py) -- dipakai routers/live_chat_
     baileys.py mencocokkan event "pesan keluar" yang dilaporkan BALIK oleh
     Baileys (Baileys melihat SEMUA pesan keluar, termasuk yang baru saja
     dikirim lewat sini sendiri) supaya tidak tersimpan dobel. `waktu_wa_epoch`
-    -- lihat docstring _waktu_pesan()."""
+    -- lihat docstring _waktu_pesan(). `balas_ke_*` (FITUR BARU Reply
+    WhatsApp, PERMINTAAN Owner) -- diisi KEDUANYA: routers/live_chat.py::
+    kirim_balasan() (Admin balas LEWAT Live Chat, tahu persis pesan mana
+    yang dibalas) MAUPUN routers/live_chat_baileys.py::lapor_pesan() cabang
+    arah='keluar' (Admin balas lewat WhatsApp ASLI di HP toko -- webhook
+    GOWA membawa replied_to_id/quoted_body sendiri)."""
     with get_conn() as conn:
         cur = conn.execute(
-            "INSERT INTO live_chat_pesan (tenant_id, arah, nomor_wa, jenis, isi_teks, waktu, baileys_msg_id) "
-            "VALUES (?, 'keluar', ?, 'teks', ?, ?, ?)",
-            (tenant_id, nomor_wa, isi_teks, _waktu_pesan(waktu_wa_epoch).isoformat(timespec="seconds"), baileys_msg_id),
+            "INSERT INTO live_chat_pesan (tenant_id, arah, nomor_wa, jenis, isi_teks, waktu, baileys_msg_id, "
+            "balas_ke_pesan_id, balas_ke_fallback_teks, balas_ke_fallback_jenis) "
+            "VALUES (?, 'keluar', ?, 'teks', ?, ?, ?, ?, ?, ?)",
+            (tenant_id, nomor_wa, isi_teks, _waktu_pesan(waktu_wa_epoch).isoformat(timespec="seconds"), baileys_msg_id,
+             balas_ke_pesan_id, balas_ke_fallback_teks, balas_ke_fallback_jenis),
         )
         return cur.lastrowid
 
@@ -313,6 +338,83 @@ def baileys_msg_id_sudah_tersimpan(baileys_msg_id: str) -> bool:
             "SELECT 1 AS ada FROM live_chat_pesan WHERE baileys_msg_id = ? LIMIT 1", (baileys_msg_id,)
         ).fetchone()
     return row is not None
+
+
+_MAKS_PANJANG_FALLBACK_TEKS = 200
+
+
+def _snapshot_balas_ke(row: dict | None) -> tuple:
+    """Bangun snapshot (balas_ke_fallback_teks, balas_ke_fallback_jenis)
+    dari SATU baris live_chat_pesan -- dipakai DUA arah (pesan masuk MAUPUN
+    keluar yang membawa kutipan). Dipotong ke _MAKS_PANJANG_FALLBACK_TEKS
+    (kutipan hanya perlu cuplikan, bukan isi penuh) -- `None` kalau row
+    tidak ada (pesan asli benar-benar tidak ketemu di DB kita sama sekali,
+    lihat pemanggil utk fallback lanjutan ke quoted_body dari webhook GOWA)."""
+    if row is None:
+        return None, None
+    jenis = row["jenis"]
+    if jenis != "teks":
+        return None, jenis
+    teks = row["isi_teks"] or ""
+    if len(teks) > _MAKS_PANJANG_FALLBACK_TEKS:
+        teks = teks[:_MAKS_PANJANG_FALLBACK_TEKS - 3] + "..."
+    return teks, jenis
+
+
+def cari_pesan_untuk_balas(tenant_id: int, nomor_wa: str, baileys_msg_id: str) -> dict | None:
+    """FITUR BARU Reply WhatsApp (PERMINTAAN Owner): resolve `replied_to_id`
+    dari webhook GOWA (pesan MASUK/KELUAR yang membalas sesuatu) ke baris
+    live_chat_pesan KITA SENDIRI -- DISKOP KETAT ke (tenant_id, nomor_wa)
+    yang SAMA (balasan SELALU dalam satu percakapan 1:1 yang sama, lihat
+    PERMINTAAN Owner "Jangan sampai pesan balasan salah mengutip pesan
+    lain") -- walau baileys_msg_id SECARA TEORI unik global, scoping ganda
+    ini pengaman tambahan murah (index sudah ada di kolom ini). Return None
+    kalau tidak ketemu (pesan asli di luar jangkauan retensi/tidak pernah
+    tersimpan) -- PEMANGGIL wajib fallback ke quoted_body webhook, TIDAK
+    PERNAH menganggap ini error keras."""
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT id, jenis, isi_teks FROM live_chat_pesan WHERE tenant_id = ? AND nomor_wa = ? AND baileys_msg_id = ?",
+            (tenant_id, nomor_wa, baileys_msg_id),
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def resolve_balas_ke(tenant_id: int, nomor_wa: str, baileys_msg_id: str | None,
+                      quoted_body_fallback: str | None) -> tuple:
+    """Satu titik resolusi dipakai SEMUA jalur ingest webhook (teks masuk,
+    gambar masuk, teks keluar dari WA asli) -- return (balas_ke_pesan_id,
+    balas_ke_fallback_teks, balas_ke_fallback_jenis) siap dioper ke
+    simpan_pesan_*(). `baileys_msg_id` None (pesan ini BUKAN balasan sama
+    sekali) -> (None, None, None) langsung, tidak query apa pun."""
+    if not baileys_msg_id:
+        return None, None, None
+    asli = cari_pesan_untuk_balas(tenant_id, nomor_wa, baileys_msg_id)
+    if asli:
+        teks, jenis = _snapshot_balas_ke(asli)
+        return asli["id"], teks, jenis
+    # Pesan asli tidak ketemu di DB kita (sebelum Live Chat terpasang, atau
+    # sudah lewat retensi) -- fallback ke quoted_body APA ADANYA dari GOWA
+    # (bisa kosong/None kalau pesan aslinya gambar tanpa caption) supaya
+    # kutipan TETAP menampilkan sesuatu yang bermakna alih-alih kosong
+    # total, PERMINTAAN eksplisit Owner "jangan merusak percakapan".
+    return None, (quoted_body_fallback or None), None
+
+
+def get_pesan_untuk_balas_manual(tenant_id: int, nomor_wa: str, pesan_id: int) -> dict | None:
+    """Dipakai routers/live_chat.py::kirim_balasan() -- Admin membalas LEWAT
+    Live Chat (bukan dari webhook GOWA), jadi pesan yang dibalas SUDAH PASTI
+    ada di DB kita (user memilihnya dari thread yang sedang tampil). DISKOP
+    ke (tenant_id, nomor_wa) yang SAMA -- Admin TIDAK BOLEH membalas pesan
+    di percakapan LAIN (PERMINTAAN Owner, cegah salah kutip), walau
+    `pesan_id` kebetulan valid di tenant yang sama."""
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT id, jenis, isi_teks, baileys_msg_id FROM live_chat_pesan "
+            "WHERE id = ? AND tenant_id = ? AND nomor_wa = ?",
+            (pesan_id, tenant_id, nomor_wa),
+        ).fetchone()
+    return dict(row) if row else None
 
 
 def _batas_dibaca_gabungan(conn, tenant_id: int, nomor_wa: str) -> str | None:
@@ -535,12 +637,41 @@ def list_pesan_thread(tenant_id: int, nomor_wa: str, limit: int = 200) -> list:
     # bubble tetap sama seperti sebelumnya (pesan terlama di atas).
     with get_conn() as conn:
         rows = conn.execute(
-            "SELECT id, arah, jenis, isi_teks, gambar_filename, gambar_content_type, waktu "
+            "SELECT id, arah, jenis, isi_teks, gambar_filename, gambar_content_type, waktu, "
+            "gambar_dihapus_otomatis, balas_ke_pesan_id, balas_ke_fallback_teks, balas_ke_fallback_jenis "
             "FROM live_chat_pesan WHERE tenant_id = ? AND nomor_wa = ? ORDER BY waktu DESC, id DESC LIMIT ?",
             (tenant_id, nomor_wa, limit),
         ).fetchall()
     hasil = [dict(r) for r in rows]
     hasil.reverse()
+    # FITUR BARU Reply WhatsApp (PERMINTAAN Owner): kutipan diresolve LIVE
+    # terhadap pesan asli di jendela yang SAMA ini (status TERKINI-nya --
+    # mis. foto yang sudah di-soft-delete otomatis SETELAH balasan ini
+    # dibuat tetap ikut tercermin, bukan snapshot beku) -- kalau pesan
+    # aslinya di luar jendela `limit` ini (riwayat lebih lama), TIDAK
+    # query tambahan (DIKONFIRMASI Owner: "tidak perlu penanganan khusus"),
+    # langsung fallback ke snapshot yang tersimpan saat balasan ini dibuat.
+    per_id = {p["id"]: p for p in hasil}
+    for p in hasil:
+        bid = p.get("balas_ke_pesan_id")
+        asli = per_id.get(bid) if bid else None
+        if asli:
+            if asli["jenis"] == "gambar":
+                p["balas_ke_preview_jenis"] = "gambar"
+                p["balas_ke_preview_teks"] = None
+                p["balas_ke_gambar_dihapus"] = bool(asli["gambar_dihapus_otomatis"])
+            else:
+                p["balas_ke_preview_jenis"] = "teks"
+                p["balas_ke_preview_teks"] = asli["isi_teks"]
+                p["balas_ke_gambar_dihapus"] = False
+        elif p.get("balas_ke_fallback_teks") is not None or p.get("balas_ke_fallback_jenis") is not None:
+            p["balas_ke_preview_jenis"] = p.get("balas_ke_fallback_jenis") or "teks"
+            p["balas_ke_preview_teks"] = p.get("balas_ke_fallback_teks")
+            p["balas_ke_gambar_dihapus"] = False
+        else:
+            p["balas_ke_preview_jenis"] = None
+            p["balas_ke_preview_teks"] = None
+            p["balas_ke_gambar_dihapus"] = False
     return hasil
 
 
@@ -634,19 +765,29 @@ def hapus_kedaluwarsa() -> dict:
 # ---------------------------------------------------------------------------
 
 def hapus_gambar_sudah_dibaca() -> dict:
-    """Hapus PERMANEN (termasuk file R2) seluruh pesan jenis='gambar' yang
-    sudah memenuhi syarat "dibaca" (lihat _batas_dibaca_gabungan()) untuk
-    kontaknya masing-masing. Kontak yang BELUM PERNAH dibalas/ditandai
-    dibaca sama sekali (_batas_dibaca_gabungan() == None) DILEWATI --
-    SEMUA gambar di kontak itu masih dianggap belum dibaca, dipertahankan.
-    Idempotent secara alami: dipanggil berkali-kali tanpa ada gambar baru
-    yang memenuhi syarat di antaranya, panggilan berikutnya tidak
-    menemukan apa pun untuk dihapus (tidak ada risiko hapus dobel)."""
+    """REVISI (PERMINTAAN Owner, FITUR BARU "foto dihapus otomatis"
+    terlihat sebagai keterangan, BUKAN celah kosong di percakapan):
+    SEBELUMNYA baris pesan jenis='gambar' DIHAPUS PERMANEN (seluruh baris)
+    begitu memenuhi syarat "dibaca" -- SEKARANG hanya ISI gambarnya yang
+    dikosongkan (soft-delete: gambar_data/gambar_r2_key/gambar_filename/
+    gambar_content_type/gambar_thumb_data/gambar_thumb_content_type -> NULL,
+    gambar_dihapus_otomatis -> 1), baris pesannya TETAP ADA -- supaya (1)
+    riwayat percakapan tidak bolong, (2) kutipan Reply ke foto ini (lihat
+    list_pesan_thread()) tetap bisa menampilkan keterangan "Foto sudah
+    dihapus otomatis" alih-alih rusak/kosong. File R2 (kalau ada) TETAP
+    benar-benar dihapus seperti sebelumnya -- SOFT-delete hanya berlaku
+    utk baris database, BUKAN alasan utk tidak membebaskan storage.
+
+    Kontak yang BELUM PERNAH dibalas/ditandai dibaca sama sekali
+    (_batas_dibaca_gabungan() == None) DILEWATI -- SEMUA gambar di kontak
+    itu masih dianggap belum dibaca, dipertahankan. Idempotent secara
+    alami: `gambar_dihapus_otomatis = 0` di WHERE clause membuat baris
+    yang sudah di-soft-delete TIDAK PERNAH diproses ulang."""
     gambar_dihapus = 0
     gambar_r2_dihapus = 0
     with get_conn() as conn:
         kontak = conn.execute(
-            "SELECT DISTINCT tenant_id, nomor_wa FROM live_chat_pesan WHERE jenis = 'gambar'"
+            "SELECT DISTINCT tenant_id, nomor_wa FROM live_chat_pesan WHERE jenis = 'gambar' AND gambar_dihapus_otomatis = 0"
         ).fetchall()
         for k in kontak:
             tenant_id, nomor_wa = k["tenant_id"], k["nomor_wa"]
@@ -654,18 +795,21 @@ def hapus_gambar_sudah_dibaca() -> dict:
             if not batas:
                 continue  # belum pernah dibalas/ditandai dibaca -- pertahankan semua
             baris_gambar = conn.execute(
-                "SELECT gambar_r2_key FROM live_chat_pesan "
-                "WHERE tenant_id = ? AND nomor_wa = ? AND jenis = 'gambar' AND waktu <= ? AND gambar_r2_key IS NOT NULL",
+                "SELECT id, gambar_r2_key FROM live_chat_pesan WHERE tenant_id = ? AND nomor_wa = ? "
+                "AND jenis = 'gambar' AND waktu <= ? AND gambar_dihapus_otomatis = 0",
                 (tenant_id, nomor_wa, batas),
             ).fetchall()
             for b in baris_gambar:
-                r2_storage.delete(b["gambar_r2_key"])
-            gambar_r2_dihapus += len(baris_gambar)
-            cur = conn.execute(
-                "DELETE FROM live_chat_pesan WHERE tenant_id = ? AND nomor_wa = ? AND jenis = 'gambar' AND waktu <= ?",
-                (tenant_id, nomor_wa, batas),
-            )
-            gambar_dihapus += cur.rowcount
+                if b["gambar_r2_key"]:
+                    r2_storage.delete(b["gambar_r2_key"])
+                    gambar_r2_dihapus += 1
+                conn.execute(
+                    "UPDATE live_chat_pesan SET gambar_data = NULL, gambar_r2_key = NULL, gambar_filename = NULL, "
+                    "gambar_content_type = NULL, gambar_thumb_data = NULL, gambar_thumb_content_type = NULL, "
+                    "gambar_dihapus_otomatis = 1 WHERE id = ?",
+                    (b["id"],),
+                )
+            gambar_dihapus += len(baris_gambar)
     return {"gambar_dihapus": gambar_dihapus, "gambar_r2_dihapus": gambar_r2_dihapus, "kontak_diperiksa": len(kontak)}
 
 

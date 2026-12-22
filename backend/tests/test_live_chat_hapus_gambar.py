@@ -35,14 +35,24 @@ def _insert_pesan(tenant_id, nomor_wa, arah, jenis, waktu, isi_teks=None, gambar
 
 
 def _hitung_gambar(tenant_id, nomor_wa=None):
+    """REVISI (soft-delete, PERMINTAAN Owner "foto dihapus otomatis"):
+    HANYA menghitung gambar yang MASIH ADA ISINYA (gambar_dihapus_otomatis
+    = 0) -- makna SAMA PERSIS seperti sebelum soft-delete ada (dulu baris
+    yang terhapus benar-benar hilang dari tabel sama sekali, jadi "count
+    jenis=gambar" dan "count yang masih punya isi" adalah hal yang sama;
+    sekarang baris yang sudah di-soft-delete TETAP ADA -- lihat test BARU
+    test_baris_gambar_tetap_ada_setelah_dihapus_otomatis di bawah utk
+    verifikasi eksplisit baris itu sendiri TIDAK hilang)."""
     with live_chat_db.get_conn() as conn:
         if nomor_wa:
             return conn.execute(
-                "SELECT COUNT(*) AS n FROM live_chat_pesan WHERE tenant_id = ? AND nomor_wa = ? AND jenis = 'gambar'",
+                "SELECT COUNT(*) AS n FROM live_chat_pesan WHERE tenant_id = ? AND nomor_wa = ? "
+                "AND jenis = 'gambar' AND gambar_dihapus_otomatis = 0",
                 (tenant_id, nomor_wa),
             ).fetchone()["n"]
         return conn.execute(
-            "SELECT COUNT(*) AS n FROM live_chat_pesan WHERE tenant_id = ? AND jenis = 'gambar'", (tenant_id,),
+            "SELECT COUNT(*) AS n FROM live_chat_pesan WHERE tenant_id = ? AND jenis = 'gambar' "
+            "AND gambar_dihapus_otomatis = 0", (tenant_id,),
         ).fetchone()["n"]
 
 
@@ -149,6 +159,37 @@ def test_list_kontak_tidak_berubah_setelah_refactor(single_tenant):
     live_chat_db.tandai_dibaca_wa_asli(tenant_id, nomor)
     kontak2 = live_chat_db.list_kontak(tenant_id)
     assert kontak2[0]["belum_dibuka"] == 0
+
+
+def test_baris_gambar_tetap_ada_setelah_dihapus_otomatis_bukan_hard_delete(single_tenant, _r2_delete_dicatat):
+    """FITUR BARU "foto dihapus otomatis" (PERMINTAAN Owner): baris pesan
+    TETAP ADA setelah diproses (beda dari perilaku LAMA, hard-delete utuh)
+    -- supaya riwayat percakapan tidak bolong & kutipan Reply ke foto ini
+    tetap bisa menampilkan keterangan, lihat live_chat_db.py::list_pesan_
+    thread()."""
+    tenant_id = single_tenant["tenant_id"]
+    nomor = "088888888888"
+    _insert_pesan(tenant_id, nomor, "masuk", "gambar", _waktu(-60), gambar_r2_key="r2/gambar-soft")
+    _insert_pesan(tenant_id, nomor, "keluar", "teks", _waktu(-30), isi_teks="Noted.")
+
+    hasil = live_chat_db.hapus_gambar_sudah_dibaca()
+    assert hasil["gambar_dihapus"] == 1
+
+    with live_chat_db.get_conn() as conn:
+        row = conn.execute(
+            "SELECT gambar_data, gambar_r2_key, gambar_filename, gambar_content_type, gambar_thumb_data, "
+            "gambar_thumb_content_type, gambar_dihapus_otomatis FROM live_chat_pesan "
+            "WHERE tenant_id = ? AND nomor_wa = ? AND jenis = 'gambar'",
+            (tenant_id, nomor),
+        ).fetchone()
+    assert row is not None  # BARIS TETAP ADA -- bukan hard-delete lagi
+    assert row["gambar_dihapus_otomatis"] == 1
+    assert row["gambar_data"] is None
+    assert row["gambar_r2_key"] is None
+    assert row["gambar_filename"] is None
+    assert row["gambar_content_type"] is None
+    assert row["gambar_thumb_data"] is None
+    assert row["gambar_thumb_content_type"] is None
 
 
 def test_cek_dan_jalankan_sekali_per_tanggal(single_tenant, monkeypatch):

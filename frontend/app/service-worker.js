@@ -2278,7 +2278,21 @@
 // Ikon baru MugenIcons.user (icons.js). Backend HANYA tambah field
 // nama_barber di GET /api/attendance/today (routers/attendance.py) --
 // logika/skema/mekanisme lain TIDAK disentuh.
-const ASSET_VERSION = "493";
+// v493 -> v494: FITUR BARU Reply WhatsApp (kutipan pesan, dua arah) pada
+// Widget Live Chat mengambang SAJA (PERMINTAAN Owner -- pages/live_chat.js
+// TIDAK ikut diubah) -- tombol reply hover/tap per bubble, bar "Membalas:
+// ..." di atas kotak ketik, kutipan DI DALAM bubble (live resolve kalau
+// pesan asli masih di jendela yang sama, fallback snapshot beku kalau
+// tidak -- TIDAK ada fetch tambahan). Sekalian: keterangan "Foto sudah
+// dihapus otomatis" menggantikan thumbnail gambar yang sudah di-soft-
+// delete oleh retensi harian (SEBELUMNYA hard-delete seluruh baris).
+// Ikon baru MugenIcons.reply (icons.js), CSS baru .live-chat-bubble-quote/
+// -reply-btn/.rfc-reply-preview* (style.css). Backend: live_chat_db.py/
+// live_chat_baileys_db.py/postgres_schema.py/baileys_client.py/routers/
+// live_chat*.py/baileys-service/index.js -- field/endpoint BARU murni
+// tambahan (opsional, default None/null), TIDAK mengubah mekanisme pesan
+// biasa/notifikasi/unread badge/webhook/polling yang sudah ada.
+const ASSET_VERSION = "494";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --

@@ -80,6 +80,10 @@ const MugenIcons = (() => {
     // REDESIGN Dashboard Kru: ikon profil sederhana (header sapaan).
     user: `<svg ${S}><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg>`,
 
+    // FITUR BARU Reply WhatsApp (Live Chat, PERMINTAAN Owner): tombol
+    // "balas" per bubble (hover/tap, lihat live_chat_widget.js).
+    reply: `<svg ${S}><polyline points="9 10 4 15 9 20"/><path d="M20 4v7a4 4 0 0 1-4 4H4"/></svg>`,
+
     // PERMINTAAN Owner (aksi per-baris tabel Daftar Produk jadi satu
     // tombol menu, bukan banyak tombol sejajar): titik tiga vertikal,
     // isi solid (BUKAN outline seperti ikon lain -- fill/stroke di-override

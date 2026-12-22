@@ -1955,6 +1955,15 @@ ALTER TABLE live_chat_pesan ADD COLUMN IF NOT EXISTS baileys_msg_id TEXT;
 ALTER TABLE live_chat_pesan ADD COLUMN IF NOT EXISTS gambar_thumb_data BYTEA;
 ALTER TABLE live_chat_pesan ADD COLUMN IF NOT EXISTS gambar_thumb_content_type TEXT;
 
+-- FITUR BARU Reply WhatsApp (kutipan pesan, dua arah -- PERMINTAAN Owner,
+-- lihat docstring live_chat_baileys_db.py::init_live_chat_baileys_db()
+-- untuk penjelasan lengkap tiap kolom).
+ALTER TABLE live_chat_pesan ADD COLUMN IF NOT EXISTS balas_ke_pesan_id INTEGER;
+ALTER TABLE live_chat_pesan ADD COLUMN IF NOT EXISTS balas_ke_fallback_teks TEXT;
+ALTER TABLE live_chat_pesan ADD COLUMN IF NOT EXISTS balas_ke_fallback_jenis TEXT;
+ALTER TABLE live_chat_pesan ADD COLUMN IF NOT EXISTS gambar_dihapus_otomatis INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX IF NOT EXISTS idx_live_chat_pesan_baileys_msg_id ON live_chat_pesan(baileys_msg_id);
+
 -- FITUR BARU Menu Aksi per percakapan Live Chat (PERMINTAAN Owner, "Tandai
 -- Penting"/"Hapus") -- lihat docstring live_chat_db.py::init_live_chat_db().
 CREATE TABLE IF NOT EXISTS live_chat_kontak_meta (

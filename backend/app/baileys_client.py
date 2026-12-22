@@ -76,6 +76,7 @@ def request_baileys_retry(method: str, path: str, *, percobaan_maks: int = PERCO
 
 
 def kirim_pesan_lewat_baileys(tenant_id: int, nomor_wa: str, pesan: str, *,
+                               reply_message_id: str | None = None,
                                percobaan_maks: int = PERCOBAAN_MAKS,
                                jeda_retry_detik: int = JEDA_RETRY_DETIK,
                                timeout_detik: int = TIMEOUT_DETIK) -> str:
@@ -86,7 +87,15 @@ def kirim_pesan_lewat_baileys(tenant_id: int, nomor_wa: str, pesan: str, *,
     mekanisme dedup pesan, lihat docstring lapor_pesan() di routers/
     live_chat_baileys.py) -- melempar Exception kalau gagal, pemanggil yang
     menentukan apa selanjutnya (routers/live_chat.py: pesan error ke user;
-    whatsapp_service.py: fallback ke Fonnte)."""
+    whatsapp_service.py: fallback ke Fonnte).
+
+    FITUR BARU Reply WhatsApp (PERMINTAAN Owner): `reply_message_id`
+    opsional -- ID WhatsApp (baileys_msg_id) dari pesan yang SEDANG dibalas
+    (diisi routers/live_chat.py::kirim_balasan() kalau Admin memilih
+    "reply" di Live Chat). Diteruskan apa adanya ke baileys-service, yang
+    meneruskannya LAGI ke GOWA (`reply_message_id` di body /send/message)
+    supaya GOWA sendiri yang menyusun kutipan native WhatsApp -- lihat
+    index.js, endpoint /tenant/:tenantId/kirim."""
     if not BAILEYS_SERVICE_URL:
         raise RuntimeError("BAILEYS_SERVICE_URL belum dikonfigurasi.")
     # BUGFIX (laporan Owner: Live Chat mengirim pesan ke customer ASLI
@@ -102,9 +111,12 @@ def kirim_pesan_lewat_baileys(tenant_id: int, nomor_wa: str, pesan: str, *,
     # key ini supaya permintaan yang sudah pernah berhasil tidak pernah
     # memicu sock.sendMessage() lagi (lihat index.js::_pesanTerkirimCache).
     idempotency_key = uuid.uuid4().hex
+    body = {"nomor_wa": nomor_wa, "pesan": pesan, "idempotency_key": idempotency_key}
+    if reply_message_id:
+        body["reply_message_id"] = reply_message_id
     resp = request_baileys_retry(
         "POST", f"/tenant/{tenant_id}/kirim",
-        json={"nomor_wa": nomor_wa, "pesan": pesan, "idempotency_key": idempotency_key},
+        json=body,
         percobaan_maks=percobaan_maks, jeda_retry_detik=jeda_retry_detik, timeout_detik=timeout_detik)
     resp.raise_for_status()
     hasil = resp.json()

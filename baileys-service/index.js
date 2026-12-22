@@ -294,13 +294,20 @@ app.post("/tenant/:tenantId/connect", express.json(), async (req, res) => {
 
 app.post("/tenant/:tenantId/kirim", express.json(), async (req, res) => {
   const tenantId = Number(req.params.tenantId);
-  const { nomor_wa, pesan, idempotency_key } = req.body || {};
+  const { nomor_wa, pesan, idempotency_key, reply_message_id } = req.body || {};
   if (!nomor_wa || !pesan) {
     return res.status(422).json({ ok: false, error: "nomor_wa dan pesan wajib diisi." });
   }
 
   let entry = idempotency_key ? _pesanTerkirimCache.get(idempotency_key) : null;
   if (!entry) {
+    // FITUR BARU Reply WhatsApp (PERMINTAAN Owner): `reply_message_id`
+    // opsional (ID WhatsApp dari pesan yang dibalas, lihat backend/app/
+    // baileys_client.py) -- GOWA sendiri yang menyusun kutipan native
+    // WhatsApp dari ID ini (lihat docs/webhook-payload.md GOWA), kita
+    // tidak perlu tahu isi pesan aslinya di sini sama sekali.
+    const bodyKirim = { phone: `${nomor_wa}@s.whatsapp.net`, message: pesan };
+    if (reply_message_id) bodyKirim.reply_message_id = reply_message_id;
     entry = {
       // Solusi B: pakai ID GOWA yang SEDANG berlaku (hasil remap pasca-restart
       // kalau ada), bukan konvensi "tenant_<id>" mentah -- lihat catatan
@@ -308,7 +315,7 @@ app.post("/tenant/:tenantId/kirim", express.json(), async (req, res) => {
       promise: _gowaFetch("/send/message", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Device-Id": _idDeviceSaatIni(tenantId) },
-        body: JSON.stringify({ phone: `${nomor_wa}@s.whatsapp.net`, message: pesan }),
+        body: JSON.stringify(bodyKirim),
       }),
       waktu: Date.now(),
     };
@@ -414,6 +421,13 @@ async function _teruskanPesan(tenantId, payload) {
         isi_teks: payload.caption || null,
         baileys_msg_id: payload.id,
         waktu_wa_epoch: waktuEpoch,
+        // FITUR BARU Reply WhatsApp (PERMINTAAN Owner): field webhook GOWA
+        // sendiri kalau pesan INI SENDIRI adalah balasan atas pesan lain --
+        // lihat docs/webhook-payload.md GOWA & live_chat_db.py::resolve_
+        // balas_ke(). undefined/tidak ada kalau bukan balasan -- backend
+        // menerimanya sebagai None lewat Pydantic Optional.
+        balas_ke_baileys_msg_id: payload.replied_to_id || null,
+        balas_ke_teks_fallback: payload.quoted_body || null,
       });
     } catch (e) {
       console.error(`[tenant ${tenantId}] gagal unduh/lapor pesan gambar:`, e.message);
@@ -435,6 +449,10 @@ async function _teruskanPesan(tenantId, payload) {
       isi_teks: teks,
       baileys_msg_id: payload.id,
       waktu_wa_epoch: waktuEpoch,
+      // FITUR BARU Reply WhatsApp (PERMINTAAN Owner) -- lihat komentar
+      // sejenis di cabang gambar di atas.
+      balas_ke_baileys_msg_id: payload.replied_to_id || null,
+      balas_ke_teks_fallback: payload.quoted_body || null,
     })
     .catch((e) => console.error(`[tenant ${tenantId}] gagal lapor pesan:`, e.message));
 }
