@@ -32,11 +32,23 @@ def is_production() -> bool:
 
 
 def channel_aktif() -> list:
-    """Daftar channel ("va"/"qris"/...) yang SUDAH dicentang aktif Super
-    Admin -- lihat snap_advance_db.py::_KUNCI_CHANNEL_AKTIF. Direct Debit
-    TIDAK PERNAH muncul di sini (belum selectable Super Admin, lihat
-    snap_advance_db.py), jadi otomatis tidak pernah ditawarkan ke customer."""
+    """Daftar channel ("va"/"qris"/"direct_debit") yang SUDAH dicentang
+    aktif Super Admin -- lihat snap_advance_db.py::_KUNCI_CHANNEL_AKTIF.
+    REVISI: "direct_debit" SEKARANG bisa muncul di sini (3 channel E-Wallet
+    terbatas, lihat snap_advance_db.DIRECT_DEBIT_EWALLET_LABEL) -- channel
+    SPESIFIK mana yang aktif tetap lewat direct_debit_ewallet_aktif() di
+    bawah, pola SAMA PERSIS va_bank_aktif()."""
     return snap_advance_db.get_config()["snap_channel_aktif"]
+
+
+def direct_debit_ewallet_aktif() -> dict:
+    """Daftar channel E-Wallet Direct Debit (ShopeePay/DANA/OVO) yang Super
+    Admin centang aktif -- {channelCode: label}, pola SAMA PERSIS
+    va_bank_aktif() di bawah. Difilter ke DIRECT_DEBIT_EWALLET_LABEL supaya
+    kode basi/tidak dikenal (kalau ada) tidak ikut tampil."""
+    cfg = snap_advance_db.get_config()
+    return {kode: snap_advance_db.DIRECT_DEBIT_EWALLET_LABEL[kode]
+            for kode in cfg["snap_direct_debit_ewallet_aktif"] if kode in snap_advance_db.DIRECT_DEBIT_EWALLET_LABEL}
 
 
 def channel_label(channel: str) -> str | None:
@@ -88,8 +100,19 @@ def buat_transaksi(channel: str, payment_reference: str, amount: int, customer_d
         return snap_advance_client.buat_transaksi_qris(payment_reference, amount, customer_details,
                                                          channel_code=channel_code)
     if channel == "direct_debit":
-        raise snap_advance_client.pending_faspay(
-            "Direct Debit checkout",
-            "Registrasi/Account Binding Direct Debit belum dikonfirmasi Faspay -- belum dibuka untuk customer."
-        )
+        # REVISI (PERMINTAAN Owner): dibuka TERBATAS ke 3 channel E-Wallet
+        # yang dokumen resmi Faspay TIDAK sebutkan butuh bankCardToken/
+        # binding (lihat snap_advance_db.DIRECT_DEBIT_EWALLET_VALID) --
+        # BUKAN seluruh channel Direct Debit. channel_code di sini WAJIB
+        # diisi (pemanggil WAJIB sudah validasi dulu ke direct_debit_
+        # ewallet_aktif() di atas, pola sama persis channel="va").
+        if not channel_code:
+            raise ValueError("channel_code (channel E-Wallet) wajib diisi untuk channel='direct_debit'.")
+        if channel_code not in snap_advance_db.DIRECT_DEBIT_EWALLET_VALID:
+            raise ValueError(
+                f"channel_code {channel_code!r} belum dibuka untuk Direct Debit -- lihat "
+                f"snap_advance_db.DIRECT_DEBIT_EWALLET_VALID."
+            )
+        return snap_advance_client.buat_transaksi_direct_debit(payment_reference, amount, channel_code,
+                                                                 customer_details=customer_details)
     raise ValueError(f"Channel pembayaran tidak dikenal: {channel!r}")

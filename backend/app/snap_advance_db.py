@@ -120,9 +120,32 @@ DIRECT_DEBIT_CHANNEL_CODE_KATEGORI = {
 }
 DIRECT_DEBIT_CHANNEL_CODE_VALID = set(DIRECT_DEBIT_CHANNEL_CODE_LABEL.keys())
 
+# FITUR BARU E-Wallet via Direct Debit (PERMINTAAN Owner -- setelah audit
+# menemukan kartu Superadmin lama "Channel Pembayaran (aktif & urutan
+# tampil)", payment_gateway_db.py, ternyata sudah mati/tidak terhubung ke
+# checkout publik sama sekali): dibuka HANYA untuk 3 dari 14 channel
+# DIRECT_DEBIT_CHANNEL_CODE_LABEL di atas -- persis yang dokumen resmi
+# Faspay TIDAK sebutkan butuh `bankCardToken`/Account Binding sama sekali
+# (lihat daftarkan_binding_akun() di snap_advance_client.py). SENGAJA
+# TIDAK memasukkan channel Bank Direct Debit/subscription/OpenAPI lain,
+# dan KHUSUSNYA BUKAN "714" BRI Direct Debit (SATU-SATUNYA yang dokumen
+# sebut wajib bankCardToken -- binding-nya TETAP belum terkonfirmasi,
+# TIDAK dibuka). PERINGATAN (keputusan SADAR disetujui Owner): payment-nya
+# sendiri sudah terkonfirmasi lewat dokumen resmi, TAPI jalur INI belum
+# pernah divalidasi transaksi NYATA ke Faspay -- lihat label "(belum
+# teruji)" di CHANNEL_LABEL & checkbox superadmin.js, SENGAJA tampil jelas
+# supaya Super Admin sadar risikonya sebelum mengaktifkan ke customer.
+DIRECT_DEBIT_EWALLET_LABEL = {"713": "ShopeePay App", "819": "DANA", "812": "OVO"}
+DIRECT_DEBIT_EWALLET_VALID = set(DIRECT_DEBIT_EWALLET_LABEL.keys())
+
 _KUNCI_TIMEOUT = "snap_timeout_detik"
 _KUNCI_RETRY_MAX = "snap_retry_max"
 _KUNCI_CHANNEL_AKTIF = "snap_channel_aktif"
+# Fitur E-Wallet via Direct Debit: pola SAMA PERSIS _KUNCI_VA_BANK_AKTIF di
+# bawah (Super Admin centang channel mana yang aktif dari DIRECT_DEBIT_
+# EWALLET_VALID, customer memilih salah satu saat checkout).
+_KUNCI_DIRECT_DEBIT_EWALLET_AKTIF = "snap_direct_debit_ewallet_aktif"
+_DEFAULT_DIRECT_DEBIT_EWALLET_AKTIF = json.dumps([])
 # Fitur multi-bank VA (diminta Owner: customer bisa pilih bank VA APA PUN
 # yang diaktifkan, bukan cuma satu default platform-wide) -- GANTIKAN
 # snap_va_channel_code (field tunggal, DIHAPUS) dengan daftar kode bank
@@ -146,18 +169,23 @@ ENVIRONMENT_VALID = {"sandbox", "production"}
 # (lihat snap_advance_client.py) -- kolom ini murni penyimpanan preferensi
 # Super Admin, TIDAK berarti channel-nya sudah berfungsi.
 #
-# "direct_debit" JUGA SENGAJA TIDAK dimasukkan, TAPI dengan alasan BEDA dari
+# "direct_debit" SEMPAT JUGA TIDAK dimasukkan dengan alasan BEDA dari
 # ewallet: endpoint payment-nya sendiri sudah lebih terkonfirmasi daripada
 # QRIS (lihat snap_advance_client.py::buat_transaksi_direct_debit()), TAPI
-# Direct Debit punya PRASYARAT (Registrasi/Account Binding, OTP/OAuth2) yang
-# SAMA SEKALI belum terkonfirmasi (snap_advance_client.py::daftarkan_binding_akun())
-# -- mengaktifkan channel yang payment-nya "cukup siap" tapi binding-nya
-# tidak pernah bisa jalan akan menyesatkan Super Admin (channel muncul aktif
-# padahal customer/tenant tidak pernah bisa menautkan rekening mereka sama
-# sekali). Skema DB (snap_account_bindings, kolom binding_id) tetap dibangun
-# di muka (lihat snap_payment_migrasi.py) supaya begitu binding terkonfirmasi,
-# TIDAK perlu migrasi tambahan -- hanya CHANNEL_LABEL di sini yang perlu diisi.
-CHANNEL_LABEL = {"va": "Dynamic Virtual Account", "qris": "Dynamic QRIS"}
+# Direct Debit (sebagai KATEGORI) punya PRASYARAT (Registrasi/Account
+# Binding, OTP/OAuth2) yang SAMA SEKALI belum terkonfirmasi untuk SEBAGIAN
+# channel (snap_advance_client.py::daftarkan_binding_akun()). REVISI
+# (PERMINTAAN Owner): dibuka sekarang TAPI DIBATASI KETAT ke DIRECT_DEBIT_
+# EWALLET_VALID (3 channel, lihat komentar di atasnya) -- channel yang
+# dokumen resmi TIDAK sebutkan butuh binding sama sekali, BUKAN seluruh 14
+# channel DIRECT_DEBIT_CHANNEL_CODE_LABEL. Skema DB (snap_account_bindings,
+# kolom binding_id) tetap dibangun di muka (lihat snap_payment_migrasi.py)
+# supaya begitu binding channel LAIN (Bank Direct Debit/BRI) terkonfirmasi,
+# tinggal diperluas di sini tanpa migrasi tambahan.
+CHANNEL_LABEL = {
+    "va": "Dynamic Virtual Account", "qris": "Dynamic QRIS",
+    "direct_debit": "E-Wallet: ShopeePay/DANA/OVO (belum teruji ke Faspay)",
+}
 CHANNEL_VALID = set(CHANNEL_LABEL.keys())
 _DEFAULT_CHANNEL_AKTIF = json.dumps([])
 
@@ -218,9 +246,16 @@ def get_config() -> dict:
     except (TypeError, ValueError):
         va_bank_aktif = []
     data["snap_va_bank_aktif"] = va_bank_aktif
+    try:
+        direct_debit_ewallet_aktif = json.loads(
+            db.get_setting(_KUNCI_DIRECT_DEBIT_EWALLET_AKTIF, _DEFAULT_DIRECT_DEBIT_EWALLET_AKTIF, tenant_id=None))
+    except (TypeError, ValueError):
+        direct_debit_ewallet_aktif = []
+    data["snap_direct_debit_ewallet_aktif"] = direct_debit_ewallet_aktif
     data["channel_label"] = CHANNEL_LABEL
     data["va_channel_code_label"] = VA_CHANNEL_CODE_LABEL
     data["qris_channel_code_label"] = QRIS_CHANNEL_CODE_LABEL
+    data["direct_debit_ewallet_label"] = DIRECT_DEBIT_EWALLET_LABEL
     # "enabled": KOREKSI (klarifikasi resmi Faspay, dikonfirmasi juga lewat
     # halaman dokumen "Signature SNAP" -- lihat catatan modul
     # snap_advance_client.py::_headers_service()) -- asumsi AWAL bahwa skema
@@ -274,6 +309,11 @@ def get_config_internal() -> dict:
         data["snap_va_bank_aktif"] = json.loads(db.get_setting(_KUNCI_VA_BANK_AKTIF, _DEFAULT_VA_BANK_AKTIF, tenant_id=None))
     except (TypeError, ValueError):
         data["snap_va_bank_aktif"] = []
+    try:
+        data["snap_direct_debit_ewallet_aktif"] = json.loads(
+            db.get_setting(_KUNCI_DIRECT_DEBIT_EWALLET_AKTIF, _DEFAULT_DIRECT_DEBIT_EWALLET_AKTIF, tenant_id=None))
+    except (TypeError, ValueError):
+        data["snap_direct_debit_ewallet_aktif"] = []
     # Resolusi kredensial environment-AKTIF ke nama generik (snap_private_key,
     # snap_faspay_public_key, dst) -- SATU-SATUNYA tempat sandbox/production
     # "dipilih". snap_advance_client.py TETAP memakai nama generik ini apa
@@ -297,7 +337,7 @@ def update_config(environment: str = None, sandbox_base_url: str = None, product
                    sandbox_webhook_secret: str = None, production_webhook_secret: str = None,
                    timeout_detik: int = None, retry_max: int = None,
                    channel_aktif: list = None, channel_id: str = None, va_bank_aktif: list = None,
-                   qris_channel_code: str = None) -> dict:
+                   qris_channel_code: str = None, direct_debit_ewallet_aktif: list = None) -> dict:
     data = {}
     if environment is not None:
         if environment not in ENVIRONMENT_VALID:
@@ -361,6 +401,12 @@ def update_config(environment: str = None, sandbox_base_url: str = None, product
             raise ValueError(f"channelCode QRIS tidak dikenal: {qris_channel_code}. "
                               f"Lihat daftar resmi di QRIS_CHANNEL_CODE_LABEL.")
         data["snap_qris_channel_code"] = qris_channel_code.strip()
+    if direct_debit_ewallet_aktif is not None:
+        tidak_valid = [c for c in direct_debit_ewallet_aktif if c not in DIRECT_DEBIT_EWALLET_VALID]
+        if tidak_valid:
+            raise ValueError(f"channelCode E-Wallet Direct Debit tidak dikenal/belum dibuka: {', '.join(tidak_valid)}. "
+                              f"Lihat daftar resmi di DIRECT_DEBIT_EWALLET_LABEL.")
+        data[_KUNCI_DIRECT_DEBIT_EWALLET_AKTIF] = json.dumps(direct_debit_ewallet_aktif)
     if data:
         db.set_settings_bulk(data, tenant_id=None)
     return get_config()

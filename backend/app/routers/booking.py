@@ -270,6 +270,10 @@ def public_pengaturan(tenant_id: int = Depends(resolve_tenant_publik_aktif)):
         # memilih salah satu (lihat BookingCreateBody.bank_code di bawah).
         "snap_va_bank_aktif": payment_provider_client.va_bank_aktif(),
         "snap_qris_label": payment_provider_client.channel_label("qris"),
+        # FITUR BARU E-Wallet via Direct Debit (PERMINTAAN Owner): pola
+        # SAMA PERSIS snap_va_bank_aktif di atas -- {channelCode: label}
+        # channel E-Wallet (ShopeePay/DANA/OVO) yang Super Admin aktifkan.
+        "snap_direct_debit_ewallet_aktif": payment_provider_client.direct_debit_ewallet_aktif(),
         "toko_libur_tanggal": toko_libur_tanggal,
     }
 
@@ -344,6 +348,12 @@ def public_buat_booking(body: BookingCreateBody, request: Request,
         # booking dibuat, bukan menunggu error mentah dari lapisan provider.
         if body.channel == "va" and body.bank_code not in payment_provider_client.va_bank_aktif():
             raise HTTPException(status_code=422, detail="Bank VA tidak tersedia -- silakan pilih bank lain.")
+        # FITUR BARU E-Wallet via Direct Debit (PERMINTAAN Owner): pola
+        # SAMA PERSIS validasi VA di atas -- bank_code (dipakai ulang
+        # sebagai "channel_code yang dipilih customer" generik, BUKAN
+        # field baru) WAJIB salah satu yang Super Admin aktifkan.
+        if body.channel == "direct_debit" and body.bank_code not in payment_provider_client.direct_debit_ewallet_aktif():
+            raise HTTPException(status_code=422, detail="Channel E-Wallet tidak tersedia -- silakan pilih channel lain.")
         # QRIS SNAP mewajibkan nomor WhatsApp customer (lihat
         # snap_advance_client.py::buat_transaksi_qris() -- melempar ValueError
         # bare kalau kosong, BUKAN GatewayError, jadi TIDAK akan tertangkap
@@ -400,10 +410,14 @@ def _checkout_gateway_booking(booking: dict, channel: str, bank_code: str | None
     # snapshot channel_code=bank_code sejak fitur multi-bank).
     channel_code_qris = snap_advance_db.get_config_internal().get("snap_qris_channel_code") \
         if channel == "qris" else None
+    # FITUR BARU E-Wallet via Direct Debit: channel_code = bank_code (dipakai
+    # ulang sebagai "channel_code yang dipilih customer" generik), SAMA
+    # perlakuannya dengan "va" -- sudah dipilih customer & divalidasi
+    # pemanggil (public_buat_booking()/buat_booking_mandiri()).
+    channel_code_dipakai = bank_code if channel in ("va", "direct_debit") else channel_code_qris
     row = snap_payment_db.buat_transaksi(
         snap_payment_db.TRANSACTION_TYPE_BOOKING, tenant_id, booking["total_harga"],
-        booking_id=booking["id"], channel=channel,
-        channel_code=bank_code if channel == "va" else channel_code_qris,
+        booking_id=booking["id"], channel=channel, channel_code=channel_code_dipakai,
     )
     customer_details = {"nama": booking["customer_nama"][:128], "whatsapp": booking["customer_whatsapp"]}
     try:
@@ -416,7 +430,7 @@ def _checkout_gateway_booking(booking: dict, channel: str, bank_code: str | None
         # Admin mengganti config di antara dua baris ini.
         hasil = payment_provider_client.buat_transaksi(
             channel, row["payment_reference"], booking["total_harga"], customer_details,
-            channel_code=bank_code if channel == "va" else channel_code_qris,
+            channel_code=channel_code_dipakai,
         )
     except gateway_client_base.GatewayTimeoutError:
         # BUGFIX (audit payment gateway, Temuan #1): timeout TIDAK berarti
@@ -455,8 +469,10 @@ def _checkout_gateway_booking(booking: dict, channel: str, bank_code: str | None
         booking["va_number"] = None
         booking["channel_code"] = None
         booking["va_bank_label"] = None
+        booking["ewallet_label"] = None
         booking["qr_url"] = None
         booking["qr_content"] = None
+        booking["ewallet_deeplink_url"] = None
         booking["expired_at"] = None
         booking["gateway_detik_tersisa"] = booking_db._gateway_detik_tersisa(row["created_at"])
         booking["gateway_channel"] = channel
@@ -469,6 +485,7 @@ def _checkout_gateway_booking(booking: dict, channel: str, bank_code: str | None
     transaksi_setelah = snap_payment_db.catat_hasil_create_transaction(
         row["id"], provider_transaction_id=hasil.get("provider_transaction_id"),
         va_number=hasil.get("va_number"), qr_content=hasil.get("qr_content"), qr_url=hasil.get("qr_url"),
+        ewallet_deeplink_url=hasil.get("ewallet_deeplink_url"),
         expired_at=hasil.get("expired_at"), provider_response=hasil.get("provider_response"), status="PENDING",
     )
     booking["payment_reference"] = row["payment_reference"]
@@ -482,8 +499,13 @@ def _checkout_gateway_booking(booking: dict, channel: str, bank_code: str | None
     # lokalnya sendiri, lihat ui.js::bankNamaLengkap()).
     booking["channel_code"] = hasil.get("channel_code")
     booking["va_bank_label"] = snap_advance_db.VA_CHANNEL_CODE_LABEL.get(hasil.get("channel_code"))
+    # FITUR BARU E-Wallet via Direct Debit: pola SAMA PERSIS va_bank_label
+    # di atas, label lengkap channel E-Wallet (ShopeePay/DANA/OVO) yang
+    # BENAR-BENAR dipakai transaksi ini.
+    booking["ewallet_label"] = snap_advance_db.DIRECT_DEBIT_EWALLET_LABEL.get(hasil.get("channel_code"))
     booking["qr_url"] = hasil.get("qr_url")
     booking["qr_content"] = hasil.get("qr_content")
+    booking["ewallet_deeplink_url"] = hasil.get("ewallet_deeplink_url")
     booking["expired_at"] = hasil.get("expired_at")
     # PERMINTAAN OWNER: countdown 15 menit TAMPILAN, dihitung dari waktu
     # transaksi INI dibuat (created_at) -- lihat booking_db.py::
@@ -560,8 +582,10 @@ def public_snap_status(payment_reference: str, tenant_id: int = Depends(resolve_
         # kompatibilitas mundur saja.
         "channel_code": transaksi["channel_code"],
         "va_bank_label": snap_advance_db.VA_CHANNEL_CODE_LABEL.get(transaksi["channel_code"]),
+        "ewallet_label": snap_advance_db.DIRECT_DEBIT_EWALLET_LABEL.get(transaksi["channel_code"]),
         "qr_url": transaksi["qr_url"],
         "qr_content": transaksi["qr_content"],
+        "ewallet_deeplink_url": transaksi["ewallet_deeplink_url"],
         "expired_at": transaksi["expired_at"],
         "gateway_detik_tersisa": booking_db._gateway_detik_tersisa(transaksi["created_at"]),
     }
@@ -605,7 +629,9 @@ def public_snap_cek_ulang(payment_reference: str, request: Request,
             "status": transaksi["status"], "channel": transaksi["channel"], "amount": transaksi["amount"],
             "va_number": transaksi["va_number"], "channel_code": transaksi["channel_code"],
             "va_bank_label": snap_advance_db.VA_CHANNEL_CODE_LABEL.get(transaksi["channel_code"]),
+            "ewallet_label": snap_advance_db.DIRECT_DEBIT_EWALLET_LABEL.get(transaksi["channel_code"]),
             "qr_url": transaksi["qr_url"], "qr_content": transaksi["qr_content"],
+            "ewallet_deeplink_url": transaksi["ewallet_deeplink_url"],
             "expired_at": transaksi["expired_at"],
             "gateway_detik_tersisa": 0,
         }
@@ -622,8 +648,10 @@ def public_snap_cek_ulang(payment_reference: str, request: Request,
         "va_number": hasil["va_number"],
         "channel_code": hasil["channel_code"],
         "va_bank_label": snap_advance_db.VA_CHANNEL_CODE_LABEL.get(hasil["channel_code"]),
+        "ewallet_label": snap_advance_db.DIRECT_DEBIT_EWALLET_LABEL.get(hasil["channel_code"]),
         "qr_url": hasil["qr_url"],
         "qr_content": hasil["qr_content"],
+        "ewallet_deeplink_url": hasil["ewallet_deeplink_url"],
         "expired_at": hasil["expired_at"],
         "gateway_detik_tersisa": booking_db._gateway_detik_tersisa(hasil["created_at"]),
     }
@@ -725,8 +753,10 @@ def _bentuk_respons_cek_status(booking: dict | None, tenant_id: int) -> dict:
                 "payment_reference": transaksi["payment_reference"], "channel": transaksi["channel"],
                 "channel_code": transaksi["channel_code"],
                 "va_bank_label": snap_advance_db.VA_CHANNEL_CODE_LABEL.get(transaksi["channel_code"]),
+                "ewallet_label": snap_advance_db.DIRECT_DEBIT_EWALLET_LABEL.get(transaksi["channel_code"]),
                 "va_number": transaksi["va_number"], "qr_url": transaksi["qr_url"],
                 "qr_content": transaksi["qr_content"],
+                "ewallet_deeplink_url": transaksi["ewallet_deeplink_url"],
                 "gateway_detik_tersisa": booking_db._gateway_detik_tersisa(transaksi["created_at"]),
             }
         # PAID -- jatuh ke "selesai" di bawah.
@@ -853,6 +883,7 @@ def ambil_pengaturan_booking_mandiri(user: dict = Depends(require_permission("iz
         "snap_gateway_enabled": payment_provider_client.is_enabled(),
         "snap_channel_aktif": payment_provider_client.channel_aktif() if payment_provider_client.is_enabled() else [],
         "snap_va_bank_aktif": payment_provider_client.va_bank_aktif(),
+        "snap_direct_debit_ewallet_aktif": payment_provider_client.direct_debit_ewallet_aktif(),
         "toko_libur_tanggal": toko_libur_tanggal,
     }
 
@@ -928,6 +959,8 @@ def buat_booking_mandiri(body: BookingMandiriBody, user: dict = Depends(require_
             raise HTTPException(status_code=422, detail="Channel pembayaran tidak tersedia -- silakan pilih channel lain.")
         if body.channel == "va" and body.bank_code not in payment_provider_client.va_bank_aktif():
             raise HTTPException(status_code=422, detail="Bank VA tidak tersedia -- silakan pilih bank lain.")
+        if body.channel == "direct_debit" and body.bank_code not in payment_provider_client.direct_debit_ewallet_aktif():
+            raise HTTPException(status_code=422, detail="Channel E-Wallet tidak tersedia -- silakan pilih channel lain.")
         if body.channel == "qris" and not (body.customer_whatsapp or "").strip():
             raise HTTPException(status_code=422, detail="Nomor WhatsApp wajib diisi untuk pembayaran QRIS.")
     try:

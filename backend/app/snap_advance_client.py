@@ -469,6 +469,11 @@ def buat_transaksi_direct_debit(payment_reference: str, amount: int, channel_cod
         raise core.GatewayRequestError(f"Direct Debit Payment SNAP Advance ditolak Faspay: {resp}")
     return {
         "provider_transaction_id": resp.get("referenceNo"),
+        # FITUR BARU E-Wallet via Direct Debit (PERMINTAAN Owner): echo
+        # channel_code APA ADANYA (pola SAMA PERSIS buat_transaksi_va()) --
+        # dipakai routers/booking.py::_checkout_gateway_booking() menyimpan
+        # & menampilkan channel yang BENAR-BENAR dipakai transaksi ini.
+        "channel_code": channel_code,
         # BUGFIX (audit lanjutan #4): dokumen resmi Direct Debit menyebutkan
         # TIGA field redirect (appRedirectUrl/webRedirectUrl/webUrl) di
         # response Payment -- sebelumnya HANYA 2 dari 3 dibaca (webUrl diam-

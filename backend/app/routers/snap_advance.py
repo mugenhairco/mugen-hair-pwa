@@ -86,6 +86,7 @@ class ConfigBody(BaseModel):
     channel_id: str | None = None
     va_bank_aktif: list[str] | None = None
     qris_channel_code: str | None = None
+    direct_debit_ewallet_aktif: list[str] | None = None
 
 
 @router.put("/config")
@@ -104,6 +105,7 @@ def ubah_config(body: ConfigBody, user: dict = Depends(require_superadmin)):
             retry_max=body.retry_max, channel_aktif=body.channel_aktif,
             channel_id=body.channel_id, va_bank_aktif=body.va_bank_aktif,
             qris_channel_code=body.qris_channel_code,
+            direct_debit_ewallet_aktif=body.direct_debit_ewallet_aktif,
         )
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))

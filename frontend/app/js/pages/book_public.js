@@ -1062,6 +1062,18 @@ const PageBookPublic = (() => {
           kontenItems.push(MugenUI.el("div", { class: "subtitle", style: "margin-top:8px;" },
             "Click the button above to open the provider's QRIS payment page, then scan the QR code using any e-wallet/m-banking app that supports QRIS."));
         }
+      } else if (hasil.channel === "direct_debit") {
+        // FITUR BARU E-Wallet via Direct Debit (BELUM TERUJI ke Faspay) --
+        // pola SAMA PERSIS isiKontenSnapWaiting(), lihat catatan di sana.
+        kontenItems.push(MugenUI.el("div", { class: "subtitle" }, hasil.ewallet_label || "E-Wallet"));
+        if (hasil.ewallet_deeplink_url) {
+          const btnBukaEwallet = MugenUI.el("button", { type: "button", class: "book-download-qris-btn" }, "Open E-Wallet Payment");
+          tambahkanEfekRipple(btnBukaEwallet);
+          btnBukaEwallet.addEventListener("click", () => window.open(hasil.ewallet_deeplink_url, "_blank"));
+          kontenItems.push(btnBukaEwallet);
+        }
+        kontenItems.push(MugenUI.el("div", { class: "subtitle", style: "margin-top:8px;" },
+          "Click the button above to open your e-wallet app and complete the payment."));
       }
 
       body.appendChild(kartuDetailBooking(hasil, "Pending", "neutral", [
@@ -1862,9 +1874,12 @@ const PageBookPublic = (() => {
           // (VA/QRIS) dipilih di muka -- SNAP tidak punya halaman hosted
           // seperti Xpress v4 dulu yang menawarkan semua channel sekaligus.
           channel: metode === "gateway" ? state.channel : undefined,
-          // Fitur multi-bank VA: bank yang dipilih customer, cuma relevan
-          // kalau channel="va".
-          bank_code: metode === "gateway" && state.channel === "va" ? state.bankCode : undefined,
+          // Fitur multi-bank VA + E-Wallet via Direct Debit: bank/channel
+          // yang dipilih customer, cuma relevan kalau channel="va" ATAU
+          // "direct_debit" (keduanya reuse field bank_code yang sama, lihat
+          // renderBankBox()).
+          bank_code: metode === "gateway" && (state.channel === "va" || state.channel === "direct_debit")
+            ? state.bankCode : undefined,
         };
       }
 
@@ -1969,8 +1984,11 @@ const PageBookPublic = (() => {
       const DESKRIPSI_CHANNEL = {
         va: "Transfer via bank account",
         qris: "Scan using a payment application",
+        // FITUR BARU E-Wallet via Direct Debit (PERMINTAAN Owner, BELUM
+        // TERUJI ke Faspay -- lihat snap_advance_db.py): ShopeePay/DANA/OVO.
+        direct_debit: "Pay using your e-wallet app",
       };
-      const IKON_CHANNEL = { va: MugenIcons.bank, qris: MugenIcons.qris };
+      const IKON_CHANNEL = { va: MugenIcons.bank, qris: MugenIcons.qris, direct_debit: MugenIcons.wallet };
       const DESKRIPSI_METODE = {
         qris: "Scan using a payment application",
         cash: "Pay directly at the barbershop",
@@ -1978,11 +1996,20 @@ const PageBookPublic = (() => {
       const IKON_METODE = { qris: MugenIcons.qris, cash: MugenIcons.cash };
 
       function opsiMetode() {
-        const snapChannelLabel = { va: "Virtual Account", qris: "QRIS" };
+        const snapChannelLabel = { va: "Virtual Account", qris: "QRIS", direct_debit: "E-Wallet" };
         const opsi = [];
         for (const m of metodeAktif) {
           if (m === "gateway") {
             for (const c of (pengaturan.snap_channel_aktif || [])) {
+              // FITUR BARU E-Wallet via Direct Debit: channel ini TIDAK
+              // DITAWARKAN sama sekali kalau belum ada SATU PUN channel
+              // E-Wallet spesifik (ShopeePay/DANA/OVO) yang Super Admin
+              // aktifkan -- pola SAMA seperti channel="va" seharusnya
+              // (tidak ada guard setara untuk VA karena minimal SATU bank
+              // VA aktif sudah jadi prasyarat implisit sejak fitur
+              // multi-bank VA, lihat snap_va_bank_aktif).
+              if (c === "direct_debit"
+                  && !Object.keys(pengaturan.snap_direct_debit_ewallet_aktif || {}).length) continue;
               opsi.push({
                 metode: "gateway", channel: c, label: snapChannelLabel[c] || c,
                 desc: DESKRIPSI_CHANNEL[c] || "", icon: IKON_CHANNEL[c] || MugenIcons.gateway,
@@ -2024,10 +2051,20 @@ const PageBookPublic = (() => {
         // versi lengkap (bankNamaLengkap()), BUKAN label mentah dari
         // backend yang masih mengandung istilah teknis "(Dynamic)".
         const bankBox = MugenUI.el("div", { class: "bank-grid" });
+        // FITUR BARU E-Wallet via Direct Debit (PERMINTAAN Owner): reuse
+        // POLA kotak pilihan bank VA di atas APA ADANYA -- "pilih salah
+        // satu kode channel aktif dari daftar Super Admin" adalah logic
+        // yang SAMA PERSIS, cuma sumber datanya beda (snap_direct_debit_
+        // ewallet_aktif, bukan snap_va_bank_aktif). bankLogoBadge()/
+        // bankNamaLengkap() (ui.js) SUDAH fallback aman untuk kode yang
+        // bukan bank (badge warna generik + label apa adanya), jadi aman
+        // dipakai ulang tanpa perubahan.
         function renderBankBox() {
           bankBox.innerHTML = "";
-          if (state.metode !== "gateway" || state.channel !== "va") return;
-          const bankAktif = pengaturan.snap_va_bank_aktif || {};
+          if (state.metode !== "gateway" || (state.channel !== "va" && state.channel !== "direct_debit")) return;
+          const bankAktif = state.channel === "va"
+            ? (pengaturan.snap_va_bank_aktif || {})
+            : (pengaturan.snap_direct_debit_ewallet_aktif || {});
           const kodeList = Object.keys(bankAktif);
           for (const kode of kodeList) {
             const card = MugenUI.el("button", {
@@ -2114,6 +2151,7 @@ const PageBookPublic = (() => {
           if (!state.metode) { errorBox.textContent = "Please select a payment method first."; return; }
           if (state.metode === "gateway" && !state.channel) { errorBox.textContent = "Please select VA/QRIS first."; return; }
           if (state.metode === "gateway" && state.channel === "va" && !state.bankCode) { errorBox.textContent = "Please select a bank first."; return; }
+          if (state.metode === "gateway" && state.channel === "direct_debit" && !state.bankCode) { errorBox.textContent = "Please select an e-wallet first."; return; }
           try {
             // REVISI: pakai withButtonLoading (spinner kecil di tombol) alih-alih
             // withLoading (overlay pesan penuh) -- tombol sendiri yang mengelola
@@ -2135,6 +2173,13 @@ const PageBookPublic = (() => {
               // browser, tapi tidak semua browser/situasi konsisten).
               if (hasil.channel === "qris" && !hasil.qr_url && hasil.qr_content) {
                 window.open(hasil.qr_content, "_blank");
+              }
+              // FITUR BARU E-Wallet via Direct Debit (BELUM TERUJI ke
+              // Faspay): pola SAMA PERSIS QRIS non-"direct merchant" di
+              // atas -- buka deeplink/redirect e-wallet langsung di tab
+              // baru di SATU klik yang sama dengan Confirm.
+              if (hasil.channel === "direct_debit" && hasil.ewallet_deeplink_url) {
+                window.open(hasil.ewallet_deeplink_url, "_blank");
               }
               fase = "waiting";
               gantiFase();
@@ -2222,6 +2267,24 @@ const PageBookPublic = (() => {
             items.push(MugenUI.el("div", { class: "subtitle", style: "margin-top:8px;" },
               "Click the button above to open the provider's QRIS payment page, then scan the QR code using any e-wallet/m-banking app that supports QRIS."));
           }
+        } else if (r.channel === "direct_debit") {
+          // FITUR BARU E-Wallet via Direct Debit (PERMINTAAN Owner, BELUM
+          // TERUJI ke Faspay -- lihat snap_advance_db.py): pola SAMA
+          // PERSIS cabang QRIS "Open QRIS Page" di atas, tombol membuka
+          // deeplink/redirect e-wallet (ewallet_deeplink_url) di tab baru
+          // -- SUDAH dibuka otomatis sekali saat Confirm (lihat handler
+          // btnKonfirmasi di atas), tombol ini fallback kalau popup
+          // diblokir/tab ditutup/customer kembali ke halaman ini lewat
+          // Return URL (renderGatewayWaiting()).
+          items.push(MugenUI.el("div", { class: "subtitle" }, r.ewallet_label || "E-Wallet"));
+          if (r.ewallet_deeplink_url) {
+            const btnBukaEwallet = MugenUI.el("button", { type: "button", class: "book-download-qris-btn" }, "Open E-Wallet Payment");
+            tambahkanEfekRipple(btnBukaEwallet);
+            btnBukaEwallet.addEventListener("click", () => window.open(r.ewallet_deeplink_url, "_blank"));
+            items.push(btnBukaEwallet);
+          }
+          items.push(MugenUI.el("div", { class: "subtitle", style: "margin-top:8px;" },
+            "Click the button above to open your e-wallet app and complete the payment."));
         }
         return items;
       }

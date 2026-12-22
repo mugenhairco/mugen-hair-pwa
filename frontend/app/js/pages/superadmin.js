@@ -1801,9 +1801,17 @@ const PageSuperadmin = (() => {
 
     snapAdvanceCard.appendChild(MugenUI.el("label", { style: "margin-top:8px;" }, "Channel Aktif"));
     snapAdvanceCard.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-top:2px;margin-bottom:6px;" },
-      "QRIS sekarang sudah diimplementasikan sesuai dokumen resmi Faspay -- centang untuk mengaktifkan (jangan lupa isi \"E-Wallet QRIS Default\" di atas). Dynamic E-Wallet (di luar QRIS) BELUM tersedia -- dokumen resmi belum diberikan, sengaja tidak ditebak. Direct Debit BELUM bisa diaktifkan lewat checkbox ini -- prasyarat Registrasi/Account Binding-nya masih PENDING FASPAY (dokumen Payment menunjukkan token binding hanya wajib untuk channel BRI Direct Debit, channel lain belum terkonfirmasi caranya)."));
+      "QRIS sekarang sudah diimplementasikan sesuai dokumen resmi Faspay -- centang untuk mengaktifkan (jangan lupa isi \"E-Wallet QRIS Default\" di atas). Dynamic E-Wallet (di luar QRIS) BELUM tersedia -- dokumen resmi belum diberikan, sengaja tidak ditebak. \"E-Wallet: ShopeePay/DANA/OVO\" (Direct Debit) SUDAH BISA diaktifkan (PERMINTAAN Owner), TAPI BELUM PERNAH divalidasi transaksi nyata ke Faspay -- coba transaksi kecil dulu sebelum diumumkan ke customer. Centang channel-nya di sini, LALU pilih provider spesifik mana saja yang aktif di daftar \"E-Wallet Direct Debit Aktif\" di bawah."));
     const snapChannelList = MugenUI.el("div", { style: "display:flex;flex-direction:column;gap:6px;margin:8px 0;" });
     snapAdvanceCard.appendChild(snapChannelList);
+
+    // FITUR BARU E-Wallet via Direct Debit (PERMINTAAN Owner, BELUM TERUJI
+    // ke Faspay -- lihat snap_advance_db.py): pola SAMA PERSIS "Bank VA
+    // Aktif" di atas (renderSnapVaBankList()), daftar provider spesifik
+    // (ShopeePay/DANA/OVO) yang customer bisa pilih saat checkout.
+    snapAdvanceCard.appendChild(MugenUI.el("label", {}, "E-Wallet Direct Debit Aktif (BELUM TERUJI -- coba transaksi kecil dulu)"));
+    const snapDirectDebitEwalletList = MugenUI.el("div", { style: "display:flex;flex-direction:column;gap:6px;margin:8px 0;" });
+    snapAdvanceCard.appendChild(snapDirectDebitEwalletList);
 
     const errorSnap = MugenUI.el("div", { class: "login-error" });
     const btnSimpanSnap = MugenUI.el("button", { class: "btn-primary" }, "Simpan SNAP Advance");
@@ -1843,6 +1851,24 @@ const PageSuperadmin = (() => {
         snapVaBankCheckbox[key] = cb;
         snapVaBankList.appendChild(MugenUI.el("div", { style: "display:flex;align-items:center;gap:10px;" }, [
           cb, MugenUI.bankLogoBadge(key, "sm"), MugenUI.el("span", {}, MugenUI.bankNamaLengkap(key, snapVaBankLabel[key])),
+        ]));
+      }
+    }
+
+    // FITUR BARU E-Wallet via Direct Debit: pola SAMA PERSIS
+    // renderSnapVaBankList() di atas.
+    let snapDirectDebitEwalletLabel = {};
+    const snapDirectDebitEwalletCheckbox = {};
+
+    function renderSnapDirectDebitEwalletList() {
+      snapDirectDebitEwalletList.innerHTML = "";
+      for (const key of Object.keys(snapDirectDebitEwalletLabel)) {
+        const sudahAda = snapDirectDebitEwalletCheckbox[key];
+        const cb = MugenUI.el("input", { type: "checkbox" });
+        cb.checked = sudahAda ? sudahAda.checked : false;
+        snapDirectDebitEwalletCheckbox[key] = cb;
+        snapDirectDebitEwalletList.appendChild(MugenUI.el("div", { style: "display:flex;align-items:center;gap:10px;" }, [
+          cb, MugenUI.el("span", {}, `${key} -- ${snapDirectDebitEwalletLabel[key]}`),
         ]));
       }
     }
@@ -1888,6 +1914,10 @@ const PageSuperadmin = (() => {
         snapVaBankLabel = cfg.va_channel_code_label || {};
         renderSnapVaBankList();
         for (const key of (cfg.snap_va_bank_aktif || [])) if (snapVaBankCheckbox[key]) snapVaBankCheckbox[key].checked = true;
+        snapDirectDebitEwalletLabel = cfg.direct_debit_ewallet_label || {};
+        renderSnapDirectDebitEwalletList();
+        for (const key of (cfg.snap_direct_debit_ewallet_aktif || []))
+          if (snapDirectDebitEwalletCheckbox[key]) snapDirectDebitEwalletCheckbox[key].checked = true;
         const qrisChannelLabel = cfg.qris_channel_code_label || {};
         inSnapQrisChannelCode.innerHTML = "";
         inSnapQrisChannelCode.appendChild(MugenUI.el("option", { value: "" }, "-- pilih e-wallet QRIS --"));
@@ -1902,6 +1932,7 @@ const PageSuperadmin = (() => {
       errorSnap.textContent = "";
       const channel_aktif = Object.keys(snapChannelCheckbox).filter((key) => snapChannelCheckbox[key].checked);
       const va_bank_aktif = Object.keys(snapVaBankCheckbox).filter((key) => snapVaBankCheckbox[key].checked);
+      const direct_debit_ewallet_aktif = Object.keys(snapDirectDebitEwalletCheckbox).filter((key) => snapDirectDebitEwalletCheckbox[key].checked);
       try {
         await MugenUI.withButtonLoading(btnSimpanSnap, () => MugenApi.put("/api/superadmin/snap-advance/config", {
           environment: inSnapEnv.value, sandbox_base_url: inSnapSandboxUrl.value,
@@ -1915,6 +1946,7 @@ const PageSuperadmin = (() => {
           retry_max: Number(inSnapRetryMax.value) || 0, channel_aktif,
           channel_id: inSnapChannelId.value, va_bank_aktif,
           qris_channel_code: inSnapQrisChannelCode.value,
+          direct_debit_ewallet_aktif,
         }));
         MugenUI.toast("Konfigurasi SNAP Advance disimpan.", "success");
         loadAuditLog();

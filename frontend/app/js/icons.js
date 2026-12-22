@@ -55,6 +55,9 @@ const MugenIcons = (() => {
     // atap segitiga + kolom + alas, gaya outline sama seperti ikon lain.
     bank: `<svg ${S}><path d="M12 3 21 9H3Z"/><path d="M5 9v9M9.5 9v9M14.5 9v9M19 9v9"/><path d="M3 21h18"/></svg>`,
     bayarNanti: `<svg ${S}><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5l3.3 1.8"/></svg>`,
+    // FITUR BARU E-Wallet via Direct Debit (ShopeePay/DANA/OVO) -- ikon
+    // dompet sederhana untuk opsi pembayaran ini di book_public.js.
+    wallet: `<svg ${S}><path d="M3 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M16 12h3v3h-3a1.5 1.5 0 0 1 0-3Z"/></svg>`,
 
     // ---- PERMINTAAN Owner ("ikon di tiap dropdown sesuai artinya"):
     // dipakai MugenUI.selectIcon() (ui.js) untuk ikon prefix di dalam
