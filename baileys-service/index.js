@@ -613,9 +613,23 @@ async function _assertWebhookDiBoot(tenantId, idGowa) {
 // tersambung sebelumnya -- id device yang dibuat GOWA otomatis dari sesi
 // whatsmeow lama berupa JID asli (mis. "6282371348008@s.whatsapp.net"),
 // _nomorDariJid() menormalkannya jadi nomor polos untuk dibandingkan.
+//
+// BUGFIX (laporan Owner, produksi nyata: "[tenant 4] gagal cari ulang
+// device lewat GET /devices: semua.find is not a function", persis saat
+// pencarian ulang ini paling dibutuhkan -- device_id konvensi "tenant_<id>"
+// hilang total tiap restart, lihat catatan panjang di _deviceIdTenant di
+// atas): image dasar `:latest` (lihat Dockerfile) sudah naik versi GOWA
+// sejak kode ini ditulis -- respons GET /devices SEKARANG membungkus
+// array di `results.data` (bentuk list-dengan-pagination, SAMA pola yang
+// sudah dipakai _sinkronKontak() untuk /user/my/contacts/detailed di atas),
+// BUKAN langsung sebagai `results` array polos seperti dulu. `results`
+// tanpa `.data` jadi objek `{data, pagination}`, bukan array -- itu yang
+// bikin `.find is not a function`, bukan pernah ketemu device-nya sama
+// sekali walau sesi aslinya tetap valid (dikonfirmasi GOWA sendiri log
+// "auto-connected device ..." tepat sebelum baris gagal ini).
 async function _cariUlangDeviceLewatNomor(nomorTersambung) {
   const daftar = await _gowaFetch("/devices");
-  const semua = (daftar && daftar.results) || [];
+  const semua = (daftar && daftar.results && daftar.results.data) || [];
   const nomorDicari = _nomorDariJid(nomorTersambung);
   return semua.find((d) => _nomorDariJid(d && d.id) === nomorDicari) || null;
 }
