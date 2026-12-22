@@ -641,22 +641,47 @@ async function _cariUlangDeviceLewatNomor(nomorTersambung) {
     console.log(`[tenant ${tenantId}] menyambung ulang otomatis setelah restart...`);
     (async () => {
       const idKonvensi = _deviceId(tenantId);
-      try {
-        await _gowaFetch(`/devices/${idKonvensi}/reconnect`, { method: "POST" });
+      // BUGFIX (laporan Owner, produksi nyata: redeploy baileys-service ->
+      // Live Chat gagal kirim pesan terus-menerus dengan "DEVICE_NOT_FOUND"
+      // sampai di-restart manual): kode LAMA langsung "return" (menyerah,
+      // dianggap best-effort) begitu /reconnect gagal dengan error SELAIN
+      // "not found" -- padahal penyebab paling umum justru race MURNI
+      // antara dua proses di container yang sama (binary GOWA belum selesai
+      // boot tepat saat Node.js ini sudah mulai mencoba reconnect), BUKAN
+      // kegagalan permanen. Akibatnya tenant itu nyangkut SELAMANYA memakai
+      // device_id konvensi yang sudah tidak valid sampai ada restart manual
+      // berikutnya. SEKARANG: retry beberapa kali dengan jeda dulu (GOWA
+      // normalnya selesai boot dalam hitungan detik) -- kalau SEMUA
+      // percobaan tetap gagal (apa pun error-nya), lanjut ke pencarian ulang
+      // lewat nomor HP di bawah alih-alih diam menyerah -- paling buruk
+      // berakhir dilaporkan "terputus" (jelas terlihat Owner), jauh lebih
+      // baik daripada nyangkut diam-diam tanpa ada tanda apa pun.
+      const RECONNECT_PERCOBAAN_MAKS = 4;
+      const RECONNECT_JEDA_MS = 5000;
+      let berhasilReconnect = false;
+      for (let percobaan = 1; percobaan <= RECONNECT_PERCOBAAN_MAKS; percobaan++) {
+        try {
+          await _gowaFetch(`/devices/${idKonvensi}/reconnect`, { method: "POST" });
+          berhasilReconnect = true;
+          break;
+        } catch (e) {
+          console.error(
+            `[tenant ${tenantId}] gagal reconnect (percobaan ${percobaan}/${RECONNECT_PERCOBAAN_MAKS}` +
+            `${/not found/i.test(e.message) ? "" : ", bukan 'device not found'"}):`, e.message,
+          );
+          if (percobaan < RECONNECT_PERCOBAAN_MAKS) await new Promise((r) => setTimeout(r, RECONNECT_JEDA_MS));
+        }
+      }
+      if (berhasilReconnect) {
         await _assertWebhookDiBoot(tenantId, idKonvensi);
         _sinkronKontak(tenantId); // fire-and-forget, lihat docstring fungsinya
         return; // registry kebetulan tidak hilang -- device_id konvensi masih berlaku
-      } catch (e) {
-        if (!/not found/i.test(e.message)) {
-          console.error(`[tenant ${tenantId}] gagal reconnect (bukan 'device not found', dibiarkan):`, e.message);
-          return; // error lain (mis. GOWA belum selesai boot) -- best-effort, jangan simpulkan terputus
-        }
       }
 
-      // Device_id konvensi dikonfirmasi hilang (lihat catatan panjang di
-      // atas) -- cari ulang sesi lama lewat nomor HP-nya, JANGAN langsung
-      // anggap terputus (poin 4 plan Owner: beda "alamat berubah" vs
-      // "benar-benar dicabut").
+      // Device_id konvensi dikonfirmasi hilang/tidak bisa dipastikan lagi
+      // setelah seluruh percobaan di atas -- cari ulang sesi lama lewat
+      // nomor HP-nya, JANGAN langsung anggap terputus (poin 4 plan Owner:
+      // beda "alamat berubah" vs "benar-benar dicabut").
       if (!nomorTersambung) {
         await backend.laporStatus(tenantId, "terputus").catch(() => {});
         return;
