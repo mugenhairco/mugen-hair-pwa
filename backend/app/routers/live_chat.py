@@ -32,6 +32,12 @@ authed_router = APIRouter(prefix="/api/live-chat", tags=["live-chat"])
 
 class KirimBalasanBody(BaseModel):
     pesan: str
+    # FITUR BARU Reply WhatsApp (kutipan pesan, PERMINTAAN Owner): id
+    # live_chat_pesan (KITA sendiri, bukan baileys_msg_id) dari pesan yang
+    # sedang dibalas -- diisi widget Live Chat saat Admin menekan tombol
+    # "reply" pada sebuah bubble. None (default) = pesan biasa, tanpa
+    # kutipan, perilaku LAMA tidak berubah sama sekali.
+    balas_ke_pesan_id: int | None = None
 
 
 class PentingBody(BaseModel):
@@ -87,12 +93,31 @@ def kirim_balasan(nomor_wa: str, body: KirimBalasanBody,
         # menu WhatsApp, lihat pages/whatsapp.js): pesan error diperbarui
         # supaya tidak lagi merujuk "kartu di atas" yang sudah tidak ada.
         raise HTTPException(status_code=409, detail="WhatsApp toko belum terhubung -- hubungkan dulu lewat menu WhatsApp sebelum mengirim pesan.")
+    # FITUR BARU Reply WhatsApp (PERMINTAAN Owner): resolve pesan asli DULU
+    # (sebelum kirim) -- kalau id yang dikirim frontend TERNYATA tidak valid
+    # (sudah dihapus percakapannya, atau percakapan lain -- get_pesan_
+    # untuk_balas_manual() diskop ketat ke nomor_wa yang sama), gagal diam-
+    # diam jadi pesan BIASA tanpa kutipan (TIDAK menggagalkan pengiriman
+    # pesan itu sendiri sama sekali -- "Jangan merusak pengiriman pesan
+    # biasa").
+    asal = None
+    if body.balas_ke_pesan_id is not None:
+        asal = live_chat_db.get_pesan_untuk_balas_manual(user["tenant_id"], nomor_wa, body.balas_ke_pesan_id)
     try:
-        baileys_msg_id = kirim_pesan_lewat_baileys(user["tenant_id"], nomor_wa, body.pesan)
+        baileys_msg_id = kirim_pesan_lewat_baileys(
+            user["tenant_id"], nomor_wa, body.pesan,
+            reply_message_id=asal["baileys_msg_id"] if asal else None,
+        )
     except Exception as e:
         logger.error("Gagal kirim lewat Baileys tenant_id=%s: %s: %s", user["tenant_id"], type(e).__name__, e)
         raise HTTPException(status_code=502, detail="Gagal mengirim WhatsApp lewat koneksi Baileys.")
-    live_chat_db.simpan_pesan_teks_keluar(user["tenant_id"], nomor_wa, body.pesan, baileys_msg_id)
+    balas_ke_fallback_teks, balas_ke_fallback_jenis = live_chat_db._snapshot_balas_ke(asal)
+    live_chat_db.simpan_pesan_teks_keluar(
+        user["tenant_id"], nomor_wa, body.pesan, baileys_msg_id,
+        balas_ke_pesan_id=asal["id"] if asal else None,
+        balas_ke_fallback_teks=balas_ke_fallback_teks,
+        balas_ke_fallback_jenis=balas_ke_fallback_jenis,
+    )
     return {"ok": True}
 
 

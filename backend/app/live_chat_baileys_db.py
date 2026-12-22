@@ -78,6 +78,33 @@ def init_live_chat_baileys_db():
         kolom = [r["name"] for r in conn.execute("PRAGMA table_info(live_chat_pesan)").fetchall()]
         if "baileys_msg_id" not in kolom:
             conn.execute("ALTER TABLE live_chat_pesan ADD COLUMN baileys_msg_id TEXT")
+        # FITUR BARU Reply WhatsApp (kutipan pesan, dua arah -- PERMINTAAN
+        # Owner): `balas_ke_pesan_id` = id baris live_chat_pesan milik KITA
+        # SENDIRI yang dibalas (diresolve dari baileys_msg_id yang dibawa
+        # webhook GOWA `replied_to_id`/dikirim admin sendiri saat membalas),
+        # NULL kalau pesan aslinya tidak ketemu (lihat live_chat_db.py::
+        # list_pesan_thread() -- fallback dipakai, TIDAK PERNAH merusak
+        # percakapan). `balas_ke_fallback_teks`/`balas_ke_fallback_jenis`
+        # SELALU diisi (snapshot teks/jenis pesan asli SAAT balasan ini
+        # dibuat) -- jaring pengaman kalau pesan aslinya BELAKANGAN terhapus
+        # (purge bulanan `hapus_kedaluwarsa()`) walau `balas_ke_pesan_id`
+        # sempat berhasil diresolve.
+        if "balas_ke_pesan_id" not in kolom:
+            conn.execute("ALTER TABLE live_chat_pesan ADD COLUMN balas_ke_pesan_id INTEGER")
+        if "balas_ke_fallback_teks" not in kolom:
+            conn.execute("ALTER TABLE live_chat_pesan ADD COLUMN balas_ke_fallback_teks TEXT")
+        if "balas_ke_fallback_jenis" not in kolom:
+            conn.execute("ALTER TABLE live_chat_pesan ADD COLUMN balas_ke_fallback_jenis TEXT")
+        # FITUR BARU Keterangan "Foto dihapus otomatis" (PERMINTAAN Owner):
+        # hapus_gambar_sudah_dibaca() SEKARANG mengosongkan isi gambar
+        # (soft-delete) alih-alih menghapus barisnya -- baris pesan TETAP
+        # ada (riwayat percakapan & kutipan Reply ke foto itu TIDAK rusak),
+        # cuma ditandai di sini supaya frontend tahu menampilkan keterangan
+        # "Foto sudah dihapus otomatis" alih-alih mencoba memuat thumbnail
+        # yang sudah tidak ada.
+        if "gambar_dihapus_otomatis" not in kolom:
+            conn.execute("ALTER TABLE live_chat_pesan ADD COLUMN gambar_dihapus_otomatis INTEGER NOT NULL DEFAULT 0")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_live_chat_pesan_baileys_msg_id ON live_chat_pesan(baileys_msg_id)")
 
         # Migrasi engine Baileys -> GOWA (lihat komentar panjang di
         # postgres_schema.py) -- qr_image_base64 menampung PNG QR dari GOWA

@@ -60,13 +60,14 @@ def _wajib_secret_internal(x_baileys_secret: str | None):
         raise HTTPException(status_code=403, detail="Tidak diizinkan.")
 
 
-def kirim_pesan_lewat_baileys(tenant_id: int, nomor_wa: str, pesan: str) -> str:
+def kirim_pesan_lewat_baileys(tenant_id: int, nomor_wa: str, pesan: str,
+                               reply_message_id: str | None = None) -> str:
     """Dipanggil routers/live_chat.py::kirim_balasan() KHUSUS kalau tenant
     ini sudah berstatus 'tersambung' (live_chat_baileys_db.kirim_terpasang()
     -- dicek PEMANGGIL, bukan di sini). Wrapper tipis ke baileys_client.py
     (lihat docstring modul ini) -- Live Chat TIDAK override parameter retry
     apa pun, jadi perilakunya PERSIS sama seperti sebelum ekstraksi."""
-    return baileys_client.kirim_pesan_lewat_baileys(tenant_id, nomor_wa, pesan)
+    return baileys_client.kirim_pesan_lewat_baileys(tenant_id, nomor_wa, pesan, reply_message_id=reply_message_id)
 
 
 # ---------------------------------------------------------------------------
@@ -189,6 +190,13 @@ class PesanBody(BaseModel):
     jenis: str = "teks"
     gambar_base64: str | None = None
     gambar_mimetype: str | None = None
+    # FITUR BARU Reply WhatsApp (kutipan pesan, PERMINTAAN Owner): diisi
+    # baileys-service dari field webhook GOWA sendiri (`replied_to_id`/
+    # `quoted_body`, lihat index.js::_teruskanPesan()) KALAU pesan ini
+    # SENDIRI adalah balasan atas pesan lain -- None (default) utk pesan
+    # biasa. Diresolve lewat live_chat_db.resolve_balas_ke() di bawah.
+    balas_ke_baileys_msg_id: str | None = None
+    balas_ke_teks_fallback: str | None = None
 
 
 # Mimetype WhatsApp (selalu JPEG untuk foto biasa, kadang PNG/WebP untuk
@@ -274,8 +282,15 @@ def lapor_pesan(tenant_id: int, body: PesanBody, x_baileys_secret: str | None = 
             return {"ok": True, "disimpan": False}
         konten = base64.b64decode(body.gambar_base64)
         ext = _EXT_DARI_MIMETYPE_WA.get(body.gambar_mimetype or "", "jpg")
+        balas_ke_pesan_id, balas_ke_fallback_teks, balas_ke_fallback_jenis = live_chat_db.resolve_balas_ke(
+            tenant_id, body.nomor_wa, body.balas_ke_baileys_msg_id, body.balas_ke_teks_fallback)
         live_chat_db.simpan_pesan_gambar_masuk(
-            tenant_id, body.nomor_wa, body.nama_kontak, f"whatsapp-image.{ext}", konten)
+            tenant_id, body.nomor_wa, body.nama_kontak, f"whatsapp-image.{ext}", konten,
+            baileys_msg_id=body.baileys_msg_id,
+            balas_ke_pesan_id=balas_ke_pesan_id,
+            balas_ke_fallback_teks=balas_ke_fallback_teks,
+            balas_ke_fallback_jenis=balas_ke_fallback_jenis,
+        )
         # PERMINTAAN Owner: identitas pengirim + cuplikan pesan digabung jadi
         # SATU baris judul notifikasi (bukan judul+body terpisah) -- di iOS,
         # WebKit MEMAKSA sisip baris "from Rivoir" sendiri tepat setelah
@@ -305,8 +320,14 @@ def lapor_pesan(tenant_id: int, body: PesanBody, x_baileys_secret: str | None = 
             # (routers/live_chat.py::kirim_balasan() sudah menyimpannya saat
             # kirim) -- abaikan, JANGAN disimpan dobel.
             return {"ok": True, "disimpan": False}
+        balas_ke_pesan_id, balas_ke_fallback_teks, balas_ke_fallback_jenis = live_chat_db.resolve_balas_ke(
+            tenant_id, body.nomor_wa, body.balas_ke_baileys_msg_id, body.balas_ke_teks_fallback)
         live_chat_db.simpan_pesan_teks_keluar(
-            tenant_id, body.nomor_wa, body.isi_teks, body.baileys_msg_id, body.waktu_wa_epoch)
+            tenant_id, body.nomor_wa, body.isi_teks, body.baileys_msg_id, body.waktu_wa_epoch,
+            balas_ke_pesan_id=balas_ke_pesan_id,
+            balas_ke_fallback_teks=balas_ke_fallback_teks,
+            balas_ke_fallback_jenis=balas_ke_fallback_jenis,
+        )
         # BUGFIX (laporan Owner: balasan manual dari HP toko sudah tersimpan
         # & muncul di Live Chat, TAPI baru muncul setelah pindah menu lalu
         # balik lagi -- tidak "disuntik" langsung ke tab yang sedang
@@ -337,7 +358,15 @@ def lapor_pesan(tenant_id: int, body: PesanBody, x_baileys_secret: str | None = 
     # soal kenapa body dikosongkan dan kenapa lookup lewat ambil_nama_kontak()
     # -- WebKit iOS memaksa sisip "from Rivoir" tepat setelah judul, jadi
     # digabung di sini supaya tetap cuma 2 baris).
-    live_chat_db.simpan_pesan_teks_masuk(tenant_id, body.nomor_wa, body.nama_kontak, body.isi_teks, body.waktu_wa_epoch)
+    balas_ke_pesan_id, balas_ke_fallback_teks, balas_ke_fallback_jenis = live_chat_db.resolve_balas_ke(
+        tenant_id, body.nomor_wa, body.balas_ke_baileys_msg_id, body.balas_ke_teks_fallback)
+    live_chat_db.simpan_pesan_teks_masuk(
+        tenant_id, body.nomor_wa, body.nama_kontak, body.isi_teks, body.waktu_wa_epoch,
+        baileys_msg_id=body.baileys_msg_id,
+        balas_ke_pesan_id=balas_ke_pesan_id,
+        balas_ke_fallback_teks=balas_ke_fallback_teks,
+        balas_ke_fallback_jenis=balas_ke_fallback_jenis,
+    )
     preview = body.isi_teks if len(body.isi_teks) <= 80 else body.isi_teks[:77] + "..."
     identitas = live_chat_db.ambil_nama_kontak(tenant_id, body.nomor_wa) or body.nomor_wa
     push_service.kirim_ke_role(

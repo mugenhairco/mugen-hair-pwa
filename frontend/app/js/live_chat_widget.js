@@ -53,11 +53,20 @@ const MugenLiveChatWidget = (() => {
   let _elemInputBalas = null;
   let _elemBtnKirim = null;
   let _tabsCtl = null;
+  let _elemReplyPreview = null; // FITUR BARU Reply WhatsApp -- lihat _bangunDomSekali()/_setBalasKe()
 
   let _isOpenPanel = false;
   let _screen = "list"; // "list" | "thread"
   let _nomorAktif = null;
   let _kontakList = [];
+  // FITUR BARU Reply WhatsApp (kutipan pesan, PERMINTAAN Owner, Widget
+  // mengambang SAJA -- lihat keputusan cakupan di pages/live_chat.js).
+  // Diisi _setBalasKe() saat Admin menekan tombol "reply" pada sebuah
+  // bubble: { id, label, teks } -- `id` adalah id live_chat_pesan (dikirim
+  // sebagai balas_ke_pesan_id ke POST /kirim), `label`/`teks` HANYA untuk
+  // tampilan bar pratinjau (lihat _renderReplyPreview()). Direset (null)
+  // tiap pindah kontak (_bukaThread()) maupun setelah kirim sukses.
+  let _balasKe = null;
   // FITUR BARU (PERMINTAAN Owner, SAMA PERSIS pages/live_chat.js): filter
   // tab "Semua"/"Belum Dibaca"/"Penting" -- MURNI client-side.
   let _filterAktif = "semua";
@@ -439,6 +448,15 @@ const MugenLiveChatWidget = (() => {
   // gambar penuh baru diunduh saat diklik (mengganti thumbnail di tempat
   // yang sama, bukan lightbox).
   async function _bungkusGambar(p) {
+    // FITUR BARU Retensi Gambar -- Keterangan Foto Dihapus Otomatis
+    // (PERMINTAAN Owner): gambar yang sudah di-soft-delete (lihat live_
+    // chat_db.py::hapus_gambar_sudah_dibaca()) -- baris TETAP ada (riwayat
+    // percakapan tidak bolong), tapi gambar_filename/data sudah NULL,
+    // jadi JANGAN coba fetch thumbnail (pasti 404) -- tampilkan keterangan
+    // langsung.
+    if (p.gambar_dihapus_otomatis) {
+      return MugenUI.el("div", { class: "live-chat-bubble-img-dihapus" }, "📷 Foto sudah dihapus otomatis");
+    }
     const wrap = MugenUI.el("div", { class: "live-chat-bubble-img-wrap" },
       MugenUI.el("div", { class: "subtitle" }, "Memuat..."));
 
@@ -470,13 +488,93 @@ const MugenLiveChatWidget = (() => {
     return wrap;
   }
 
+  // FITUR BARU Reply WhatsApp (kutipan pesan, PERMINTAAN Owner, Widget
+  // mengambang SAJA): cuplikan tampilan utk kutipan DI DALAM bubble
+  // MAUPUN bar pratinjau "Membalas: ..." di atas kotak ketik -- SATU
+  // fungsi dipakai kedua tempat biar konsisten.
+  function _previewTeksBalasKe(p) {
+    if (p.jenis === "gambar") return p.gambar_dihapus_otomatis ? "📷 Foto sudah dihapus otomatis" : "📷 Gambar";
+    return p.isi_teks || "";
+  }
+
+  function _renderReplyPreview() {
+    if (!_elemReplyPreview) return;
+    _elemReplyPreview.innerHTML = "";
+    if (!_balasKe) {
+      _elemReplyPreview.hidden = true;
+      return;
+    }
+    _elemReplyPreview.hidden = false;
+    const btnClose = MugenUI.el("button", {
+      type: "button", class: "aksi-btn rfc-reply-preview-close", "aria-label": "Batal membalas", html: MugenIcons.close,
+    });
+    btnClose.addEventListener("click", () => _setBalasKe(null));
+    _elemReplyPreview.appendChild(MugenUI.el("div", { class: "rfc-reply-preview-teks" }, [
+      MugenUI.el("span", { class: "rfc-reply-preview-label" }, "Membalas:"),
+      _balasKe.teks || "(pesan kosong)",
+    ]));
+    _elemReplyPreview.appendChild(btnClose);
+  }
+
+  function _setBalasKe(target) {
+    _balasKe = target;
+    _renderReplyPreview();
+  }
+
+  // Klik kutipan DI DALAM bubble -> scroll+sorot pesan aslinya KALAU
+  // sedang tampil di jendela pesan yang dimuat -- TIDAK ADA penanganan
+  // khusus kalau tidak ketemu (DIKONFIRMASI Owner), diamkan saja.
+  function _klikKutipan(targetId) {
+    if (targetId == null || !_elemThread) return;
+    const target = _elemThread.querySelector(`[data-pesan-id="${targetId}"]`);
+    if (!target) return;
+    target.scrollIntoView({ behavior: "smooth", block: "center" });
+    target.classList.remove("live-chat-bubble--highlight");
+    void target.offsetWidth; // paksa reflow supaya animasi bisa diulang walau class sama persis sebelumnya
+    target.classList.add("live-chat-bubble--highlight");
+  }
+
+  function _tombolReply(p) {
+    const btn = MugenUI.el("button", {
+      type: "button", class: "live-chat-bubble-reply-btn", "aria-label": "Balas pesan ini", html: MugenIcons.reply,
+    });
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      _setBalasKe({ id: p.id, teks: _previewTeksBalasKe(p) });
+      if (_elemInputBalas) _elemInputBalas.focus();
+    });
+    return btn;
+  }
+
   async function _bangunBubble(p) {
     const bubble = MugenUI.el("div", {
       class: "live-chat-bubble live-chat-bubble--" + (p.arah === "keluar" ? "keluar" : "masuk"),
     });
+    if (p.id != null) bubble.dataset.pesanId = String(p.id);
+
+    // Kutipan pesan asli DI DALAM bubble ini -- live_chat_db.py::list_
+    // pesan_thread() SUDAH meresolve balas_ke_preview_jenis/_teks/
+    // balas_ke_gambar_dihapus (live kalau pesan aslinya masih di jendela
+    // yang sama, snapshot beku kalau tidak) -- jenis `null` berarti bukan
+    // balasan sama sekali.
+    if (p.balas_ke_preview_jenis) {
+      const isiKutipan = p.balas_ke_preview_jenis === "gambar"
+        ? (p.balas_ke_gambar_dihapus ? "📷 Foto sudah dihapus otomatis" : "📷 Gambar")
+        : (p.balas_ke_preview_teks || "");
+      const quote = MugenUI.el("div", { class: "live-chat-bubble-quote" }, [
+        MugenUI.el("div", { class: "live-chat-bubble-quote-nama" }, "Pesan dibalas"),
+        MugenUI.el("div", {
+          class: "live-chat-bubble-quote-teks" + (isiKutipan ? "" : " live-chat-bubble-quote-teks--kosong"),
+        }, isiKutipan || "(pesan tidak ditemukan)"),
+      ]);
+      quote.addEventListener("click", () => _klikKutipan(p.balas_ke_pesan_id));
+      bubble.appendChild(quote);
+    }
+
     if (p.jenis === "gambar") bubble.appendChild(await _bungkusGambar(p));
     else bubble.appendChild(MugenUI.el("div", { class: "live-chat-bubble-teks" }, p.isi_teks || ""));
     bubble.appendChild(MugenUI.el("div", { class: "live-chat-bubble-waktu" }, _formatWaktu(p.waktu)));
+    if (p.id != null) bubble.appendChild(_tombolReply(p));
     return bubble;
   }
 
@@ -635,6 +733,13 @@ const MugenLiveChatWidget = (() => {
   }
 
   async function _bukaThread(nomor) {
+    // BUGFIX (reply yang sedang di-stage hilang diam-diam): fungsi ini
+    // JUGA dipanggil ulang oleh suntikPesanMasuk() saat pesan baru masuk
+    // KE KONTAK YANG SAMA yang sedang terbuka (lihat pemanggil) -- reset
+    // _balasKe HANYA kalau benar-benar PINDAH kontak, supaya Admin yang
+    // sedang menyusun balasan tidak kehilangan reply yang di-stage cuma
+    // karena pesan baru masuk di tengah-tengah.
+    if (_nomorAktif !== nomor) _setBalasKe(null);
     _nomorAktif = nomor;
     _gantiLayar("thread");
     _elemThread.innerHTML = "";
@@ -657,12 +762,24 @@ const MugenLiveChatWidget = (() => {
     if (!_nomorAktif) return;
     const teks = _elemInputBalas.value.trim();
     if (!teks) return;
+    // FITUR BARU Reply WhatsApp (PERMINTAAN Owner): disimpan di variabel
+    // lokal SEBELUM _setBalasKe(null) di bawah -- dipakai dua kali, kirim
+    // ke backend DAN menyuntik kutipan ke bubble optimis.
+    const balasKeAktif = _balasKe;
     try {
       await MugenUI.withButtonLoading(_elemBtnKirim, () =>
-        MugenApi.post(`/api/live-chat/kirim/${encodeURIComponent(_nomorAktif)}`, { pesan: teks }));
+        MugenApi.post(`/api/live-chat/kirim/${encodeURIComponent(_nomorAktif)}`, {
+          pesan: teks,
+          ...(balasKeAktif ? { balas_ke_pesan_id: balasKeAktif.id } : {}),
+        }));
       _elemInputBalas.value = "";
+      _setBalasKe(null);
       _elemThread.appendChild(await _bangunBubble({
         arah: "keluar", jenis: "teks", isi_teks: teks, waktu: new Date().toISOString(),
+        balas_ke_pesan_id: balasKeAktif ? balasKeAktif.id : null,
+        balas_ke_preview_jenis: balasKeAktif ? "teks" : null,
+        balas_ke_preview_teks: balasKeAktif ? balasKeAktif.teks : null,
+        balas_ke_gambar_dihapus: false,
       }));
       _elemThread.scrollTop = _elemThread.scrollHeight;
       _sinkronIdTerakhir(_nomorAktif);
@@ -755,8 +872,12 @@ const MugenLiveChatWidget = (() => {
     });
     _elemBtnKirim = MugenUI.el("button", { class: "btn-primary rfc-send-btn", type: "button", "aria-label": "Kirim", html: MugenIcons.send });
     _elemBtnKirim.addEventListener("click", () => _kirimBalasan());
+    // FITUR BARU Reply WhatsApp (PERMINTAAN Owner): bar "Membalas: ..."
+    // di antara thread & kotak ketik, tersembunyi default -- lihat
+    // _renderReplyPreview().
+    _elemReplyPreview = MugenUI.el("div", { class: "rfc-reply-preview", hidden: true });
     const formBalas = MugenUI.el("div", { class: "rfc-input-bar" }, [_elemInputBalas, _elemBtnKirim]);
-    _elemThreadWrap = MugenUI.el("div", { class: "rfc-thread-wrap", hidden: true }, [_elemThread, formBalas]);
+    _elemThreadWrap = MugenUI.el("div", { class: "rfc-thread-wrap", hidden: true }, [_elemThread, _elemReplyPreview, formBalas]);
 
     _elemPanel = MugenUI.el("div", { class: "rfc-panel", hidden: true }, [
       header,

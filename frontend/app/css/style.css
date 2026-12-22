@@ -4635,13 +4635,66 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
 }
 .live-chat-kanan { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .live-chat-thread { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
-.live-chat-bubble { max-width: 70%; padding: 8px 12px; border-radius: 14px; font-size: 13.5px; line-height: 1.4; }
+.live-chat-bubble { max-width: 70%; padding: 8px 12px; border-radius: 14px; font-size: 13.5px; line-height: 1.4; position: relative; }
 .live-chat-bubble--masuk { align-self: flex-start; background: var(--bg-input); border-bottom-left-radius: 4px; }
 .live-chat-bubble--keluar {
   align-self: flex-end; background: var(--accent); color: #fff; border-bottom-right-radius: 4px;
 }
 .live-chat-bubble-teks { white-space: pre-wrap; word-break: break-word; }
 .live-chat-bubble-waktu { font-size: 10.5px; opacity: 0.7; margin-top: 4px; text-align: right; }
+
+/* FITUR BARU Reply WhatsApp -- kutipan pesan dua arah (PERMINTAAN Owner,
+   Widget Live Chat mengambang SAJA -- lihat live_chat_widget.js). Tombol
+   "reply" ditaruh MENGAMBANG di pojok bubble (bukan elemen row baru) --
+   `.live-chat-bubble` dipakai BERSAMA pages/live_chat.js (halaman penuh,
+   TIDAK ikut diubah sama sekali, lihat keputusan cakupan), jadi struktur/
+   align-self bubble LAMA sengaja TIDAK disentuh -- cuma `position:relative`
+   ditambah di atas supaya tombol ini (anak elemen bubble, HANYA disisipkan
+   widget) bisa mengambang pas di pojoknya tanpa pengaruh apa pun ke
+   halaman Live Chat penuh (yang tidak pernah menyisipkan tombol ini). */
+.live-chat-bubble-reply-btn {
+  position: absolute; top: -10px; width: 26px; height: 26px; min-width: 26px; border-radius: 50%; border: none;
+  background: var(--bg-input); color: var(--text); box-shadow: var(--shadow-elevated);
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; flex-shrink: 0; opacity: 0; transition: opacity 120ms ease; padding: 0;
+}
+.live-chat-bubble--masuk .live-chat-bubble-reply-btn { right: -10px; }
+.live-chat-bubble--keluar .live-chat-bubble-reply-btn { left: -10px; }
+.live-chat-bubble-reply-btn svg { width: 14px; height: 14px; }
+.live-chat-bubble:hover .live-chat-bubble-reply-btn,
+.live-chat-bubble-reply-btn:focus-visible { opacity: 1; }
+@media (hover: none) {
+  /* Perangkat sentuh tidak punya hover sungguhan -- tombol tetap agak
+     terlihat (redup) supaya tetap bisa ditekan ("tap") tanpa trik lain. */
+  .live-chat-bubble-reply-btn { opacity: 0.55; }
+}
+/* Kutipan pesan asli DI DALAM bubble balasan (balas_ke_preview_*/balas_ke_
+   fallback_* dari list_pesan_thread(), lihat live_chat_db.py). */
+.live-chat-bubble-quote {
+  border-left: 3px solid var(--accent); background: rgba(0, 0, 0, 0.06); border-radius: 6px;
+  padding: 4px 8px; margin-bottom: 6px; cursor: pointer; max-width: 100%; overflow: hidden;
+}
+.live-chat-bubble--keluar .live-chat-bubble-quote { background: rgba(255, 255, 255, 0.18); border-left-color: #fff; }
+.live-chat-bubble-quote-nama { font-size: 11.5px; font-weight: 600; opacity: 0.85; }
+.live-chat-bubble-quote-teks {
+  font-size: 12px; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-style: normal;
+}
+.live-chat-bubble-quote-teks--kosong { font-style: italic; }
+/* Highlight singkat saat kutipan diklik DAN pesan aslinya ketemu di
+   jendela pesan yang sedang dimuat (tidak ada penanganan khusus kalau
+   tidak ketemu, PERMINTAAN Owner). */
+@keyframes live-chat-highlight-pulse {
+  from { box-shadow: 0 0 0 2px var(--accent); }
+  to { box-shadow: 0 0 0 2px transparent; }
+}
+.live-chat-bubble--highlight { animation: live-chat-highlight-pulse 1100ms ease-out; }
+/* Placeholder gambar yang sudah dihapus otomatis (retensi harian, PERMINTAAN
+   Owner: "berikan keterangan foto dihapus otomatis") -- dipakai baik di
+   bubble gambar itu sendiri (gambar_dihapus_otomatis) maupun di kutipannya
+   (balas_ke_gambar_dihapus). */
+.live-chat-bubble-img-dihapus {
+  font-style: italic; opacity: 0.75; font-size: 12.5px; padding: 4px 2px; display: flex; align-items: center; gap: 6px;
+}
 .live-chat-bubble-img-wrap {
   min-width: 120px; min-height: 80px; display: flex; align-items: center; justify-content: center;
   position: relative; /* FITUR BARU Dukungan Gambar Masuk: tombol download di tengah, lihat .live-chat-img-download-btn */
@@ -4767,6 +4820,21 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
 .rfc-thread-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .rfc-thread-wrap[hidden] { display: none; }
 .rfc-thread { overscroll-behavior: contain; }
+/* FITUR BARU Reply WhatsApp (PERMINTAAN Owner, Widget mengambang SAJA):
+   bar "Membalas: ..." muncul di atas kotak ketik saat Admin menekan
+   tombol reply pada sebuah bubble -- lihat live_chat_widget.js. */
+.rfc-reply-preview {
+  flex: none; display: flex; align-items: center; gap: 8px;
+  padding: 6px 12px; border-top: 1px solid var(--border); background: var(--bg-input);
+  font-size: 12.5px;
+}
+.rfc-reply-preview-teks {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  border-left: 3px solid var(--accent); padding-left: 8px;
+}
+.rfc-reply-preview-label { font-weight: 600; opacity: 0.85; margin-right: 4px; }
+.rfc-reply-preview-close { flex: none; width: 26px; height: 26px; min-width: 0; padding: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+.rfc-reply-preview-close svg { width: 14px; height: 14px; }
 .rfc-input-bar {
   flex: none;
   display: flex;
