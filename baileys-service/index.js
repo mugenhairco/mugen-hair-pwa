@@ -102,19 +102,33 @@ function _lepasRemapDevice(tenantId) {
 }
 
 // BUGFIX (dibuktikan lewat uji coba nyata branch diagnostik claude/diag-
-// gowa-test): payload webhook GOWA ternyata TERBALIK dari asumsi awal --
-// field top-level `device_id` berisi JID WhatsApp NYATA device itu (mis.
-// "6282371348008@s.whatsapp.net"), BUKAN device_id yang kita set sendiri.
-// Device_id kita ("tenant_<tenantId>") justru ada di field `session_id`.
+// gowa-test, waktu itu): payload webhook GOWA SEMPAT terbalik dari asumsi
+// awal -- field top-level `device_id` berisi JID WhatsApp NYATA device itu,
+// device_id yang kita set sendiri ("tenant_<tenantId>") justru ada di
+// field `session_id`.
 //
-// REVISI (Solusi B, lihat catatan `_deviceIdTenant` di atas): setelah
-// device_id di-remap pasca-restart, `session_id` webhook berisi ID GOWA
-// yang BARU (JID asli), bukan lagi "tenant_<id>" -- cek pemetaan balik
-// dulu SEBELUM fallback ke pola "tenant_" lama (yang tetap berlaku untuk
-// device yang baru connect/belum pernah di-remap).
+// BUGFIX LANJUTAN (laporan Owner, produksi nyata: pesan masuk SEMUA
+// tersimpan di "tenant 0" alih-alih tenant yang benar, persis setelah
+// pencarian ulang device pasca-restart akhirnya berhasil -- lihat PR GET
+// /devices results.data): image dasar `:latest` naik versi LAGI --
+// payload webhook SEKARANG malah kembali ke penamaan "wajar": `device_id`
+// = device_id custom kita (`tenant_<id>`, atau JID kalau sudah di-remap),
+// field `session_id` SUDAH TIDAK ADA SAMA SEKALI (dikonfirmasi lewat
+// docs/webhook-payload.md proyek GOWA) -- device JID sendiri sekarang
+// field TERPISAH `device_jid`. Akibatnya `body.session_id` SELALU
+// undefined -> `Number("")` == 0 (bukan NaN, gotcha JS) -> SEMUA pesan
+// masuk/keluar lolos sebagai tenant_id=0 (bukan error keras, makanya
+// tidak pernah ketahuan lewat log error -- tersimpan diam-diam ke tenant
+// yang tidak pernah ada). Diperbaiki DUA arah: pakai `body.device_id`
+// (bukan `session_id` lagi), DAN fungsi ini sekarang menolak string
+// kosong/undefined secara eksplisit (return null) alih-alih diam-diam
+// jadi 0 -- supaya kalau field ini berubah nama LAGI di masa depan,
+// gagalnya jelas ("pesan tidak diproses sama sekali", mudah ketahuan)
+// bukan nyasar ke tenant_id palsu lagi.
 function _tenantIdDariSessionId(sessionId) {
   if (_tenantDeviceId.has(sessionId)) return _tenantDeviceId.get(sessionId);
-  const n = Number((sessionId || "").replace(/^tenant_/, ""));
+  if (!sessionId) return null;
+  const n = Number(sessionId.replace(/^tenant_/, ""));
   return Number.isFinite(n) ? n : null;
 }
 
@@ -369,7 +383,10 @@ app.post("/webhook/gowa", express.raw({ type: "*/*", limit: "20mb" }), async (re
   }
   res.json({ ok: true }); // balas cepat, proses async di bawah
 
-  const tenantId = _tenantIdDariSessionId(body.session_id);
+  // BUGFIX: field ini BERNAMA `device_id` di payload webhook GOWA versi
+  // sekarang (BUKAN `session_id` lagi) -- lihat komentar panjang di
+  // _tenantIdDariSessionId() di atas.
+  const tenantId = _tenantIdDariSessionId(body.device_id);
   if (tenantId === null) return;
 
   if (body.event === "device.logged_out") {
