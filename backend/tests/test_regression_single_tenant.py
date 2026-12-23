@@ -33,9 +33,14 @@ def test_alur_lengkap_satu_tenant(single_tenant):
     assert r.status_code == 200, r.text
     service_id = r.json()["id"]
 
-    r = client.put("/api/pengaturan/komisi", json={
-        "persentase_komisi": 40, "maksimal_hari_libur_bonus_customer": 4,
-        "potongan_bonus_customer_persen": 25,
+    r = client.put("/api/pengaturan/komisi", json={"persentase_komisi": 40}, headers=headers)
+    assert r.status_code == 200, r.text
+
+    # REVISI: maksimal_hari_libur_bonus_customer/potongan_bonus_customer_persen
+    # dipindah ke endpoint terpisah (izin_setting_bonus_service), lihat
+    # routers/pengaturan.py::BONUS_SERVICE_LIBUR_KEYS.
+    r = client.put("/api/pengaturan/bonus-service-libur", json={
+        "maksimal_hari_libur_bonus_customer": 4, "potongan_bonus_customer_persen": 25,
     }, headers=headers)
     assert r.status_code == 200, r.text
 

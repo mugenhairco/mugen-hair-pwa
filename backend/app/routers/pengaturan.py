@@ -76,10 +76,14 @@ def _cek_bukan_owner_terakhir(target: dict):
 # /service di bawah dan hitung_komisi_service di database.py). Nilai lama
 # setting ini TETAP tersimpan di tabel settings (tidak dihapus), hanya
 # tidak lagi dipakai/diedit lewat sini.
-KOMISI_KEYS = [
-    "persentase_komisi",
-    "maksimal_hari_libur_bonus_customer", "potongan_bonus_customer_persen",
-]
+# REVISI (PERMINTAAN Owner): maksimal_hari_libur_bonus_customer/
+# potongan_bonus_customer_persen DIPINDAH ke endpoint /bonus-service-libur
+# di bawah (digerbang izin_setting_bonus_service, bukan izin_setting_komisi
+# lagi) -- form-nya dipindah ke tab "Bonus Service" di frontend, konsisten
+# dengan Target Bonus Service/tier yang sebelumnya juga dipindah dari sini
+# ke tab itu. Nilai lama tetap tersimpan persis sama di tabel settings
+# (key-nya TIDAK berubah), hanya jalur API+izinnya yang beda sekarang.
+KOMISI_KEYS = ["persentase_komisi"]
 
 
 # ================= IDENTITAS BARBERSHOP =================
@@ -213,8 +217,6 @@ def ambil_favicon(v: str | None = None, tenant_id: int = Depends(resolve_tenant_
 
 class KomisiBody(BaseModel):
     persentase_komisi: float
-    maksimal_hari_libur_bonus_customer: float
-    potongan_bonus_customer_persen: float
 
 
 @router.get("/komisi")
@@ -403,6 +405,39 @@ def hapus_bonus_tier(target: int, user: dict = Depends(require_permission("izin_
         return pengaturan_bonus.hapus_tier(target, tenant_id=user["tenant_id"])
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
+
+
+# ================= LIBUR MAKSIMAL BONUS CUSTOMER (dipindah dari /komisi) =================
+# PERMINTAAN Owner: maksimal_hari_libur_bonus_customer/
+# potongan_bonus_customer_persen dipindah dari /komisi (izin_setting_komisi)
+# ke sini (izin_setting_bonus_service) -- form-nya di frontend juga dipindah
+# dari tab "Komisi" ke tab "Bonus Service", jadi izinnya ikut disamakan
+# supaya staff yang cuma dikasih izin tab Bonus Service tetap bisa mengatur
+# field ini. Key setting-nya TIDAK berubah (lihat KOMISI_KEYS di atas),
+# hanya jalur API+izinnya yang pindah.
+BONUS_SERVICE_LIBUR_KEYS = ["maksimal_hari_libur_bonus_customer", "potongan_bonus_customer_persen"]
+
+
+class BonusServiceLiburBody(BaseModel):
+    maksimal_hari_libur_bonus_customer: float
+    potongan_bonus_customer_persen: float
+
+
+@router.get("/bonus-service-libur")
+def ambil_bonus_service_libur(user: dict = Depends(require_permission("izin_setting_bonus_service"))):
+    semua = db.get_all_settings(tenant_id=user["tenant_id"])
+    return {k: semua.get(k) for k in BONUS_SERVICE_LIBUR_KEYS}
+
+
+@router.put("/bonus-service-libur")
+def simpan_bonus_service_libur(body: BonusServiceLiburBody, user: dict = Depends(require_permission("izin_setting_bonus_service"))):
+    data = body.model_dump()
+    for k, v in data.items():
+        if v < 0:
+            raise HTTPException(status_code=422, detail=f"{k} tidak boleh negatif.")
+    db.set_settings_bulk(data, tenant_id=user["tenant_id"])
+    semua = db.get_all_settings(tenant_id=user["tenant_id"])
+    return {k: semua.get(k) for k in BONUS_SERVICE_LIBUR_KEYS}
 
 
 # ================= REVISI: SETTING BONUS SERVICE & SETTING UANG HARIAN =================
