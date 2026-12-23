@@ -364,12 +364,14 @@ const PagePengaturan = (() => {
     // sekarang bertingkat (banyak tier, dikelola terpisah lewat
     // /api/pengaturan/bonus-tiers) -- bukan lagi satu target/nominal saja.
     // ================= TAB: KOMISI =================
-    // REVISI Struktur Setting: disederhanakan -- HANYA persentase komisi +
-    // aturan potongan Bonus Customer akibat libur berlebih. Potongan Modal
-    // Chemical DIHAPUS dari sini (digantikan Harga Modal per-service di tab
-    // Layanan). Target Bonus Service (tier bertingkat) DIPINDAH ke tab
-    // Bonus Service (lihat renderBonusService di bawah) -- tab ini sekarang
-    // murni tiga angka global.
+    // REVISI Struktur Setting: disederhanakan -- HANYA persentase komisi.
+    // Potongan Modal Chemical DIHAPUS dari sini (digantikan Harga Modal
+    // per-service di tab Layanan). Target Bonus Service (tier bertingkat)
+    // DIPINDAH ke tab Bonus Service (lihat renderBonusService di bawah),
+    // begitu juga Maksimal Hari Libur/Potongan Bonus Customer (PERMINTAAN
+    // Owner, lihat renderBonusService -- izinnya ikut dipindah ke
+    // izin_setting_bonus_service, endpoint baru /bonus-service-libur) --
+    // tab ini sekarang murni satu angka global.
     async function renderKomisi(opts = {}) {
       const card = MugenUI.el("div", { class: "card" });
       body.appendChild(card);
@@ -402,8 +404,6 @@ const PagePengaturan = (() => {
       };
 
       const inPersen = field("Persentase Komisi", "persentase_komisi", "%");
-      const inMaksLiburBonus = field("Maksimal Hari Libur (utk Bonus Customer)", "maksimal_hari_libur_bonus_customer", "hari/bulan");
-      const inPotonganBonus = field("Potongan Bonus jika Libur Melebihi Batas", "potongan_bonus_customer_persen", "%");
 
       const btnSimpan = MugenUI.el("button", { class: "btn-primary" }, "Simpan Pengaturan");
       const formError = MugenUI.el("div", { class: "login-error" });
@@ -417,8 +417,6 @@ const PagePengaturan = (() => {
         // bukan diam-diam tersimpan sebagai 0.
         const body2 = {
           persentase_komisi: MugenUI.bacaAngkaWajib(inPersen),
-          maksimal_hari_libur_bonus_customer: MugenUI.bacaAngkaWajib(inMaksLiburBonus),
-          potongan_bonus_customer_persen: MugenUI.bacaAngkaWajib(inPotonganBonus),
         };
         for (const [k, v] of Object.entries(body2)) {
           if (v === null) { formError.textContent = `Nilai untuk "${k}" wajib diisi.`; return; }
@@ -572,6 +570,68 @@ const PagePengaturan = (() => {
       });
 
       loadTiers(opts);
+
+      // PERMINTAAN Owner: "Maksimal Hari Libur (utk Bonus Customer)" +
+      // "Potongan Bonus jika Libur Melebihi Batas" DIPINDAH ke sini dari tab
+      // Komisi -- endpoint+izinnya juga ikut pindah (izin_setting_bonus_service,
+      // lihat routers/pengaturan.py::BONUS_SERVICE_LIBUR_KEYS), konsisten
+      // dengan Target Bonus Service/tier di atas yang sebelumnya juga
+      // dipindah dari tab Komisi ke sini.
+      const liburCard = MugenUI.el("div", { class: "card" });
+      body.appendChild(liburCard);
+      liburCard.appendChild(MugenUI.el("h2", {}, "Potongan Bonus Customer akibat Libur"));
+      liburCard.appendChild(MugenUI.el("div", { class: "subtitle" },
+        "Bonus Customer (tier di atas) dipotong kalau barber libur melebihi batas hari yang diizinkan dalam sebulan."));
+
+      let sLibur;
+      const cachedLibur = opts.bisaDariCache && !MugenState.halamanPerluRefresh("pengaturan")
+        ? _ambilDariCache("bonus_service_libur", MugenState.getUser().id)
+        : null;
+      if (cachedLibur) {
+        sLibur = cachedLibur;
+      } else {
+        try {
+          sLibur = await MugenApi.get("/api/pengaturan/bonus-service-libur");
+          _simpanKeCache("bonus_service_libur", MugenState.getUser().id, sLibur);
+        } catch (e) {
+          liburCard.appendChild(MugenUI.errorState(e.message));
+          sLibur = null;
+        }
+      }
+
+      if (sLibur) {
+        const fieldLibur = (label, key, satuan) => {
+          const input = MugenUI.el("input", { type: "number", min: "0", step: "any", placeholder: "—", value: MugenUI.nilaiTampilAngka(sLibur[key]) });
+          liburCard.appendChild(MugenUI.el("label", {}, `${label}${satuan ? ` (${satuan})` : ""}`));
+          liburCard.appendChild(input);
+          return input;
+        };
+        const inMaksLiburBonus = fieldLibur("Maksimal Hari Libur (utk Bonus Customer)", "maksimal_hari_libur_bonus_customer", "hari/bulan");
+        const inPotonganBonus = fieldLibur("Potongan Bonus jika Libur Melebihi Batas", "potongan_bonus_customer_persen", "%");
+
+        const btnSimpanLibur = MugenUI.el("button", { class: "btn-primary" }, "Simpan Pengaturan");
+        const formErrorLibur = MugenUI.el("div", { class: "login-error" });
+        liburCard.appendChild(formErrorLibur);
+        liburCard.appendChild(MugenUI.el("div", { style: "margin-top:12px;" }, btnSimpanLibur));
+
+        btnSimpanLibur.addEventListener("click", async () => {
+          formErrorLibur.textContent = "";
+          const bodyLibur = {
+            maksimal_hari_libur_bonus_customer: MugenUI.bacaAngkaWajib(inMaksLiburBonus),
+            potongan_bonus_customer_persen: MugenUI.bacaAngkaWajib(inPotonganBonus),
+          };
+          for (const [k, v] of Object.entries(bodyLibur)) {
+            if (v === null) { formErrorLibur.textContent = `Nilai untuk "${k}" wajib diisi.`; return; }
+            if (v < 0) { formErrorLibur.textContent = `Nilai untuk "${k}" tidak valid (harus angka >= 0).`; return; }
+          }
+          try {
+            await MugenUI.withButtonLoading(btnSimpanLibur, () => MugenApi.put("/api/pengaturan/bonus-service-libur", bodyLibur));
+            MugenUI.toast("Pengaturan disimpan.", "success");
+          } catch (e) {
+            formErrorLibur.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message;
+          }
+        });
+      }
     }
 
     // ================= TAB: UANG HARIAN =================
