@@ -1256,12 +1256,35 @@ const PageRekap = (() => {
                         // biasa kalau baris hasilnya tidak cocok filter
                         // Bulan/Tahun/Barber yang sedang aktif (mis.
                         // tanggalnya dikoreksi pindah ke bulan lain).
+                        //
+                        // BUGFIX "user dialihkan ke tanggal/bulan terbaru
+                        // (filter lama) sehabis Koreksi, bukan ke tanggal
+                        // yang baru dikoreksi" (keluhan Owner): sebelum ini,
+                        // fallback ke load() memakai selBulan/selTahun/
+                        // selBarber APA ADANYA (filter lama yang sedang
+                        // dilihat) -- kalau tanggal dikoreksi pindah ke
+                        // bulan/tahun lain (atau barber-nya ikut diganti di
+                        // modal), baris hasil koreksi jadi tidak kelihatan
+                        // sama sekali di filter lama itu, padahal baru saja
+                        // disimpan. Sekarang filter diikutkan ke baris hasil
+                        // Koreksi DULU (kalau tahun targetnya memang ada di
+                        // opsi dropdown -- lihat batas filterBar(): tahun ini
+                        // -2 s.d. +1) sebelum load() dipanggil, supaya baris
+                        // yang baru dikoreksi itu yang langsung terlihat.
                         onSelesai: (barisRekap) => {
                           if (barisRekap) {
                             suntikBarisTransaksi(barisRekap);
                             if (!MugenState.halamanPerluRefresh("rekap_transaksi")) {
                               renderDenganData(_cacheTerakhir["transaksi"].data);
                               return;
+                            }
+                            const [tahunBaris, bulanBaris] = String(barisRekap.tanggal || "").split("-").map(Number);
+                            if (tahunBaris && [...selTahun.options].some((o) => Number(o.value) === tahunBaris)) {
+                              selTahun.value = String(tahunBaris);
+                            }
+                            if (bulanBaris) selBulan.value = String(bulanBaris);
+                            if (selBarber && selBarber.value && Number(selBarber.value) !== barisRekap.barber_id) {
+                              selBarber.value = "";
                             }
                           }
                           load();
