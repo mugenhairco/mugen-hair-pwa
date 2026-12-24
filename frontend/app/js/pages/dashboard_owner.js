@@ -67,44 +67,6 @@ const PageDashboardOwner = (() => {
     }
   }
 
-  // REDESIGN Dashboard Owner (REVISI -- Owner konfirmasi gambar referensi
-  // MEMANG ada ilustrasi kursi barber, jadi DITAMBAHKAN kembali, beda dari
-  // keputusan awal yang mengikuti larangan tertulis di spesifikasi):
-  // ilustrasi dekoratif kursi barber + latar lingkaran ungu lembut, persis
-  // posisi di gambar referensi (pojok kanan atas kartu "Nilai Service").
-  // Inline SVG (konsisten dengan filosofi app ini -- lihat icons.js, TIDAK
-  // ada aset gambar eksternal), MURNI dekoratif (aria-hidden), tidak
-  // mengubah data/fungsi apa pun -- lihat .dof-hero-ilustrasi di style.css
-  // untuk posisi & ukurannya.
-  const ILUSTRASI_KURSI_BARBER = `
-    <svg viewBox="0 0 160 160" aria-hidden="true" focusable="false">
-      <defs>
-        <radialGradient id="dofKursiBg" cx="55%" cy="38%" r="60%">
-          <stop offset="0%" stop-color="#A78BFA" stop-opacity="0.45"/>
-          <stop offset="100%" stop-color="#A78BFA" stop-opacity="0"/>
-        </radialGradient>
-      </defs>
-      <circle cx="88" cy="68" r="68" fill="url(#dofKursiBg)"/>
-      <ellipse cx="78" cy="142" rx="34" ry="6" fill="#1E1B4B" opacity="0.16"/>
-      <g stroke="#334155" stroke-width="7" stroke-linecap="round">
-        <path d="M78 97 l0 39"/>
-        <path d="M78 136 l-26 10"/>
-        <path d="M78 136 l26 10"/>
-        <path d="M78 136 l0 12"/>
-        <path d="M78 136 l-18 11"/>
-        <path d="M78 136 l18 11"/>
-      </g>
-      <rect x="48" y="80" width="62" height="19" rx="9" fill="#4C3FBD"/>
-      <rect x="36" y="74" width="16" height="12" rx="5" fill="#6D28D9"/>
-      <rect x="106" y="74" width="16" height="12" rx="5" fill="#6D28D9"/>
-      <rect x="94" y="94" width="20" height="8" rx="4" fill="#475569"/>
-      <g transform="rotate(-9 56 56)">
-        <rect x="42" y="20" width="28" height="74" rx="12" fill="#312E81"/>
-        <rect x="46" y="12" width="20" height="18" rx="8" fill="#4338CA"/>
-      </g>
-    </svg>
-  `;
-
   async function render(root) {
     // AUDIT Hak Akses Menu (permintaan Owner): "Tidak Ada Akses" ke menu
     // Dashboard -- tampilkan HANYA pesan kosong, tidak fetch/tampilkan
@@ -173,7 +135,6 @@ const PageDashboardOwner = (() => {
     function heroNilaiService(nilai) {
       if (nilai === null || nilai === undefined) return null;
       return MugenUI.el("div", { class: "dof-hero" }, [
-        MugenUI.el("div", { class: "dof-hero-ilustrasi", html: ILUSTRASI_KURSI_BARBER }),
         MugenUI.el("div", { class: "dof-hero-head" }, [
           MugenUI.el("span", { class: "card-collapse-icon icon-chip--purple2", html: MugenIcons.service }),
           MugenUI.el("span", { class: "dof-hero-label" }, "Nilai Service"),
