@@ -177,12 +177,17 @@ const PageSuperadmin = (() => {
     }
 
     function pilih(key) {
-      if (key !== active) {
+      // BUGFIX LAZY LOADING: `reselect` (klik ULANG kelompok yang sedang
+      // aktif) dipakai pemanggil sebagai mekanisme "refresh" -- lihat
+      // muatKelompok() di render(). onChange SELALU dipanggil (bukan hanya
+      // saat key berubah) supaya refresh ini berfungsi.
+      const reselect = key === active;
+      if (!reselect) {
         active = key;
         for (const k in itemEls) itemEls[k].classList.toggle("sa-nav-item--active", k === key);
         mobileLabel.textContent = groups.find((g) => g.key === key).label;
-        onChange(key);
       }
+      onChange(key, { reselect });
       tutupDrawer();
     }
 
@@ -324,13 +329,88 @@ const PageSuperadmin = (() => {
       { key: "sales", label: "Sales & Referral", icon: MugenIcons.tag },
       { key: "audit", label: "Audit Log", icon: MugenIcons.pekerjaan },
     ];
-    const saNav = buatSaSidebarNav(SA_GROUPS, (key) => {
+
+    // BUGFIX PERFORMA (LAZY LOADING, bagian 2/3 restrukturisasi Super
+    // Admin -- PERMINTAAN Owner): SEBELUMNYA 19 loadXxx() dipanggil
+    // berurutan (await satu-satu) di akhir render() ini, SEMUANYA fetch
+    // sebelum kelompok mana pun sempat dibuka Super Admin. Sekarang data
+    // tiap kelompok HANYA diambil saat kelompok itu PERTAMA KALI dibuka --
+    // "dashboard" (kelompok default begitu halaman ini dibuka) TETAP
+    // dimuat segera di akhir render() (lihat pemanggilan muatKelompok()
+    // paling bawah), 7 kelompok lain lazy lewat onChange() sidebar.
+    //
+    // _kelompokDimuat HANYA menandai kelompok yang dibuka lewat SIDEBAR --
+    // banyak tempat lain di file ini (di luar fungsi ini) memanggil
+    // loadXxx() LANGSUNG setelah sebuah aksi (mis. buat tenant baru -> ikut
+    // memanggil loadAuditLog() supaya baris baru langsung kelihatan) --
+    // panggilan LANGSUNG itu SENGAJA TIDAK diubah (tetap selalu fetch
+    // ulang, itu memang tujuannya -- refresh setelah mutasi) dan TIDAK
+    // ikut menandai _kelompokDimuat di sini. Konsekuensinya: kalau user
+    // lalu membuka kelompok itu lewat sidebar, bisa saja fetch ulang sekali
+    // lagi padahal datanya baru saja segar -- pemborosan satu request yang
+    // KECIL & TIDAK BERBAHAYA, dipilih sengaja demi kesederhanaan ketimbang
+    // melacak "fresh-ness" lintas kedua jalur itu.
+    const _kelompokDimuat = new Set();
+    // loadTenantList() dipakai DUA kelompok sekaligus (Dashboard -- lewat
+    // renderDashboardSummary() yang dipanggilnya sendiri -- dan Manajemen
+    // Tenant -- tabel lengkap) -- dibungkus idempoten di sini supaya kalau
+    // salah satu kelompok sudah memicunya, kelompok satunya tidak fetch
+    // ulang. (Pemanggilan LANGSUNG loadTenantList() di tempat lain, SETELAH
+    // mutasi, TETAP tidak lewat sini -- sama seperti catatan di atas.)
+    let _tenantListPromise = null;
+    function _pastikanTenantListDimuat() {
+      if (!_tenantListPromise) _tenantListPromise = loadTenantList();
+      return _tenantListPromise;
+    }
+
+    async function muatKelompok(key) {
+      if (_kelompokDimuat.has(key)) return;
+      _kelompokDimuat.add(key);
+      if (key === "dashboard") {
+        await _pastikanTenantListDimuat();
+      } else if (key === "tenant") {
+        await _pastikanTenantListDimuat();
+        await loadSubsConfig();
+      } else if (key === "paket") {
+        await loadBillingPackages();
+        await loadBillingFeatures();
+        await loadBillingInvoices();
+      } else if (key === "keuangan") {
+        await loadTransaksi();
+        await muatSettlement();
+      } else if (key === "pgw") {
+        await loadBillingGatewayConfig();
+        await loadPaymentGatewayConfig();
+        await loadSnapAdvanceConfig();
+      } else if (key === "website") {
+        await loadLandingFaq();
+        await loadLandingContact();
+        await loadLandingFooter();
+      } else if (key === "sales") {
+        await loadKodeReferral();
+        await loadTenantOptionsLifetime();
+        await loadLifetimePaketOptions();
+        await loadLifetimeChannelOptions();
+        await loadLifetimeList();
+        await loadSalesKomisi();
+      } else if (key === "audit") {
+        await loadAuditLog();
+      }
+    }
+
+    const saNav = buatSaSidebarNav(SA_GROUPS, (key, { reselect } = {}) => {
       for (const k in panelByKey) panelByKey[k].style.display = k === key ? "" : "none";
       // Indikator sub-tab "Keuangan" dihitung dari offsetWidth/offsetLeft --
       // 0 kalau parent-nya masih display:none saat pertama dirender (lihat
       // MugenUI.tabs()), jadi WAJIB dihitung ulang tepat saat panel ini
       // baru terlihat.
       if (key === "keuangan") requestAnimationFrame(trxSubTabsCtl.moveIndicator);
+      // BUGFIX PERFORMA (LAZY LOADING, bagian 2/3 restrukturisasi Super
+      // Admin): `reselect` (klik ulang kelompok yang sedang aktif) jadi
+      // mekanisme "refresh manual" -- buang flag "sudah dimuat" kelompok
+      // ini supaya muatKelompok() di bawah mengambil data baru lagi.
+      if (reselect) _kelompokDimuat.delete(key);
+      muatKelompok(key);
     });
     root.appendChild(saNav.shell);
     saNav.content.appendChild(tabDashboard);
@@ -2967,26 +3047,10 @@ const PageSuperadmin = (() => {
       }, { skeleton: { kind: "table", cols: 7, rows: 3 } });
     }
 
-    await loadTenantList();
-    await loadSubsConfig();
-    await loadBillingPackages();
-    await loadBillingFeatures();
-    await loadBillingInvoices();
-    await loadBillingGatewayConfig();
-    await loadLandingFaq();
-    await loadLandingContact();
-    await loadLandingFooter();
-    await loadPaymentGatewayConfig();
-    await loadSnapAdvanceConfig();
-    await loadTransaksi();
-    await muatSettlement();
-    await loadKodeReferral();
-    await loadTenantOptionsLifetime();
-    await loadLifetimePaketOptions();
-    await loadLifetimeChannelOptions();
-    await loadLifetimeList();
-    await loadSalesKomisi();
-    await loadAuditLog();
+    // BUGFIX PERFORMA (LAZY LOADING): HANYA kelompok default ("dashboard")
+    // yang dimuat segera di sini -- 7 kelompok lain menyusul lazy begitu
+    // dibuka lewat sidebar (lihat muatKelompok()/onChange sidebar di atas).
+    await muatKelompok("dashboard");
   }
 
   return { render };
