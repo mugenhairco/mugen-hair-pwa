@@ -4927,11 +4927,6 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
 }
 .sa-drawer-backdrop--show { opacity: 1; pointer-events: auto; }
 
-/* Tabel yang ikut kartu Super Admin (MugenUI.buildTable()) dibungkus
-   `.sa-table-scroll` oleh superadmin.js supaya aman di layar sempit --
-   overflow-x murni (tidak menyentuh buildTable()/.data-table sendiri). */
-.sa-table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-
 @media (max-width: 860px) {
   .sa-shell { display: block; }
   .sa-mobile-bar { display: block; }

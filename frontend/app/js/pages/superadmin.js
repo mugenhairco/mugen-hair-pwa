@@ -472,13 +472,18 @@ const PageSuperadmin = (() => {
     // baru sama sekali, lihat catatan restrukturisasi di atas).
     // ---------------------------------------------------------------
     dashboardSummaryCard.appendChild(MugenUI.el("h2", {}, "Ringkasan Sistem"));
-    const dashboardSummaryBody = MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;gap:16px;margin-top:12px;" });
+    // POLISH VISUAL (bagian 3/3 restrukturisasi Super Admin): pola
+    // ".sp-stats"/".sp-stat-tile" yang sudah dipakai dashboard Owner
+    // (dashboard_owner.js) -- REUSE CSS yang sudah ada (style.css:
+    // ~1100-1133), bukan grid flex polos "row" lama.
+    const dashboardSummaryBody = MugenUI.el("div", { class: "sp-stats", style: "margin-top:12px;" });
     dashboardSummaryCard.appendChild(dashboardSummaryBody);
 
-    function statTile(label, value) {
-      return MugenUI.el("div", { class: "card", style: "flex:1;min-width:160px;text-align:center;padding:16px;" }, [
-        MugenUI.el("div", { style: "font-size:1.6rem;font-weight:700;" }, String(value)),
-        MugenUI.el("div", { class: "subtitle" }, label),
+    function statTile(label, value, sub, warna) {
+      return MugenUI.el("div", { class: `sp-stat-tile card--${warna}` }, [
+        MugenUI.el("div", { class: "sp-stat-label" }, label),
+        MugenUI.el("div", { class: "sp-stat-value" }, String(value)),
+        ...(sub ? [MugenUI.el("div", { class: "sp-stat-sub" }, sub)] : []),
       ]);
     }
 
@@ -488,10 +493,11 @@ const PageSuperadmin = (() => {
       const tokoAktif = tenantList.filter((t) => t.status === "aktif").length;
       const totalOwner = tenantList.reduce((n, t) => n + (t.jumlah_owner || 0), 0);
       const totalUser = tenantList.reduce((n, t) => n + (t.jumlah_user || 0), 0);
-      dashboardSummaryBody.appendChild(statTile("Total Toko", totalToko));
-      dashboardSummaryBody.appendChild(statTile("Toko Aktif", tokoAktif));
-      dashboardSummaryBody.appendChild(statTile("Total Owner", totalOwner));
-      dashboardSummaryBody.appendChild(statTile("Total User", totalUser));
+      dashboardSummaryBody.appendChild(statTile("Total Toko", totalToko, null, "blue"));
+      dashboardSummaryBody.appendChild(statTile("Toko Aktif", tokoAktif,
+        totalToko ? `${Math.round((tokoAktif / totalToko) * 100)}% dari total` : null, "green"));
+      dashboardSummaryBody.appendChild(statTile("Total Owner", totalOwner, null, "orange"));
+      dashboardSummaryBody.appendChild(statTile("Total User", totalUser, null, "purple"));
     }
 
     // ---------------------------------------------------------------
