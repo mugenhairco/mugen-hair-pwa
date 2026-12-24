@@ -169,6 +169,11 @@ const MugenIcons = (() => {
     arrowLeft: `<svg ${S}><path d="M19 12H5"/><path d="m11 18-6-6 6-6"/></svg>`,
     minimize: `<svg ${S}><path d="M5 12h14"/></svg>`,
     send: `<svg ${S}><path d="m3 11 18-8-8 18-2-8z"/><path d="M12 13 21 3"/></svg>`,
+
+    // RESTRUKTURISASI Super Admin: ikon globe utk grup navigasi "Website"
+    // (FAQ/Kontak/Footer Landing Page) -- belum ada ikon yang cocok di
+    // daftar atas, SATU-SATUNYA ikon baru yang ditambah untuk redesain ini.
+    website: `<svg ${S}><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>`,
   };
 })();
 
