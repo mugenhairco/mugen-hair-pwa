@@ -111,39 +111,50 @@ const PageDashboardOwner = (() => {
     const body = MugenUI.el("div");
     root.appendChild(body);
 
-    // REVISI ("hilangkan fitur untuk menyembunyikan nilai kartu"): nilai
-    // kartu SELALU tampil, tidak ada lagi panah/klik collapse per kartu
-    // (dulu di sini, lihat riwayat komentar/COLLAPSE_KEY).
-    // PERMINTAAN Owner (referensi dashboard "navy sidebar + kartu pastel"):
-    // kartu statistik kembali berwarna per kategori -- `warna` ("blue"/
-    // "green"/"orange"/"purple") menentukan latar kartu (class "card--
-    // <warna>") & warna chip ikon (class "icon-chip--<warna>2"), menggantikan
-    // kartu "andalan" tunggal yang dipakai sebelumnya.
-    function card(label, value, icon, warna) {
-      if (value === null || value === undefined) return null; // staff tanpa izin untuk kartu ini
-      const valueBox = MugenUI.el("div", { class: "big-number" }, MugenUI.formatRupiah(value));
-      const titleChildren = [];
-      if (icon) titleChildren.push(MugenUI.el("span", { class: "card-collapse-icon icon-chip--" + warna + "2", html: icon }));
-      titleChildren.push(MugenUI.el("span", {}, label));
-      const titleRow = MugenUI.el("h2", { class: "card-collapse-title" }, titleChildren);
-      return MugenUI.el("div", { class: "card card--" + warna }, [titleRow, valueBox]);
+    // REDESIGN Dashboard Owner (ikuti gambar referensi, PERMINTAAN Owner):
+    // menggantikan grid kartu warna besar (`card()`/`cardJumlahService()`
+    // lama) dengan: hero "Nilai Service" (tanpa kartu, angka besar jadi
+    // fokus utama) + daftar horizontal "Ringkasan Keuangan" (listRow()).
+    // "Jumlah Service" SEKARANG panel ungu tersendiri (dibangun langsung di
+    // renderDenganData(), bukan lagi via helper di sini, karena perlu
+    // berbagi dropdown filter barber dengan kartu "Service Terpopuler" di
+    // bawahnya). `titleRow()` generik (ikon+label, pola "card-collapse-
+    // title" yang sudah ada) dipakai ulang di beberapa tempat di bawah.
+    function titleRow(icon, label, warna) {
+      return MugenUI.el("div", { class: "card-collapse-title" }, [
+        MugenUI.el("span", { class: "card-collapse-icon icon-chip--" + warna + "2", html: icon }),
+        MugenUI.el("span", {}, label),
+      ]);
     }
 
-    // REVISI ("Jumlah Service tampilkan nilai total keseluruhan service
-    // saja"): SEBELUMNYA kartu ini berisi rincian per jenis service (mis.
-    // "Dry Cut" = 7, "Cut & Wash" = 3, dst) -- SEKARANG cuma satu angka
-    // total (jumlah seluruh service digabung), sama gayanya seperti
-    // card() di atas. Gabungan seluruh barber, sama seperti kartu lain di
-    // baris ini yang semuanya total toko.
-    function cardJumlahService(rincian, warna) {
-      if (rincian === null || rincian === undefined) return null;
-      const total = rincian.reduce((jumlah, item) => jumlah + item.jumlah, 0);
-      const titleRow = MugenUI.el("h2", { class: "card-collapse-title" }, [
-        MugenUI.el("span", { class: "card-collapse-icon icon-chip--" + warna + "2", html: MugenIcons.service }),
-        MugenUI.el("span", {}, "Jumlah Service"),
+    // "Nilai Service": SEBELUMNYA kartu putih biasa (sama seperti kartu
+    // lain) -- SEKARANG hero tanpa bingkai/kartu, ikon ungu + label kecil
+    // di atas, nominal besar & tebal jadi fokus utama halaman (PERMINTAAN
+    // Owner, ikuti gambar referensi). Null-check SAMA PERSIS seperti
+    // card() lama (Dashboard Admin tanpa izin kartu ini -- tidak dirender).
+    function heroNilaiService(nilai) {
+      if (nilai === null || nilai === undefined) return null;
+      return MugenUI.el("div", { class: "dof-hero" }, [
+        MugenUI.el("div", { class: "dof-hero-head" }, [
+          MugenUI.el("span", { class: "card-collapse-icon icon-chip--purple2", html: MugenIcons.service }),
+          MugenUI.el("span", { class: "dof-hero-label" }, "Nilai Service"),
+        ]),
+        MugenUI.el("div", { class: "dof-hero-value" }, MugenUI.formatRupiah(nilai)),
       ]);
-      const valueBox = MugenUI.el("div", { class: "big-number" }, String(total));
-      return MugenUI.el("div", { class: "card card--" + warna }, [titleRow, valueBox]);
+    }
+
+    // "Ringkasan Keuangan": SEBELUMNYA tiap indikator kartu warna terpisah
+    // (grid) -- SEKARANG satu baris per indikator dalam daftar vertikal
+    // (ikon kiri, label, nominal rata kanan, garis pemisah tipis), ikuti
+    // gambar referensi. Warna ikon per indikator TETAP SAMA seperti
+    // sebelumnya (hanya wadah visualnya yang berubah dari kartu ke baris).
+    function listRow(label, value, icon, warna) {
+      if (value === null || value === undefined) return null; // staff tanpa izin untuk baris ini
+      return MugenUI.el("div", { class: "dof-list-row" }, [
+        MugenUI.el("span", { class: "card-collapse-icon icon-chip--" + warna + "2", html: icon }),
+        MugenUI.el("span", { class: "dof-list-label" }, label),
+        MugenUI.el("span", { class: "dof-list-value" }, MugenUI.formatRupiah(value)),
+      ]);
     }
 
     // PERMINTAAN Owner: "Grafik Pendapatan Harian" -- smooth gradient area
@@ -155,6 +166,34 @@ const PageDashboardOwner = (() => {
       const [, m, d] = iso.split("-").map(Number);
       const bulan = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
       return `${d} ${bulan[m - 1]}`;
+    }
+
+    // REDESIGN (ikuti gambar referensi, PERMINTAAN Owner -- "Tampilkan
+    // sumbu ... dan nominal"): label sumbu kiri (mis. "3jt"/"500rb") --
+    // formatter ringkas KHUSUS label sumbu grafik ini (TIDAK menggantikan
+    // MugenUI.formatRupiah() yang dipakai di seluruh app, murni lokal di
+    // sini supaya label sumbu tidak kepanjangan/tumpang tindih).
+    function formatNominalRingkasGp(angka) {
+      if (angka >= 1000000) {
+        const jt = angka / 1000000;
+        return (Number.isInteger(jt) ? jt : jt.toFixed(1).replace(/\.0$/, "")) + "jt";
+      }
+      if (angka >= 1000) {
+        const rb = angka / 1000;
+        return (Number.isInteger(rb) ? rb : rb.toFixed(1).replace(/\.0$/, "")) + "rb";
+      }
+      return String(Math.round(angka));
+    }
+
+    // Bulatkan ke atas ke "angka bagus" (1/2/5 x 10^n) -- dipakai sebagai
+    // nilai puncak sumbu kiri supaya tick-nya bulat (mis. "3jt" bukan
+    // "2.85jt"), pola umum axis-rounding chart library pada umumnya.
+    function niceRoundUpGp(nilai) {
+      if (nilai <= 0) return 1;
+      const magnitude = Math.pow(10, Math.floor(Math.log10(nilai)));
+      const residual = nilai / magnitude;
+      const niceResidual = residual <= 1 ? 1 : residual <= 2 ? 2 : residual <= 5 ? 5 : 10;
+      return niceResidual * magnitude;
     }
 
     // Kurva halus lewat Catmull-Rom -> Bezier kubik (dikonversi per segmen)
@@ -179,7 +218,7 @@ const PageDashboardOwner = (() => {
       const btn7 = MugenUI.el("button", { type: "button", class: "gp-filter-btn active" }, "7 Hari");
       const btn30 = MugenUI.el("button", { type: "button", class: "gp-filter-btn" }, "30 Hari");
       section.appendChild(MugenUI.el("div", { class: "gp-head" }, [
-        MugenUI.el("h2", {}, "Pendapatan Harian"),
+        titleRow(MugenIcons.trendingUp, "Pendapatan Harian", "purple"),
         MugenUI.el("div", { class: "gp-filter" }, [btn7, btn30]),
       ]));
       const totalValue = MugenUI.el("span", { class: "gp-total-value" }, "Rp 0");
@@ -201,9 +240,19 @@ const PageDashboardOwner = (() => {
         totalValue.textContent = MugenUI.formatRupiah(total);
         totalLabel.textContent = `total ${hari} hari terakhir`;
 
-        const W = 720, H = 220, padL = 10, padR = 10, padT = 18, padB = 28;
+        // REDESIGN (ikuti gambar referensi): padL diperbesar (10 -> 30) utk
+        // beri ruang label sumbu kiri (mis. "3jt") -- JUMLAH_TICK_GP (4)
+        // termasuk "0" paling bawah, sama seperti referensi (3jt/2jt/1jt/0).
+        // niceRoundUpGp() DIPANGGIL ke rawMax/3 (bukan rawMax langsung) --
+        // supaya SATU LANGKAH antar-tick ("step") sendiri yang bulat (mis.
+        // 1jt), baru dikali 3 jadi puncak sumbu -- kalau niceRoundUpGp()
+        // dipanggil ke rawMax langsung lalu tick dibagi rata 1/3-2/3,
+        // angka tick TENGAH jadi pecahan ganjil (mis. "166.7rb").
+        const W = 720, H = 220, padL = 30, padR = 10, padT = 18, padB = 28;
         const innerW = W - padL - padR, innerH = H - padT - padB;
-        const maxVal = Math.max(...data.map((d) => d.nilai), 0) * 1.15 || 1;
+        const rawMax = Math.max(...data.map((d) => d.nilai), 0);
+        const stepGp = niceRoundUpGp(rawMax / 3);
+        const maxVal = stepGp * 3;
 
         const points = data.map((d, i) => ({
           x: padL + (data.length === 1 ? innerW / 2 : (i / (data.length - 1)) * innerW),
@@ -224,6 +273,19 @@ const PageDashboardOwner = (() => {
           .map((p, i) => `<circle class="gp-dot" style="animation-delay:${1 + i * 0.03}s" cx="${p.x}" cy="${p.y}" r="3.2" fill="#ffffff" stroke="#7C5CFC" stroke-width="2"></circle>`)
           .join("");
 
+        // REDESIGN (ikuti gambar referensi, PERMINTAAN Owner -- "Tampilkan
+        // sumbu ... dan nominal"): 4 garis bantu horizontal + label nominal
+        // di sumbu kiri (0, 1/3, 2/3, puncak) -- SEBELUMNYA tidak ada skala
+        // nominal sama sekali, hanya label tanggal di sumbu bawah.
+        const JUMLAH_TICK_GP = 4;
+        let gridLines = "", yLabels = "";
+        for (let i = 0; i < JUMLAH_TICK_GP; i++) {
+          const frac = i / (JUMLAH_TICK_GP - 1);
+          const yTick = padT + innerH - frac * innerH;
+          gridLines += `<line class="gp-grid-line" x1="${padL}" y1="${yTick}" x2="${W - padR}" y2="${yTick}"></line>`;
+          yLabels += `<text class="gp-y-label" x="${padL - 6}" y="${yTick + 3}" text-anchor="end">${formatNominalRingkasGp(maxVal * frac)}</text>`;
+        }
+
         const wrap = MugenUI.el("div", { class: "gp-chart-wrap" });
         wrap.innerHTML = `
           <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" class="gp-svg">
@@ -239,6 +301,7 @@ const PageDashboardOwner = (() => {
               </linearGradient>
               <clipPath id="gpRevealClip"><rect x="0" y="0" width="${W}" height="${H}" /></clipPath>
             </defs>
+            ${gridLines}
             <g class="gp-reveal-clip"><rect x="0" y="0" width="${W}" height="${H}" fill="transparent" /></g>
             <g clip-path="url(#gpRevealClip)">
               <path d="${areaPath}" fill="url(#gpAreaGrad)"></path>
@@ -247,6 +310,7 @@ const PageDashboardOwner = (() => {
             </g>
             <line class="gp-guide-line" x1="0" y1="${padT}" x2="0" y2="${padT + innerH}"></line>
             ${axisLabels}
+            ${yLabels}
             <rect class="gp-hover-catcher" x="0" y="0" width="${W}" height="${H}" fill="transparent"></rect>
           </svg>
         `;
@@ -377,64 +441,110 @@ const PageDashboardOwner = (() => {
         if (data.__offline) body.appendChild(MugenUI.offlineBanner(data.__cachedAt));
 
         const t = data.total_toko;
-        const kartu = [
-          card("Nilai Service", t.nilai_service, MugenIcons.service, "blue"),
-          card("Total Komisi Barber", t.komisi, MugenIcons.komisi, "green"),
-          card("Total Tips", t.tips, MugenIcons.tips, "orange"),
-          card("Uang Harian", t.uang_harian, MugenIcons.uangHarian, "purple"),
-          cardJumlahService(data.rincian_service_semua_barber, "blue"),
-          card("Pengeluaran Toko", data.total_pengeluaran, MugenIcons.pengeluaran, "green"),
-          card("Penjualan Produk", data.penjualan_produk, MugenIcons.penjualanProduk, "orange"),
-          card("Laba Kotor Toko", data.laba_kotor, MugenIcons.labaKotor, "purple"),
+
+        // ================= NILAI SERVICE (hero) =================
+        const hero = heroNilaiService(t.nilai_service);
+        if (hero) body.appendChild(hero);
+
+        // ================= RINGKASAN KEUANGAN (daftar horizontal) =====
+        const baris = [
+          listRow("Total Komisi Barber", t.komisi, MugenIcons.komisi, "green"),
+          listRow("Total Tips", t.tips, MugenIcons.tips, "orange"),
+          listRow("Uang Harian", t.uang_harian, MugenIcons.uangHarian, "purple"),
+          listRow("Pengeluaran Toko", data.total_pengeluaran, MugenIcons.pengeluaran, "green"),
+          listRow("Penjualan Produk", data.penjualan_produk, MugenIcons.penjualanProduk, "orange"),
+          listRow("Laba Kotor Toko", data.laba_kotor, MugenIcons.labaKotor, "purple"),
         ].filter((el) => el !== null);
 
-        if (kartu.length === 0) {
+        if (!hero && baris.length === 0) {
           body.appendChild(MugenUI.el("div", { class: "card" },
             "Belum ada kartu Dashboard yang diizinkan untuk akun Admin ini. Hubungi Owner untuk mengatur hak akses lewat Setting > Hak Akses Admin."));
-        } else {
-          body.appendChild(MugenUI.el("div", { class: "grid-cards" }, kartu));
+        } else if (baris.length) {
+          body.appendChild(MugenUI.el("div", { class: "dof-list" }, baris));
         }
 
         // ================= BAGIAN KHUSUS OWNER =================
-        // SERVICE BULAN INI (rincian per barber) dan Grafik Pendapatan
-        // BUKAN bagian dari Dashboard Admin (lihat spesifikasi Hak Akses
-        // Admin -- hanya 4 kartu ringkasan toko yang bisa diizinkan Owner),
+        // Jumlah Service, Grafik Pendapatan, dan Service Terpopuler BUKAN
+        // bagian dari Dashboard Admin (lihat spesifikasi Hak Akses Admin --
+        // hanya kartu ringkasan toko di atas yang bisa diizinkan Owner),
         // jadi tidak pernah dirender untuk role 'staff'.
         if (!isOwner) return;
 
-        // ================= GRAFIK PENDAPATAN HARIAN =================
-        // PERMINTAAN Owner (smooth gradient area chart, ungu->biru, card
-        // lavender TANPA bingkai/shadow -- "menyatu" langsung dengan
-        // halaman, lihat .grafik-pendapatan di style.css): filter 7/30
-        // Hari, tooltip saat disentuh/hover, animasi reveal kiri->kanan
-        // saat pertama dimuat. Data NYATA dari backend (GET
-        // /api/dashboard/owner/pendapatan-harian, rumus sama persis
-        // dengan kartu "Nilai Service" di atas) -- BUKAN data dummy.
-        // Animasi/tooltip MURNI lokal (CSS/SVG) setelah data diambil,
-        // TIDAK ada panggilan server berulang -- satu fetch per load
-        // halaman atau per klik ganti filter 7/30 Hari.
-        body.appendChild(renderGrafikPendapatan());
-
-        // ================= SERVICE BULAN INI / PERIODE INI =================
-        // PERMINTAAN Owner ("saya ingin dashboard data service bulan ini
-        // dibuat seperti gambar yang saya kirim" -- referensi kartu "Service
-        // Performance": badge periode, 2 kartu ringkasan Total Service/Best
-        // Seller, daftar "Service Terpopuler" dengan progress bar per item,
-        // ditutup baris total): menggantikan tabel 2-kolom polos sebelumnya.
-        const serviceCard = MugenUI.el("div", { class: "card" });
-        const serviceHeader = MugenUI.el("div", { style: "display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;" });
-        serviceHeader.appendChild(MugenUI.el("h2", { style: "margin:0;" }, "SERVICE BULAN INI"));
-        const periodeLabel = `${MugenUI.namaBulan(bulan)} ${tahun}`;
-        serviceHeader.appendChild(MugenUI.el("span", { class: "badge badge-period" }, periodeLabel));
-        serviceCard.appendChild(serviceHeader);
-
-        const selBarberFilter = MugenUI.el("select", { style: "max-width:220px;" });
+        // ================= JUMLAH SERVICE (panel ungu) =================
+        // REDESIGN (ikuti gambar referensi, PERMINTAAN Owner): SEBELUMNYA
+        // kartu ini ("cardJumlahService") tampil di grid kartu atas, dan
+        // dropdown filter barber-nya numpang di kartu "SERVICE BULAN INI"
+        // di bawah (terpisah) -- SEKARANG jadi SATU panel ungu tersendiri
+        // dengan dropdown-nya sendiri (ikuti gambar), yang nilainya
+        // MENGIKUTI filter barber yang sama persis dipakai kartu "Service
+        // Terpopuler" di bawah (satu dropdown, dua tampilan -- bukan dua
+        // dropdown terpisah seperti sebelumnya). Fungsi filter barber yang
+        // sudah ada TIDAK berubah, murni posisi UI-nya dipindah/disatukan.
+        const selBarberFilter = MugenUI.el("select", {});
         selBarberFilter.appendChild(MugenUI.el("option", { value: "" }, "Semua Barber"));
         for (const r of data.per_barber) {
           selBarberFilter.appendChild(MugenUI.el("option", { value: String(r.barber.id) }, r.barber.nama));
         }
-        serviceCard.appendChild(MugenUI.el("div", { style: "display:flex;justify-content:flex-end;margin-top:8px;" },
-          MugenUI.selectIcon(MugenIcons.karyawan, selBarberFilter)));
+        // BUGFIX (lebar dropdown di header flex): `.select-icon-wrap`
+        // (dipakai selectIcon() di bawah) punya width:100% -- sebagai anak
+        // LANGSUNG flex row (.dof-card-head), width:100% itu jadi flex-
+        // basis dan melebar mengisi hampir seluruh baris. Dibungkus div
+        // lebar tetap di sini supaya width:100%-nya mengacu ke pembungkus
+        // ini -- 155px cukup utk "Semua Barber" tanpa terpotong TAPI masih
+        // cukup sempit supaya tetap satu baris dengan judul "Jumlah
+        // Service" di layar HP sempit (lihat .dof-card-head, flex-wrap).
+        // Nama barber yang jauh lebih panjang bisa saja terlihat terpotong
+        // di tampilan TERTUTUP select (perilaku native <select> yang sudah
+        // ada -- sama seperti dropdown ini SEBELUM redesain ini, max-width
+        // 220px), opsi LENGKAP tetap terlihat saat dropdown dibuka.
+        const selBarberFilterWrap = MugenUI.el("div", { style: "flex:0 0 auto;width:155px;" },
+          MugenUI.selectIcon(MugenIcons.karyawan, selBarberFilter));
+
+        const jumlahServiceValue = MugenUI.el("div", { class: "big-number" }, "0");
+        const jumlahServicePanel = MugenUI.el("div", { class: "card card--purple" }, [
+          MugenUI.el("div", { class: "dof-card-head" }, [
+            titleRow(MugenIcons.rekap, "Jumlah Service", "purple"),
+            selBarberFilterWrap,
+          ]),
+          jumlahServiceValue,
+          MugenUI.el("div", { class: "dof-service-sub" }, "Total seluruh service bulan ini"),
+        ]);
+        body.appendChild(jumlahServicePanel);
+
+        // ================= GRAFIK PENDAPATAN HARIAN =================
+        // PERMINTAAN Owner (smooth gradient area chart, ungu->biru) --
+        // REDESIGN (ikuti gambar referensi, REVISI): SEBELUMNYA dibungkus
+        // kotak lavender ("menyatu" artinya "tidak dibungkus .card", TAPI
+        // masih punya kotak warna sendiri) -- SEKARANG benar-benar menyatu
+        // dengan background halaman (lihat .grafik-pendapatan di
+        // style.css). Filter 7/30 Hari, tooltip saat disentuh/hover,
+        // animasi reveal kiri->kanan saat pertama dimuat, SEKARANG + sumbu
+        // nominal kiri (0/1jt/2jt/3jt dst). Data NYATA dari backend (GET
+        // /api/dashboard/owner/pendapatan-harian, rumus sama persis dengan
+        // "Nilai Service" di atas) -- BUKAN data dummy. Animasi/tooltip
+        // MURNI lokal (CSS/SVG) setelah data diambil, TIDAK ada panggilan
+        // server berulang -- satu fetch per load halaman atau per klik
+        // ganti filter 7/30 Hari.
+        body.appendChild(renderGrafikPendapatan());
+
+        // ================= SERVICE TERPOPULER =================
+        // REDESIGN (ikuti gambar referensi, PERMINTAAN Owner): header kartu
+        // SEKARANG ikon bintang + judul "Service Terpopuler" + "Lihat
+        // Semua" (teks statis, lihat .dof-link-inert -- daftar di bawahnya
+        // SUDAH menampilkan seluruh service, tidak ada yang terpotong).
+        // Badge periode ("Desember 2026") DIHAPUS -- info yang SAMA sudah
+        // terlihat jelas dari filter Bulan/Tahun di atas halaman, bukan
+        // informasi yang hilang. Dua stat-tile "Total Service"/"Best
+        // Seller" (sp-stats) DIHAPUS juga -- "Total Service" SEKARANG satu-
+        // satunya ditampilkan di panel "Jumlah Service" di atas (bukan
+        // dihapus, cuma dipindah supaya tidak dobel), "Best Seller" tetap
+        // terlihat sebagai baris nomor 1 di daftar terurut di bawah (data
+        // SAMA, tidak hilang, hanya tidak diulang sebagai tile terpisah).
+        const serviceCard = MugenUI.el("div", { class: "card" });
+        serviceCard.appendChild(MugenUI.el("div", { class: "dof-card-head" }, [
+          titleRow(MugenIcons.star, "Service Terpopuler", "purple"),
+          MugenUI.el("span", { class: "dof-link-inert" }, "Lihat Semua ›"),
+        ]));
 
         const serviceBox = MugenUI.el("div", { class: "sp-wrap" });
         serviceCard.appendChild(serviceBox);
@@ -447,30 +557,15 @@ const PageDashboardOwner = (() => {
 
           serviceBox.innerHTML = "";
           if (!rincian || rincian.length === 0) {
+            jumlahServiceValue.textContent = "0";
             serviceBox.appendChild(MugenUI.emptyState("Belum ada service pada periode ini."));
             return;
           }
 
           const terurut = [...rincian].sort((a, b) => b.jumlah - a.jumlah);
           const totalTransaksi = terurut.reduce((jumlah, s) => jumlah + s.jumlah, 0);
-          const terlaris = terurut[0];
-          const maxJumlah = terlaris.jumlah || 1;
-
-          const stats = MugenUI.el("div", { class: "sp-stats" }, [
-            MugenUI.el("div", { class: "sp-stat-tile card--blue" }, [
-              MugenUI.el("div", { class: "sp-stat-label" }, "Total Service"),
-              MugenUI.el("div", { class: "sp-stat-value" }, String(totalTransaksi)),
-              MugenUI.el("div", { class: "sp-stat-sub" }, "Transaksi bulan ini"),
-            ]),
-            MugenUI.el("div", { class: "sp-stat-tile card--green" }, [
-              MugenUI.el("div", { class: "sp-stat-label" }, "Best Seller"),
-              MugenUI.el("div", { class: "sp-stat-value sp-stat-value--best" }, terlaris.nama_service),
-              MugenUI.el("div", { class: "sp-stat-sub" }, `${terlaris.jumlah} transaksi`),
-            ]),
-          ]);
-          serviceBox.appendChild(stats);
-
-          serviceBox.appendChild(MugenUI.el("h3", { class: "sp-subtitle" }, "Service Terpopuler"));
+          const maxJumlah = terurut[0].jumlah || 1;
+          jumlahServiceValue.textContent = String(totalTransaksi);
 
           const list = MugenUI.el("div", { class: "sp-list" });
           terurut.forEach((s, i) => {
@@ -499,11 +594,11 @@ const PageDashboardOwner = (() => {
         // Harian/Bonus Customer/Total per baris barber) DIHAPUS PERMANEN
         // dari sini -- bukan disembunyikan lewat CSS. `data.per_barber`
         // TETAP dikirim backend & TETAP dipakai di atas (dropdown filter +
-        // rincian service per barber di kartu "Service Bulan Ini", SENGAJA
-        // TIDAK ikut dihapus) dan untuk menghitung kartu ringkasan "Total
-        // Komisi Barber"/"Total Tips"/dst di atas (lihat total_toko di
-        // routers/dashboard.py) -- field-field itu TIDAK bisa dihapus dari
-        // payload API tanpa merusak keduanya, hanya tabel ini yang dihapus.
+        // rincian service per barber, SENGAJA TIDAK ikut dihapus) dan untuk
+        // menghitung baris ringkasan "Total Komisi Barber"/"Total Tips"/dst
+        // di atas (lihat total_toko di routers/dashboard.py) -- field-field
+        // itu TIDAK bisa dihapus dari payload API tanpa merusak keduanya,
+        // hanya tabel ini yang dihapus.
     }
 
     // REVISI UI/UX Premium (Contextual Loading): tanpa overlay layar penuh
