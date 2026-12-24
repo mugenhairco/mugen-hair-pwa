@@ -895,11 +895,13 @@ const PagePos = (() => {
   // lagi KECUALI saat benar-benar submit pembayaran (tombol "Buat
   // Transaksi"/"Payment Diterima"), pola SAMA PERSIS wizard booking publik.
   function jalankanWizardKasir(bodyOuter, pengaturan) {
-    // FITUR BARU Draft POS: seksi "Draft" PERSISTEN di atas wizard biasa --
-    // TIDAK ikut terhapus setiap gantiFase() (yang hanya membersihkan
-    // wizardBox, bukan seluruh bodyOuter) supaya kartu draft tetap
-    // kelihatan walau kasir sedang di fase manapun dari alur checkout
-    // biasa (non-draft). `body` di-shadow ke wizardBox di bawah --
+    // FITUR BARU Draft POS: seksi "Draft" dibangun TERPISAH dari wizardBox
+    // (wadah sendiri, TIDAK ikut terhapus setiap gantiFase() yang hanya
+    // membersihkan wizardBox) -- REVISI (PERMINTAAN Owner, ikuti foto
+    // referensi: "tombol draft cuma muncul di depan"): draftBox DULU
+    // sengaja dibuat tampil terus di semua fase, SEKARANG disembunyikan
+    // (display:none) begitu fase bukan "pilih" lagi -- lihat toggle-nya di
+    // gantiFase() di bawah. `body` di-shadow ke wizardBox di bawah --
     // SELURUH renderPilih()/renderPayment()/dst TETAP memakai
     // `body.appendChild` apa adanya, tidak perlu disentuh satu per satu.
     const draftBox = MugenUI.el("div", { class: "pos-draft-section" });
@@ -1062,6 +1064,14 @@ const PagePos = (() => {
 
     function gantiFase() {
       body.innerHTML = "";
+      // REDESIGN POS (PERMINTAAN Owner: "tombol draft cuma muncul di depan,
+      // tidak perlu ditampilkan di step selanjutnya") -- REVISI dari
+      // perilaku lama (lihat komentar `draftBox` di jalankanWizardKasir()
+      // di atas, dulu sengaja PERSISTEN di semua fase): sekarang draftBox
+      // disembunyikan begitu Kasir lanjut dari fase "pilih" ke
+      // fase mana pun berikutnya (Payment/menunggu/dst), muncul lagi kalau
+      // kembali ke "pilih" (tombol "< Back"/checkout selesai & reset).
+      draftBox.style.display = fase === "pilih" ? "" : "none";
       if (fase === "pilih") renderPilih();
       else if (fase === "payment") renderPayment();
       else if (fase === "menunggu_manual") renderMenungguManual();
@@ -1974,7 +1984,15 @@ const PagePos = (() => {
     const _draftState = {};
 
     draftBox.innerHTML = "";
-    const linkDraftBaru = MugenUI.el("button", { type: "button", class: "text-link-aksi pos-draft-baru-link" }, "Draft Baru");
+    // REDESIGN POS (PERMINTAAN Owner, ikuti ikon di foto referensi): tambah
+    // ikon dokumen di depan teks "Draft Baru" -- teks TIDAK berubah, murni
+    // tambah ikon (reuse MugenIcons.inputData, SAMA dipakai tab "Transaksi
+    // Hari Ini"/kartu "Service"-nya supaya konsisten se-ikon untuk konsep
+    // "draft/dokumen transaksi").
+    const linkDraftBaru = MugenUI.el("button", { type: "button", class: "text-link-aksi pos-draft-baru-link" }, [
+      MugenUI.el("span", { class: "pos-draft-baru-icon", html: MugenIcons.inputData }),
+      MugenUI.el("span", {}, "Draft Baru"),
+    ]);
     const formBox = MugenUI.el("div", { style: "display:none;" });
     const listBox = MugenUI.el("div", { class: "pos-draft-list" });
     draftBox.appendChild(linkDraftBaru);

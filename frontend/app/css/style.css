@@ -4577,7 +4577,9 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
    Service/Metode Bayar) ditambahkan langsung di dalam kartu yang sama
    saat diklik -- TIDAK ada modal/halaman terpisah. */
 .pos-draft-section { margin-bottom: 18px; }
-.pos-draft-baru-link { font-size: 14px; }
+.pos-draft-baru-link { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+.pos-draft-baru-icon { display: inline-flex; width: 15px; height: 15px; flex-shrink: 0; }
+.pos-draft-baru-icon svg { width: 100%; height: 100%; }
 .pos-draft-list { margin-top: 10px; display: flex; flex-direction: column; gap: 10px; }
 .pos-draft-card {
   background: var(--bg-card); border: 1px solid var(--border);
