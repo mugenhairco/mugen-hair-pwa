@@ -609,6 +609,26 @@ def get_service(service_id: int):
         return dict(row) if row else None
 
 
+def get_services_by_ids(service_ids: list) -> dict:
+    """BUGFIX PERFORMA (audit bug/server load POS+Booking Online+Booking
+    Mandiri, permintaan Owner): booking_db.py sebelumnya memanggil
+    get_service(sid) SATU PER SATU di dalam loop (buat_booking(),
+    reschedule_booking(), _hitung_total_durasi()) -- booking dengan 4-5
+    service jadi 4-5 query terpisah, padahal bisa 1 query. Pola sama
+    seperti get_booking_ringkas_batch() di booking_db.py: return dict
+    {service_id: row}, service_id yang tidak ditemukan tidak ikut jadi
+    key -- pemanggil tetap melakukan validasi aktif/tenant_id sendiri
+    (sama seperti get_service() sebelumnya), fungsi ini murni mengganti
+    N query jadi 1 query, TIDAK mengubah validasi apa pun."""
+    ids = list({int(sid) for sid in service_ids})
+    if not ids:
+        return {}
+    placeholder = ", ".join("?" for _ in ids)
+    with get_conn() as conn:
+        rows = conn.execute(f"SELECT * FROM services WHERE id IN ({placeholder})", ids).fetchall()
+        return {r["id"]: dict(r) for r in rows}
+
+
 def add_service(nama: str, harga: int, pakai_potongan_chemical: bool = None, tenant_id: int = None):
     """Jika pakai_potongan_chemical tidak diisi, otomatis ditentukan berdasarkan
     daftar 5 layanan utama (Dry Cut, Cut & Wash, Hair Do, Beard Trim, Wet Shave).

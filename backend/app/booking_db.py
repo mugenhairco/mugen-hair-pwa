@@ -1019,9 +1019,13 @@ def hitung_slot(barber_id: int, tanggal: str, service_ids: list = None, tenant_i
 
 
 def _hitung_total_durasi(service_ids: list) -> int:
+    # BUGFIX PERFORMA: get_services_by_ids() SATU query utk seluruh
+    # service_ids (sebelumnya get_service() satu per satu di loop) --
+    # lihat docstring database.py::get_services_by_ids().
+    services_by_id = db.get_services_by_ids(service_ids)
     total = 0
     for sid in service_ids:
-        s = db.get_service(sid)
+        s = services_by_id.get(int(sid))
         if s is None:
             raise ValueError(f"Service #{sid} tidak ditemukan.")
         total += int(s.get("durasi_menit") or 60)
@@ -1538,11 +1542,16 @@ def buat_booking(barber_id: int, tanggal: str, jam_mulai: str, service_ids: list
     if barber is None or not barber.get("aktif") or (tenant_id is not None and barber.get("tenant_id") != tenant_id):
         raise ValueError("Barber tidak ditemukan atau tidak aktif.")
 
+    # BUGFIX PERFORMA: get_services_by_ids() SATU query utk seluruh
+    # service_ids (sebelumnya get_service() satu per satu di loop) --
+    # lihat docstring database.py::get_services_by_ids(). Validasi
+    # aktif/tenant_id per service TIDAK berubah.
+    services_by_id = db.get_services_by_ids(service_ids)
     items = []
     total_harga = 0
     total_durasi = 0
     for sid in service_ids:
-        s = db.get_service(sid)
+        s = services_by_id.get(int(sid))
         if s is None or not s.get("aktif") or (tenant_id is not None and s.get("tenant_id") != tenant_id):
             raise ValueError(f"Service #{sid} tidak ditemukan atau tidak aktif.")
         items.append(s)
@@ -1619,12 +1628,13 @@ def buat_booking(barber_id: int, tanggal: str, jam_mulai: str, service_ids: list
         with get_conn() as conn:
             cur = conn.execute(
                 "INSERT INTO bookings (barber_id, tanggal, jam_mulai, jam_selesai, customer_nama, "
-                "customer_whatsapp, total_harga, total_durasi_menit, metode_pembayaran, "
+                "customer_whatsapp, customer_whatsapp_normalized, total_harga, total_durasi_menit, metode_pembayaran, "
                 "status_pembayaran, status_booking, catatan, created_at, tenant_id, nomor_transaksi, sumber, dilihat, "
                 "status_token) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'aktif', ?, ?, ?, ?, ?, ?, ?)",
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'aktif', ?, ?, ?, ?, ?, ?, ?)",
                 (barber_id, tanggal, jam_mulai, jam_selesai, customer_nama.strip(),
-                 (customer_whatsapp or "").strip(), total_harga, total_durasi, metode_pembayaran,
+                 (customer_whatsapp or "").strip(), _normalisasi_whatsapp(customer_whatsapp) or None,
+                 total_harga, total_durasi, metode_pembayaran,
                  status_pembayaran_awal, (catatan or "").strip() or None, now, tenant_id, nomor_transaksi, sumber,
                  dilihat_awal, secrets.token_urlsafe(16)),
             )
@@ -2134,7 +2144,21 @@ def cari_booking_terbaru_whatsapp(nomor_whatsapp: str, tenant_id: int) -> dict |
     target = _normalisasi_whatsapp(nomor_whatsapp)
     if not target:
         return None
+    # BUGFIX PERFORMA (audit bug/server load, permintaan Owner): lookup
+    # CEPAT dulu lewat kolom customer_whatsapp_normalized yang sudah
+    # diindeks (lihat booking_whatsapp_normalized_migrasi.py) -- diisi HANYA
+    # untuk booking BARU (buat_booking()), jadi NULL untuk booking LAMA.
+    # Kalau tidak ketemu di sini (booking lama, atau None karena kolomnya
+    # NULL), fallback ke scan+normalisasi 300-baris lama di bawah -- supaya
+    # booking lama TETAP bisa ditemukan, TIDAK ADA regresi fungsional.
     with get_conn() as conn:
+        cepat = conn.execute(
+            "SELECT id FROM bookings WHERE tenant_id = ? AND customer_whatsapp_normalized = ? "
+            "ORDER BY created_at DESC LIMIT 1",
+            (tenant_id, target),
+        ).fetchone()
+        if cepat is not None:
+            return get_booking(cepat["id"])
         rows = conn.execute(
             "SELECT id, customer_whatsapp FROM bookings WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 300",
             (tenant_id,),
@@ -2500,11 +2524,14 @@ def reschedule_booking(booking_id: int, tenant_id: int = None, barber_id: int = 
         if barber is None or not barber.get("aktif") or (tenant_id is not None and barber.get("tenant_id") != tenant_id):
             raise ValueError("Barber tidak ditemukan atau tidak aktif.")
 
+        # BUGFIX PERFORMA: get_services_by_ids() SATU query utk seluruh
+        # service_ids_baru (sebelumnya get_service() satu per satu di loop).
+        services_by_id = db.get_services_by_ids(service_ids_baru)
         items = []
         total_harga = 0
         total_durasi = 0
         for sid in service_ids_baru:
-            s = db.get_service(sid)
+            s = services_by_id.get(int(sid))
             if s is None or not s.get("aktif") or (tenant_id is not None and s.get("tenant_id") != tenant_id):
                 raise ValueError(f"Service #{sid} tidak ditemukan atau tidak aktif.")
             items.append(s)
