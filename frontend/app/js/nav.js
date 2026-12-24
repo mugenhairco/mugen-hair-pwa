@@ -161,6 +161,29 @@ const MugenNav = (() => {
   ];
   const MENU_SEGERA = [];
 
+  // RESTRUKTURISASI TOTAL UI/UX Super Admin (PERMINTAAN Owner): 8 kelompok
+  // sekarang jadi link NYATA di sidebar app-shell ini (menggantikan satu
+  // link "Kelola Tenant" + navigasi custom yang sebelumnya dibangun sendiri
+  // di dalam superadmin.js lewat buatSaSidebarNav(), sudah dihapus di sana).
+  // Tiap `hash` di sini SENGAJA sama persis dengan `key` kelompok internal
+  // superadmin.js (lihat SA_GROUP_KEYS/muatKelompok() di file itu) --
+  // PageSuperadmin.render() membaca location.hash langsung untuk menentukan
+  // kelompok mana yang ditampilkan. router.js SENDIRI tidak perlu tahu
+  // hash-hash ini satu per satu -- untuk role "superadmin", router.js tetap
+  // selalu merender PageSuperadmin apa pun hash-nya (lihat router.js::
+  // shell(), pola ini TIDAK diubah), jadi menambah hash di sini 100% aman
+  // tanpa menyentuh router.js.
+  const MENU_SUPERADMIN = [
+    { hash: "#/dashboard", label: "Dashboard", roles: ["superadmin"], icon: MugenIcons.dashboard },
+    { hash: "#/tenant", label: "Manajemen Tenant", roles: ["superadmin"], icon: MugenIcons.user },
+    { hash: "#/paket", label: "Paket & Billing", roles: ["superadmin"], icon: MugenIcons.billing },
+    { hash: "#/keuangan", label: "Keuangan", roles: ["superadmin"], icon: MugenIcons.keuangan },
+    { hash: "#/pgw", label: "Payment Gateway", roles: ["superadmin"], icon: MugenIcons.gateway },
+    { hash: "#/website", label: "Website", roles: ["superadmin"], icon: MugenIcons.website },
+    { hash: "#/sales", label: "Sales & Referral", roles: ["superadmin"], icon: MugenIcons.tag },
+    { hash: "#/audit", label: "Audit Log", roles: ["superadmin"], icon: MugenIcons.pekerjaan },
+  ];
+
   // Elemen <a> satu item flat (dipakai untuk item MENU biasa maupun child
   // di dalam grup, dan untuk grup yang cuma 1 child lolos filter role).
   // `badge` (opsional): {id, roles} -- span kosong id="{id}" ditambahkan
@@ -439,10 +462,13 @@ const MugenNav = (() => {
       navEl.innerHTML = "";
       // FONDASI Multi-Tenant Phase 2.1: 'superadmin' TIDAK ikut menu MENU
       // biasa sama sekali (semuanya milik wilayah tenant, yang memang ditolak
-      // backend untuk akun ini, lihat auth.get_current_tenant_id()) -- cukup
-      // satu link ke satu-satunya halaman yang dia punya.
+      // backend untuk akun ini, lihat auth.get_current_tenant_id()) -- render
+      // MENU_SUPERADMIN (lihat definisinya di atas) sebagai gantinya.
       if (user.role === "superadmin") {
-        navEl.appendChild(_elLink("#/dashboard", "Kelola Tenant", activeHash, user, null));
+        for (const item of MENU_SUPERADMIN) {
+          const el = _bangunItemNav(item, user, activeHash);
+          if (el) navEl.appendChild(el);
+        }
       } else if (user.role === "sales") {
         // FITUR Program Afiliasi Sales/Marketing: pola identik superadmin di
         // atas -- satu-satunya halaman milik akun ini (Portal Sales).

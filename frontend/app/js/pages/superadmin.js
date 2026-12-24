@@ -1,14 +1,20 @@
 // pages/superadmin.js — FONDASI Multi-Tenant Phase 2.1: Super Admin Dashboard
 // Khusus akun role 'superadmin' (tenant_id=NULL, lihat auth_db.py/auth.py) --
 // dirender router.js untuk SEMUA hash begitu login sebagai superadmin (lihat
-// router.js), jadi halaman ini TIDAK mengikuti sistem menu/hash biasa.
+// router.js, role ini selalu merender PageSuperadmin apa pun hash-nya).
 //
-// RESTRUKTURISASI TOTAL UI/UX Super Admin (PERMINTAAN Owner): navigasi
-// sidebar (desktop) / drawer (HP) 8 kelompok -- Dashboard, Manajemen
-// Tenant, Paket & Billing, Keuangan, Payment Gateway, Website, Sales &
-// Referral, Audit Log (lihat buatSaSidebarNav() di bawah) -- menggantikan
-// 8 tab horizontal + 1 nested sub-tab lama. 100% self-contained di file
-// ini (nav.js/router.js TIDAK disentuh sama sekali).
+// RESTRUKTURISASI TOTAL UI/UX Super Admin (PERMINTAAN Owner, REVISI): 8
+// kelompok -- Dashboard, Manajemen Tenant, Paket & Billing, Keuangan,
+// Payment Gateway, Website, Sales & Referral, Audit Log -- SEKARANG jadi
+// link NYATA di sidebar app-shell biasa (lihat MENU_SUPERADMIN di nav.js),
+// menggantikan "Kelola Tenant" (satu link lama) SEKALIGUS menggantikan
+// percobaan pertama (sidebar/drawer custom self-contained di file ini,
+// buatSaSidebarNav() -- SUDAH DIHAPUS, Owner eksplisit minta navigasi lewat
+// sidebar app-shell yang sungguhan, bukan komponen terpisah di dalam
+// konten halaman). render() di bawah membaca location.hash langsung untuk
+// menentukan kelompok mana yang ditampilkan (lihat _activeKeyDariHash()) --
+// SELURUH kartu/isi 8 kelompok TIDAK berubah dari percobaan pertama, murni
+// mekanisme navigasinya yang diganti.
 
 const PageSuperadmin = (() => {
   let _permissionTreeCache = null;
@@ -147,74 +153,24 @@ const PageSuperadmin = (() => {
   };
   const LABEL_PAYMENT_STATUS = { pending: "Pending", paid: "Lunas", expired: "Kedaluwarsa", failed: "Gagal" };
 
-  // RESTRUKTURISASI TOTAL UI/UX Super Admin (PERMINTAAN Owner): mengganti 8
-  // tab horizontal + 1 nested sub-tab (`MugenUI.tabs()`) dengan navigasi
-  // sidebar (desktop) / drawer (HP), 8 kelompok sesuai spesifikasi Owner.
-  // SENGAJA 100% self-contained DI FILE INI -- tidak menyentuh nav.js/
-  // router.js/`.sidebar` app-shell sama sekali (constraint eksplisit Owner:
-  // "jangan ubah halaman tenant/Owner"), supaya blast radius-nya nol di
-  // luar file ini. SATU elemen `.sa-sidebar` dipakai utk KEDUA mode --
-  // desktop: kolom statis (CSS, breakpoint sama dengan `.sidebar` app-shell
-  // di style.css, 860px/820px); HP: overlay off-canvas lewat transform
-  // (class `.sa-sidebar--open`), pola interaksi SAMA seperti `.sidebar.open`
-  // app-shell TAPI komponen independen (tanpa localStorage/collapse state,
-  // karena cuma dipakai satu halaman ini). Isi/logic tiap kartu TIDAK
-  // disentuh oleh fungsi ini -- murni wadah navigasi; pemanggil (render())
-  // yang menaruh panel konten ke `content` yang dikembalikan.
-  function buatSaSidebarNav(groups, onChange) {
-    let active = groups[0].key;
-    const itemEls = {};
+  // RESTRUKTURISASI TOTAL UI/UX Super Admin (REVISI, PERMINTAAN Owner):
+  // 8 kelompok sekarang jadi link NYATA di sidebar app-shell (lihat
+  // MENU_SUPERADMIN di nav.js) -- hash-nya (#/dashboard, #/tenant, dst)
+  // SENGAJA sama persis dengan `key` di SA_GROUP_KEYS/panelByKey di bawah,
+  // supaya _activeKeyDariHash() bisa langsung memetakannya 1:1. Percobaan
+  // PERTAMA (sidebar/drawer custom self-contained di file ini lewat
+  // buatSaSidebarNav()) SUDAH DIHAPUS -- Owner eksplisit minta navigasi
+  // lewat sidebar app-shell yang sungguhan, "Kelola Tenant" (satu link
+  // lama) dihapus total dari nav.js, bukan sekadar disembunyikan.
+  const SA_GROUP_KEYS = ["dashboard", "tenant", "paket", "keuangan", "pgw", "website", "sales", "audit"];
 
-    const nav = MugenUI.el("nav", { class: "sa-nav" });
-    for (const g of groups) {
-      const ikon = MugenUI.el("span", { class: "nav-icon sa-nav-icon", html: g.icon });
-      const item = MugenUI.el("button",
-        { type: "button", class: "sa-nav-item" + (g.key === active ? " sa-nav-item--active" : "") },
-        [ikon, MugenUI.el("span", { class: "sa-nav-label" }, g.label)]);
-      item.addEventListener("click", () => pilih(g.key));
-      itemEls[g.key] = item;
-      nav.appendChild(item);
-    }
-
-    function pilih(key) {
-      // BUGFIX LAZY LOADING: `reselect` (klik ULANG kelompok yang sedang
-      // aktif) dipakai pemanggil sebagai mekanisme "refresh" -- lihat
-      // muatKelompok() di render(). onChange SELALU dipanggil (bukan hanya
-      // saat key berubah) supaya refresh ini berfungsi.
-      const reselect = key === active;
-      if (!reselect) {
-        active = key;
-        for (const k in itemEls) itemEls[k].classList.toggle("sa-nav-item--active", k === key);
-        mobileLabel.textContent = groups.find((g) => g.key === key).label;
-      }
-      onChange(key, { reselect });
-      tutupDrawer();
-    }
-
-    const sidebar = MugenUI.el("aside", { class: "sa-sidebar" }, [nav]);
-    const backdrop = MugenUI.el("div", { class: "sa-drawer-backdrop" });
-    function bukaDrawer() {
-      sidebar.classList.add("sa-sidebar--open");
-      backdrop.classList.add("sa-drawer-backdrop--show");
-      document.body.style.overflow = "hidden";
-    }
-    function tutupDrawer() {
-      sidebar.classList.remove("sa-sidebar--open");
-      backdrop.classList.remove("sa-drawer-backdrop--show");
-      document.body.style.overflow = "";
-    }
-    backdrop.addEventListener("click", tutupDrawer);
-
-    const mobileLabel = MugenUI.el("span", { class: "sa-mobile-bar-label" }, groups[0].label);
-    const mobileIkon = MugenUI.el("span", { class: "nav-icon sa-nav-icon", html: MugenIcons.menuTrigger });
-    const mobileBtn = MugenUI.el("button", { type: "button", class: "sa-mobile-bar-btn" }, [mobileIkon, mobileLabel]);
-    mobileBtn.addEventListener("click", bukaDrawer);
-    const mobileBar = MugenUI.el("div", { class: "sa-mobile-bar" }, [mobileBtn]);
-
-    const content = MugenUI.el("div", { class: "sa-content" });
-    const shell = MugenUI.el("div", { class: "sa-shell" }, [mobileBar, backdrop, sidebar, content]);
-
-    return { shell, content };
+  // Hash SELAIN 8 di atas (mis. kalau user baru login & hash masih kosong/
+  // "#/login") jatuh ke "dashboard" sebagai default -- SAMA seperti
+  // router.js::shell() yang sudah memakai fallback "#/dashboard" yang sama
+  // untuk MugenNav.render() (lihat activeHash di sana).
+  function _activeKeyDariHash() {
+    const seg = String(location.hash || "").replace(/^#\/?/, "");
+    return SA_GROUP_KEYS.includes(seg) ? seg : "dashboard";
   }
 
   async function render(root) {
@@ -225,14 +181,11 @@ const PageSuperadmin = (() => {
 
     // RESTRUKTURISASI TOTAL UI/UX Super Admin: 8 kelompok (Dashboard/
     // Manajemen Tenant/Paket & Billing/Keuangan/Payment Gateway/Website/
-    // Sales & Referral/Audit Log), navigasinya sidebar/drawer
-    // (buatSaSidebarNav() di atas, BUKAN lagi MugenUI.tabs() horizontal).
-    // SELURUH kartu MASIH dibangun & dimuat SEKALI di akhir render() ini
-    // seperti sebelumnya (lazy-per-kelompok direncanakan menyusul di PR
-    // terpisah) -- kelompok sidebar HANYA mengatur kartu mana yang
-    // terlihat (toggle display), supaya urutan/logika loadXxx() yang
-    // sudah ada di bawah TIDAK perlu disusun ulang sama sekali di sini,
-    // murni pengelompokan tampilan.
+    // Sales & Referral/Audit Log), navigasinya SEKARANG link sidebar
+    // app-shell biasa (MENU_SUPERADMIN di nav.js) -- kelompok mana yang
+    // ditampilkan ditentukan dari location.hash (lihat _activeKeyDariHash()
+    // di atas dan pemanggilannya di bawah), BUKAN lagi toggle dari komponen
+    // nav custom di file ini.
     const dashboardSummaryCard = MugenUI.el("div", { class: "card" });
     const formCard = MugenUI.el("div", { class: "card" });
     const listCard = MugenUI.el("div", { class: "card" });
@@ -317,39 +270,36 @@ const PageSuperadmin = (() => {
     // (2 sub-tab lama) + "Settlement Faspay" (tab lama terpisah) DIGABUNG
     // jadi SATU kelompok "Keuangan" (3 sub-tab). "Riwayat Aksi"/Audit Log
     // (dulu numpang di tab Dashboard) SEKARANG kelompok sendiri. Isi/logic
-    // tiap kartu TIDAK berubah -- murni dipindah wadahnya (lihat
-    // buatSaSidebarNav() di atas untuk navigasinya).
-    const SA_GROUPS = [
-      { key: "dashboard", label: "Dashboard", icon: MugenIcons.dashboard },
-      { key: "tenant", label: "Manajemen Tenant", icon: MugenIcons.user },
-      { key: "paket", label: "Paket & Billing", icon: MugenIcons.billing },
-      { key: "keuangan", label: "Keuangan", icon: MugenIcons.keuangan },
-      { key: "pgw", label: "Payment Gateway", icon: MugenIcons.gateway },
-      { key: "website", label: "Website", icon: MugenIcons.website },
-      { key: "sales", label: "Sales & Referral", icon: MugenIcons.tag },
-      { key: "audit", label: "Audit Log", icon: MugenIcons.pekerjaan },
-    ];
+    // tiap kartu TIDAK berubah -- murni dipindah wadahnya (navigasinya
+    // sekarang sidebar app-shell, lihat MENU_SUPERADMIN di nav.js).
 
     // BUGFIX PERFORMA (LAZY LOADING, bagian 2/3 restrukturisasi Super
     // Admin -- PERMINTAAN Owner): SEBELUMNYA 19 loadXxx() dipanggil
     // berurutan (await satu-satu) di akhir render() ini, SEMUANYA fetch
     // sebelum kelompok mana pun sempat dibuka Super Admin. Sekarang data
-    // tiap kelompok HANYA diambil saat kelompok itu PERTAMA KALI dibuka --
-    // "dashboard" (kelompok default begitu halaman ini dibuka) TETAP
-    // dimuat segera di akhir render() (lihat pemanggilan muatKelompok()
-    // paling bawah), 7 kelompok lain lazy lewat onChange() sidebar.
+    // HANYA kelompok yang sedang aktif (dari hash, lihat _activeKeyDariHash())
+    // yang diambil (lihat pemanggilan muatKelompok(activeKey) paling bawah)
+    // -- 7 kelompok lain TIDAK fetch sama sekali sampai Super Admin benar-
+    // benar membuka link sidebar-nya (hashchange -> router.js merender
+    // ulang PageSuperadmin dari nol dengan activeKey baru, lihat docstring
+    // module-level di atas).
     //
-    // _kelompokDimuat HANYA menandai kelompok yang dibuka lewat SIDEBAR --
-    // banyak tempat lain di file ini (di luar fungsi ini) memanggil
+    // _kelompokDimuat di sini HANYA berguna sebagai guard idempoten DALAM
+    // satu render() (mis. kalau muatKelompok() dipanggil dobel) -- karena
+    // setiap navigasi antar-kelompok SEKARANG selalu memicu render() baru
+    // dari nol (closure/Set ini TIDAK bertahan lintas navigasi lagi, beda
+    // dari percobaan pertama yang murni toggle display dalam satu render()
+    // yang sama). Ini BUKAN regresi: switch kelompok tetap hanya fetch
+    // data kelompok tujuan (bukan fetch ulang SEMUA kelompok), hanya saja
+    // sekarang konsisten dengan cara navigasi halaman lain di app ini
+    // (re-render penuh tiap pindah hash, lihat router.js::shell()).
+    //
+    // Banyak tempat lain di file ini (di luar fungsi ini) memanggil
     // loadXxx() LANGSUNG setelah sebuah aksi (mis. buat tenant baru -> ikut
     // memanggil loadAuditLog() supaya baris baru langsung kelihatan) --
     // panggilan LANGSUNG itu SENGAJA TIDAK diubah (tetap selalu fetch
     // ulang, itu memang tujuannya -- refresh setelah mutasi) dan TIDAK
-    // ikut menandai _kelompokDimuat di sini. Konsekuensinya: kalau user
-    // lalu membuka kelompok itu lewat sidebar, bisa saja fetch ulang sekali
-    // lagi padahal datanya baru saja segar -- pemborosan satu request yang
-    // KECIL & TIDAK BERBAHAYA, dipilih sengaja demi kesederhanaan ketimbang
-    // melacak "fresh-ness" lintas kedua jalur itu.
+    // ikut menandai _kelompokDimuat di sini.
     const _kelompokDimuat = new Set();
     // loadTenantList() dipakai DUA kelompok sekaligus (Dashboard -- lewat
     // renderDashboardSummary() yang dipanggilnya sendiri -- dan Manajemen
@@ -398,29 +348,21 @@ const PageSuperadmin = (() => {
       }
     }
 
-    const saNav = buatSaSidebarNav(SA_GROUPS, (key, { reselect } = {}) => {
-      for (const k in panelByKey) panelByKey[k].style.display = k === key ? "" : "none";
-      // Indikator sub-tab "Keuangan" dihitung dari offsetWidth/offsetLeft --
-      // 0 kalau parent-nya masih display:none saat pertama dirender (lihat
-      // MugenUI.tabs()), jadi WAJIB dihitung ulang tepat saat panel ini
-      // baru terlihat.
-      if (key === "keuangan") requestAnimationFrame(trxSubTabsCtl.moveIndicator);
-      // BUGFIX PERFORMA (LAZY LOADING, bagian 2/3 restrukturisasi Super
-      // Admin): `reselect` (klik ulang kelompok yang sedang aktif) jadi
-      // mekanisme "refresh manual" -- buang flag "sudah dimuat" kelompok
-      // ini supaya muatKelompok() di bawah mengambil data baru lagi.
-      if (reselect) _kelompokDimuat.delete(key);
-      muatKelompok(key);
-    });
-    root.appendChild(saNav.shell);
-    saNav.content.appendChild(tabDashboard);
-    saNav.content.appendChild(tabTenant);
-    saNav.content.appendChild(tabPaket);
-    saNav.content.appendChild(tabKeuangan);
-    saNav.content.appendChild(tabPgw);
-    saNav.content.appendChild(tabWebsite);
-    saNav.content.appendChild(tabSales);
-    saNav.content.appendChild(tabAudit);
+    // Kelompok aktif ditentukan dari hash URL (link sidebar app-shell,
+    // lihat MENU_SUPERADMIN di nav.js) -- hanya panel ini yang ditampilkan
+    // & dimuat datanya, 7 panel lain TETAP dibangun (murni DOM, tanpa
+    // fetch) supaya switch Keuangan<->sub-tab/konten kartu lain TIDAK perlu
+    // ditulis ulang dari percobaan pertama, hanya visibility-nya yang beda.
+    const activeKey = _activeKeyDariHash();
+    for (const k in panelByKey) panelByKey[k].style.display = k === activeKey ? "" : "none";
+    root.appendChild(tabDashboard);
+    root.appendChild(tabTenant);
+    root.appendChild(tabPaket);
+    root.appendChild(tabKeuangan);
+    root.appendChild(tabPgw);
+    root.appendChild(tabWebsite);
+    root.appendChild(tabSales);
+    root.appendChild(tabAudit);
 
     tabDashboard.appendChild(dashboardSummaryCard);
     tabTenant.appendChild(listCard);
@@ -456,6 +398,11 @@ const PageSuperadmin = (() => {
     tabKeuangan.appendChild(trxSubLangganan);
     tabKeuangan.appendChild(trxSubBooking);
     tabKeuangan.appendChild(trxSubSettlement);
+    // Indikator sub-tab "Keuangan" dihitung dari offsetWidth/offsetLeft --
+    // 0 kalau parent-nya (tabKeuangan) masih display:none saat pertama
+    // dirender (lihat MugenUI.tabs()), jadi WAJIB dihitung ulang tepat saat
+    // panel ini baru terlihat (activeKey === "keuangan").
+    if (activeKey === "keuangan") requestAnimationFrame(trxSubTabsCtl.moveIndicator);
     trxSubLangganan.appendChild(langgananSummaryCard);
     trxSubLangganan.appendChild(langgananCard);
     trxSubBooking.appendChild(bookingSummaryCard);
@@ -472,13 +419,18 @@ const PageSuperadmin = (() => {
     // baru sama sekali, lihat catatan restrukturisasi di atas).
     // ---------------------------------------------------------------
     dashboardSummaryCard.appendChild(MugenUI.el("h2", {}, "Ringkasan Sistem"));
-    const dashboardSummaryBody = MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;gap:16px;margin-top:12px;" });
+    // POLISH VISUAL (bagian 3/3 restrukturisasi Super Admin): pola
+    // ".sp-stats"/".sp-stat-tile" yang sudah dipakai dashboard Owner
+    // (dashboard_owner.js) -- REUSE CSS yang sudah ada (style.css:
+    // ~1100-1133), bukan grid flex polos "row" lama.
+    const dashboardSummaryBody = MugenUI.el("div", { class: "sp-stats", style: "margin-top:12px;" });
     dashboardSummaryCard.appendChild(dashboardSummaryBody);
 
-    function statTile(label, value) {
-      return MugenUI.el("div", { class: "card", style: "flex:1;min-width:160px;text-align:center;padding:16px;" }, [
-        MugenUI.el("div", { style: "font-size:1.6rem;font-weight:700;" }, String(value)),
-        MugenUI.el("div", { class: "subtitle" }, label),
+    function statTile(label, value, sub, warna) {
+      return MugenUI.el("div", { class: `sp-stat-tile card--${warna}` }, [
+        MugenUI.el("div", { class: "sp-stat-label" }, label),
+        MugenUI.el("div", { class: "sp-stat-value" }, String(value)),
+        ...(sub ? [MugenUI.el("div", { class: "sp-stat-sub" }, sub)] : []),
       ]);
     }
 
@@ -488,10 +440,11 @@ const PageSuperadmin = (() => {
       const tokoAktif = tenantList.filter((t) => t.status === "aktif").length;
       const totalOwner = tenantList.reduce((n, t) => n + (t.jumlah_owner || 0), 0);
       const totalUser = tenantList.reduce((n, t) => n + (t.jumlah_user || 0), 0);
-      dashboardSummaryBody.appendChild(statTile("Total Toko", totalToko));
-      dashboardSummaryBody.appendChild(statTile("Toko Aktif", tokoAktif));
-      dashboardSummaryBody.appendChild(statTile("Total Owner", totalOwner));
-      dashboardSummaryBody.appendChild(statTile("Total User", totalUser));
+      dashboardSummaryBody.appendChild(statTile("Total Toko", totalToko, null, "blue"));
+      dashboardSummaryBody.appendChild(statTile("Toko Aktif", tokoAktif,
+        totalToko ? `${Math.round((tokoAktif / totalToko) * 100)}% dari total` : null, "green"));
+      dashboardSummaryBody.appendChild(statTile("Total Owner", totalOwner, null, "orange"));
+      dashboardSummaryBody.appendChild(statTile("Total User", totalUser, null, "purple"));
     }
 
     // ---------------------------------------------------------------
@@ -3047,10 +3000,11 @@ const PageSuperadmin = (() => {
       }, { skeleton: { kind: "table", cols: 7, rows: 3 } });
     }
 
-    // BUGFIX PERFORMA (LAZY LOADING): HANYA kelompok default ("dashboard")
-    // yang dimuat segera di sini -- 7 kelompok lain menyusul lazy begitu
-    // dibuka lewat sidebar (lihat muatKelompok()/onChange sidebar di atas).
-    await muatKelompok("dashboard");
+    // BUGFIX PERFORMA (LAZY LOADING): HANYA kelompok yang sedang aktif
+    // (dari hash URL, lihat activeKey di atas) yang dimuat di sini -- 7
+    // kelompok lain TIDAK fetch sama sekali sampai Super Admin membuka
+    // link sidebar-nya (lihat docstring module-level di atas).
+    await muatKelompok(activeKey);
   }
 
   return { render };
