@@ -4531,6 +4531,27 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
 :root[data-theme="dark"] .pos-detail-pill-btn { background: rgba(109,40,217,0.28); color: #D8B4FE; }
 :root[data-theme="dark"] .pos-detail-pill-btn:hover:not(:disabled) { background: rgba(109,40,217,0.4); }
 
+/* ---- Iterasi KETIGA (PERMINTAAN Owner: "ukuran kartu...jgn terlalu
+   banyak meninggalkan space kosong", + "kartu total payment...warna
+   backgroundnya sama persis seperti contoh") ----
+   `.pos-card-tight`: padding kartu generik (".card", default 22px --
+   dipakai SELURUH halaman lain, TIDAK disentuh di sini) dipangkas KHUSUS
+   untuk kartu POS yang isinya cuma beberapa baris pendek (Ringkasan,
+   Rincian Pesanan, Total Payment, Service/Produk di tab Transaksi Hari
+   Ini) -- spesifisitas 2 class (".card.pos-card-tight") menang atas
+   ".card" (1 class) apa pun urutannya di file ini. */
+.card.pos-card-tight { padding: 14px 16px; }
+
+/* Warna latar kartu "Total Payment" (layar Payment) diukur LANGSUNG dari
+   piksel foto referensi (rgb(236,233,253) / #ECE9FD) -- BEDA dari token
+   ".card--purple" bersama (#EDE4FF, dipakai juga kartu Ringkasan/statistik
+   Dashboard) supaya persis sama dengan contoh, tanpa mengubah token
+   bersama itu. Menang atas ".card--purple" karena didefinisikan belakangan
+   + spesifisitas sama (".pos-total-card" 1 class vs ".card--purple" 1
+   class, urutan file yang menentukan). */
+.pos-total-card { background: #ECE9FD; border-color: #DDD4FB; }
+:root[data-theme="dark"] .pos-total-card { background: rgba(109,40,217,0.18); border-color: rgba(109,40,217,0.35); }
+
 /* ---- Iterasi KEDUA pixel-match (PERMINTAAN Owner setelah foto dikirim
    ulang: "ukuran kartu, panjangnya, jarak antar font, tinggi fontnya,
    jarak antar tinggi font harus mirip") -- diukur LANGSUNG dari piksel

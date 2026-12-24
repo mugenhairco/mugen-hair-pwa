@@ -1049,7 +1049,7 @@ const PagePos = (() => {
         ]));
       }
       if (!baris.length) return null;
-      return MugenUI.el("div", { class: "pos-nota card" }, [
+      return MugenUI.el("div", { class: "pos-nota card pos-card-tight" }, [
         MugenUI.el("div", { class: "pos-nota-judul" }, [posLabelIkon(MugenIcons.inputData, "Rincian Pesanan", 0)]),
         ...baris,
       ]);
@@ -1374,7 +1374,7 @@ const PagePos = (() => {
       // REDESIGN POS (ikuti foto referensi): kartu Ringkasan pakai
       // ".card--purple" yang SUDAH ADA (dipakai juga Dashboard Owner) --
       // bukan warna baru, murni ganti 1 class supaya tema ungu konsisten.
-      const ringkasanBox = MugenUI.el("div", { class: "card card--purple", style: "margin-top:16px;" });
+      const ringkasanBox = MugenUI.el("div", { class: "card card--purple pos-card-tight", style: "margin-top:16px;" });
       body.appendChild(ringkasanBox);
       function _barisRingkasan(label, nominal) {
         return MugenUI.el("div", { style: "display:flex;justify-content:space-between;padding:3px 0;" }, [
@@ -1455,7 +1455,7 @@ const PagePos = (() => {
       // SUDAH ADA, bukan warna baru) supaya menonjol dibanding nota di
       // atasnya -- teks "Total Payment" & perhitungannya (barisTotal())
       // TIDAK berubah sama sekali.
-      body.appendChild(MugenUI.el("div", { class: "card card--purple pos-total-card" }, [
+      body.appendChild(MugenUI.el("div", { class: "card card--purple pos-total-card pos-card-tight" }, [
         MugenUI.el("span", { class: "card-collapse-icon icon-chip--dark pos-chip-sm", html: MugenIcons.wallet }),
         barisTotal(),
       ]));
@@ -2934,7 +2934,7 @@ const PagePos = (() => {
       // barber (SUDAH ADA, murni tampilan client-side) di KANAN baris yang
       // SAMA (sebelumnya baris sendiri di bawah judul). Isi/fungsi tabel
       // di bawahnya TIDAK berubah sama sekali, murni dibungkus kartu.
-      const serviceCard = MugenUI.el("div", { class: "card" });
+      const serviceCard = MugenUI.el("div", { class: "card pos-card-tight" });
       body.appendChild(serviceCard);
 
       // FITUR Filter Barber (PERMINTAAN Owner) -- daftar opsi diambil dari
@@ -3045,7 +3045,7 @@ const PagePos = (() => {
 
       // REDESIGN POS: kartu "Produk" terpisah (ikuti gambar referensi),
       // judul+ikon seperti kartu Service di atas. Isi tabel TIDAK berubah.
-      const produkCard = MugenUI.el("div", { class: "card", style: "margin-top:16px;" });
+      const produkCard = MugenUI.el("div", { class: "card pos-card-tight", style: "margin-top:16px;" });
       produkCard.appendChild(posLabelIkon(MugenIcons.produk, "Produk", 0));
       body.appendChild(produkCard);
       produkCard.appendChild(MugenUI.buildTable(
