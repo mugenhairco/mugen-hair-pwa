@@ -3,9 +3,12 @@
 // dirender router.js untuk SEMUA hash begitu login sebagai superadmin (lihat
 // router.js), jadi halaman ini TIDAK mengikuti sistem menu/hash biasa.
 //
-// Dua bagian: 1) daftar seluruh tenant + tombol Aktifkan/Nonaktifkan,
-// 2) form buat toko baru (+ akun Owner pertamanya sekaligus, lihat
-// routers/superadmin.py::buat_tenant()).
+// RESTRUKTURISASI TOTAL UI/UX Super Admin (PERMINTAAN Owner): navigasi
+// sidebar (desktop) / drawer (HP) 8 kelompok -- Dashboard, Manajemen
+// Tenant, Paket & Billing, Keuangan, Payment Gateway, Website, Sales &
+// Referral, Audit Log (lihat buatSaSidebarNav() di bawah) -- menggantikan
+// 8 tab horizontal + 1 nested sub-tab lama. 100% self-contained di file
+// ini (nav.js/router.js TIDAK disentuh sama sekali).
 
 const PageSuperadmin = (() => {
   let _permissionTreeCache = null;
@@ -144,21 +147,87 @@ const PageSuperadmin = (() => {
   };
   const LABEL_PAYMENT_STATUS = { pending: "Pending", paid: "Lunas", expired: "Kedaluwarsa", failed: "Gagal" };
 
+  // RESTRUKTURISASI TOTAL UI/UX Super Admin (PERMINTAAN Owner): mengganti 8
+  // tab horizontal + 1 nested sub-tab (`MugenUI.tabs()`) dengan navigasi
+  // sidebar (desktop) / drawer (HP), 8 kelompok sesuai spesifikasi Owner.
+  // SENGAJA 100% self-contained DI FILE INI -- tidak menyentuh nav.js/
+  // router.js/`.sidebar` app-shell sama sekali (constraint eksplisit Owner:
+  // "jangan ubah halaman tenant/Owner"), supaya blast radius-nya nol di
+  // luar file ini. SATU elemen `.sa-sidebar` dipakai utk KEDUA mode --
+  // desktop: kolom statis (CSS, breakpoint sama dengan `.sidebar` app-shell
+  // di style.css, 860px/820px); HP: overlay off-canvas lewat transform
+  // (class `.sa-sidebar--open`), pola interaksi SAMA seperti `.sidebar.open`
+  // app-shell TAPI komponen independen (tanpa localStorage/collapse state,
+  // karena cuma dipakai satu halaman ini). Isi/logic tiap kartu TIDAK
+  // disentuh oleh fungsi ini -- murni wadah navigasi; pemanggil (render())
+  // yang menaruh panel konten ke `content` yang dikembalikan.
+  function buatSaSidebarNav(groups, onChange) {
+    let active = groups[0].key;
+    const itemEls = {};
+
+    const nav = MugenUI.el("nav", { class: "sa-nav" });
+    for (const g of groups) {
+      const ikon = MugenUI.el("span", { class: "nav-icon sa-nav-icon", html: g.icon });
+      const item = MugenUI.el("button",
+        { type: "button", class: "sa-nav-item" + (g.key === active ? " sa-nav-item--active" : "") },
+        [ikon, MugenUI.el("span", { class: "sa-nav-label" }, g.label)]);
+      item.addEventListener("click", () => pilih(g.key));
+      itemEls[g.key] = item;
+      nav.appendChild(item);
+    }
+
+    function pilih(key) {
+      if (key !== active) {
+        active = key;
+        for (const k in itemEls) itemEls[k].classList.toggle("sa-nav-item--active", k === key);
+        mobileLabel.textContent = groups.find((g) => g.key === key).label;
+        onChange(key);
+      }
+      tutupDrawer();
+    }
+
+    const sidebar = MugenUI.el("aside", { class: "sa-sidebar" }, [nav]);
+    const backdrop = MugenUI.el("div", { class: "sa-drawer-backdrop" });
+    function bukaDrawer() {
+      sidebar.classList.add("sa-sidebar--open");
+      backdrop.classList.add("sa-drawer-backdrop--show");
+      document.body.style.overflow = "hidden";
+    }
+    function tutupDrawer() {
+      sidebar.classList.remove("sa-sidebar--open");
+      backdrop.classList.remove("sa-drawer-backdrop--show");
+      document.body.style.overflow = "";
+    }
+    backdrop.addEventListener("click", tutupDrawer);
+
+    const mobileLabel = MugenUI.el("span", { class: "sa-mobile-bar-label" }, groups[0].label);
+    const mobileIkon = MugenUI.el("span", { class: "nav-icon sa-nav-icon", html: MugenIcons.menuTrigger });
+    const mobileBtn = MugenUI.el("button", { type: "button", class: "sa-mobile-bar-btn" }, [mobileIkon, mobileLabel]);
+    mobileBtn.addEventListener("click", bukaDrawer);
+    const mobileBar = MugenUI.el("div", { class: "sa-mobile-bar" }, [mobileBtn]);
+
+    const content = MugenUI.el("div", { class: "sa-content" });
+    const shell = MugenUI.el("div", { class: "sa-shell" }, [mobileBar, backdrop, sidebar, content]);
+
+    return { shell, content };
+  }
+
   async function render(root) {
     root.innerHTML = "";
     root.appendChild(MugenUI.el("h1", {}, "Super Admin"));
 
     let tenantList = [];
 
-    // REVISI Restrukturisasi Super Admin: SEBELUMNYA seluruh kartu di bawah
-    // ditumpuk lurus dalam satu halaman panjang (sulit dikelola) -- sekarang
-    // dipisah 5 tab (Dashboard/Tenant/Paket/Landing Page/Payment Gateway)
-    // pakai MugenUI.tabs() (pola sama seperti pages/pengaturan.js). BEDA
-    // dari pengaturan.js: di sini SELURUH kartu tetap dibangun & dimuat
-    // SEKALI di akhir render() ini seperti sebelumnya (bukan lazy per-tab)
-    // -- tab HANYA mengatur kartu mana yang terlihat (toggle display),
-    // supaya urutan/logika loadXxx() yang sudah ada di bawah TIDAK perlu
-    // disusun ulang sama sekali, murni pengelompokan tampilan.
+    // RESTRUKTURISASI TOTAL UI/UX Super Admin: 8 kelompok (Dashboard/
+    // Manajemen Tenant/Paket & Billing/Keuangan/Payment Gateway/Website/
+    // Sales & Referral/Audit Log), navigasinya sidebar/drawer
+    // (buatSaSidebarNav() di atas, BUKAN lagi MugenUI.tabs() horizontal).
+    // SELURUH kartu MASIH dibangun & dimuat SEKALI di akhir render() ini
+    // seperti sebelumnya (lazy-per-kelompok direncanakan menyusul di PR
+    // terpisah) -- kelompok sidebar HANYA mengatur kartu mana yang
+    // terlihat (toggle display), supaya urutan/logika loadXxx() yang
+    // sudah ada di bawah TIDAK perlu disusun ulang sama sekali di sini,
+    // murni pengelompokan tampilan.
     const dashboardSummaryCard = MugenUI.el("div", { class: "card" });
     const formCard = MugenUI.el("div", { class: "card" });
     const listCard = MugenUI.el("div", { class: "card" });
@@ -191,22 +260,23 @@ const PageSuperadmin = (() => {
     // SNAP Advance begitu tersedia dari Faspay.
     const snapAdvanceCard = MugenUI.el("div", { class: "card" });
     const auditCard = MugenUI.el("div", { class: "card" });
-    // Implementasi Payment Gateway & Riwayat Transaksi Multi-Tenant: tab
-    // "Riwayat Transaksi" -- pusat monitoring SELURUH transaksi platform
-    // (booking customer + langganan SaaS), murni MEMBACA lewat
-    // transaction_report_db.py (lihat modul itu), TIDAK menambah business
-    // logic baru sama sekali.
+    // Implementasi Payment Gateway & Riwayat Transaksi Multi-Tenant: pusat
+    // monitoring SELURUH transaksi platform (booking customer + langganan
+    // SaaS), murni MEMBACA lewat transaction_report_db.py (lihat modul
+    // itu), TIDAK menambah business logic baru sama sekali.
     //
-    // RESTRUKTURISASI (ledger audit trail, Agustus 2026): "Riwayat
-    // Transaksi" jadi PARENT dengan 2 sub-tab yang TIDAK PERNAH tercampur
-    // -- "Riwayat Langganan Tenant" (pembayaran tenant KE Rivoir, jenis=
-    // langganan) dan "Riwayat Booking Tenant" (pembayaran customer KE
-    // tenant, jenis=booking). Masing-masing MEMANGGIL endpoint yang sama
-    // (/api/superadmin/transactions, sudah mendukung filter `jenis` sejak
-    // awal, lihat transaction_report_db.py) tapi dengan `jenis` DIKUNCI
-    // per sub-tab (bukan dropdown yang bisa diubah pengguna) -- supaya
-    // dua daftar ini SECARA STRUKTUR tidak mungkin tercampur sama sekali,
-    // bukan cuma kebetulan tidak dicampur di UI.
+    // RESTRUKTURISASI TOTAL UI/UX Super Admin: kelompok "Keuangan" PARENT
+    // dengan 3 sub-tab yang TIDAK PERNAH tercampur -- "Riwayat Langganan
+    // Tenant" (pembayaran tenant KE Rivoir, jenis=langganan), "Riwayat
+    // Booking Tenant" (pembayaran customer KE tenant, jenis=booking), dan
+    // "Settlement Faspay" (closing harian per tenant, digabung ke sini
+    // dari tab "Settlement Faspay" yang sebelumnya terpisah). Dua yang
+    // pertama MEMANGGIL endpoint yang sama (/api/superadmin/transactions,
+    // sudah mendukung filter `jenis` sejak awal, lihat
+    // transaction_report_db.py) tapi dengan `jenis` DIKUNCI per sub-tab
+    // (bukan dropdown yang bisa diubah pengguna) -- supaya dua daftar ini
+    // SECARA STRUKTUR tidak mungkin tercampur sama sekali, bukan cuma
+    // kebetulan tidak dicampur di UI.
     const langgananSummaryCard = MugenUI.el("div", { class: "card" });
     const langgananCard = MugenUI.el("div", { class: "card" });
     const bookingSummaryCard = MugenUI.el("div", { class: "card" });
@@ -216,7 +286,7 @@ const PageSuperadmin = (() => {
     // MEMBACA lewat faspay_settlement_db.py (require_superadmin, lihat
     // routers/faspay_settlement_superadmin.py). SATU-SATUNYA aksi TULIS
     // Super Admin di sini: memicu rekonsiliasi H+1 (TIDAK PERNAH mengubah
-    // data pengajuan awal terminal).
+    // data pengajuan awal terminal). Sub-tab ke-3 kelompok "Keuangan".
     const settlementCard = MugenUI.el("div", { class: "card" });
     // FITUR Program Afiliasi Sales/Marketing (sales_db.py, routers/sales.py):
     // tiga kartu -- rekrut akun sales + daftar kode referral (persentase
@@ -231,47 +301,48 @@ const PageSuperadmin = (() => {
     const tabDashboard = MugenUI.el("div");
     const tabTenant = MugenUI.el("div", { style: "display:none;" });
     const tabPaket = MugenUI.el("div", { style: "display:none;" });
-    const tabLanding = MugenUI.el("div", { style: "display:none;" });
+    const tabKeuangan = MugenUI.el("div", { style: "display:none;" });
     const tabPgw = MugenUI.el("div", { style: "display:none;" });
-    const tabTransaksi = MugenUI.el("div", { style: "display:none;" });
-    const tabSettlement = MugenUI.el("div", { style: "display:none;" });
+    const tabWebsite = MugenUI.el("div", { style: "display:none;" });
     const tabSales = MugenUI.el("div", { style: "display:none;" });
-    const panelByKey = { dashboard: tabDashboard, tenant: tabTenant, paket: tabPaket, landing: tabLanding, pgw: tabPgw, transaksi: tabTransaksi, settlement: tabSettlement, sales: tabSales };
-    const tabsCtl = MugenUI.tabs(
-      [
-        { key: "dashboard", label: "Dashboard" },
-        { key: "tenant", label: "Tenant" },
-        { key: "paket", label: "Paket" },
-        { key: "landing", label: "Landing Page" },
-        { key: "pgw", label: "Payment Gateway" },
-        { key: "transaksi", label: "Riwayat Transaksi" },
-        { key: "settlement", label: "Settlement Faspay" },
-        { key: "sales", label: "Sales & Referral" },
-      ],
-      {
-        onChange: (key) => {
-          for (const k in panelByKey) panelByKey[k].style.display = k === key ? "" : "none";
-          // Indikator sub-tab "Riwayat Transaksi" dihitung dari
-          // offsetWidth/offsetLeft -- 0 kalau parent-nya masih
-          // display:none saat pertama dirender (lihat MugenUI.tabs()),
-          // jadi WAJIB dihitung ulang tepat saat panel ini baru terlihat.
-          if (key === "transaksi") requestAnimationFrame(trxSubTabsCtl.moveIndicator);
-        },
-      },
-    );
-    root.appendChild(tabsCtl.bar);
-    root.appendChild(tabDashboard);
-    root.appendChild(tabTenant);
-    root.appendChild(tabPaket);
-    root.appendChild(tabLanding);
-    root.appendChild(tabPgw);
-    root.appendChild(tabTransaksi);
-    root.appendChild(tabSettlement);
-    root.appendChild(tabSales);
-    requestAnimationFrame(tabsCtl.moveIndicator);
+    const tabAudit = MugenUI.el("div", { style: "display:none;" });
+    const panelByKey = { dashboard: tabDashboard, tenant: tabTenant, paket: tabPaket, keuangan: tabKeuangan, pgw: tabPgw, website: tabWebsite, sales: tabSales, audit: tabAudit };
+
+    // RESTRUKTURISASI Super Admin (PERMINTAAN Owner): "Riwayat Transaksi"
+    // (2 sub-tab lama) + "Settlement Faspay" (tab lama terpisah) DIGABUNG
+    // jadi SATU kelompok "Keuangan" (3 sub-tab). "Riwayat Aksi"/Audit Log
+    // (dulu numpang di tab Dashboard) SEKARANG kelompok sendiri. Isi/logic
+    // tiap kartu TIDAK berubah -- murni dipindah wadahnya (lihat
+    // buatSaSidebarNav() di atas untuk navigasinya).
+    const SA_GROUPS = [
+      { key: "dashboard", label: "Dashboard", icon: MugenIcons.dashboard },
+      { key: "tenant", label: "Manajemen Tenant", icon: MugenIcons.user },
+      { key: "paket", label: "Paket & Billing", icon: MugenIcons.billing },
+      { key: "keuangan", label: "Keuangan", icon: MugenIcons.keuangan },
+      { key: "pgw", label: "Payment Gateway", icon: MugenIcons.gateway },
+      { key: "website", label: "Website", icon: MugenIcons.website },
+      { key: "sales", label: "Sales & Referral", icon: MugenIcons.tag },
+      { key: "audit", label: "Audit Log", icon: MugenIcons.pekerjaan },
+    ];
+    const saNav = buatSaSidebarNav(SA_GROUPS, (key) => {
+      for (const k in panelByKey) panelByKey[k].style.display = k === key ? "" : "none";
+      // Indikator sub-tab "Keuangan" dihitung dari offsetWidth/offsetLeft --
+      // 0 kalau parent-nya masih display:none saat pertama dirender (lihat
+      // MugenUI.tabs()), jadi WAJIB dihitung ulang tepat saat panel ini
+      // baru terlihat.
+      if (key === "keuangan") requestAnimationFrame(trxSubTabsCtl.moveIndicator);
+    });
+    root.appendChild(saNav.shell);
+    saNav.content.appendChild(tabDashboard);
+    saNav.content.appendChild(tabTenant);
+    saNav.content.appendChild(tabPaket);
+    saNav.content.appendChild(tabKeuangan);
+    saNav.content.appendChild(tabPgw);
+    saNav.content.appendChild(tabWebsite);
+    saNav.content.appendChild(tabSales);
+    saNav.content.appendChild(tabAudit);
 
     tabDashboard.appendChild(dashboardSummaryCard);
-    tabDashboard.appendChild(auditCard);
     tabTenant.appendChild(listCard);
     tabTenant.appendChild(formCard);
     tabTenant.appendChild(subsConfigCard);
@@ -279,34 +350,37 @@ const PageSuperadmin = (() => {
     tabPaket.appendChild(billingPackagesCard);
     tabPaket.appendChild(billingFeaturesCard);
     tabPaket.appendChild(billingInvoicesCard);
-    tabLanding.appendChild(landingFaqCard);
-    tabLanding.appendChild(landingContactCard);
-    tabLanding.appendChild(landingFooterCard);
+    tabWebsite.appendChild(landingFaqCard);
+    tabWebsite.appendChild(landingContactCard);
+    tabWebsite.appendChild(landingFooterCard);
     tabPgw.appendChild(billingGatewayCard);
     tabPgw.appendChild(paymentGatewayCard);
     tabPgw.appendChild(snapAdvanceCard);
+    tabAudit.appendChild(auditCard);
 
     const trxSubLangganan = MugenUI.el("div");
     const trxSubBooking = MugenUI.el("div", { style: "display:none;" });
-    const trxSubPanelByKey = { langganan: trxSubLangganan, booking: trxSubBooking };
+    const trxSubSettlement = MugenUI.el("div", { style: "display:none;" });
+    const trxSubPanelByKey = { langganan: trxSubLangganan, booking: trxSubBooking, settlement: trxSubSettlement };
     const trxSubTabsCtl = MugenUI.tabs(
       [
         { key: "langganan", label: "Riwayat Langganan Tenant" },
         { key: "booking", label: "Riwayat Booking Tenant" },
+        { key: "settlement", label: "Settlement Faspay" },
       ],
       { onChange: (key) => { for (const k in trxSubPanelByKey) trxSubPanelByKey[k].style.display = k === key ? "" : "none"; } },
     );
-    tabTransaksi.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-bottom:8px;" },
-      "Dua ledger terpisah -- langganan SaaS tenant KE Rivoir, dan booking customer KE tenant. Keduanya TIDAK PERNAH digabung jadi satu daftar."));
-    tabTransaksi.appendChild(trxSubTabsCtl.bar);
-    tabTransaksi.appendChild(trxSubLangganan);
-    tabTransaksi.appendChild(trxSubBooking);
+    tabKeuangan.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-bottom:8px;" },
+      "Tiga ledger terpisah -- langganan SaaS tenant KE Rivoir, booking customer KE tenant, dan settlement closing Faspay per tenant. TIDAK PERNAH digabung jadi satu daftar."));
+    tabKeuangan.appendChild(trxSubTabsCtl.bar);
+    tabKeuangan.appendChild(trxSubLangganan);
+    tabKeuangan.appendChild(trxSubBooking);
+    tabKeuangan.appendChild(trxSubSettlement);
     trxSubLangganan.appendChild(langgananSummaryCard);
     trxSubLangganan.appendChild(langgananCard);
     trxSubBooking.appendChild(bookingSummaryCard);
     trxSubBooking.appendChild(bookingCard);
-
-    tabSettlement.appendChild(settlementCard);
+    trxSubSettlement.appendChild(settlementCard);
 
     tabSales.appendChild(salesCard);
     tabSales.appendChild(salesLifetimeCard);
