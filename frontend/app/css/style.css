@@ -1105,7 +1105,6 @@ table.data-table tr.pos-baris-sudah-bayar td { color: #dc2626; }
 .sp-stat-tile { border-radius: var(--radius-card); padding: 16px 18px; border-width: 1px; border-style: solid; }
 .sp-stat-label { font-size: 13px; color: var(--text-dim); margin-bottom: 6px; font-weight: 600; }
 .sp-stat-value { font-size: 26px; font-weight: 800; color: var(--text); line-height: 1.2; }
-.sp-stat-value--best { font-size: 19px; color: #166534; }
 .sp-stat-sub { font-size: 12.5px; color: var(--text-dim); margin-top: 4px; }
 
 .sp-subtitle { font-size: 15px; font-weight: 700; color: var(--text); margin: 0 0 14px; }
@@ -1132,33 +1131,76 @@ table.data-table tr.pos-baris-sudah-bayar td { color: #dc2626; }
   .sp-stats { grid-template-columns: 1fr; }
 }
 
-/* Dashboard Owner: "Grafik Pendapatan Harian" (PERMINTAAN Owner, smooth
-   gradient area chart) -- SENGAJA BUKAN ".card" (tanpa border/shadow,
-   "menyatu" langsung dengan halaman, PERMINTAAN Owner eksplisit), hanya
-   area lavender muda yang membedakannya dari background halaman. Teks di
-   dalamnya SELALU hitam (--gp-text), TIDAK ikut var(--text) yang berubah
-   di dark mode -- background lavender-nya pun SENGAJA tetap terang di
-   dark mode (bukan diadaptasi var(--bg-card)), supaya kontras teks hitam
-   tetap aman di kedua mode, sesuai spesifikasi warna yang diminta. Semua
-   animasi (reveal kiri->kanan, tooltip) murni CSS/SVG lokal -- SATU fetch
-   API per load/ganti filter, TIDAK ada polling/panggilan berulang.
-   Lihat dashboard_owner.js::renderGrafikPendapatan(). */
+/* ============================================================
+   REDESIGN Dashboard Owner (ikuti gambar referensi, PERMINTAAN Owner)
+   ============================================================
+   "Nilai Service" (hero, tanpa kartu putih) + "Ringkasan Keuangan" (daftar
+   horizontal, bukan kartu-kartu terpisah) -- menggantikan grid kartu warna
+   besar yang dipakai sebelumnya utk kedua bagian ini. Semua selector baru
+   berprefix `.dof-*`, MURNI ADDITIVE -- `.card`/`.card--warna`/`.icon-chip--
+   warnaX`/`.card-collapse-*` lama TIDAK diedit (tetap dipakai apa adanya,
+   termasuk oleh Dashboard Admin & Dashboard Barber lain yang masih pakai
+   pola kartu lama -- lihat dashboard_barber.js, TIDAK disentuh sama
+   sekali). Nilai Service tetap null-check sama persis seperti sebelumnya
+   (Dashboard Admin tanpa izin kartu ini -- tidak dirender). */
+.dof-hero { margin: 4px 0 20px; }
+.dof-hero-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.dof-hero-label { font-size: 14px; font-weight: 600; color: var(--text-dim); }
+.dof-hero-value {
+  font-size: clamp(28px, 9vw, 40px); font-weight: 800; color: var(--text-number);
+  letter-spacing: -0.01em; line-height: 1.15; word-break: break-word;
+}
+
+.dof-list { margin-bottom: 18px; }
+.dof-list-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.dof-list-row:last-child { border-bottom: none; }
+.dof-list-label { flex: 1; min-width: 0; color: var(--text-dim); font-weight: 600; font-size: 14px; }
+.dof-list-value { font-weight: 700; font-size: 15px; color: var(--text-number); white-space: nowrap; }
+
+/* Header kartu "Jumlah Service"/"Service Terpopuler" (ikon+judul di kiri,
+   dropdown barber ATAU link "Lihat Semua" di kanan) -- reuse
+   `.card-collapse-title` (sudah flex+gap) utk ikon+judul, `cursor:default`
+   di sini supaya tidak ikut terasa bisa-diklik seperti bekas fitur
+   collapse/expand kartu lama (sudah dihapus total, lihat dashboard_owner.js). */
+.dof-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.dof-card-head .card-collapse-title, .gp-head .card-collapse-title {
+  margin: 0; cursor: default; font-size: 15px; font-weight: 700; color: var(--text);
+}
+.dof-service-sub { font-size: 12.5px; color: var(--text-dim); margin-top: 2px; }
+/* "Lihat Semua" di kartu Service Terpopuler: SENGAJA teks polos (bukan
+   <a>/tombol, tidak ada klik) -- daftar di bawahnya SUDAH menampilkan
+   SELURUH service (tidak ada yang dipotong/disembunyikan), jadi link ini
+   murni mengikuti tata letak gambar referensi, BUKAN fitur baru "lihat
+   detail lengkap" yang sebenarnya belum ada. */
+.dof-link-inert { font-size: 13px; color: var(--accent); font-weight: 600; white-space: nowrap; }
+
+/* Dashboard Owner: "Grafik Pendapatan Harian" (smooth gradient area chart).
+   REDESIGN (ikuti gambar referensi, REVISI): SEBELUMNYA dibungkus kotak
+   lavender muda (#F2EEFC) -- SEKARANG "menyatu" langsung dengan background
+   halaman (tanpa kotak/kartu sama sekali, persis gambar referensi), jadi
+   --gp-text SEKARANG ikut var(--text) tema biasa (BUKAN hitam hardcode
+   lagi -- background terang permanen yang jadi alasan hardcode itu sudah
+   tidak ada). Semua animasi (reveal kiri->kanan, tooltip) murni CSS/SVG
+   lokal -- SATU fetch API per load/ganti filter, TIDAK ada polling/
+   panggilan berulang. Lihat dashboard_owner.js::renderGrafikPendapatan(). */
 .grafik-pendapatan {
-  --gp-text: #111111;
-  background: #F2EEFC;
-  border-radius: var(--radius-card);
-  padding: 20px 20px 8px;
+  --gp-text: var(--text);
   margin-bottom: 18px;
   animation: mugen-fade-slide-in 220ms ease-out both;
 }
-:root[data-theme="dark"] .grafik-pendapatan { background: #F2EEFC; }
 
-.gp-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 4px; }
-.gp-head h2 { margin: 0; font-size: 15px; font-weight: 700; color: var(--gp-text); }
+.gp-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
 
-.gp-filter { display: flex; background: rgba(255,255,255,0.7); border: 1px solid #E3D9F7; border-radius: 10px; padding: 3px; gap: 2px; }
-.gp-filter-btn { border: none; background: transparent; color: var(--gp-text); font-size: 13px; font-weight: 600; padding: 6px 14px; border-radius: 7px; cursor: pointer; transition: background var(--dur-base) var(--ease-standard); }
-.gp-filter-btn.active { background: #ffffff; box-shadow: 0 1px 2px rgba(0,0,0,0.12); }
+/* REDESIGN (ikuti gambar referensi): tombol aktif ("30 Hari") sekarang
+   terisi penuh warna ungu solid (#7C5CFC -- SAMA PERSIS warna stroke titik
+   data di SVG di bawah, supaya konsisten dgn 1 warna ungu yg sudah dipakai
+   komponen ini), bukan lagi "terangkat" putih tipis. Pill pembungkusnya
+   sendiri (background/border) SEKARANG token tema umum (--bg-input/
+   --border) -- aman di kedua mode, karena sudah tidak ada lagi kotak
+   lavender terang permanen sebagai latarnya. */
+.gp-filter { display: flex; background: var(--bg-input); border: 1px solid var(--border); border-radius: 10px; padding: 3px; gap: 2px; }
+.gp-filter-btn { border: none; background: transparent; color: var(--gp-text); font-size: 13px; font-weight: 600; padding: 6px 14px; border-radius: 7px; cursor: pointer; transition: background var(--dur-base) var(--ease-standard), color var(--dur-base) var(--ease-standard); }
+.gp-filter-btn.active { background: #7C5CFC; color: #ffffff; box-shadow: 0 2px 6px rgba(124,92,252,0.35); }
 
 .gp-total-row { display: flex; align-items: baseline; gap: 8px; margin: 6px 0 14px; flex-wrap: wrap; }
 .gp-total-value { font-size: 24px; font-weight: 800; color: var(--gp-text); }
@@ -1167,6 +1209,11 @@ table.data-table tr.pos-baris-sudah-bayar td { color: #dc2626; }
 .gp-chart-wrap { position: relative; width: 100%; }
 .gp-chart-wrap svg { display: block; width: 100%; height: auto; overflow: visible; }
 .gp-axis-label { font-size: 10.5px; fill: var(--gp-text); font-weight: 600; }
+/* REDESIGN (ikuti gambar referensi): garis bantu horizontal + label nominal
+   (3jt/2jt/1jt/0) di sumbu kiri -- SEBELUMNYA hanya ada label tanggal di
+   sumbu bawah, tidak ada skala nominal sama sekali. */
+.gp-grid-line { stroke: var(--border); stroke-width: 1; opacity: 0.7; }
+.gp-y-label { font-size: 10px; fill: var(--gp-text); opacity: 0.6; font-weight: 600; }
 
 .gp-reveal-clip rect { animation: gp-reveal 1.1s cubic-bezier(.22,.9,.3,1) forwards; }
 @keyframes gp-reveal { from { width: 0; } to { width: 100%; } }
@@ -1176,7 +1223,7 @@ table.data-table tr.pos-baris-sudah-bayar td { color: #dc2626; }
 @keyframes gp-fade-dot { to { opacity: 1; } }
 
 .gp-tooltip {
-  position: absolute; pointer-events: none; background: #ffffff; border: 1px solid #E3D9F7;
+  position: absolute; pointer-events: none; background: var(--bg-card); border: 1px solid var(--border);
   border-radius: 10px; padding: 8px 12px; font-size: 12.5px; color: var(--gp-text);
   box-shadow: 0 4px 14px rgba(0,0,0,0.16); transform: translate(-50%, -115%); white-space: nowrap;
   opacity: 0; transition: opacity 0.1s ease; z-index: 5;
@@ -1188,9 +1235,8 @@ table.data-table tr.pos-baris-sudah-bayar td { color: #dc2626; }
 .gp-guide-line.show { opacity: 0.6; }
 
 @media (max-width: 480px) {
-  .grafik-pendapatan { padding: 16px 14px 6px; }
   .gp-total-value { font-size: 20px; }
-  .gp-head h2 { font-size: 14px; }
+  .dof-card-head .card-collapse-title, .gp-head .card-collapse-title { font-size: 14px; }
 }
 
 /* Header kartu generik: judul di kiri + elemen lain (badge/tombol aksi)

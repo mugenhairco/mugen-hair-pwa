@@ -174,6 +174,13 @@ const MugenIcons = (() => {
     // (FAQ/Kontak/Footer Landing Page) -- belum ada ikon yang cocok di
     // daftar atas, SATU-SATUNYA ikon baru yang ditambah untuk redesain ini.
     website: `<svg ${S}><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>`,
+
+    // REDESIGN Dashboard Owner (ikuti gambar referensi): 2 ikon baru --
+    // "star" (header kartu "Service Terpopuler") dan "trendingUp" (header
+    // grafik "Pendapatan Harian") -- tidak ada ikon cocok di daftar atas
+    // yang belum dipakai konteks lain di halaman yang sama.
+    star: `<svg ${S}><path d="M12 3.5l2.6 5.6 6.1.6-4.6 4.1 1.3 6-5.4-3.1-5.4 3.1 1.3-6-4.6-4.1 6.1-.6z"/></svg>`,
+    trendingUp: `<svg ${S}><path d="M3 16l6-6 4 4 8-8"/><path d="M15 6h6v6"/></svg>`,
   };
 })();
 
