@@ -4875,72 +4875,13 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
 }
 
 /* ============================================================
-   RESTRUKTURISASI TOTAL UI/UX SUPER ADMIN (PERMINTAAN Owner)
+   RESTRUKTURISASI TOTAL UI/UX SUPER ADMIN (PERMINTAAN Owner, REVISI)
    ============================================================
-   Navigasi sidebar (desktop) / drawer (HP) BARU utk 8 kelompok Super Admin
-   (pages/superadmin.js::buatSaSidebarNav()), menggantikan 8 tab horizontal
-   lama (`MugenUI.tabs()`). SEMUA selector di bawah berprefix `.sa-*` --
-   MURNI ADDITIVE, tidak ada satu pun selector lama (`.card`, `.mugen-tabs`,
-   `.data-table`, `.sidebar`, dst) yang diedit di blok ini, supaya nol
-   risiko regresi ke halaman tenant/Owner/Staff/Barber/Sales lain yang
-   memakai class generik yang sama. Breakpoint (860px) SAMA dengan breakpoint
-   drawer `.sidebar` app-shell (lihat blok itu di atas) supaya konsisten,
-   TAPI komponen ini 100% independen (z-index sengaja DI BAWAH hamburger/
-   topbar app-shell -- 60/58 -- supaya tidak pernah menimpa chrome itu). */
-
-.sa-shell { display: flex; align-items: flex-start; gap: 20px; }
-
-.sa-sidebar {
-  width: 230px; flex-shrink: 0;
-  background: var(--bg-card); border: 1px solid var(--border);
-  border-radius: var(--radius-card); padding: 10px;
-  position: sticky; top: 12px;
-}
-.sa-nav { display: flex; flex-direction: column; gap: 2px; }
-.sa-nav-item {
-  display: flex; align-items: center; gap: 10px;
-  width: 100%; padding: 10px 10px; border: none; background: none;
-  border-radius: var(--radius-btn); cursor: pointer;
-  color: var(--text-dim); font-size: 14px; font-weight: 600; text-align: left;
-  transition: background-color var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
-}
-.sa-nav-item:hover { background: var(--bg-input); color: var(--text); }
-.sa-nav-item--active { background: var(--bg-input); color: var(--accent); }
-.sa-nav-item--active .sa-nav-icon { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
-:root[data-theme="dark"] .sa-nav-item--active .sa-nav-icon { background: color-mix(in srgb, var(--accent) 20%, transparent); }
-.sa-nav-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-.sa-content { flex: 1; min-width: 0; }
-
-.sa-mobile-bar { display: none; margin-bottom: 14px; }
-.sa-mobile-bar-btn {
-  display: flex; align-items: center; gap: 10px; width: 100%;
-  padding: 10px 14px; background: var(--bg-card); border: 1px solid var(--border);
-  border-radius: var(--radius-card); cursor: pointer; color: var(--text); font-weight: 700; font-size: 15px;
-}
-.sa-mobile-bar-label { flex: 1; text-align: left; }
-
-.sa-drawer-backdrop {
-  position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45);
-  opacity: 0; pointer-events: none; transition: opacity var(--dur-base) var(--ease-standard);
-  z-index: 45;
-}
-.sa-drawer-backdrop--show { opacity: 1; pointer-events: auto; }
-
-@media (max-width: 860px) {
-  .sa-shell { display: block; }
-  .sa-mobile-bar { display: block; }
-  .sa-sidebar {
-    position: fixed; top: 0; left: 0; bottom: 0; width: 280px; max-width: 82vw;
-    border-radius: 0; border-right: 1px solid var(--border); border-top: none; border-bottom: none; border-left: none;
-    transform: translateX(-100%);
-    transition: transform var(--dur-base) var(--ease-standard);
-    z-index: 46; overflow-y: auto;
-    /* Jarak atas supaya item pertama tidak tertimpa tombol hamburger
-       app-shell (fixed, z-index:60, LEBIH TINGGI dari sidebar ini SENGAJA
-       -- lihat catatan buatSaSidebarNav()) yang tetap kelihatan menimpa
-       drawer ini. */
-    padding-top: calc(56px + var(--safe-top, env(safe-area-inset-top)));
-  }
-  .sa-sidebar--open { transform: translateX(0); }
-}
+   8 kelompok Super Admin sekarang link NYATA di sidebar app-shell biasa
+   (lihat MENU_SUPERADMIN di nav.js) -- percobaan PERTAMA (sidebar/drawer
+   custom ".sa-*" di sini, pages/superadmin.js::buatSaSidebarNav()) SUDAH
+   DIHAPUS total (kode JS-nya maupun blok CSS ini), Owner eksplisit minta
+   navigasi lewat sidebar app-shell yang sungguhan, bukan komponen terpisah
+   di dalam konten halaman. ".nav-icon" (generik, dipakai sidebar app-shell)
+   TETAP dipakai Super Admin lewat MENU_SUPERADMIN -- tidak ada CSS baru
+   yang perlu dipertahankan di sini. */
