@@ -1143,12 +1143,28 @@ table.data-table tr.pos-baris-sudah-bayar td { color: #dc2626; }
    pola kartu lama -- lihat dashboard_barber.js, TIDAK disentuh sama
    sekali). Nilai Service tetap null-check sama persis seperti sebelumnya
    (Dashboard Admin tanpa izin kartu ini -- tidak dirender). */
-.dof-hero { margin: 4px 0 20px; }
-.dof-hero-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.dof-hero { position: relative; margin: 4px 0 20px; overflow: hidden; }
+.dof-hero-head { position: relative; z-index: 1; display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .dof-hero-label { font-size: 14px; font-weight: 600; color: var(--text-dim); }
 .dof-hero-value {
+  position: relative; z-index: 1;
   font-size: clamp(28px, 9vw, 40px); font-weight: 800; color: var(--text-number);
   letter-spacing: -0.01em; line-height: 1.15; word-break: break-word;
+}
+/* REVISI (Owner konfirmasi gambar referensi MEMANG ada ilustrasi kursi
+   barber -- lihat ILUSTRASI_KURSI_BARBER di dashboard_owner.js): murni
+   dekoratif, di BELAKANG teks (z-index:0, vs teks z-index:1 di atas),
+   pojok kanan atas, sebagian "bleeding" ke luar area teks seperti
+   referensi -- TIDAK pernah menutupi nominal Rupiah (lihat max-width
+   .dof-hero-head/.dof-hero-value TIDAK diubah, ilustrasi murni elemen
+   terpisah yang posisinya lepas dari alur teks). */
+.dof-hero-ilustrasi {
+  position: absolute; z-index: 0; top: -18px; right: -14px;
+  width: 128px; height: 128px; pointer-events: none;
+}
+.dof-hero-ilustrasi svg { width: 100%; height: 100%; display: block; }
+@media (max-width: 480px) {
+  .dof-hero-ilustrasi { width: 98px; height: 98px; top: -10px; right: -10px; }
 }
 
 .dof-list { margin-bottom: 18px; }
