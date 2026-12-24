@@ -1886,6 +1886,16 @@ ALTER TABLE bookings ADD COLUMN IF NOT EXISTS notifikasi_push_pembayaran_terkiri
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS diupload_ke_rekap INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS diupload_at TEXT;
 
+-- BUGFIX PERFORMA "Sudah Booking?" (lihat booking_whatsapp_normalized_
+-- migrasi.py jalur SQLite untuk penjelasan lengkap) -- hasil
+-- booking_db.py::_normalisasi_whatsapp(customer_whatsapp) disimpan di sini
+-- saat booking dibuat, supaya cari_booking_terbaru_whatsapp() bisa lookup
+-- lewat WHERE yang diindeks (bukan fetch 300 baris terbaru + normalisasi
+-- di Python per baris). Nullable, TANPA backfill massal -- NULL untuk
+-- booking LAMA, tetap ditangani lewat fallback scan+normalisasi lama.
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS customer_whatsapp_normalized TEXT;
+CREATE INDEX IF NOT EXISTS idx_bookings_tenant_wa_norm ON bookings(tenant_id, customer_whatsapp_normalized);
+
 -- FITUR BARU Live Chat (live_chat_db.py) -- Inbox WhatsApp customer
 -- terintegrasi, dua arah lewat koneksi WhatsApp Web sendiri (Baileys, lihat
 -- live_chat_baileys_db.py) -- TIDAK lagi lewat Fonnte (jalur webhook +
