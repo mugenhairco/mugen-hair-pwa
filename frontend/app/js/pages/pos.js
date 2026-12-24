@@ -1488,21 +1488,19 @@ const PagePos = (() => {
       // di book_public.js (ikon badge + judul + radio bulat kanan, class
       // `.book-metode-list`/`.book-metode-btn`/dkk, SUDAH ada & dipakai
       // Booking Online, TIDAK ada CSS baru) supaya konsisten dengan
-      // halaman lain yang sudah punya pola ini. Deskripsi di sini Bahasa
-      // Indonesia (konteks internal Kasir, beda dari book_public.js yang
-      // customer-facing Inggris) -- murni teks bantu visual, TIDAK
-      // mengubah label/`o.label` yang dikirim ke payload sama sekali.
-      const DESKRIPSI_METODE_POS = { qris: "Pelanggan scan kode QRIS", cash: "Dibayar langsung di kasir" };
+      // halaman lain yang sudah punya pola ini. TIDAK mengubah
+      // label/`o.label` yang dikirim ke payload sama sekali.
+      // REVISI (PERMINTAAN Owner: "keterangan di bawah metode pembayaran
+      // dihilangkan saja") -- baris deskripsi kecil di bawah judul tiap
+      // opsi (DULU ada, lihat riwayat) DIHAPUS, kartu metode sekarang
+      // ikon+judul+radio saja.
       const IKON_METODE_POS = { qris: MugenIcons.qris, cash: MugenIcons.cash };
-      const DESKRIPSI_CHANNEL_POS = { va: "Transfer via Virtual Account", qris: "Scan QRIS otomatis (gateway)" };
       const IKON_CHANNEL_POS = { va: MugenIcons.bank, qris: MugenIcons.qris };
 
       function kontenOpsiMetodePos(o) {
-        const info = [MugenUI.el("div", { class: "book-metode-title" }, o.label)];
-        if (o.desc) info.push(MugenUI.el("div", { class: "book-metode-desc" }, o.desc));
         return [
           MugenUI.el("span", { class: "book-dlx-icon-badge", html: o.icon || MugenIcons.gateway }),
-          MugenUI.el("div", { class: "book-metode-info" }, info),
+          MugenUI.el("div", { class: "book-metode-info" }, [MugenUI.el("div", { class: "book-metode-title" }, o.label)]),
           MugenUI.el("span", { class: "book-metode-radio" }),
         ];
       }
@@ -1513,13 +1511,13 @@ const PagePos = (() => {
           for (const c of (pengaturan.snap_channel_aktif || [])) {
             opsi.push({
               metode: "gateway", channel: c, label: c === "va" ? "Virtual Account" : "QRIS",
-              desc: DESKRIPSI_CHANNEL_POS[c] || "", icon: IKON_CHANNEL_POS[c],
+              icon: IKON_CHANNEL_POS[c],
             });
           }
         } else {
           opsi.push({
             metode: m, channel: null, label: metodeNama[m] || m,
-            desc: DESKRIPSI_METODE_POS[m] || "", icon: IKON_METODE_POS[m],
+            icon: IKON_METODE_POS[m],
           });
         }
       }
@@ -2387,18 +2385,16 @@ const PagePos = (() => {
       }
 
       // REDESIGN POS (konsisten dgn alur checkout biasa, lihat
-      // kontenOpsiMetodePos() di renderPayment()): ikon + deskripsi + radio
-      // bulat, reuse `.book-metode-list`/`.book-metode-btn` dkk.
-      const DESKRIPSI_METODE_POS_DRAFT = { qris: "Pelanggan scan kode QRIS", cash: "Dibayar langsung di kasir" };
+      // kontenOpsiMetodePos() di renderPayment()): ikon + radio bulat,
+      // reuse `.book-metode-list`/`.book-metode-btn` dkk. REVISI
+      // (PERMINTAAN Owner: "keterangan di bawah metode pembayaran
+      // dihilangkan saja") -- tanpa baris deskripsi di bawah judul.
       const IKON_METODE_POS_DRAFT = { qris: MugenIcons.qris, cash: MugenIcons.cash };
-      const DESKRIPSI_CHANNEL_POS_DRAFT = { va: "Transfer via Virtual Account", qris: "Scan QRIS otomatis (gateway)" };
       const IKON_CHANNEL_POS_DRAFT = { va: MugenIcons.bank, qris: MugenIcons.qris };
       function kontenOpsiMetodePosDraft(o) {
-        const info = [MugenUI.el("div", { class: "book-metode-title" }, o.label)];
-        if (o.desc) info.push(MugenUI.el("div", { class: "book-metode-desc" }, o.desc));
         return [
           MugenUI.el("span", { class: "book-dlx-icon-badge", html: o.icon || MugenIcons.gateway }),
-          MugenUI.el("div", { class: "book-metode-info" }, info),
+          MugenUI.el("div", { class: "book-metode-info" }, [MugenUI.el("div", { class: "book-metode-title" }, o.label)]),
           MugenUI.el("span", { class: "book-metode-radio" }),
         ];
       }
@@ -2409,13 +2405,13 @@ const PagePos = (() => {
           for (const c of (pengaturan.snap_channel_aktif || [])) {
             opsi.push({
               metode: "gateway", channel: c, label: c === "va" ? "Virtual Account" : "QRIS",
-              desc: DESKRIPSI_CHANNEL_POS_DRAFT[c] || "", icon: IKON_CHANNEL_POS_DRAFT[c],
+              icon: IKON_CHANNEL_POS_DRAFT[c],
             });
           }
         } else {
           opsi.push({
             metode: m, channel: null, label: metodeNama[m] || m,
-            desc: DESKRIPSI_METODE_POS_DRAFT[m] || "", icon: IKON_METODE_POS_DRAFT[m],
+            icon: IKON_METODE_POS_DRAFT[m],
           });
         }
       }
