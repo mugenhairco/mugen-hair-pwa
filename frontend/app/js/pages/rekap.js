@@ -1125,34 +1125,96 @@ const PageRekap = (() => {
             { key: "pendapatan", label: "Pendapatan", format: MugenUI.formatRupiah },
             kolomKet,
           ];
-          // Susunan BARU khusus Barber (BUG FIX): (1) kolom Komisi yang
-          // sebelumnya tidak ada sama sekali (field "komisi" sudah dikirim
-          // backend, lihat database.py::get_rekap_transaksi_list(), tinggal
-          // ditampilkan); (2) Reimburse/Kasbon Dibayar jadi kolom sendiri
-          // (sebelumnya nilainya "tersembunyi" di dalam Pendapatan tanpa
-          // label jelas) -- "-" untuk baris yang bukan tipe itu; (3)
-          // Pendapatan sekarang benar-benar TOTAL baris itu (Komisi + Uang
-          // Harian + Tips untuk baris transaksi -- SEBELUMNYA Uang Harian
-          // tidak ikut dihitung; baris Reimburse/Kasbon/Libur nilainya apa
-          // adanya dari backend, sudah benar sejak awal, tidak perlu
-          // dihitung ulang di sini).
-          const kolomBarber = [
-            { key: "tanggal", label: "Tanggal", format: MugenUI.formatTanggal },
-            { key: "nama_barber", label: "Nama" },
-            { key: "daftar_service", label: "Service", format: MugenUI.serviceCell },
-            { key: "jumlah_service", label: "Jml Service" },
-            { key: "komisi", label: "Komisi", format: (v, r) => r.tipe === "transaksi" ? MugenUI.formatRupiah(v || 0) : "-" },
-            { key: "uang_harian", label: "Uang Harian", format: MugenUI.formatRupiah },
-            { key: "tips", label: "Tips", format: MugenUI.formatRupiahAtauStrip },
-            { key: "pendapatan", label: "Reimburse", format: (v, r) => r.tipe === "reimburse" ? MugenUI.formatRupiah(v) : "-" },
-            { key: "pendapatan", label: "Kasbon Dibayar", format: (v, r) => r.tipe === "kasbon" ? MugenUI.formatRupiah(-v) : "-" },
-            {
-              key: "pendapatan", label: "Pendapatan", format: (v, r) => MugenUI.formatRupiah(
-                r.tipe === "transaksi" ? (r.komisi || 0) + (r.uang_harian || 0) + (r.tips || 0) : v
-              ),
-            },
-            kolomKet,
-          ];
+          // REDESAIN (PERMINTAAN Owner, contoh foto baru, KHUSUS Barber --
+          // Owner/Admin/Staff TETAP tabel seperti biasa lewat kolomAdmin di
+          // bawah, TIDAK disentuh): baris Rekap Transaksi akun Barber
+          // sekarang kartu accordion SENDIRI-SENDIRI (reuse
+          // MugenUI.accordionCard(), pola SAMA PERSIS seperti "Service
+          // Bulan Ini"/"Rekap Transaksi Bulanan" di Dashboard Barber) --
+          // bukan tabel kolom lagi. Nilai yang ditampilkan SAMA PERSIS
+          // dengan susunan kolomBarber versi tabel lama (field yang sama:
+          // komisi/uang_harian/tips untuk tipe "transaksi", reimburse/
+          // kasbon dibayar untuk tipe lain, total selalu komisi+uang
+          // harian+tips untuk transaksi atau `pendapatan` apa adanya untuk
+          // tipe lain) -- murni cara menampilkannya yang beda, TIDAK ada
+          // perhitungan baru.
+          function formatServiceSatuBaris(raw) {
+            if (!raw) return "-";
+            const bagian = raw.split(", ").map((b) => b.trim()).filter(Boolean);
+            if (bagian.length === 0) return "-";
+            return bagian.map((b) => {
+              const idx = b.lastIndexOf(" x");
+              return idx > -1 && /^\d+$/.test(b.slice(idx + 2)) ? `${b.slice(0, idx)} ×${b.slice(idx + 2)}` : b;
+            }).join(" · ");
+          }
+          function kartuTransaksiBarber(row) {
+            const [, m, d] = row.tanggal.split("-");
+            const header = MugenUI.el("div", { class: "rk-tx-card-header" }, [
+              MugenUI.el("div", { class: "rk-tx-date-chip" }, [
+                MugenUI.el("div", { class: "rk-tx-date-day" }, d),
+                MugenUI.el("div", { class: "rk-tx-date-month" }, MugenUI.namaBulan(Number(m)).slice(0, 3)),
+              ]),
+              MugenUI.el("div", { class: "rk-tx-mid" }),
+              MugenUI.el("div", { class: "rk-tx-header-total" }),
+            ]);
+            const mid = header.children[1];
+            const headerTotal = header.children[2];
+            const bodyInner = MugenUI.el("div", { class: "jk-acc-body-inner" });
+
+            if (row.tipe === "transaksi") {
+              const komisi = row.komisi || 0, uangHarian = row.uang_harian || 0, tips = row.tips || 0;
+              const total = komisi + uangHarian + tips;
+              mid.appendChild(MugenUI.el("div", { class: "rk-tx-mid-service" }, formatServiceSatuBaris(row.daftar_service)));
+              mid.appendChild(MugenUI.el("div", { class: "rk-tx-mid-sub" }, `${row.jumlah_service} service`));
+              // Total diulang di body (".rk-tx-val-item--total" di bawah)
+              // begitu kartu dibuka -- versi ringkas di header disembunyikan
+              // lewat CSS (".jk-acc--open .rk-tx-header-total--hide-when-open").
+              headerTotal.classList.add("rk-tx-header-total--hide-when-open");
+              headerTotal.appendChild(MugenUI.el("div", { class: "rk-tx-header-total-label" }, "Total"));
+              headerTotal.appendChild(MugenUI.el("div", { class: "rk-tx-header-total-value" }, MugenUI.formatRupiah(total)));
+              bodyInner.appendChild(MugenUI.el("div", { class: "rk-tx-divider" }));
+              bodyInner.appendChild(MugenUI.el("div", { class: "rk-tx-values4" }, [
+                MugenUI.el("div", { class: "rk-tx-val-item" }, [
+                  MugenUI.el("div", { class: "rk-tx-val-label" }, "Uang Harian"),
+                  MugenUI.el("div", { class: "rk-tx-val-amount" }, MugenUI.formatRupiah(uangHarian)),
+                ]),
+                MugenUI.el("div", { class: "rk-tx-val-item" }, [
+                  MugenUI.el("div", { class: "rk-tx-val-label" }, "Komisi"),
+                  MugenUI.el("div", { class: "rk-tx-val-amount" }, MugenUI.formatRupiah(komisi)),
+                ]),
+                MugenUI.el("div", { class: "rk-tx-val-item" }, [
+                  MugenUI.el("div", { class: "rk-tx-val-label" }, "Tips"),
+                  MugenUI.el("div", { class: "rk-tx-val-amount" }, MugenUI.formatRupiah(tips)),
+                ]),
+                MugenUI.el("div", { class: "rk-tx-val-item rk-tx-val-item--total" }, [
+                  MugenUI.el("div", { class: "rk-tx-val-label" }, "Total"),
+                  MugenUI.el("div", { class: "rk-tx-val-amount" }, MugenUI.formatRupiah(total)),
+                ]),
+              ]));
+            } else {
+              const labelTipe = row.tipe === "reimburse" ? "Reimburse"
+                : row.tipe === "kasbon" ? "Kasbon Dibayar"
+                  : row.tipe === "non_barber" ? "Gaji Non-Barber"
+                    : "Libur";
+              const nilai = row.tipe === "kasbon" ? -row.pendapatan : row.pendapatan;
+              mid.appendChild(MugenUI.el("div", { class: "rk-tx-mid-service" }, labelTipe));
+              headerTotal.appendChild(MugenUI.el("div", { class: "rk-tx-header-total-label" }, "Total"));
+              headerTotal.appendChild(MugenUI.el("div", { class: "rk-tx-header-total-value" }, MugenUI.formatRupiah(nilai)));
+            }
+
+            const ket = kolomKet.format(row.keterangan, row);
+            if (ket !== "-") {
+              bodyInner.appendChild(MugenUI.el("div", { class: "rk-tx-ket" }, [
+                MugenUI.el("span", { html: MugenIcons.liveChat }),
+                MugenUI.el("div", {}, [
+                  MugenUI.el("span", { class: "rk-tx-ket-label" }, "Keterangan: "),
+                  MugenUI.el("span", { class: "rk-tx-ket-text" }, ket),
+                ]),
+              ]));
+            }
+
+            return MugenUI.accordionCard({ header, body: bodyInner });
+          }
           // Kolom Hapus -- Owner selalu lihat semua, Staff dicek per
           // jenis baris lewat bolehHapusTransaksi/bolehHapusReimburse/
           // bolehBatalKasbon/bolehHapusNonBarber (lihat deklarasinya di
@@ -1339,13 +1401,14 @@ const PageRekap = (() => {
                   return "-";
                 },
           }] : [];
-          const columns = [...(isAdmin ? kolomAdmin : kolomBarber), ...kolomAksi];
-
           if (!isAdmin) {
-            elemenBaru.push(MugenUI.buildTable(columns, rows));
+            elemenBaru.push(MugenUI.el("div", {}, rows.length === 0
+              ? [MugenUI.emptyState("Belum ada data.")]
+              : rows.map(kartuTransaksiBarber)));
             tableWrap.replaceChildren(...elemenBaru);
             return;
           }
+          const columns = [...kolomAdmin, ...kolomAksi];
 
           // PERMINTAAN Owner (referensi gambar "Daftar Transaksi"): tampilan
           // LAYAR Rekap Transaksi (KHUSUS Owner/Admin -- Barber di atas TETAP
