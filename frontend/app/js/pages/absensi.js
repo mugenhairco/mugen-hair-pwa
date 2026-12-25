@@ -221,15 +221,22 @@ const PageAbsensi = (() => {
   // besar tidak praktis). Ring menunjukkan sisa (bukan terpakai) supaya
   // penuh = anggaran masih utuh, mengosong = anggaran menipis/habis --
   // warna ikut ambang peringatan yang SAMA dengan formatSisaLimit().
-  function ringLimit(judul, sisa, batas, ambang) {
+  function ringLimit(ikon, judul, sisa, batas, ambang) {
     const pct = batas > 0 ? (sisa / batas) * 100 : 0;
     const habis = sisa <= (ambang ?? 40);
-    const ring = MugenUI.progressRing(pct, { warna: habis ? "var(--danger)" : "var(--accent)", value: sisa, unit: "menit", ukuran: 108, tebal: 11 });
-    return MugenUI.el("div", { style: "display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;" }, [
-      MugenUI.el("div", { class: "subtitle" }, judul),
+    const ring = MugenUI.progressRing(pct, { warna: habis ? "var(--danger)" : "#6D28D9", value: sisa, unit: "", ukuran: 150, tebal: 15 });
+    const pusat = ring.querySelector(".mugen-ring-center");
+    if (pusat) pusat.appendChild(MugenUI.el("div", { class: "absensi-limit-ring-batas" }, `/ ${batas} menit`));
+    return MugenUI.el("div", { class: "absensi-limit-box " + (habis ? "habis" : "ok") }, [
+      MugenUI.el("span", { class: "absensi-limit-icon icon-chip--rivoir", html: ikon }),
       ring,
-      habis ? MugenUI.el("div", { class: "badge badge-danger" }, "⚠️ Hampir/Sudah Habis") : null,
-    ].filter(Boolean));
+      MugenUI.el("div", { class: "absensi-limit-judul" }, judul),
+      MugenUI.el("div", { class: "absensi-limit-sub" }, "Menit tersisa di bulan ini"),
+      MugenUI.el("div", { class: "absensi-limit-pill " + (habis ? "habis" : "ok") }, [
+        MugenUI.el("span", { html: habis ? MugenIcons.alertCircle : MugenIcons.checkCircle }),
+        MugenUI.el("span", {}, habis ? "Hampir Habis" : "Masih Tersedia"),
+      ]),
+    ]);
   }
 
   // FITUR Uang Harian Dinamis Berdasarkan Absensi: render breakdown transparan
@@ -844,7 +851,7 @@ const PageAbsensi = (() => {
         MugenUI.el("span", { class: "absensi-card-head-title" }, "Sisa Limit Bulan Ini"),
       ]));
       const limitSubtitle = MugenUI.el("div", { class: "subtitle", style: "margin-bottom:10px;" },
-        "Keterlambatan & Pulang Lebih Awal masing-masing punya limit menit/bulan (diatur Owner/Admin), otomatis reset tiap tanggal 1. Limit habis TIDAK menghalangi Check In/Out, hanya tercatat di Keterangan.");
+        "Reset otomatis setiap tanggal 1");
       limitCard.appendChild(limitSubtitle);
       const limitBody = MugenUI.el("div");
       limitCard.appendChild(limitBody);
@@ -856,10 +863,15 @@ const PageAbsensi = (() => {
           } catch (e) {
             return MugenUI.errorState(e.detail && e.detail.detail ? e.detail.detail : e.message);
           }
-          limitSubtitle.textContent = `Limit Keterlambatan: ${r.batas_menit_terlambat} menit/bulan. Limit Pulang Lebih Awal: ${r.batas_menit_pulang_awal} menit/bulan. Diatur Owner/Admin di menu Absensi, otomatis reset tiap tanggal 1. Limit habis TIDAK menghalangi Check In/Out, hanya tercatat di Keterangan.`;
-          return MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;gap:32px;justify-content:center;" }, [
-            ringLimit("Sisa Limit Terlambat", r.sisa_limit_terlambat, r.batas_menit_terlambat, r.ambang_peringatan_menit),
-            ringLimit("Sisa Limit Pulang Lebih Awal", r.sisa_limit_pulang_awal, r.batas_menit_pulang_awal, r.ambang_peringatan_menit),
+          return MugenUI.el("div", {}, [
+            MugenUI.el("div", { class: "absensi-limit-grid" }, [
+              ringLimit(MugenIcons.clock, "Limit Terlambat", r.sisa_limit_terlambat, r.batas_menit_terlambat, r.ambang_peringatan_menit),
+              ringLimit(MugenIcons.logout, "Limit Pulang Lebih Awal", r.sisa_limit_pulang_awal, r.batas_menit_pulang_awal, r.ambang_peringatan_menit),
+            ]),
+            MugenUI.el("div", { class: "absensi-limit-banner" }, [
+              MugenUI.el("span", { html: MugenIcons.infoCircle }),
+              MugenUI.el("span", {}, "Limit tidak membatasi absensi, hanya sebagai catatan kedisiplinan."),
+            ]),
           ]);
         }, { skeleton: { kind: "card", lines: 1 } });
       };
