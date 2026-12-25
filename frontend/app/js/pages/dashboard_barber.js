@@ -98,16 +98,6 @@ const PageDashboardBarber = (() => {
     return card;
   }
 
-  // Judul section di luar kartu (mis. "Rekap Transaksi Bulanan") -- ikon
-  // chip + teks tebal, menggantikan <h2> polos (default browser) yang
-  // dipakai sebelumnya supaya konsisten ukurannya dengan redesain ini.
-  function sectionHead(icon, title) {
-    return MugenUI.el("div", { class: "db-section-head" }, [
-      MugenUI.el("span", { class: "db-icon-sm icon-chip--purple2", html: icon }),
-      MugenUI.el("h2", {}, title),
-    ]);
-  }
-
   // REVISI: Target Bonus Service sekarang bertingkat (banyak tier, diatur
   // lewat Setting) -- progress ditampilkan menuju tier berikutnya yang
   // belum tercapai, lewat progress bar visual (PERMINTAAN Owner, contoh
@@ -187,82 +177,6 @@ const PageDashboardBarber = (() => {
     }
 
     return MugenUI.el("div", { class: "card" }, children);
-  }
-
-  // Satu baris ringkas "Rekap Transaksi Bulanan" (dipakai BAIK preview 3
-  // baris teratas MAUPUN seluruh baris setelah "Lihat Selengkapnya" dibuka,
-  // lihat rekapTransaksiSection() di bawah -- PERMINTAAN Owner: baris yang
-  // terbuka harus SAMA PERSIS gayanya dengan 3 baris di atasnya, bukan
-  // tabel kolom yang beda). TANGGAL (hari+bulan singkat) kiri, nama
-  // service+jumlah tengah, tiga nilai (Uang Harian/Komisi/Total) kanan.
-  function txPreviewRow(row) {
-    const [, m, d] = row.tanggal.split("-");
-    const total = (row.uang_harian || 0) + row.pendapatan;
-    return MugenUI.el("div", { class: "db-tx-row" }, [
-      MugenUI.el("div", { class: "db-tx-date" }, [
-        MugenUI.el("div", { class: "db-tx-date-day" }, d),
-        MugenUI.el("div", { class: "db-tx-date-month" }, MugenUI.namaBulan(Number(m)).slice(0, 3)),
-      ]),
-      MugenUI.el("div", { class: "db-tx-mid" }, [
-        MugenUI.el("div", { class: "db-tx-mid-service" }, MugenUI.serviceCell(row.daftar_service)),
-        MugenUI.el("div", { class: "db-tx-mid-sub" }, `${row.jumlah_service} service`),
-      ]),
-      MugenUI.el("div", { class: "db-tx-values" }, [
-        MugenUI.el("div", { class: "db-tx-value" }, [
-          MugenUI.el("div", { class: "db-tx-value-label" }, "Uang Harian"),
-          MugenUI.el("div", { class: "db-tx-value-amount" }, MugenUI.formatRupiah(row.uang_harian)),
-        ]),
-        MugenUI.el("div", { class: "db-tx-value" }, [
-          MugenUI.el("div", { class: "db-tx-value-label" }, "Komisi"),
-          MugenUI.el("div", { class: "db-tx-value-amount" }, MugenUI.formatRupiah(row.pendapatan)),
-        ]),
-        MugenUI.el("div", { class: "db-tx-value" }, [
-          MugenUI.el("div", { class: "db-tx-value-label" }, "Total"),
-          MugenUI.el("div", { class: "db-tx-value-amount db-tx-value-amount--total" }, MugenUI.formatRupiah(total)),
-        ]),
-      ]),
-    ]);
-  }
-
-  // Rekap Transaksi Bulanan (khusus halaman ini, akun Barber sendiri) --
-  // REDESAIN (PERMINTAAN Owner, "satu layar"): SEBELUMNYA tabel penuh
-  // langsung terbuka (semua baris) -- SEKARANG preview 3 baris teratas +
-  // tombol "Lihat Selengkapnya" yang menampilkan SISA baris (ke-4 dst)
-  // dengan gaya baris YANG SAMA (txPreviewRow(), PERMINTAAN Owner: "data
-  // yang ditampilkan barisnya harus sama kaya 3 diatasnya" -- bukan tabel
-  // kolom penuh yang beda gaya seperti draf awal). Backend sudah otomatis
-  // membatasi hasil ke barber yang sedang login (lihat
-  // routers/rekap.py::rekap_transaksi()).
-  function rekapTransaksiSection(rows) {
-    const transaksiRows = rows.filter((r) => r.tipe === "transaksi");
-    const card = MugenUI.el("div", { class: "card" });
-    if (transaksiRows.length === 0) {
-      card.appendChild(MugenUI.emptyState("Belum ada transaksi bulan ini."));
-      return card;
-    }
-    card.appendChild(MugenUI.el("div", {}, transaksiRows.slice(0, 3).map(txPreviewRow)));
-    if (transaksiRows.length > 3) {
-      let terbuka = false;
-      const labelTutup = "Sembunyikan";
-      const labelBuka = `Lihat Selengkapnya (${transaksiRows.length - 3} lagi)`;
-      const labelSpan = MugenUI.el("span", {}, labelBuka);
-      const sisaWrap = MugenUI.el("div", {
-        style: "display:none;margin-top:4px;",
-      }, transaksiRows.slice(3).map(txPreviewRow));
-      const tombol = MugenUI.el("button", { type: "button", class: "db-tx-expand" }, [
-        labelSpan,
-        MugenUI.el("span", { class: "db-tx-expand-chevron" }, "⌄"),
-      ]);
-      tombol.addEventListener("click", () => {
-        terbuka = !terbuka;
-        tombol.classList.toggle("db-tx-expand--open", terbuka);
-        sisaWrap.style.display = terbuka ? "" : "none";
-        labelSpan.textContent = terbuka ? labelTutup : labelBuka;
-      });
-      card.appendChild(tombol);
-      card.appendChild(sisaWrap);
-    }
-    return card;
   }
 
   // Kartu ringkasan Kasbon/Reimburse (PERMINTAAN Owner, contoh foto baru):
@@ -423,11 +337,14 @@ const PageDashboardBarber = (() => {
           ]),
         }));
 
+        // REVISI (PERMINTAAN Owner): "Rekap Transaksi Bulanan" (daftar
+        // transaksi per baris) DIHAPUS dari Dashboard -- Dashboard cukup
+        // ringkasan ("satu layar"), rincian transaksi lengkap sudah ada di
+        // menu "Rekap" sendiri (pages/rekap.js). `rows` dari endpoint yang
+        // SAMA tetap dipakai di sini HANYA untuk kartu ringkasan Kasbon/
+        // Reimburse di bawah (data itu TIDAK ditampilkan di menu Rekap).
         const rows = Array.isArray(rekapRows) ? rekapRows : [];
         if (rekapRows.__offline) body.appendChild(MugenUI.offlineBanner(rekapRows.__cachedAt));
-
-        body.appendChild(sectionHead(MugenIcons.inputData, "Rekap Transaksi Bulanan"));
-        body.appendChild(rekapTransaksiSection(rows));
 
         const kasbonRows = rows.filter((r2) => r2.tipe === "kasbon");
         const reimburseRows = rows.filter((r2) => r2.tipe === "reimburse");

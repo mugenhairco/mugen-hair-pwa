@@ -5355,44 +5355,10 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
 .db-progress-footer-label { font-size: 12px; color: var(--text-dim); }
 .db-progress-footer-value { font-size: 14px; font-weight: 700; color: var(--text); margin-top: 1px; }
 
-/* "Service Bulan Ini" (accordion, reuse MugenUI.accordionCard()) + "Rekap
-   Transaksi Bulanan" (judul section pakai ikon, bukan <h2> polos lagi). */
-.db-section-head { display: flex; align-items: center; gap: 10px; margin: 18px 0 10px; }
-.db-section-head h2 { margin: 0; font-size: 15px; font-weight: 700; color: var(--text); }
+/* "Service Bulan Ini" (accordion, reuse MugenUI.accordionCard()). */
 .db-acc-head { display: flex; align-items: center; gap: 10px; }
 .db-acc-head-title { font-size: 14.5px; font-weight: 700; color: var(--text); }
 .db-acc-head-sub { font-size: 12px; color: var(--text-dim); font-weight: 400; margin-top: 1px; }
-
-.db-tx-row {
-  display: flex; align-items: center; gap: 12px;
-  padding: 12px 0; border-bottom: 1px solid var(--border);
-}
-.db-tx-row:last-child { border-bottom: none; }
-.db-tx-date { flex-shrink: 0; text-align: center; min-width: 38px; }
-.db-tx-date-day { font-size: 16px; font-weight: 800; color: var(--text); line-height: 1.1; }
-.db-tx-date-month { font-size: 11px; color: var(--text-dim); }
-.db-tx-mid { flex: 1 1 auto; min-width: 0; }
-.db-tx-mid-service { font-size: 13.5px; font-weight: 700; color: var(--text); }
-.db-tx-mid-sub { font-size: 11.5px; color: var(--text-dim); margin-top: 1px; }
-.db-tx-values { display: flex; gap: 14px; flex-shrink: 0; }
-.db-tx-value { text-align: right; }
-.db-tx-value-label { font-size: 10.5px; color: var(--text-dim); }
-.db-tx-value-amount { font-size: 12.5px; font-weight: 700; color: var(--text); margin-top: 1px; }
-.db-tx-value-amount--total { color: var(--db-purple); }
-@media (max-width: 480px) {
-  .db-tx-values { gap: 10px; }
-  .db-tx-value-label { display: none; }
-}
-.db-tx-expand {
-  display: flex; align-items: center; justify-content: center; gap: 6px;
-  width: 100%; margin-top: 8px; padding: 10px; border-radius: 12px;
-  border: 1px dashed var(--border); background: transparent;
-  color: var(--db-purple); font-weight: 700; font-size: 13px; cursor: pointer;
-}
-/* chevron teks polos "⌄" -- pola SAMA PERSIS seperti ".jk-acc-chevron"
-   (MugenUI.accordionCard()), bukan ikon SVG baru. */
-.db-tx-expand-chevron { font-size: 16px; line-height: 1; transition: transform 200ms var(--ease-press); }
-.db-tx-expand.db-tx-expand--open .db-tx-expand-chevron { transform: rotate(180deg); }
 
 .db-link-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .db-link-card {
@@ -5412,3 +5378,53 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
 @media (max-width: 420px) {
   .db-stat-grid, .db-link-grid { grid-template-columns: 1fr; }
 }
+
+/* ---- Redesain baris "Rekap Transaksi" KHUSUS akun Barber (PERMINTAAN
+   Owner, contoh foto baru -- pages/rekap.js::kartuTransaksiBarber()).
+   Owner/Admin/Staff TETAP tabel seperti biasa (kolomAdmin), TIDAK disentuh
+   sama sekali. Tiap baris jadi kartu accordion sendiri (reuse
+   MugenUI.accordionCard(), ".jk-acc-*" APA ADANYA) -- pola & token warna
+   SAMA PERSIS seperti redesain Dashboard Barber (var(--db-purple)), prefix
+   class ".rk-tx-*" supaya jelas file mana yang memakainya. */
+.rk-tx-card-header { display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; }
+.rk-tx-date-chip {
+  flex-shrink: 0; width: 46px; text-align: center;
+  background: #EDE4FF; border-radius: 12px; padding: 8px 2px;
+}
+:root[data-theme="dark"] .rk-tx-date-chip { background: rgba(109,40,217,0.18); }
+.rk-tx-date-day { font-size: 16px; font-weight: 800; color: var(--text); line-height: 1.1; }
+.rk-tx-date-month { font-size: 10.5px; color: var(--text-dim); }
+.rk-tx-mid { flex: 1 1 auto; min-width: 0; }
+.rk-tx-mid-service { font-size: 13.5px; font-weight: 700; color: var(--text); }
+.rk-tx-mid-sub { font-size: 11.5px; color: var(--text-dim); margin-top: 1px; }
+.rk-tx-header-total { flex-shrink: 0; text-align: right; }
+.rk-tx-header-total-label { font-size: 11px; color: var(--text-dim); }
+.rk-tx-header-total-value { font-size: 13.5px; font-weight: 800; color: var(--text); margin-top: 1px; }
+/* Sembunyikan "Total" ringkas di header begitu kartu terbuka -- HANYA
+   untuk tipe "transaksi" (class modifier ditambahkan di JS, lihat
+   kartuTransaksiBarber()) karena rinciannya sudah diulang di body lewat
+   ".rk-tx-val-item--total" di bawah. Tipe lain (reimburse/kasbon/dst)
+   TIDAK dapat modifier ini -- bodinya cuma Keterangan, Total di header
+   harus tetap terlihat walau kartu terbuka. */
+.jk-acc--open .rk-tx-header-total--hide-when-open { display: none; }
+
+.rk-tx-divider { height: 1px; background: var(--border); margin: 0 0 12px; }
+.rk-tx-values4 { display: flex; gap: 10px; flex-wrap: wrap; }
+.rk-tx-val-item { flex: 1 1 70px; min-width: 0; }
+.rk-tx-val-label { font-size: 11px; color: var(--text-dim); }
+.rk-tx-val-amount { font-size: 13.5px; font-weight: 700; color: var(--text); margin-top: 2px; }
+.rk-tx-val-item--total {
+  flex: 1 1 90px; background: #EDE4FF; border-radius: 12px; padding: 8px 10px;
+}
+:root[data-theme="dark"] .rk-tx-val-item--total { background: rgba(109,40,217,0.18); }
+.rk-tx-val-item--total .rk-tx-val-label,
+.rk-tx-val-item--total .rk-tx-val-amount { color: var(--db-purple); }
+
+.rk-tx-ket {
+  display: flex; align-items: flex-start; gap: 10px; margin-top: 12px;
+  background: #F7F4FF; border-radius: 12px; padding: 10px 12px; font-size: 13px;
+}
+:root[data-theme="dark"] .rk-tx-ket { background: rgba(109,40,217,0.1); }
+.rk-tx-ket svg { width: 16px; height: 16px; flex-shrink: 0; color: var(--db-purple); margin-top: 1px; }
+.rk-tx-ket-label { font-weight: 700; color: var(--db-purple); }
+.rk-tx-ket-text { color: var(--text-dim); }
