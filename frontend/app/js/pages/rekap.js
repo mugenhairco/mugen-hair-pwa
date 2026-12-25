@@ -1401,6 +1401,92 @@ const PageRekap = (() => {
                   return "-";
                 },
           }] : [];
+
+          // REDESAIN (PERMINTAAN Owner: "baris rekap user owner/admin
+          // disamakan tampilannya seperti rekap user barber, tapi fungsi
+          // dan kodenya tetap dipertahankan 100%, HANYA tampilan") -- kartu
+          // accordion POLA SAMA PERSIS kartuTransaksiBarber() di atas
+          // (reuse MugenUI.accordionCard(), class ".rk-tx-*" yang sama),
+          // HANYA beda: (1) tambah baris "Nama" (Owner/Admin perlu tahu
+          // baris milik siapa -- field `nama_barber` SUDAH ada di kolomAdmin,
+          // cuma dulu jadi kolom tabel, sekarang baris di kartu), (2) TIDAK
+          // ada percabangan per-tipe (row.tipe) seperti kartuTransaksiBarber()
+          // -- kolomAdmin SEBELUMNYA memang tidak pernah punya logika/
+          // formula berbeda per tipe untuk uang_harian/tips/pendapatan
+          // (selalu baca field itu apa adanya utk SEMUA tipe baris), jadi di
+          // sini juga TIDAK ditambah supaya nilai yang tampil 100% sama
+          // dengan tabel lama -- bukan disederhanakan ke 4 nilai seperti
+          // kartu Barber. (3) tombol Aksi (Koreksi/Hapus/Batalkan) dari
+          // `kolomAksi` di atas ditaruh di footer kartu -- format()-nya
+          // DIPANGGIL LANGSUNG apa adanya (permission gate/konfirmasi/
+          // panggilan API SAMA PERSIS, TIDAK disalin ulang/ditulis ulang).
+          // `kolomAdmin`/`columns` di atas SENGAJA TIDAK dihapus/diubah
+          // (permintaan Owner "kodenya tetap dipertahankan") walau kartu
+          // ini tidak mengiterasinya lagi -- hanya titik render slideTableBox
+          // di bawah yang berpindah dari MugenUI.buildTable(columns, rows)
+          // ke renderBarisAdmin(rows).
+          function kartuTransaksiAdmin(row) {
+            const [, m, d] = row.tanggal.split("-");
+            const header = MugenUI.el("div", { class: "rk-tx-card-header" }, [
+              MugenUI.el("div", { class: "rk-tx-date-chip" }, [
+                MugenUI.el("div", { class: "rk-tx-date-day" }, d),
+                MugenUI.el("div", { class: "rk-tx-date-month" }, MugenUI.namaBulan(Number(m)).slice(0, 3)),
+              ]),
+              MugenUI.el("div", { class: "rk-tx-mid" }),
+              MugenUI.el("div", { class: "rk-tx-header-total rk-tx-header-total--hide-when-open" }),
+            ]);
+            const mid = header.children[1];
+            const headerTotal = header.children[2];
+            const bodyInner = MugenUI.el("div", { class: "jk-acc-body-inner" });
+
+            mid.appendChild(MugenUI.el("div", { class: "rk-tx-mid-service" }, row.nama_barber || "-"));
+            mid.appendChild(MugenUI.el("div", { class: "rk-tx-mid-sub" },
+              `${formatServiceSatuBaris(row.daftar_service)} · ${row.jumlah_service ?? 0} service`));
+            headerTotal.appendChild(MugenUI.el("div", { class: "rk-tx-header-total-label" }, "Pendapatan"));
+            headerTotal.appendChild(MugenUI.el("div", { class: "rk-tx-header-total-value" }, MugenUI.formatRupiah(row.pendapatan)));
+
+            bodyInner.appendChild(MugenUI.el("div", { class: "rk-tx-divider" }));
+            bodyInner.appendChild(MugenUI.el("div", { class: "rk-tx-values4" }, [
+              MugenUI.el("div", { class: "rk-tx-val-item" }, [
+                MugenUI.el("div", { class: "rk-tx-val-label" }, "Uang Harian"),
+                MugenUI.el("div", { class: "rk-tx-val-amount" }, MugenUI.formatRupiah(row.uang_harian)),
+              ]),
+              MugenUI.el("div", { class: "rk-tx-val-item" }, [
+                MugenUI.el("div", { class: "rk-tx-val-label" }, "Tips"),
+                MugenUI.el("div", { class: "rk-tx-val-amount" }, MugenUI.formatRupiahAtauStrip(row.tips)),
+              ]),
+              MugenUI.el("div", { class: "rk-tx-val-item rk-tx-val-item--total" }, [
+                MugenUI.el("div", { class: "rk-tx-val-label" }, "Pendapatan"),
+                MugenUI.el("div", { class: "rk-tx-val-amount" }, MugenUI.formatRupiah(row.pendapatan)),
+              ]),
+            ]));
+
+            const ket = kolomKet.format(row.keterangan, row);
+            if (ket !== "-") {
+              bodyInner.appendChild(MugenUI.el("div", { class: "rk-tx-ket" }, [
+                MugenUI.el("span", { html: MugenIcons.liveChat }),
+                MugenUI.el("div", {}, [
+                  MugenUI.el("span", { class: "rk-tx-ket-label" }, "Keterangan: "),
+                  MugenUI.el("span", { class: "rk-tx-ket-text" }, ket),
+                ]),
+              ]));
+            }
+
+            if (kolomAksi.length > 0) {
+              const aksi = kolomAksi[0].format(undefined, row);
+              if (aksi instanceof Node) {
+                bodyInner.appendChild(MugenUI.el("div", { class: "rk-tx-aksi-footer" }, [aksi]));
+              }
+            }
+
+            return MugenUI.accordionCard({ header, body: bodyInner });
+          }
+          function renderBarisAdmin(rows) {
+            return MugenUI.el("div", {}, (rows && rows.length)
+              ? rows.map(kartuTransaksiAdmin)
+              : [MugenUI.emptyState("Belum ada data.")]);
+          }
+
           if (!isAdmin) {
             elemenBaru.push(MugenUI.el("div", {}, rows.length === 0
               ? [MugenUI.emptyState("Belum ada data.")]
@@ -1562,7 +1648,7 @@ const PageRekap = (() => {
             slideTableBox.innerHTML = "";
 
             if (tanggalUnik.length === 0) {
-              slideTableBox.appendChild(MugenUI.buildTable(columns, []));
+              slideTableBox.appendChild(renderBarisAdmin([]));
               return;
             }
 
@@ -1618,7 +1704,7 @@ const PageRekap = (() => {
             // baganTanggal (Map) -- fallback array kosong (tabel kosong
             // apa adanya, BUKAN error) supaya pagination tetap bisa
             // berhenti di tanggal mana pun dalam bulan ini.
-            slideTableBox.appendChild(MugenUI.buildTable(columns, baganTanggal.get(tanggalAktif) || []));
+            slideTableBox.appendChild(renderBarisAdmin(baganTanggal.get(tanggalAktif) || []));
           }
           renderSlide();
       }

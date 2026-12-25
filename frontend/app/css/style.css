@@ -5464,3 +5464,12 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
 .rk-tx-ket svg { width: 16px; height: 16px; flex-shrink: 0; color: var(--db-purple); margin-top: 1px; }
 .rk-tx-ket-label { font-weight: 700; color: var(--db-purple); }
 .rk-tx-ket-text { color: var(--text-dim); }
+
+/* ---- Footer tombol Aksi (Koreksi/Hapus/Batalkan) KHUSUS kartu Owner/
+   Admin/Staff (kartuTransaksiAdmin() -- REDESAIN, PERMINTAAN Owner: "baris
+   rekap owner/admin disamakan tampilannya seperti rekap barber, fungsi/
+   kodenya tetap dipertahankan 100%"). Tombolnya sendiri reuse ".actions-
+   cell"/".text-link-aksi" APA ADANYA (SUDAH ADA, dipakai tabel lama) --
+   wrapper ini HANYA menambah pemisah garis + jarak dari Keterangan/nilai
+   di atasnya. */
+.rk-tx-aksi-footer { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
