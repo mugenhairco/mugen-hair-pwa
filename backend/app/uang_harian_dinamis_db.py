@@ -243,12 +243,26 @@ def _jumlah_service_acuan_hari(barber_id: int, tanggal: str, acuan_ids: set) -> 
     return sum(r["jumlah"] for r in rows if r["service_id"] in acuan_ids)
 
 
-def evaluasi_hari(barber: dict, tanggal: str, config: dict, akumulasi_hari: dict | None) -> dict:
+def evaluasi_hari(barber: dict, tanggal: str, config: dict, akumulasi_hari: dict | None,
+                   settings: dict | None = None, jumlah_service_hari: int | None = None) -> dict:
     """Evaluasi SATU hari untuk SATU barber -- `akumulasi_hari` adalah entri
     {tanggal: {...}} dari _akumulasi_limit_bulan() milik BULAN tanggal ini
     (caller yang menyediakan, supaya walau dipanggil untuk banyak hari
     sekaligus, bulan yang sama tidak dihitung ulang berkali-kali -- lihat
     hitung_uang_harian_dinamis_bulan()/_rentang() di bawah).
+
+    BUGFIX PERFORMA (N+1 -- dilaporkan Owner "aplikasi mengalami deadlock",
+    lihat Sentry/Render log GET /api/dashboard/barber sampai 40+ DETIK):
+    `settings`/`jumlah_service_hari` SEKARANG opsional, disediakan pemanggil
+    yang memanggil fungsi ini BERKALI-KALI dalam satu loop bulanan (lihat
+    hitung_uang_harian_dinamis_bulan()/_rentang() di bawah) supaya TIDAK
+    query ulang attendance_settings & transaksi_detail SATU PER HARI (bisa
+    20-31 query tambahan per panggilan, masing-masing round-trip jaringan
+    ke Postgres/Neon -- inilah yang bikin endpoint dashboard terasa
+    macet/"deadlock" total saat dipanggil, apalagi dipanggil 2x sekaligus
+    untuk bulan ini+bulan lalu). Caller tunggal (breakdown_hari(), SATU
+    hari saja, bukan loop) tetap biarkan default None -- fallback ke query
+    per-hari seperti sebelumnya, perilaku/hasil TIDAK berubah sama sekali.
 
     Mengembalikan breakdown LENGKAP (lihat kunci "final" untuk nominal akhir)
     -- dipakai baik oleh agregat bulan/rentang (hanya ambil "final") maupun
@@ -261,7 +275,8 @@ def evaluasi_hari(barber: dict, tanggal: str, config: dict, akumulasi_hari: dict
     menit_terlambat = info.get("terlambat_menit")
     menit_pulang_awal = info.get("pulang_awal_menit")
 
-    settings = attendance_db.get_settings(tenant_id)
+    if settings is None:
+        settings = attendance_db.get_settings(tenant_id)
 
     def _evaluasi_jenis(prefix: str, menit: int | None, toleransi_menit: int, limit_lampaui: bool) -> dict:
         gunakan_toleransi = config[f"{prefix}_gunakan_toleransi"]
@@ -297,8 +312,11 @@ def evaluasi_hari(barber: dict, tanggal: str, config: dict, akumulasi_hari: dict
     # TIDAK dijumlahkan -- ambil potongan TERBESAR (MAX), bukan SUM.
     potongan_absensi = max(keterlambatan["potongan_persen"], pulang_awal["potongan_persen"])
 
-    acuan_ids = set(get_uang_harian_acuan_ids(tenant_id=tenant_id))
-    jumlah_service = _jumlah_service_acuan_hari(barber["id"], tanggal, acuan_ids)
+    if jumlah_service_hari is None:
+        acuan_ids = set(get_uang_harian_acuan_ids(tenant_id=tenant_id))
+        jumlah_service = _jumlah_service_acuan_hari(barber["id"], tanggal, acuan_ids)
+    else:
+        jumlah_service = jumlah_service_hari
     service_mode = config["service_rule_mode"]
     service_minimal = config["service_rule_minimal"]
     service_terpenuhi = jumlah_service >= service_minimal
@@ -388,20 +406,26 @@ def _hasil_absensi_tidak_lengkap(barber: dict, tanggal: str, sumber: str) -> dic
 
 
 def _evaluasi_hari_dengan_fallback(barber: dict, tanggal: str, tenant_id, config: dict,
-                                    akumulasi_bulan_ini: dict) -> dict:
+                                    akumulasi_bulan_ini: dict, settings: dict | None = None,
+                                    jumlah_service_hari: int | None = None) -> dict:
     """PERMINTAAN OWNER: tanggal yang TIDAK punya Absensi check-in DAN
     check-out LENGKAP hari itu (tidak ada baris attendance_logs sama
     sekali, ATAU ada baris tapi cuma check-in SAJA atau check-out SAJA) --
     Uang Harian MUTLAK Rp0 (lihat _hasil_absensi_tidak_lengkap()), TIDAK
     lagi fallback ke sistem lama berbasis jumlah service seperti
     sebelumnya. Tanggal yang punya Absensi LENGKAP tetap dievaluasi penuh
-    lewat mesin baru (evaluasi_hari()) seperti biasa."""
+    lewat mesin baru (evaluasi_hari()) seperti biasa.
+
+    `settings`/`jumlah_service_hari`: lihat catatan BUGFIX PERFORMA di
+    evaluasi_hari() -- diteruskan apa adanya (opsional, None = fallback
+    query per-hari seperti sebelumnya)."""
     info = akumulasi_bulan_ini.get(tanggal)
     if info is None:
         return _hasil_absensi_tidak_lengkap(barber, tanggal, sumber="tidak_ada_absensi")
     if not (info.get("punya_check_in") and info.get("punya_check_out")):
         return _hasil_absensi_tidak_lengkap(barber, tanggal, sumber="absensi_tidak_lengkap")
-    hasil = evaluasi_hari(barber, tanggal, config, akumulasi_bulan_ini)
+    hasil = evaluasi_hari(barber, tanggal, config, akumulasi_bulan_ini,
+                           settings=settings, jumlah_service_hari=jumlah_service_hari)
     hasil["sumber"] = "absensi"
     return hasil
 
@@ -435,12 +459,21 @@ def hitung_uang_harian_dinamis_bulan(barber: dict, tahun: int, bulan: int, abaik
     ulang dari data attendance_logs yang mungkin sudah dihapus."""
     tenant_id = barber.get("tenant_id")
     config = get_config(tenant_id)
+    # BUGFIX PERFORMA (N+1, lihat catatan lengkap di evaluasi_hari()): settings
+    # diambil SEKALI di sini (bukan di dalam loop di bawah), dan jumlah_service
+    # per tanggal diambil dari `tanggal_service` yang SUDAH dihitung batch satu
+    # query -- bukan di-query ulang satu-per-satu per tanggal lewat
+    # evaluasi_hari()/_jumlah_service_acuan_hari().
+    settings = attendance_db.get_settings(tenant_id)
     akumulasi = _akumulasi_limit_bulan(barber["id"], tenant_id, tahun, bulan)
     tanggal_service = _tanggal_dengan_service_bulan(barber["id"], tenant_id, tahun, bulan)
     semua_tanggal = (set(akumulasi) | set(tanggal_service)) - (abaikan_tanggal or set())
     total = 0
     for tanggal in semua_tanggal:
-        total += _evaluasi_hari_dengan_fallback(barber, tanggal, tenant_id, config, akumulasi)["uang_harian_final"]
+        total += _evaluasi_hari_dengan_fallback(
+            barber, tanggal, tenant_id, config, akumulasi,
+            settings=settings, jumlah_service_hari=tanggal_service.get(tanggal, 0),
+        )["uang_harian_final"]
     return total
 
 
@@ -452,6 +485,11 @@ def hitung_uang_harian_dinamis_rentang(barber: dict, tanggal_mulai: str, tanggal
     catatan hitung_uang_harian_dinamis_bulan() di atas."""
     tenant_id = barber.get("tenant_id")
     config = get_config(tenant_id)
+    # BUGFIX PERFORMA (N+1, lihat catatan lengkap di evaluasi_hari()): settings
+    # SEKALI di sini (tenant yang sama di seluruh rentang), jumlah_service per
+    # tanggal dari `tanggal_service` batch per bulan (sudah dihitung di loop di
+    # bawah) -- bukan di-query ulang satu-per-satu per tanggal.
+    settings = attendance_db.get_settings(tenant_id)
     mulai = datetime.strptime(tanggal_mulai, "%Y-%m-%d")
     selesai = datetime.strptime(tanggal_selesai, "%Y-%m-%d")
     total = 0
@@ -466,8 +504,10 @@ def hitung_uang_harian_dinamis_rentang(barber: dict, tanggal_mulai: str, tanggal
         semua_tanggal = (set(akumulasi) | set(tanggal_service)) - abaikan_tanggal
         for tanggal in semua_tanggal:
             if tanggal_mulai <= tanggal <= tanggal_selesai:
-                total += _evaluasi_hari_dengan_fallback(barber, tanggal, tenant_id, config,
-                                                          akumulasi)["uang_harian_final"]
+                total += _evaluasi_hari_dengan_fallback(
+                    barber, tanggal, tenant_id, config, akumulasi,
+                    settings=settings, jumlah_service_hari=tanggal_service.get(tanggal, 0),
+                )["uang_harian_final"]
         bulan += 1
         if bulan > 12:
             bulan = 1
