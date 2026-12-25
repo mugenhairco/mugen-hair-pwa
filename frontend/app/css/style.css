@@ -5210,3 +5210,78 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
    ".select-icon-wrap" yang sudah ada, murni dibungkus lebar tetap supaya
    tidak melebar penuh di baris header flex (pola sama POS/Dashboard). */
 .absensi-filter-wrap { flex: 0 0 auto; width: 160px; }
+
+/* ---- Kartu "Sisa Limit Bulan Ini" (PERMINTAAN Owner, contoh foto baru):
+   dua kotak berdampingan (Terlambat/Pulang Lebih Awal), masing-masing
+   ring BESAR (angka tersisa + "/ batas menit" dua baris, lihat absensi.js::
+   ringLimit() -- MugenUI.progressRing() generik TIDAK diubah, hanya
+   dibungkus+ditambah baris kedua di sini) + pill status warna. Reuse
+   ".mugen-ring-*" apa adanya, HANYA override ukuran teks di dalam
+   scope ".absensi-limit-box" supaya pemakai progressRing() di tempat lain
+   (kalau ada di masa depan) tidak ikut berubah. */
+/* flex-wrap:nowrap + basis 0 (BUKAN "220px" seperti draf awal) -- supaya
+   DUA kotak TETAP berdampingan kiri-kanan di layar mobile sempit (permintaan
+   Owner: "Untuk tampilan mobile harus kiri kanan, jangan atas bawah"),
+   bukan tumpuk vertikal seperti kalau basis-nya lebih lebar dari viewport. */
+.absensi-limit-grid { display: flex; flex-wrap: nowrap; gap: 10px; margin-top: 10px; }
+.absensi-limit-box {
+  flex: 1 1 0; min-width: 0;
+  border: 1px solid var(--border); border-radius: 18px; padding: 14px 8px 14px;
+  display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px;
+}
+.absensi-limit-icon { width: 32px; height: 32px; border-radius: 10px; align-self: flex-start; }
+.absensi-limit-icon svg { width: 16px; height: 16px; }
+/* progressRing() di absensi.js SELALU dipanggil ukuran:150 (atribut SVG
+   width/height/viewBox tetap 150 di DOM) -- di layar sempit ring di-KECILKAN
+   murni lewat CSS (viewBox membuat seluruh isi SVG, termasuk stroke-width,
+   ikut terskala proporsional saat width/height CSS-nya diperkecil), supaya
+   dua kotak tetap muat berdampingan tanpa perlu ubah parameter JS/ukuran
+   breakpoint di banyak tempat. ".mugen-ring-wrap" diset lewat INLINE style
+   oleh progressRing() (prioritas lebih tinggi dari CSS biasa) makanya perlu
+   !important di sini; elemen <svg> di dalamnya pakai ATRIBUT width/height
+   (bukan inline style), jadi CSS biasa (tanpa !important) sudah menang. */
+.absensi-limit-box .mugen-ring-wrap { width: 112px !important; height: 112px !important; margin: 8px 0 8px; }
+.absensi-limit-box .mugen-ring-wrap svg { width: 112px; height: 112px; }
+.absensi-limit-box .mugen-ring-value { font-size: 26px; font-weight: 800; letter-spacing: -0.01em; }
+.absensi-limit-ring-batas { font-size: 11px; color: var(--text-dim); margin-top: 1px; }
+.absensi-limit-judul { font-weight: 700; font-size: 13px; margin-top: 4px; }
+.absensi-limit-sub { font-size: 11px; color: var(--text-dim); margin-bottom: 8px; }
+.absensi-limit-pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 6px 10px; border-radius: 999px; font-weight: 700; font-size: 12px;
+  white-space: nowrap;
+}
+.absensi-limit-pill svg { width: 14px; height: 14px; flex-shrink: 0; }
+.absensi-limit-pill.ok { background: rgba(22,163,74,0.12); color: var(--success); }
+.absensi-limit-pill.habis { background: rgba(220,38,38,0.1); color: var(--danger); }
+@media (min-width: 560px) {
+  .absensi-limit-grid { gap: 14px; }
+  .absensi-limit-box { padding: 18px 14px 16px; }
+  .absensi-limit-icon { width: 36px; height: 36px; }
+  .absensi-limit-icon svg { width: 18px; height: 18px; }
+  .absensi-limit-box .mugen-ring-wrap { width: 150px !important; height: 150px !important; margin: 10px 0 8px; }
+  .absensi-limit-box .mugen-ring-wrap svg { width: 150px; height: 150px; }
+  .absensi-limit-box .mugen-ring-value { font-size: 30px; }
+  .absensi-limit-ring-batas { font-size: 12px; }
+  .absensi-limit-judul { font-size: 15px; }
+  .absensi-limit-sub { font-size: 12px; }
+  .absensi-limit-pill { padding: 7px 14px; font-size: 13px; gap: 6px; }
+  .absensi-limit-pill svg { width: 15px; height: 15px; }
+}
+/* Warna ring (mugen-ring-arc) di-override DI SINI (CSS selector menang atas
+   atribut presentasi SVG stroke="..." yang diset progressRing() lewat JS)
+   -- supaya ungu Rivoir ikut berganti sesuai dark mode TANPA perlu token
+   CSS baru di :root (yang dipakai LUAS lintas halaman) atau deteksi tema
+   manual di JS. ringLimit() di absensi.js cukup menambah class "ok"/"habis"
+   ke pembungkus ".absensi-limit-box", warna arc diatur SEPENUHNYA di sini. */
+.absensi-limit-box.ok .mugen-ring-arc { stroke: #6D28D9; }
+:root[data-theme="dark"] .absensi-limit-box.ok .mugen-ring-arc { stroke: #D8B4FE; }
+.absensi-limit-box.habis .mugen-ring-arc { stroke: var(--danger); }
+.absensi-limit-banner {
+  display: flex; align-items: flex-start; gap: 10px; margin-top: 14px;
+  background: #F7F4FF; border: 1px solid #EDE4FF; border-radius: 14px; padding: 12px 14px;
+  font-size: 13px; color: var(--text-dim);
+}
+:root[data-theme="dark"] .absensi-limit-banner { background: rgba(109,40,217,0.1); border-color: rgba(109,40,217,0.25); }
+.absensi-limit-banner svg { width: 17px; height: 17px; flex-shrink: 0; color: #6D28D9; margin-top: 1px; }
+:root[data-theme="dark"] .absensi-limit-banner svg { color: #D8B4FE; }
