@@ -5069,3 +5069,144 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
    di dalam konten halaman. ".nav-icon" (generik, dipakai sidebar app-shell)
    TETAP dipakai Super Admin lewat MENU_SUPERADMIN -- tidak ada CSS baru
    yang perlu dipertahankan di sini. */
+
+/* ============================================================
+   REDESIGN UI/UX ABSENSI BARBER (PERMINTAAN Owner, ikuti 3 foto referensi)
+   ============================================================
+   Murni visual (layout/ukuran/warna/ikon) -- TIDAK ADA endpoint/data/
+   logika bisnis baru. Semua class baru berprefiks ".absensi-*", TIDAK ADA
+   selector bersama yang diedit di tempat (".card"/".badge"/".grid-cards"
+   dkk TETAP dipakai apa adanya, cuma ditambah class pendamping baru). */
+
+/* ---- Tab bar (3 tab: Absensi/Riwayat Koreksi Saya/Riwayat Absensi Saya)
+   -- pola SAMA PERSIS ".pos-tabs-wrap" (redesign POS, sesi sebelumnya):
+   pill ungu terang untuk tab aktif, garis indikator bawaan disembunyikan
+   (pill saja sudah jelas menandai aktif, konsisten dgn foto referensi
+   yang juga tidak ada garis bawah). MugenUI.tabs() SENDIRI TIDAK diubah
+   -- cuma `label` diisi node ikon+teks di absensi.js. */
+.absensi-tabs-wrap { background: var(--bg-input); border-radius: 999px; padding: 4px; margin-bottom: 18px; }
+.absensi-tabs-wrap .mugen-tabs { border-bottom: none; margin-bottom: 0; gap: 2px; overflow-x: visible; }
+.absensi-tabs-wrap .mugen-tabs button {
+  display: flex; align-items: center; justify-content: center; gap: 3px;
+  flex: 1 1 0; min-width: 0;
+  padding: 9px 2px; border-radius: 999px; font-weight: 600; font-size: 11px; position: relative; z-index: 1;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.absensi-tabs-wrap .mugen-tabs button.active { color: #6D28D9; background: #EDE4FF; }
+:root[data-theme="dark"] .absensi-tabs-wrap .mugen-tabs button.active { color: #D8B4FE; background: rgba(109,40,217,0.28); }
+.absensi-tab-icon { display: inline-flex; width: 13px; height: 13px; flex-shrink: 0; }
+.absensi-tab-icon svg { width: 100%; height: 100%; }
+.absensi-tabs-wrap .mugen-tabs-indicator { display: none; }
+
+/* ---- Icon chip generik (header kartu Sisa Kuota/Sisa Limit/Uang Harian/
+   Riwayat/dll) -- reuse bentuk ".card-collapse-icon" (30px, SAMA Dashboard)
+   + warna ungu baru ".icon-chip--rivoir" (TIDAK pakai var(--accent) --
+   --accent aplikasi ini slate/netral, BUKAN ungu; catatan sama berlaku di
+   redesign POS sebelumnya). */
+.icon-chip--rivoir { background: #EDE4FF; color: #6D28D9; }
+:root[data-theme="dark"] .icon-chip--rivoir { background: rgba(109,40,217,0.28); color: #D8B4FE; }
+.absensi-card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+.absensi-card-head-title { font-weight: 700; font-size: 16px; }
+
+/* ---- Kartu "Absensi Hari Ini" (hero) ---- */
+.absensi-hero-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.absensi-hero-head-left { display: flex; align-items: center; gap: 10px; }
+.absensi-hero-title { font-weight: 700; font-size: 17px; }
+.absensi-hero-date { font-size: 13px; color: var(--text-dim); margin-top: 1px; }
+.absensi-hero-clock-wrap {
+  width: 84px; height: 84px; border-radius: 50%; margin: 18px auto 6px;
+  display: flex; align-items: center; justify-content: center; position: relative;
+  background: color-mix(in srgb, var(--success) 12%, transparent);
+}
+.absensi-hero-clock-wrap.tone-neutral { background: #EDE4FF; }
+:root[data-theme="dark"] .absensi-hero-clock-wrap.tone-neutral { background: rgba(109,40,217,0.22); }
+.absensi-hero-clock-wrap.tone-danger { background: color-mix(in srgb, var(--danger) 12%, transparent); }
+.absensi-hero-clock-wrap svg { width: 36px; height: 36px; }
+.absensi-hero-clock-wrap.tone-neutral svg { color: #6D28D9; }
+:root[data-theme="dark"] .absensi-hero-clock-wrap.tone-neutral svg { color: #D8B4FE; }
+.absensi-hero-clock-wrap.tone-success svg { color: var(--success); }
+.absensi-hero-clock-wrap.tone-danger svg { color: var(--danger); }
+.absensi-hero-time { text-align: center; font-size: 38px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.1; }
+.absensi-hero-time.tone-success { color: var(--success); }
+.absensi-hero-time.tone-danger { color: var(--danger); }
+.absensi-hero-time.tone-neutral { color: #6D28D9; }
+:root[data-theme="dark"] .absensi-hero-time.tone-neutral { color: #D8B4FE; }
+.absensi-hero-durasi { text-align: center; font-size: 13px; color: var(--text-dim); margin-bottom: 14px; }
+.absensi-hero-inout { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; background: var(--bg-input); border-radius: 14px; padding: 12px; margin-bottom: 14px; }
+.absensi-hero-inout-item { display: flex; align-items: center; gap: 10px; }
+.absensi-hero-inout-item + .absensi-hero-inout-item { border-left: 1px solid var(--border); padding-left: 10px; }
+.absensi-hero-inout-icon { flex-shrink: 0; width: 30px; height: 30px; border-radius: 9px; display: flex; align-items: center; justify-content: center; background: var(--bg-card); color: var(--text-dim); }
+.absensi-hero-inout-icon svg { width: 16px; height: 16px; }
+.absensi-hero-inout-label { font-size: 12px; color: var(--text-dim); }
+.absensi-hero-inout-value { font-weight: 700; font-size: 16px; }
+.absensi-lokasi-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-dim); margin-top: 12px; }
+.absensi-lokasi-row svg { width: 15px; height: 15px; flex-shrink: 0; }
+
+/* Tombol Check In/Check Out besar -- gradien ungu Rivoir, disabled jelas
+   (abu-abu pudar, menggantikan tampilan tombol default HANYA di sini). */
+.absensi-btn-aksi {
+  width: 100%; min-height: 54px; border-radius: 14px; font-weight: 700; font-size: 15px;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  background: linear-gradient(135deg, #7C3AED, #6D28D9); color: #fff; border: none; box-shadow: none;
+}
+.absensi-btn-aksi svg { width: 18px; height: 18px; }
+.absensi-btn-aksi:hover:not(:disabled) { filter: brightness(1.06); }
+.absensi-btn-aksi:disabled { background: var(--bg-input); color: var(--text-dim); opacity: 1; cursor: default; }
+.absensi-btn-row { display: flex; gap: 10px; }
+.absensi-btn-row .absensi-btn-aksi { flex: 1; }
+
+/* ---- Kartu "Ajukan Koreksi Absensi" -- header nav-row (ikon+judul+desc+
+   chevron, MURNI dekoratif), form di bawahnya TIDAK berubah posisi/fungsi
+   sama sekali (tetap inline di kartu yang sama, bukan navigasi beneran). */
+.absensi-nav-row { display: flex; align-items: center; gap: 12px; }
+.absensi-nav-row-body { flex: 1; min-width: 0; }
+.absensi-nav-row-title { font-weight: 700; font-size: 15px; }
+.absensi-nav-row-desc { font-size: 13px; color: var(--text-dim); margin-top: 2px; }
+.absensi-nav-row-chevron { flex-shrink: 0; width: 18px; height: 18px; color: var(--text-dim); }
+
+/* ---- Kartu Sisa Kuota (Izin+Cuti ungu, Libur hijau) -- reuse ".card"/
+   ".card-danger"/".grid-cards" yang SUDAH ADA, murni tambah tint latar
+   + header ikon baru (TIDAK mengubah struktur/perilaku kartu). */
+.absensi-kuota-card { background: #F7F4FF; border-color: #EDE4FF; }
+:root[data-theme="dark"] .absensi-kuota-card { background: rgba(109,40,217,0.10); border-color: rgba(109,40,217,0.25); }
+.absensi-kuota-card.libur { background: rgba(22,163,74,0.06); border-color: rgba(22,163,74,0.18); }
+:root[data-theme="dark"] .absensi-kuota-card.libur { background: rgba(74,222,128,0.08); border-color: rgba(74,222,128,0.2); }
+/* ".card-danger" (kuota habis) menang atas tint di atas -- didefinisikan
+   belakangan di file ini + spesifisitas sama (1 class), jadi urutan file
+   yang menentukan; letakkan referensi eksplisit di sini supaya jelas. */
+
+/* ---- Riwayat Koreksi Saya: kartu per pengajuan (ganti dari tabel) ---- */
+.absensi-koreksi-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--shadow-card); padding: 14px 16px; margin-bottom: 10px; }
+.absensi-koreksi-card:last-child { margin-bottom: 0; }
+.absensi-koreksi-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 8px; }
+.absensi-koreksi-tanggal { font-weight: 700; font-size: 14px; }
+.absensi-koreksi-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-dim); padding: 3px 0; }
+.absensi-koreksi-row svg { width: 14px; height: 14px; flex-shrink: 0; }
+.absensi-koreksi-row b { color: var(--text); font-weight: 600; }
+.absensi-koreksi-footer { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; }
+
+/* ---- Riwayat Absensi Saya: kartu per hari (ganti dari tabel) ---- */
+.absensi-riwayat-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--shadow-card); padding: 14px 16px; margin-bottom: 10px; display: flex; gap: 12px; }
+.absensi-riwayat-card:last-child { margin-bottom: 0; }
+.absensi-riwayat-tgl-chip { flex-shrink: 0; width: 56px; text-align: center; background: var(--bg-input); border-radius: 12px; padding: 8px 4px; height: fit-content; }
+.absensi-riwayat-tgl-hari { font-size: 11px; color: var(--text-dim); font-weight: 600; }
+.absensi-riwayat-tgl-tanggal { font-size: 20px; font-weight: 800; line-height: 1.1; }
+.absensi-riwayat-tgl-bulan { font-size: 11px; color: var(--text-dim); }
+.absensi-riwayat-body { flex: 1; min-width: 0; }
+.absensi-riwayat-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+.absensi-riwayat-inout { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.absensi-riwayat-inout-item { display: flex; align-items: center; gap: 8px; }
+.absensi-riwayat-inout-item svg { width: 15px; height: 15px; flex-shrink: 0; color: var(--text-dim); }
+.absensi-riwayat-inout-label { font-size: 11px; color: var(--text-dim); }
+.absensi-riwayat-inout-value { font-weight: 700; font-size: 14px; }
+.absensi-riwayat-meta { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-dim); }
+.absensi-riwayat-meta b { color: var(--text); font-weight: 600; }
+@media (max-width: 420px) {
+  .absensi-riwayat-card { flex-direction: column; }
+  .absensi-riwayat-tgl-chip { width: 100%; display: flex; align-items: baseline; gap: 6px; justify-content: flex-start; padding: 4px 0; background: none; }
+}
+
+/* ---- Filter status (Riwayat Koreksi Saya) -- dropdown ikon, pola sama
+   ".select-icon-wrap" yang sudah ada, murni dibungkus lebar tetap supaya
+   tidak melebar penuh di baris header flex (pola sama POS/Dashboard). */
+.absensi-filter-wrap { flex: 0 0 auto; width: 160px; }
