@@ -1335,7 +1335,22 @@ table.data-table tr.pos-baris-sudah-bayar td { color: #dc2626; }
   padding-top: 10px; padding-bottom: 10px; font-size: 13px; min-width: 0;
 }
 .rekap-pdf-grid-owner .select-icon-wrap { width: auto; }
-.rekap-pdf-grid-owner .btn-primary { width: 100%; padding-left: 10px; padding-right: 10px; }
+/* "Semua Karyawan" JANGAN terpotong di kolom sempit (HP ~150px): kecilkan
+   padding kiri ikon (ruang ikon lebih rapat) + padding kanan, supaya teks
+   select Karyawan punya ruang lebih lebar. Ikon select juga digeser lebih
+   ke kiri. */
+.rekap-pdf-grid-owner .select-icon { left: 10px; }
+.rekap-pdf-grid-owner .select-icon svg { width: 14px; height: 14px; }
+.rekap-pdf-grid-owner .select-icon-wrap select { padding-left: 28px; padding-right: 6px; }
+/* Tombol Cetak PDF TINGGI-nya SAMA dengan select/dropdown di sebelahnya:
+   btn-primary bawaan punya min-height: 48px (lebih tinggi dari select yang
+   ~40px) -- di-nol-kan di sini, lalu padding vertikal & font disamakan
+   dengan aturan select/drp-trigger di atas (10px + 13px) jadi tingginya
+   identik. */
+.rekap-pdf-grid-owner .btn-primary {
+  width: 100%; min-height: 0; padding: 10px 10px; font-size: 13px;
+}
+.rekap-pdf-grid-owner .rekap-cetak-pdf-ikon svg { width: 15px; height: 15px; }
 /* Proporsi lebar 3 elemen ditakar dari foto referensi Owner sendiri
    (diukur piksel: pill tanggal ~37% baris, pill Jenis Laporan ~31%,
    tombol Cetak PDF ~27%, sisanya gap) -- flex-grow 11:9 untuk
