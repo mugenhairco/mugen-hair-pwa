@@ -181,6 +181,14 @@ const MugenIcons = (() => {
     // yang belum dipakai konteks lain di halaman yang sama.
     star: `<svg ${S}><path d="M12 3.5l2.6 5.6 6.1.6-4.6 4.1 1.3 6-5.4-3.1-5.4 3.1 1.3-6-4.6-4.1 6.1-.6z"/></svg>`,
     trendingUp: `<svg ${S}><path d="M3 16l6-6 4 4 8-8"/><path d="M15 6h6v6"/></svg>`,
+
+    // REDESIGN Absensi Barber (ikuti foto referensi): 5 ikon baru -- belum
+    // ada yang cocok di daftar atas yang belum dipakai konteks lain.
+    clock: `<svg ${S}><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/></svg>`,
+    mapPin: `<svg ${S}><path d="M12 21s7-6.6 7-11.5A7 7 0 0 0 5 9.5C5 14.4 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.3"/></svg>`,
+    sun: `<svg ${S}><circle cx="12" cy="12" r="4.5"/><path d="M12 3v2.2M12 18.8V21M4.6 4.6l1.5 1.5M17.9 17.9l1.5 1.5M3 12h2.2M18.8 12H21M4.6 19.4l1.5-1.5M17.9 6.1l1.5-1.5"/></svg>`,
+    layers: `<svg ${S}><path d="M12 3 2.5 8 12 13l9.5-5Z"/><path d="M2.5 13 12 18l9.5-5"/></svg>`,
+    calendarEdit: `<svg ${S}><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="M14.5 16.2 17 13.7l1.3 1.3-2.5 2.5-1.6.3z"/></svg>`,
   };
 })();
 
