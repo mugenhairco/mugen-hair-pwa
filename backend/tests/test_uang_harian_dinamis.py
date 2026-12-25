@@ -497,3 +497,51 @@ def test_set_config_menolak_potongan_invalid(single_tenant):
         uhd.set_config(tenant_id, keterlambatan_potongan_persen=150)
     with pytest.raises(ValueError):
         uhd.set_config(tenant_id, kombinasi_metode="XOR")
+
+
+# BUGFIX PERFORMA (N+1 -- PERMINTAAN Owner "aplikasi mengalami deadlock",
+# ditemukan lewat log Render GET /api/dashboard/barber sampai 40+ detik):
+# evaluasi_hari() SEBELUMNYA query attendance_settings & transaksi_detail
+# SATU PER HARI di dalam loop bulanan hitung_uang_harian_dinamis_bulan() --
+# SEKARANG settings/jumlah_service per hari diteruskan dari pemanggil
+# (sudah dihitung batch, lihat catatan di evaluasi_hari()). Test ini
+# memverifikasi attendance_db.get_settings() TIDAK lagi dipanggil
+# proporsional terhadap jumlah hari yang punya Absensi -- banyak hari
+# (10 hari, bukan 1-2 seperti skenario lain di file ini) supaya N+1 yang
+# sempat ada jelas ketahuan (SEBELUM fix: 10+ panggilan, SESUDAH: tetap
+# sedikit dan konstan berapa pun jumlah harinya).
+def test_tidak_ada_n_plus_1_query_settings_per_hari(single_tenant, monkeypatch):
+    tenant_id = single_tenant["tenant_id"]
+    barber = _setup(tenant_id, batas_menit_terlambat=120)
+    sid = _service(tenant_id)
+    uhd.set_config(tenant_id, aktif=True, keterlambatan_gunakan_toleransi=True,
+                   keterlambatan_potongan_persen=10)
+    for hari in range(1, 11):  # 10 hari absensi lengkap + service di Agustus 2026
+        tanggal = f"2026-08-{hari:02d}"
+        _checkin(monkeypatch, tenant_id, barber["id"], tanggal, 9, 0)
+        _checkout(monkeypatch, tenant_id, barber["id"], tanggal, 18, 0)
+        _isi_service(barber["id"], tanggal, sid, 2)
+
+    panggilan_asli = attendance_db.get_settings
+    jumlah_panggilan = {"n": 0}
+
+    def _get_settings_terhitung(tid):
+        jumlah_panggilan["n"] += 1
+        return panggilan_asli(tid)
+
+    monkeypatch.setattr(attendance_db, "get_settings", _get_settings_terhitung)
+    total_bulan = database.hitung_uang_harian_bulan(barber, 2026, 8)
+
+    # Semua 10 hari identik (absensi tepat waktu + service terpenuhi) ->
+    # Uang Harian penuh tiap hari, SAMA PERSIS nilai per-hari (breakdown_hari,
+    # jalur lama yang tidak diubah) -- pastikan hasil tetap benar, bukan
+    # cuma cepat.
+    assert total_bulan == 60000 * 10
+    # Root dari bug ini: get_settings() dipanggil SATU PER HARI (10x untuk
+    # 10 hari) SEBELUM diperbaiki -- sekarang harus jauh di bawah jumlah
+    # hari, konstan (settings SEKALI di hitung_uang_harian_dinamis_bulan()
+    # + SEKALI di dalam _akumulasi_limit_bulan()).
+    assert jumlah_panggilan["n"] <= 3, (
+        f"get_settings() dipanggil {jumlah_panggilan['n']}x untuk 10 hari -- "
+        "N+1 query per hari masih ada (regresi performa 'deadlock')."
+    )
