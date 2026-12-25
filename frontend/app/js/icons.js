@@ -64,6 +64,12 @@ const MugenIcons = (() => {
     // <select> (Bulan/Tahun/filter status/jenis/metode dkk) di seluruh app.
     calendar: `<svg ${S}><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>`,
     filter: `<svg ${S}><path d="M4 5h16"/><path d="M7 12h10"/><path d="M10.5 19h3"/></svg>`,
+    // REDESAIN Rekap Transaksi Barber (foto referensi Owner, kartu
+    // "Pengaturan Laporan PDF"): ikon dokumen sederhana (sudut terlipat +
+    // garis teks), dipakai badge kecil di header kartu -- BUKAN huruf
+    // "PDF" literal (SVG outline, bukan font ikon), judul kartu di
+    // sebelahnya sudah cukup jelas konteksnya.
+    pdf: `<svg ${S}><path d="M7 2h7l4 4v15a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z"/><path d="M14 2v4a1 1 0 0 0 1 1h4"/><path d="M9 13h6M9 17h4"/></svg>`,
     tag: `<svg ${S}><path d="M12.4 3h6.1A1.5 1.5 0 0 1 20 4.5v6.1a1.5 1.5 0 0 1-.44 1.06l-8 8a1.5 1.5 0 0 1-2.12 0l-6-6a1.5 1.5 0 0 1 0-2.12l8-8A1.5 1.5 0 0 1 12.4 3Z"/><circle cx="16" cy="7" r="1.3"/></svg>`,
     statusCheck: `<svg ${S}><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>`,
 

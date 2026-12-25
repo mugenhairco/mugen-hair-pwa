@@ -1462,9 +1462,15 @@ const MugenUI = (() => {
     let mulai = null, selesai = null; // ISO (YYYY-MM-DD) atau null
     let bulanDitampilkan = new Date();
 
+    // REDESAIN Rekap Transaksi Barber (foto referensi Owner, "1 Des - 31
+    // Des 2026"): format tanggal diganti dari numerik (d/m/y) ke nama
+    // bulan singkat Indonesia -- tahun HANYA ditulis sekali di akhir kalau
+    // kedua tanggal satu tahun yang sama (kasus paling umum), supaya label
+    // tidak kepanjangan/berulang. satu-satunya pemakai dateRangePicker()
+    // di seluruh app ini rekap.js, jadi perubahan format ini aman.
     function formatTampil(iso) {
       const [y, m, d] = iso.split("-");
-      return `${d}/${m}/${y}`;
+      return { d: Number(d), m: namaBulan(Number(m)).slice(0, 3), y };
     }
 
     const labelEl = el("span", { class: "drp-trigger-label" }, "Pilih periode");
@@ -1474,9 +1480,15 @@ const MugenUI = (() => {
     ]);
 
     function perbaruiLabel() {
-      if (mulai && selesai) labelEl.textContent = `${formatTampil(mulai)} - ${formatTampil(selesai)}`;
-      else if (mulai) labelEl.textContent = `${formatTampil(mulai)} - Pilih tanggal akhir`;
-      else labelEl.textContent = "Pilih periode";
+      if (mulai && selesai) {
+        const a = formatTampil(mulai), b = formatTampil(selesai);
+        labelEl.textContent = a.y === b.y
+          ? `${a.d} ${a.m} - ${b.d} ${b.m} ${b.y}`
+          : `${a.d} ${a.m} ${a.y} - ${b.d} ${b.m} ${b.y}`;
+      } else if (mulai) {
+        const a = formatTampil(mulai);
+        labelEl.textContent = `${a.d} ${a.m} ${a.y} - Pilih tanggal akhir`;
+      } else labelEl.textContent = "Pilih periode";
       trigger.classList.toggle("ada-isi", !!(mulai && selesai));
     }
 
@@ -1585,6 +1597,12 @@ const MugenUI = (() => {
     return {
       el: trigger,
       getValue() { return { mulai: mulai || "", selesai: selesai || "" }; },
+      // REDESAIN Rekap Transaksi Barber: set nilai awal (default periode
+      // bulan berjalan) supaya trigger langsung tampil terisi ("1 Des - 31
+      // Des 2026") begitu kartu dibuka, bukan "Pilih periode" -- dipakai
+      // khusus kartu Barber yang kartu Filter Bulan/Tahun-nya sudah
+      // dihapus (lihat rekap.js::renderTransaksi()).
+      setValue(mulaiBaru, selesaiBaru) { mulai = mulaiBaru || null; selesai = selesaiBaru || null; perbaruiLabel(); },
       clear() { mulai = null; selesai = null; perbaruiLabel(); },
     };
   }

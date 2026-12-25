@@ -798,16 +798,23 @@ const PageRekap = (() => {
 
     // REVISI UI/UX Premium: MugenUI.tabs() (indikator geser halus otomatis)
     // menggantikan tabBar/renderTabs manual.
-    const tabItems = [
+    // PERMINTAAN Owner (Rekap khusus akun Barber -- foto referensi "1 layar
+    // sederhana"): tab "Bulanan" DIHAPUS total untuk Barber (bukan
+    // disembunyikan) -- karena Barber sebelumnya HANYA punya tab Transaksi+
+    // Bulanan (Pengeluaran sudah admin-only), hasil akhirnya Barber jadi
+    // TIDAK ADA tab bar sama sekali (cuma satu halaman, Transaksi). tabsCtl
+    // sendiri jadi murni admin-only (tab "Bulanan" TETAP ada untuk Owner/
+    // Admin/Staff, tidak disentuh).
+    const tabItems = isAdmin ? [
       { key: "Transaksi", label: "Transaksi" },
       { key: "Bulanan", label: "Bulanan" },
-      ...(isAdmin ? [{ key: "Pengeluaran", label: "Pengeluaran" }] : []),
-    ];
+      { key: "Pengeluaran", label: "Pengeluaran" },
+    ] : [];
     const body = MugenUI.el("div");
-    const tabsCtl = MugenUI.tabs(tabItems, { onChange: renderBody });
-    root.appendChild(tabsCtl.bar);
+    const tabsCtl = isAdmin ? MugenUI.tabs(tabItems, { onChange: renderBody }) : null;
+    if (tabsCtl) root.appendChild(tabsCtl.bar);
     root.appendChild(body);
-    requestAnimationFrame(tabsCtl.moveIndicator);
+    if (tabsCtl) requestAnimationFrame(tabsCtl.moveIndicator);
 
     // Rekap Bulanan murni perhitungan komisi/tips/uang harian jasa potong
     // rambut -- TETAP khusus Barber (barbersOnly). Rekap Transaksi
@@ -915,6 +922,7 @@ const PageRekap = (() => {
 
     async function renderBody() {
       body.innerHTML = "";
+      if (!isAdmin) { await renderTransaksi(); return; }
       if (tabsCtl.active === "Transaksi") await renderTransaksi();
       else if (tabsCtl.active === "Bulanan") await renderBulanan();
       else await renderPengeluaran();
@@ -942,6 +950,26 @@ const PageRekap = (() => {
         MugenUI.el("option", { value: "detail" }, "Rekap Detail"),
         MugenUI.el("option", { value: "ringkasan" }, "Rekap Periode (Ringkasan)"),
       ]);
+      // REDESAIN khusus akun Barber (foto referensi Owner): native <select>
+      // di atas TETAP jadi satu-satunya "sumber kebenaran" nilai Jenis
+      // Laporan (dibaca di namaFilePdf()/qs di bawah, TIDAK diubah sama
+      // sekali) -- TAPI untuk Barber, select itu sendiri TIDAK ditampilkan
+      // (lihat pdfCard di bawah), diganti MugenUI.dropdownSelect() yang
+      // trigger-nya hanya seukuran LABEL TERPILIH ("Rekap Detail"), bukan
+      // ikut melebar mengikuti opsi TERPANJANG ("Rekap Periode
+      // (Ringkasan)") seperti <select> native -- itu sebabnya native
+      // <select> tadi selalu terpotong ("Rekap Deta...") walau sudah
+      // dipersempit, sedangkan foto referensi Owner tidak terpotong sama
+      // sekali. onChange cukup menyinkronkan balik ke selJenisLaporan.value
+      // supaya SELURUH logika pembuatan PDF di bawah (qs/namaFilePdf) tidak
+      // perlu diubah sama sekali.
+      const dropdownJenisLaporanBarber = MugenUI.dropdownSelect(
+        [
+          { value: "detail", label: "Rekap Detail" },
+          { value: "ringkasan", label: "Rekap Periode (Ringkasan)" },
+        ],
+        { value: selJenisLaporan.value, onChange: (v) => { selJenisLaporan.value = v; } },
+      );
 
       // Periode efektif yang dipakai NAMA FILE (murni tampilan nama file --
       // parameter yang DIKIRIM ke server tetap lewat qs di bawah, TIDAK
@@ -976,6 +1004,10 @@ const PageRekap = (() => {
       // samping dropdown Jenis Laporan): iconOnly:true -- konsisten
       // dengan tombol Cetak PDF Bulanan/Pengeluaran, diletakkan SATU
       // baris dengan select Jenis Laporan (bukan kolom grid sendiri lagi).
+      // REDESAIN khusus akun Barber (foto referensi Owner): tombolnya
+      // tombol TEKS penuh "Cetak PDF" (bukan ikon polos) -- `iconOnly:
+      // isAdmin` otomatis true untuk Owner/Admin/Staff (TIDAK berubah) dan
+      // false untuk Barber.
       const btnCetakPdf = tombolCetakPdf(() => {
         const qs = new URLSearchParams();
         const { mulai: m, selesai: s } = rangePdf.getValue();
@@ -992,7 +1024,21 @@ const PageRekap = (() => {
           generate: () => MugenApi.fetchBlob(`/api/rekap/transaksi/pdf?${qs}`),
           filename: namaFilePdf(),
         };
-      }, { iconOnly: true });
+      }, { iconOnly: isAdmin });
+
+      // PERMINTAAN Owner (REDESAIN khusus akun Barber, foto referensi):
+      // kartu Filter Bulan/Tahun DIHAPUS total untuk Barber (lihat
+      // body.appendChild di bawah) -- kartu Pengaturan Laporan PDF ini
+      // jadi SATU-SATUNYA kontrol periode yang tersisa, jadi defaultnya
+      // langsung diisi periode bulan berjalan (bukan kosong "Pilih
+      // periode") supaya trigger langsung tampil "1 Des - 31 Des 2026"
+      // seperti foto. periodeUntukNamaFile() (di atas, function
+      // declaration jadi ter-hoist) otomatis fallback ke selBulan/selTahun
+      // karena rangePdf masih kosong di titik ini.
+      if (!isAdmin) {
+        const { mulai: dm, selesai: ds } = periodeUntukNamaFile();
+        rangePdf.setValue(dm, ds);
+      }
 
       // PERMINTAAN Owner ("CARD PENGATURAN LAPORAN PDF"): dibungkus kartu
       // kedua terpisah dari kartu Filter di atas -- grid responsif sama
@@ -1000,19 +1046,43 @@ const PageRekap = (() => {
       // Laporan+ikon Cetak PDF). Label teks "Periode Laporan (opsional)"/
       // "Jenis Laporan" DIHAPUS (PERMINTAAN Owner, biar kartu kecil lagi)
       // -- ikon di dalam trigger/selectIcon sudah cukup jadi penanda.
-      const pdfCard = MugenUI.el("div", { class: "card rekap-card" }, [
-        MugenUI.el("h2", {}, "Pengaturan Laporan PDF"),
-        MugenUI.el("div", { class: "rekap-pdf-grid" }, [
-          rangePdf.el,
-          MugenUI.el("div", { class: "rekap-jenis-laporan-row" }, [
-            MugenUI.selectIcon(MugenIcons.filter, selJenisLaporan),
-            btnCetakPdf,
-          ]),
-        ]),
-      ]);
+      // Susunan Owner/Admin/Staff di atas TIDAK disentuh sama sekali.
+      // Khusus Barber (foto referensi Owner): kartu dibangun ULANG --
+      // ikon badge "PDF" + judul di baris atas, lalu Periode+Jenis
+      // Laporan+tombol "Cetak PDF" sejajar satu baris pill di bawahnya.
+      const pdfCard = isAdmin
+        ? MugenUI.el("div", { class: "card rekap-card" }, [
+            MugenUI.el("h2", {}, "Pengaturan Laporan PDF"),
+            MugenUI.el("div", { class: "rekap-pdf-grid" }, [
+              rangePdf.el,
+              MugenUI.el("div", { class: "rekap-jenis-laporan-row" }, [
+                MugenUI.selectIcon(MugenIcons.filter, selJenisLaporan),
+                btnCetakPdf,
+              ]),
+            ]),
+          ])
+        : MugenUI.el("div", { class: "card rekap-card rekap-pdf-card-barber" }, [
+            MugenUI.el("div", { class: "rekap-pdf-barber-header" }, [
+              MugenUI.el("span", { class: "card-collapse-icon icon-chip--rivoir", html: MugenIcons.pdf }),
+              MugenUI.el("h2", {}, "Pengaturan Laporan PDF"),
+            ]),
+            MugenUI.el("div", { class: "rekap-pdf-pill-row" }, [
+              rangePdf.el,
+              MugenUI.selectIcon(MugenIcons.filter, dropdownJenisLaporanBarber.el),
+              btnCetakPdf,
+            ]),
+          ]);
 
       const tableWrap = MugenUI.el("div");
-      body.appendChild(filterCard);
+      // PERMINTAAN Owner ("hilangkan kartu filter pada rekap" khusus akun
+      // Barber, "hapus jgn cuma disembunyikan"): filterCard TIDAK PERNAH
+      // di-append ke body untuk Barber -- bukan di-hide lewat CSS, elemen
+      // itu memang tidak pernah masuk DOM sama sekali. selBulan/selTahun
+      // di dalamnya TETAP dibangun (lihat filterBar() di atas, dipakai
+      // internal untuk query tabel + nama file PDF, nilainya tetap default
+      // bulan berjalan seperti biasa) -- murni kartunya saja yang tidak
+      // ditampilkan. Owner/Admin/Staff TIDAK berubah sama sekali.
+      if (isAdmin) body.appendChild(filterCard);
       body.appendChild(pdfCard);
       body.appendChild(tableWrap);
 

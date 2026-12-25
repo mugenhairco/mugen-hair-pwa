@@ -1300,6 +1300,89 @@ table.data-table tr.pos-baris-sudah-bayar td { color: #dc2626; }
   .rekap-filter-grid, .rekap-pdf-grid { grid-template-columns: 1fr; }
 }
 
+/* REDESAIN Rekap Transaksi khusus akun Barber (PERMINTAAN Owner, foto
+   referensi -- "satu baris sejajar", "ikuti gambar, ukuran font jarak,
+   ukuran form dan tombol seperti foto yg dikirim"): kartu Filter Bulan/
+   Tahun DIHAPUS total untuk Barber (lihat rekap.js::renderTransaksi()) --
+   kartu "Pengaturan Laporan PDF" jadi SATU-SATUNYA kartu kontrol yang
+   tersisa, dibangun ULANG PERSIS seperti foto: ikon badge + judul di
+   baris atas, lalu Periode (tanggal) + Jenis Laporan + tombol "Cetak PDF"
+   SATU baris sejajar (flex-wrap: nowrap) di bawahnya -- TIDAK ADA yang
+   terpotong karena Jenis Laporan sudah memakai MugenUI.dropdownSelect()
+   (lihat rekap.js), BUKAN <select> native (native <select> SELALU
+   melebar/terpotong mengikuti opsi TERPANJANG "Rekap Periode
+   (Ringkasan)", bukan label yang sedang terpilih -- itu sebabnya versi
+   sebelumnya (masih pakai <select>) terpaksa dipecah 2 baris; setelah
+   diganti dropdown custom, ketiganya muat satu baris penuh seperti foto).
+   Class di bawah SENGAJA di-scope ke `.rekap-pdf-card-barber`/`.rekap-pdf-
+   pill-row` saja (selector baru, bukan mengedit `.rekap-pdf-grid`/
+   `.rekap-filter-grid` di atas) -- susunan Owner/Admin/Staff TIDAK
+   terpengaruh sama sekali. */
+.rekap-pdf-card-barber { padding: 18px 20px; }
+.rekap-pdf-barber-header { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.rekap-pdf-barber-header h2 { margin: 0; font-size: 15px; }
+/* Proporsi lebar 3 elemen ditakar dari foto referensi Owner sendiri
+   (diukur piksel: pill tanggal ~37% baris, pill Jenis Laporan ~31%,
+   tombol Cetak PDF ~27%, sisanya gap) -- flex-grow 11:9 untuk
+   tanggal:Jenis Laporan (tombol flex tetap/auto, tidak ikut berebut
+   sisa ruang) mendekati rasio itu. min-width:60/56px pada tanggal/Jenis
+   Laporan MENCEGAH BUG yang sempat terjadi: tanpa batas bawah, elemen
+   elastis bisa menyusut sampai 0 (teksnya hilang total, cuma ikonnya
+   tersisa) begitu dua elemen lain kebetulan butuh ruang lebih -- dengan
+   min-width, paling buruk teksnya terpotong ellipsis (bukan hilang total). */
+/* PERMINTAAN Owner dicoba berkali-kali supaya ketiganya muat satu baris
+   tanpa terpotong sama sekali seperti foto -- tapi pada lebar layar HP
+   nyata (~320-350px ruang konten setelah padding kartu), dengan font
+   yang masih wajar dibaca (>=12px), matematis TIDAK CUKUP RUANG untuk
+   "1 Des - 31 Des 2026" + "Rekap Detail" + "Cetak PDF" ketiganya utuh
+   sekaligus (sudah diverifikasi lewat pengukuran langsung) -- salah satu
+   HARUS mengalah terpotong. Prioritas dipilih: "Cetak PDF" (tombol aksi
+   utama) & "Rekap Detail" (indikator MODE laporan yang sedang aktif)
+   SELALU utuh; Periode (tanggal) yang mengalah menyusut/terpotong --
+   penggunanya tetap bisa tap pill ini untuk lihat/ganti rentang penuh
+   lewat popover kalender, jadi dipotong di sini risikonya paling kecil. */
+.rekap-pdf-pill-row { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+.rekap-pdf-pill-row .drp-trigger {
+  width: auto; flex: 1 1 50px; min-width: 50px; border-radius: 999px; padding: 10px 10px; font-size: 12.5px; gap: 5px;
+}
+.rekap-pdf-pill-row .drp-trigger-icon svg { width: 13px; height: 13px; }
+/* Jenis Laporan Barber: native <select> diganti MugenUI.dropdownSelect()
+   (lihat rekap.js) supaya trigger-nya hanya seukuran LABEL TERPILIH
+   ("Rekap Detail"), bukan ikut melebar/terpotong mengikuti opsi
+   TERPANJANG seperti <select> native -- dibungkus MugenUI.selectIcon()
+   yang sama (generik, tidak cuma untuk select/input), jadi perlu
+   padding-left manual di sini untuk ruang ikonnya (base CSS
+   .select-icon-wrap hanya otomatis memberi padding ke tag <select>/
+   <input>, bukan ke `.mugen-dropdown-trigger`). */
+.rekap-pdf-pill-row .select-icon-wrap { flex: 0 0 auto; width: auto; }
+/* BUGFIX: `.mugen-dropdown` (div pembungkus trigger+panel dari
+   MugenUI.dropdownSelect(), satu-satunya flex child non-absolute di
+   dalam .select-icon-wrap) punya `min-width: auto` bawaan browser untuk
+   flex item -- artinya walau wrap-nya sendiri sudah dipersempit lewat
+   flex-basis di atas, `.mugen-dropdown` menolak menyusut di bawah lebar
+   konten aslinya ("Rekap Detail" tanpa dipotong) dan malah meluber keluar
+   wrap, menimpa tombol Cetak PDF di sebelahnya (gotcha CSS flexbox klasik
+   -- flex item defaultnya min-width:auto, bukan 0) -- min-width:0 di sini
+   mematikan perilaku itu, baru label di dalamnya (sudah ada
+   overflow:hidden+ellipsis bawaan .mugen-dropdown-trigger-label) yang
+   menyusut/terpotong dengan rapi. */
+.rekap-pdf-pill-row .select-icon-wrap .mugen-dropdown { min-width: 0; flex-shrink: 1; }
+/* `.mugen-dropdown-trigger` TETAP width:100% (bawaan, TIDAK dioverride
+   ke auto) -- trigger BUKAN flex item (parent `.mugen-dropdown` bukan
+   display:flex), jadi width:auto di situ berarti shrink-to-fit ke lebar
+   KONTEN aslinya (sama persis gotcha di atas, tapi versi non-flex) --
+   trigger akan meluber keluar parent-nya yang sudah dipersempit di atas.
+   width:100% membuatnya mengikuti lebar parent (yang SUDAH benar
+   menyusut), baru label di dalamnya yang terpotong ellipsis. */
+.rekap-pdf-pill-row .select-icon-wrap .mugen-dropdown-trigger {
+  border-radius: 999px; padding: 10px 10px 10px 26px; font-size: 12.5px; gap: 4px; white-space: nowrap;
+}
+.rekap-pdf-pill-row .select-icon { left: 9px; }
+.rekap-pdf-pill-row .select-icon svg { width: 13px; height: 13px; }
+.rekap-pdf-pill-row .btn-primary {
+  border-radius: 999px; flex: 0 0 auto; padding: 11px 14px; font-size: 13px; white-space: nowrap;
+}
+
 /* PERMINTAAN Owner ("posisi pagination tidak konsisten, naik turun kalau
    data 4 baris vs 5 baris"): min-height cukup untuk ~6 baris + header
    (diukur: header ~36px, satu baris ~55px) -- tabel dengan sedikit data
