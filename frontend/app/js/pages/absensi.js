@@ -534,6 +534,14 @@ const PageAbsensi = (() => {
     // tidak diubah sama sekali.
     let loadLimitSaya = async () => {};
 
+    // Cache data yang SUDAH di-fetch (hari ini + riwayat) -- dipakai field
+    // "Waktu Aktual (Sistem)" di modal "Ajukan Koreksi Absensi" (lihat
+    // bukaModalKoreksi() di bawah) supaya TIDAK perlu endpoint/fetch baru:
+    // tanggal hari ini baca _todayLogCache (diisi load() di bawah), tanggal
+    // lain baca _historyRowsCache (diisi loadHistory() di bawah).
+    let _todayLogCache = null;
+    let _historyRowsCache = [];
+
     // REDESIGN UI/UX Absensi Barber (ikuti foto referensi): urutan visual
     // kartu dalam tab ini HARUS "Absensi Hari Ini" (paling dominan) ->
     // "Ajukan Koreksi" -> "Sisa Kuota" -> "Sisa Limit" -> "Rincian Uang
@@ -586,6 +594,7 @@ const PageAbsensi = (() => {
       }
       const hasil = MugenUI.el("div");
       const log = data.log, status = data.status;
+      _todayLogCache = log;
 
       // REDESIGN UI/UX Absensi Barber (PERMINTAAN Owner, ikuti foto
       // referensi): header ikon+judul+tanggal hari ini (kiri) + badge
@@ -655,19 +664,39 @@ const PageAbsensi = (() => {
           "Anda tidak Check Out hari ini."));
       }
 
-      const btnCheckIn = MugenUI.el("button", { class: "absensi-btn-aksi" }, [
-        MugenUI.el("span", { html: MugenIcons.login }), MugenUI.el("span", {}, "Check In"),
-      ]);
-      const btnCheckOut = MugenUI.el("button", { class: "absensi-btn-aksi" }, [
-        MugenUI.el("span", { html: MugenIcons.logout }), MugenUI.el("span", {}, "Check Out"),
-      ]);
-      btnCheckIn.disabled = !!(log && log.check_in_at);
-      btnCheckOut.disabled = !(log && log.check_in_at) || !!(log && log.check_out_at);
-      hasil.appendChild(MugenUI.el("div", { class: "absensi-btn-row" }, [btnCheckIn, btnCheckOut]));
+      // REDESIGN UI/UX (PERMINTAAN Owner, foto referensi): Check In dan
+      // Check Out SEBELUMNYA dua tombol berdampingan (satu selalu abu-abu
+      // nonaktif) -- sekarang SATU tombol saja yang otomatis berganti jadi
+      // "Check Out" begitu sudah Check In (sesuai alur: tidak mungkin dua
+      // aksi itu relevan di waktu yang sama). Kondisi aktif/nonaktifnya
+      // SAMA PERSIS logika lama (btnCheckIn.disabled/btnCheckOut.disabled
+      // sebelumnya) -- murni dikonsolidasi jadi satu elemen tombol.
+      const btnAksi = MugenUI.el("button", { class: "absensi-btn-aksi" });
+      const sudahCheckIn = !!(log && log.check_in_at);
+      const sudahCheckOut = !!(log && log.check_out_at);
+      if (!sudahCheckIn) {
+        btnAksi.appendChild(MugenUI.el("span", { html: MugenIcons.login }));
+        btnAksi.appendChild(MugenUI.el("span", {}, "Check In"));
+      } else if (!sudahCheckOut) {
+        btnAksi.appendChild(MugenUI.el("span", { html: MugenIcons.logout }));
+        btnAksi.appendChild(MugenUI.el("span", {}, "Check Out"));
+      } else {
+        btnAksi.appendChild(MugenUI.el("span", { html: MugenIcons.logout }));
+        btnAksi.appendChild(MugenUI.el("span", {}, "Sudah Check Out"));
+        btnAksi.disabled = true;
+      }
+      hasil.appendChild(btnAksi);
 
+      // REDESIGN UI/UX (PERMINTAAN Owner, foto referensi): baris info
+      // lokasi jadi badge pill (pola SAMA PERSIS ".absensi-limit-pill.ok"
+      // yang sudah ada) -- HANYA restyle visual, teks TETAP informatif umum
+      // ("akan dicek otomatis saat Check In/Check Out"), lokasi GPS TETAP
+      // cuma diminta saat tombol ditekan (TIDAK ada permintaan izin lokasi
+      // otomatis saat tab dibuka -- keputusan eksplisit Owner, tidak diubah
+      // jadi live-check).
       const lokasiInfo = MugenUI.el("div", { class: "absensi-lokasi-row" }, [
         MugenUI.el("span", { html: MugenIcons.mapPin }),
-        MugenUI.el("span", {}, "Lokasi Saat Ini & Jarak dari toko akan diambil otomatis saat Anda menekan tombol Check In/Check Out."),
+        MugenUI.el("span", {}, "Lokasi & jarak dari toko akan dicek otomatis saat Check In/Check Out."),
       ]);
       hasil.appendChild(lokasiInfo);
 
@@ -718,7 +747,7 @@ const PageAbsensi = (() => {
         });
         if (!ok) return;
         try {
-          const hasil = await MugenUI.withButtonLoading(btnCheckIn, async () => {
+          const hasil = await MugenUI.withButtonLoading(btnAksi, async () => {
             const coords = await ambilLokasi();
             const payloadDasar = {
               latitude: coords.latitude, longitude: coords.longitude,
@@ -752,10 +781,13 @@ const PageAbsensi = (() => {
           MugenUI.infoModal({ title: "Gagal", body: MugenUI.el("p", {}, (e.detail && e.detail.detail) ? e.detail.detail : e.message) });
         }
       }
-      btnCheckIn.addEventListener("click", checkIn);
-      btnCheckOut.addEventListener("click", () => lakukanAksi(btnCheckOut, "/api/attendance/check-out", "Check Out berhasil.", {
-        title: "Konfirmasi Check Out", message: "Anda akan Check Out sekarang menggunakan lokasi perangkat ini. Lanjutkan?", confirmText: "Check Out",
-      }));
+      if (!sudahCheckIn) {
+        btnAksi.addEventListener("click", checkIn);
+      } else if (!sudahCheckOut) {
+        btnAksi.addEventListener("click", () => lakukanAksi(btnAksi, "/api/attendance/check-out", "Check Out berhasil.", {
+          title: "Konfirmasi Check Out", message: "Anda akan Check Out sekarang menggunakan lokasi perangkat ini. Lanjutkan?", confirmText: "Check Out",
+        }));
+      }
       return hasil;
       }, { skeleton: { kind: "card", lines: 4 } });
     }
@@ -825,6 +857,7 @@ const PageAbsensi = (() => {
         } catch (e) {
           return MugenUI.errorState(e.detail && e.detail.detail ? e.detail.detail : e.message);
         }
+        _historyRowsCache = rows || [];
         if (!rows || !rows.length) return MugenUI.emptyState("Belum ada riwayat absensi.");
         return MugenUI.el("div", {}, rows.map((r, i) => buatKartuRiwayat(r, i)));
       }, { skeleton: { kind: "card", lines: 6 } });
@@ -934,12 +967,17 @@ const PageAbsensi = (() => {
     const koreksiCard = MugenUI.el("div", { class: "card" });
     koreksiCard.style.order = "2"; // lihat catatan urutan CSS flex di awal render()
     panelAbsensiFlex.appendChild(koreksiCard);
-    // REDESIGN UI/UX Absensi Barber (ikuti foto referensi): header jadi
-    // nav-row (ikon+judul+desc+chevron, MURNI dekoratif) -- posisi & fungsi
-    // form di bawahnya (SAMA PERSIS, lihat komentar di atas) TIDAK berubah
-    // sama sekali, form TETAP langsung terlihat di kartu yang sama (bukan
-    // navigasi/accordion beneran).
-    koreksiCard.appendChild(MugenUI.el("div", { class: "absensi-nav-row" }, [
+    // REDESIGN UI/UX Absensi Barber (PERMINTAAN Owner, foto referensi BARU):
+    // nav-row (ikon+judul+desc+chevron) SEKARANG navigasi BENERAN -- diklik
+    // membuka modal "Ajukan Koreksi Absensi" (bukaModalKoreksi() di bawah,
+    // dibangun ulang dari nol setiap dibuka). SEBELUMNYA form (Tanggal/
+    // Jenis/Jam/Alasan/tombol) langsung terlihat inline di kartu yang sama
+    // -- field & logika submit-nya SAMA PERSIS (lihat bukaModalKoreksi()),
+    // HANYA dipindah dari inline ke modal + Jenis jadi 2 kartu pilihan
+    // (bukan <select>) + Alasan jadi textarea+counter + field baru "Waktu
+    // Aktual (Sistem)" (baca-saja, dari data yang SUDAH di-fetch --
+    // _todayLogCache/_historyRowsCache, TIDAK ada endpoint baru).
+    const koreksiNavRow = MugenUI.el("div", { class: "absensi-nav-row", role: "button", tabindex: "0" }, [
       MugenUI.el("span", { class: "card-collapse-icon icon-chip--rivoir", html: MugenIcons.calendarEdit }),
       MugenUI.el("div", { class: "absensi-nav-row-body" }, [
         MugenUI.el("div", { class: "absensi-nav-row-title" }, "Ajukan Koreksi Absensi"),
@@ -947,28 +985,170 @@ const PageAbsensi = (() => {
           "Lupa Check In atau Check Out? Ajukan koreksi jam yang seharusnya di sini -- akan diproses (disetujui/ditolak) oleh Admin/Owner."),
       ]),
       MugenUI.el("span", { class: "absensi-nav-row-chevron", html: MugenIcons.arrowLeft, style: "transform:rotate(180deg);" }),
-    ]));
+    ]);
+    koreksiNavRow.addEventListener("click", () => bukaModalKoreksi());
+    koreksiNavRow.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); bukaModalKoreksi(); }
+    });
+    koreksiCard.appendChild(koreksiNavRow);
     // Banner pengajuan yang belum terkonfirmasi sukses (lihat catatan
     // bacaPendingKoreksiAbsensi() di atas) -- biasanya kosong/tersembunyi.
+    // TETAP di kartu ini (BUKAN di dalam modal) -- peringatan ini harus
+    // terlihat tanpa perlu membuka modal dulu.
     const koreksiPendingBanner = MugenUI.el("div", { style: "display:none;" });
     koreksiCard.appendChild(koreksiPendingBanner);
-    const kTanggal = MugenUI.el("input", { type: "date", value: MugenUI.isoHariIniWib() });
-    const kJenis = MugenUI.el("select", {}, [
-      MugenUI.el("option", { value: "check_in" }, "Check In"),
-      MugenUI.el("option", { value: "check_out" }, "Check Out"),
-    ]);
-    const kJam = MugenUI.el("input", { type: "time" });
-    const kAlasan = MugenUI.el("input", { type: "text", placeholder: "Wajib diisi, mis. \"Lupa check-in, HP mati\"" });
-    const kBtn = MugenUI.el("button", { class: "btn-primary" }, "Ajukan Koreksi");
-    koreksiCard.appendChild(MugenUI.el("label", {}, "Tanggal"));
-    koreksiCard.appendChild(kTanggal);
-    koreksiCard.appendChild(MugenUI.el("label", {}, "Jenis"));
-    koreksiCard.appendChild(MugenUI.selectIcon(MugenIcons.tag, kJenis));
-    koreksiCard.appendChild(MugenUI.el("label", {}, "Jam yang Seharusnya"));
-    koreksiCard.appendChild(kJam);
-    koreksiCard.appendChild(MugenUI.el("label", {}, "Alasan"));
-    koreksiCard.appendChild(kAlasan);
-    koreksiCard.appendChild(MugenUI.el("div", { class: "row", style: "flex:none;margin-top:12px;" }, [kBtn]));
+
+    // Modal "Ajukan Koreksi Absensi" (PERMINTAAN Owner, foto referensi):
+    // dibangun ulang dari nol setiap dibuka (field selalu kembali ke
+    // default -- tanggal hari ini, jenis Check In, jam & alasan kosong),
+    // JADI referensi `koreksiPendingList`/`userIni`/`kirimKoreksiPending`/
+    // `tulisPendingKoreksiAbsensi` di bawah ini AMAN dipakai walau
+    // dideklarasikan lebih jauh di bawah fungsi ini secara tekstual --
+    // fungsi ini (function declaration, bukan arrow/const) HANYA benar-
+    // benar dipanggil lewat klik nav-row di atas, yaitu SETELAH seluruh
+    // isi renderBarberView() ini (termasuk deklarasi-deklarasi itu) selesai
+    // dieksekusi satu kali secara sinkron.
+    function bukaModalKoreksi() {
+      const kTanggal = MugenUI.el("input", { type: "date", value: MugenUI.isoHariIniWib() });
+      const kJam = MugenUI.el("input", { type: "time" });
+      const kAlasan = MugenUI.el("textarea", {
+        class: "absensi-koreksi-alasan", maxlength: "200",
+        placeholder: "Tulis alasan pengajuan koreksi...",
+      });
+      const counterEl = MugenUI.el("div", { class: "absensi-koreksi-alasan-counter" }, "0 / 200");
+      kAlasan.addEventListener("input", () => { counterEl.textContent = `${kAlasan.value.length} / 200`; });
+
+      // "Waktu Aktual (Sistem)" -- apa yang SUDAH tercatat sistem untuk
+      // jenis+tanggal yang dipilih (baca-saja, murni informasi pembanding
+      // sebelum mengisi "Waktu Seharusnya"). Dibaca dari data yang SUDAH
+      // ada di memori (hari ini -> _todayLogCache, tanggal lain ->
+      // _historyRowsCache dari loadHistory()) -- TIDAK ada fetch baru,
+      // jadi kalau tanggal yang dipilih belum pernah termuat di riwayat
+      // (mis. riwayat belum selesai fetch), tampil "-" apa adanya.
+      let jenisTerpilih = "check_in";
+      const waktuAktualBox = MugenUI.el("div", { class: "absensi-koreksi-waktu-aktual" }, "-");
+      function refreshWaktuAktual() {
+        const tanggal = kTanggal.value;
+        const rec = tanggal === MugenUI.isoHariIniWib()
+          ? _todayLogCache
+          : (_historyRowsCache || []).find((r) => r.tanggal === tanggal) || null;
+        waktuAktualBox.textContent = rec ? jamDariIso(jenisTerpilih === "check_in" ? rec.check_in_at : rec.check_out_at) : "-";
+      }
+      kTanggal.addEventListener("change", refreshWaktuAktual);
+
+      const jenisRow = MugenUI.el("div", { class: "absensi-koreksi-jenis-row" });
+      function buatKartuJenis(value, icon, label) {
+        const aktif = jenisTerpilih === value;
+        const kartu = MugenUI.el("div", {
+          class: "absensi-koreksi-jenis-card" + (aktif ? " absensi-koreksi-jenis-card--active" : ""),
+          role: "radio", "aria-checked": String(aktif), tabindex: "0",
+        }, [
+          MugenUI.el("span", { class: "absensi-koreksi-jenis-radio" }),
+          MugenUI.el("span", { html: icon }),
+          MugenUI.el("span", {}, label),
+        ]);
+        function pilih() { jenisTerpilih = value; renderJenisRow(); refreshWaktuAktual(); }
+        kartu.addEventListener("click", pilih);
+        kartu.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pilih(); } });
+        return kartu;
+      }
+      function renderJenisRow() {
+        jenisRow.innerHTML = "";
+        jenisRow.appendChild(buatKartuJenis("check_in", MugenIcons.login, "Koreksi Check In"));
+        jenisRow.appendChild(buatKartuJenis("check_out", MugenIcons.logout, "Koreksi Check Out"));
+      }
+      renderJenisRow();
+      refreshWaktuAktual();
+
+      const btnBatal = MugenUI.el("button", { type: "button" }, "Batal");
+      const kBtn = MugenUI.el("button", { class: "btn-primary" }, "Ajukan Koreksi");
+
+      const overlay = MugenUI.el("div", { class: "modal-overlay" });
+      const box = MugenUI.el("div", { class: "modal-box absensi-koreksi-modal" });
+      const btnTutup = MugenUI.el("button", { type: "button", class: "modal-close-x", "aria-label": "Tutup" });
+      btnTutup.innerHTML = MugenIcons.close;
+      box.appendChild(btnTutup);
+      box.appendChild(MugenUI.el("div", { class: "absensi-koreksi-modal-head" }, [
+        MugenUI.el("span", { class: "card-collapse-icon icon-chip--rivoir", html: MugenIcons.calendarEdit }),
+        MugenUI.el("div", {}, [
+          MugenUI.el("div", { class: "absensi-koreksi-modal-title" }, "Ajukan Koreksi Absensi"),
+          MugenUI.el("div", { class: "absensi-koreksi-modal-sub" }, "Untuk memperbaiki data Check In atau Check Out"),
+        ]),
+      ]));
+      box.appendChild(MugenUI.el("label", { class: "absensi-koreksi-field-label" }, "Tanggal"));
+      box.appendChild(kTanggal);
+      box.appendChild(MugenUI.el("label", { class: "absensi-koreksi-field-label" }, "Jenis Koreksi"));
+      box.appendChild(jenisRow);
+      box.appendChild(MugenUI.el("div", { class: "absensi-koreksi-waktu-row" }, [
+        MugenUI.el("div", { class: "absensi-koreksi-waktu-col" }, [
+          MugenUI.el("label", { class: "absensi-koreksi-field-label" }, "Waktu Seharusnya"),
+          kJam,
+        ]),
+        MugenUI.el("div", { class: "absensi-koreksi-waktu-col" }, [
+          MugenUI.el("label", { class: "absensi-koreksi-field-label" }, "Waktu Aktual (Sistem)"),
+          waktuAktualBox,
+        ]),
+      ]));
+      box.appendChild(MugenUI.el("label", { class: "absensi-koreksi-field-label" }, "Alasan Koreksi"));
+      box.appendChild(kAlasan);
+      box.appendChild(counterEl);
+      box.appendChild(MugenUI.el("div", { class: "absensi-koreksi-modal-actions" }, [btnBatal, kBtn]));
+      overlay.appendChild(box);
+      document.body.appendChild(overlay);
+
+      // PERMINTAAN OWNER: modal ini HANYA boleh ditutup lewat ikon X (atau
+      // tombol Batal) -- TIDAK lewat klik di luar kotak, beda dari
+      // confirmModal()/infoModal() yang ada (keduanya menutup juga saat
+      // overlay diklik) -- makanya dibangun manual di sini (TIDAK pakai
+      // infoModal()), overlay SENGAJA tidak dipasangi listener klik.
+      function tutup() {
+        overlay.classList.add("closing");
+        setTimeout(() => overlay.remove(), 120);
+      }
+      btnTutup.addEventListener("click", tutup);
+      btnBatal.addEventListener("click", tutup);
+
+      kBtn.addEventListener("click", async () => {
+        if (!kJam.value) {
+          MugenUI.infoModal({ title: "Belum Lengkap", body: MugenUI.el("p", {}, "Jam yang seharusnya wajib diisi.") });
+          return;
+        }
+        if (!kAlasan.value.trim()) {
+          MugenUI.infoModal({ title: "Belum Lengkap", body: MugenUI.el("p", {}, "Alasan wajib diisi.") });
+          return;
+        }
+        // REVISI UI/UX Absensi Barber (feedback Owner): modal konfirmasi
+        // (box tengah layar) menampilkan RINGKASAN yang akan diajukan,
+        // supaya barber sempat memeriksa ulang sebelum benar-benar
+        // terkirim ke Admin/Owner.
+        const ok = await MugenUI.confirmModal({
+          title: "Konfirmasi Pengajuan Koreksi",
+          message: [
+            `Jenis: ${LABEL_JENIS_KOREKSI[jenisTerpilih] || jenisTerpilih}`,
+            `Tanggal: ${MugenUI.formatTanggal(kTanggal.value)}`,
+            `Jam yang Seharusnya: ${kJam.value}`,
+            `Alasan: ${kAlasan.value.trim()}`,
+            "Ajukan koreksi ini ke Admin/Owner?",
+          ],
+          confirmText: "Ajukan",
+        });
+        if (!ok) return;
+
+        // PERMINTAAN OWNER: jangan tunggu server -- langsung tampil sukses,
+        // kirim diam-diam di belakang (jaring pengaman localStorage di atas).
+        const body = { tanggal: kTanggal.value, jenis: jenisTerpilih, waktu_diajukan: kJam.value, alasan: kAlasan.value.trim() };
+        const entry = {
+          tempId: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+          body,
+          label: `${MugenUI.formatTanggal(body.tanggal)} -- ${LABEL_JENIS_KOREKSI[body.jenis] || body.jenis} ${body.waktu_diajukan}`,
+        };
+        koreksiPendingList = [...koreksiPendingList, entry];
+        tulisPendingKoreksiAbsensi(userIni.id, koreksiPendingList);
+        MugenUI.toast("Pengajuan koreksi berhasil dikirim.", "success");
+        tutup();
+        kirimKoreksiPending(entry);
+      });
+    }
 
     // Tab "Riwayat Koreksi Saya" (PERMINTAAN Owner): SEBELUMNYA nested di
     // dalam kartu "Ajukan Koreksi Absensi" di atas -- sekarang kartu
@@ -1121,47 +1301,6 @@ const PageAbsensi = (() => {
     }
 
     renderKoreksiPendingBanner();
-
-    kBtn.addEventListener("click", async () => {
-      if (!kJam.value) {
-        MugenUI.infoModal({ title: "Belum Lengkap", body: MugenUI.el("p", {}, "Jam yang seharusnya wajib diisi.") });
-        return;
-      }
-      if (!kAlasan.value.trim()) {
-        MugenUI.infoModal({ title: "Belum Lengkap", body: MugenUI.el("p", {}, "Alasan wajib diisi.") });
-        return;
-      }
-      // REVISI UI/UX Absensi Barber (feedback Owner): modal konfirmasi
-      // (box tengah layar) menampilkan RINGKASAN yang akan diajukan,
-      // supaya barber sempat memeriksa ulang sebelum benar-benar
-      // terkirim ke Admin/Owner.
-      const ok = await MugenUI.confirmModal({
-        title: "Konfirmasi Pengajuan Koreksi",
-        message: [
-          `Jenis: ${LABEL_JENIS_KOREKSI[kJenis.value] || kJenis.value}`,
-          `Tanggal: ${MugenUI.formatTanggal(kTanggal.value)}`,
-          `Jam yang Seharusnya: ${kJam.value}`,
-          `Alasan: ${kAlasan.value.trim()}`,
-          "Ajukan koreksi ini ke Admin/Owner?",
-        ],
-        confirmText: "Ajukan",
-      });
-      if (!ok) return;
-
-      // PERMINTAAN OWNER: jangan tunggu server -- langsung tampil sukses,
-      // kirim diam-diam di belakang (jaring pengaman localStorage di atas).
-      const body = { tanggal: kTanggal.value, jenis: kJenis.value, waktu_diajukan: kJam.value, alasan: kAlasan.value.trim() };
-      const entry = {
-        tempId: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-        body,
-        label: `${MugenUI.formatTanggal(body.tanggal)} -- ${LABEL_JENIS_KOREKSI[body.jenis] || body.jenis} ${body.waktu_diajukan}`,
-      };
-      koreksiPendingList = [...koreksiPendingList, entry];
-      tulisPendingKoreksiAbsensi(userIni.id, koreksiPendingList);
-      MugenUI.toast("Pengajuan koreksi berhasil dikirim.", "success");
-      kJam.value = ""; kAlasan.value = "";
-      kirimKoreksiPending(entry);
-    });
   }
 
   // ---- Pengaturan Absensi (Jam Kerja, Radius, Limit, Lokasi Toko) --

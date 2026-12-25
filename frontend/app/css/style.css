@@ -5139,7 +5139,15 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
 .absensi-hero-inout-icon svg { width: 16px; height: 16px; }
 .absensi-hero-inout-label { font-size: 12px; color: var(--text-dim); }
 .absensi-hero-inout-value { font-weight: 700; font-size: 16px; }
-.absensi-lokasi-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-dim); margin-top: 12px; }
+/* REDESIGN UI/UX (PERMINTAAN Owner, foto referensi): baris info lokasi
+   jadi badge pill hijau (pola SAMA PERSIS ".absensi-limit-pill.ok" di
+   bawah) -- HANYA restyle visual, bukan live GPS check (lihat komentar
+   lokasiInfo di absensi.js). */
+.absensi-lokasi-row {
+  display: flex; align-items: center; gap: 8px; margin-top: 12px;
+  padding: 8px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+  background: rgba(22,163,74,0.12); color: var(--success);
+}
 .absensi-lokasi-row svg { width: 15px; height: 15px; flex-shrink: 0; }
 
 /* Tombol Check In/Check Out besar -- gradien ungu Rivoir, disabled jelas
@@ -5156,13 +5164,56 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
 .absensi-btn-row .absensi-btn-aksi { flex: 1; }
 
 /* ---- Kartu "Ajukan Koreksi Absensi" -- header nav-row (ikon+judul+desc+
-   chevron, MURNI dekoratif), form di bawahnya TIDAK berubah posisi/fungsi
-   sama sekali (tetap inline di kartu yang sama, bukan navigasi beneran). */
-.absensi-nav-row { display: flex; align-items: center; gap: 12px; }
+   chevron) SEKARANG navigasi BENERAN: diklik membuka modal (REDESIGN
+   PERMINTAAN Owner, lihat bukaModalKoreksi() di absensi.js). */
+.absensi-nav-row { display: flex; align-items: center; gap: 12px; cursor: pointer; border-radius: 12px; transition: background 120ms var(--ease-standard); }
+.absensi-nav-row:hover { background: var(--bg-input); }
 .absensi-nav-row-body { flex: 1; min-width: 0; }
 .absensi-nav-row-title { font-weight: 700; font-size: 15px; }
 .absensi-nav-row-desc { font-size: 13px; color: var(--text-dim); margin-top: 2px; }
 .absensi-nav-row-chevron { flex-shrink: 0; width: 18px; height: 18px; color: var(--text-dim); }
+
+/* ---- Modal "Ajukan Koreksi Absensi" (REDESIGN PERMINTAAN Owner, foto
+   referensi): reuse ".modal-overlay"/".modal-box"/".modal-close-x" yang
+   SUDAH ADA (dipakai confirmModal()/infoModal()) untuk konsistensi visual
+   -- dibangun MANUAL di absensi.js (bukan lewat infoModal()) supaya overlay
+   TIDAK menutup modal saat diklik di luar kotak (PERMINTAAN Owner: hanya
+   ikon X/tombol Batal yang menutup). */
+.absensi-koreksi-modal-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
+.absensi-koreksi-modal-title { font-weight: 700; font-size: 17px; }
+.absensi-koreksi-modal-sub { font-size: 13px; color: var(--text-dim); margin-top: 2px; }
+.absensi-koreksi-field-label { display: block; font-weight: 700; font-size: 13px; margin: 14px 0 6px; }
+.absensi-koreksi-field-label:first-of-type { margin-top: 0; }
+.absensi-koreksi-jenis-row { display: flex; gap: 10px; }
+.absensi-koreksi-jenis-card {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px;
+  padding: 12px 10px; border: 1.5px solid var(--border); border-radius: 14px;
+  cursor: pointer; font-weight: 700; font-size: 13px; color: var(--text);
+  background: var(--bg-card);
+}
+.absensi-koreksi-jenis-card svg { width: 16px; height: 16px; flex-shrink: 0; }
+.absensi-koreksi-jenis-radio {
+  flex-shrink: 0; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--border);
+  display: flex; align-items: center; justify-content: center;
+}
+.absensi-koreksi-jenis-radio::after { content: ""; width: 9px; height: 9px; border-radius: 50%; background: #6D28D9; opacity: 0; }
+.absensi-koreksi-jenis-card--active { border-color: #6D28D9; background: #F7F4FF; color: #6D28D9; }
+:root[data-theme="dark"] .absensi-koreksi-jenis-card--active { border-color: #D8B4FE; background: rgba(109,40,217,0.14); color: #D8B4FE; }
+.absensi-koreksi-jenis-card--active .absensi-koreksi-jenis-radio { border-color: #6D28D9; }
+:root[data-theme="dark"] .absensi-koreksi-jenis-card--active .absensi-koreksi-jenis-radio { border-color: #D8B4FE; }
+.absensi-koreksi-jenis-card--active .absensi-koreksi-jenis-radio::after { opacity: 1; }
+:root[data-theme="dark"] .absensi-koreksi-jenis-card--active .absensi-koreksi-jenis-radio::after { background: #D8B4FE; }
+.absensi-koreksi-waktu-row { display: flex; gap: 10px; }
+.absensi-koreksi-waktu-col { flex: 1; min-width: 0; }
+.absensi-koreksi-waktu-aktual {
+  min-height: 42px; display: flex; align-items: center; padding: 0 12px;
+  border-radius: 10px; background: var(--bg-input); color: var(--text-dim);
+  font-size: 14px; font-weight: 600;
+}
+.absensi-koreksi-alasan { width: 100%; min-height: 90px; resize: vertical; font-family: inherit; }
+.absensi-koreksi-alasan-counter { text-align: right; font-size: 11.5px; color: var(--text-dim); margin-top: 4px; }
+.absensi-koreksi-modal-actions { display: flex; gap: 10px; margin-top: 18px; }
+.absensi-koreksi-modal-actions button { flex: 1; min-height: 46px; }
 
 /* ---- Kartu Sisa Kuota (Izin+Cuti ungu, Libur hijau) -- reuse ".card"/
    ".card-danger"/".grid-cards" yang SUDAH ADA, murni tambah tint latar
