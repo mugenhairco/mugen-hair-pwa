@@ -1300,27 +1300,39 @@ table.data-table tr.pos-baris-sudah-bayar td { color: #dc2626; }
   .rekap-filter-grid, .rekap-pdf-grid { grid-template-columns: 1fr; }
 }
 
-/* REDESAIN Rekap Transaksi khusus akun Barber (PERMINTAAN Owner, foto
-   referensi -- "satu baris sejajar", "ikuti gambar, ukuran font jarak,
-   ukuran form dan tombol seperti foto yg dikirim"): kartu Filter Bulan/
-   Tahun DIHAPUS total untuk Barber (lihat rekap.js::renderTransaksi()) --
-   kartu "Pengaturan Laporan PDF" jadi SATU-SATUNYA kartu kontrol yang
-   tersisa, dibangun ULANG PERSIS seperti foto: ikon badge + judul di
-   baris atas, lalu Periode (tanggal) + Jenis Laporan + tombol "Cetak PDF"
-   SATU baris sejajar (flex-wrap: nowrap) di bawahnya -- TIDAK ADA yang
-   terpotong karena Jenis Laporan sudah memakai MugenUI.dropdownSelect()
-   (lihat rekap.js), BUKAN <select> native (native <select> SELALU
-   melebar/terpotong mengikuti opsi TERPANJANG "Rekap Periode
-   (Ringkasan)", bukan label yang sedang terpilih -- itu sebabnya versi
-   sebelumnya (masih pakai <select>) terpaksa dipecah 2 baris; setelah
-   diganti dropdown custom, ketiganya muat satu baris penuh seperti foto).
-   Class di bawah SENGAJA di-scope ke `.rekap-pdf-card-barber`/`.rekap-pdf-
-   pill-row` saja (selector baru, bukan mengedit `.rekap-pdf-grid`/
-   `.rekap-filter-grid` di atas) -- susunan Owner/Admin/Staff TIDAK
-   terpengaruh sama sekali. */
-.rekap-pdf-card-barber { padding: 18px 20px; }
-.rekap-pdf-barber-header { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
-.rekap-pdf-barber-header h2 { margin: 0; font-size: 15px; }
+/* REDESAIN Rekap Transaksi (PERMINTAAN Owner, foto referensi): kartu
+   Filter Bulan/Tahun DIHAPUS total untuk SEMUA role (lihat rekap.js::
+   renderTransaksi()). Kartu "Pengaturan Laporan PDF" (`.rekap-pdf-card`)
+   punya header sama (ikon badge + judul, `.rekap-pdf-head`); isinya beda:
+   - BARBER: Periode + Jenis Laporan + Cetak PDF SATU baris pill
+     (`.rekap-pdf-pill-row`, flex nowrap). Jenis Laporan pakai
+     MugenUI.dropdownSelect() -- BUKAN <select> native (native <select>
+     SELALU melebar mengikuti opsi TERPANJANG "Rekap Periode (Ringkasan)",
+     bukan label terpilih, jadi terpotong di baris sempit). Pada lebar HP
+     nyata tiga teks penuh tidak muat sekaligus -- prioritas Cetak PDF &
+     Jenis Laporan utuh, Periode (tanggal) yang menyusut/ellipsis.
+   - OWNER/ADMIN/STAFF: grid 2 kolom (`.rekap-pdf-grid-owner`) berisi
+     Karyawan + Periode + Jenis Laporan + Cetak PDF (ruang lebih lega, jadi
+     Jenis Laporan boleh tetap <select> native tanpa terpotong).
+   Class di-scope ke selector BARU (`.rekap-pdf-card`/`.rekap-pdf-head`/
+   `.rekap-pdf-pill-row`/`.rekap-pdf-grid-owner`) -- `.rekap-pdf-grid`/
+   `.rekap-filter-grid` lama TIDAK diedit. */
+.rekap-pdf-card { padding: 18px 20px; }
+.rekap-pdf-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.rekap-pdf-head h2 { margin: 0; font-size: 15px; }
+/* OWNER/ADMIN/STAFF (PERMINTAAN Owner): kartu Pengaturan Laporan PDF isi
+   4 kontrol (Karyawan, Periode, Jenis Laporan, Cetak PDF) -- grid 2 kolom
+   (2x2 di desktop/tablet, 1 kolom di HP). Memakai grid (bukan 1-baris pill
+   seperti Barber) sesuai pilihan Owner. align-items:end supaya tombol
+   Cetak PDF sejajar bawah dengan field di sebelahnya. */
+.rekap-pdf-grid-owner { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; align-items: end; }
+.rekap-pdf-grid-owner select, .rekap-pdf-grid-owner .drp-trigger {
+  padding-top: 10px; padding-bottom: 10px; font-size: 13.5px;
+}
+.rekap-pdf-grid-owner .btn-primary { width: 100%; }
+@media (max-width: 820px) {
+  .rekap-pdf-grid-owner { grid-template-columns: 1fr; }
+}
 /* Proporsi lebar 3 elemen ditakar dari foto referensi Owner sendiri
    (diukur piksel: pill tanggal ~37% baris, pill Jenis Laporan ~31%,
    tombol Cetak PDF ~27%, sisanya gap) -- flex-grow 11:9 untuk
@@ -1382,6 +1394,14 @@ table.data-table tr.pos-baris-sudah-bayar td { color: #dc2626; }
 .rekap-pdf-pill-row .btn-primary {
   border-radius: 999px; flex: 0 0 auto; padding: 11px 14px; font-size: 13px; white-space: nowrap;
 }
+
+/* Tombol "Cetak PDF" tab Transaksi (Barber & Owner) -- sesuai foto
+   referensi: ikon print + teks sejajar di dalam pill. Warna TETAP dari
+   .btn-primary (var --accent / brand tenant), hanya menata ikon+teks +
+   bentuk pill. Dipakai lintas kartu (pill-row Barber & grid Owner). */
+.rekap-cetak-pdf-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 999px; }
+.rekap-cetak-pdf-ikon { display: inline-flex; flex-shrink: 0; }
+.rekap-cetak-pdf-ikon svg { width: 16px; height: 16px; }
 
 /* PERMINTAAN Owner ("posisi pagination tidak konsisten, naik turun kalau
    data 4 baris vs 5 baris"): min-height cukup untuk ~6 baris + header
