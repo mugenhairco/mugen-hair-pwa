@@ -4475,7 +4475,12 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
 .pos-tabs-wrap .mugen-tabs button.active { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .pos-tabs-wrap .pos-tab-icon { display: inline-flex; width: 14px; height: 14px; flex-shrink: 0; }
 .pos-tabs-wrap .pos-tab-icon svg { width: 100%; height: 100%; }
-.pos-tabs-wrap .mugen-tabs-indicator { bottom: 3px; height: 2px; border-radius: 2px; }
+/* REVISI (PERMINTAAN Owner: "hilangkan garis di bawah tab menu") -- pill
+   aktif (".mugen-tabs button.active" di atas) sudah cukup menandai tab
+   terpilih, garis indikator bawaan ".mugen-tabs-indicator" (dipakai
+   halaman LAIN sebagai underline tab, TIDAK disentuh di sana) disembunyikan
+   KHUSUS di dalam wrapper POS ini saja. */
+.pos-tabs-wrap .mugen-tabs-indicator { display: none; }
 
 /* ---- Kartu "Ringkasan" (reuse .card--purple yang sudah ada) + baris
    "Total Payment" bertumpuk (label kecil di atas, nominal besar tebal di
