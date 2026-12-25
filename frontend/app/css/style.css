@@ -1322,17 +1322,20 @@ table.data-table tr.pos-baris-sudah-bayar td { color: #dc2626; }
 .rekap-pdf-head h2 { margin: 0; font-size: 15px; }
 /* OWNER/ADMIN/STAFF (PERMINTAAN Owner): kartu Pengaturan Laporan PDF isi
    4 kontrol (Karyawan, Periode, Jenis Laporan, Cetak PDF) -- grid 2 kolom
-   (2x2 di desktop/tablet, 1 kolom di HP). Memakai grid (bukan 1-baris pill
-   seperti Barber) sesuai pilihan Owner. align-items:end supaya tombol
-   Cetak PDF sejajar bawah dengan field di sebelahnya. */
-.rekap-pdf-grid-owner { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; align-items: end; }
+   jadi 2 BARIS (2x2): baris 1 = Karyawan | Periode, baris 2 = Jenis
+   Laporan | Cetak PDF. TETAP 2 kolom di SEMUA ukuran layar (TIDAK runtuh
+   jadi 1 kolom/4 baris di HP) sesuai permintaan Owner "harusnya 2 baris
+   jangan 4 baris". align-items:end supaya tombol Cetak PDF sejajar bawah
+   dengan field di sebelahnya. min-width:0 pada kolom + field full-width
+   supaya konten yang kepanjangan menyusut/ellipsis rapi di kolom sempit
+   (HP ~150px/kolom), bukan meluber. */
+.rekap-pdf-grid-owner { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: end; }
+.rekap-pdf-grid-owner > * { min-width: 0; }
 .rekap-pdf-grid-owner select, .rekap-pdf-grid-owner .drp-trigger {
-  padding-top: 10px; padding-bottom: 10px; font-size: 13.5px;
+  padding-top: 10px; padding-bottom: 10px; font-size: 13px; min-width: 0;
 }
-.rekap-pdf-grid-owner .btn-primary { width: 100%; }
-@media (max-width: 820px) {
-  .rekap-pdf-grid-owner { grid-template-columns: 1fr; }
-}
+.rekap-pdf-grid-owner .select-icon-wrap { width: auto; }
+.rekap-pdf-grid-owner .btn-primary { width: 100%; padding-left: 10px; padding-right: 10px; }
 /* Proporsi lebar 3 elemen ditakar dari foto referensi Owner sendiri
    (diukur piksel: pill tanggal ~37% baris, pill Jenis Laporan ~31%,
    tombol Cetak PDF ~27%, sisanya gap) -- flex-grow 11:9 untuk
