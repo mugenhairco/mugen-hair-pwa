@@ -1409,8 +1409,12 @@ table.data-table tr.pos-baris-sudah-bayar td { color: #dc2626; }
 }
 .rekap-pdf-pill-row .select-icon { left: 9px; }
 .rekap-pdf-pill-row .select-icon svg { width: 13px; height: 13px; }
+/* Tombol Cetak PDF Barber: tinggi SAMA dengan pill tanggal & dropdown di
+   baris yang sama (sebelumnya lebih tinggi karena min-height:48px bawaan
+   btn-primary) -- di-nol-kan + padding/font vertikal disamakan dengan
+   .drp-trigger/.mugen-dropdown-trigger di atas (10px, 12.5px). */
 .rekap-pdf-pill-row .btn-primary {
-  border-radius: 999px; flex: 0 0 auto; padding: 11px 14px; font-size: 13px; white-space: nowrap;
+  border-radius: 999px; flex: 0 0 auto; min-height: 0; padding: 10px 14px; font-size: 12.5px; white-space: nowrap;
 }
 
 /* Tombol "Cetak PDF" tab Transaksi (Barber & Owner) -- sesuai foto
