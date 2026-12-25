@@ -117,7 +117,19 @@ def _get_pool():
 # Ganti '?' -> '%s' di LUAR string literal SQL (diapit kutip satu, termasuk
 # kutip satu yang di-escape lewat '' ganda) -- supaya kalau suatu saat ada
 # literal '?' di dalam teks SQL, tidak ikut tertukar jadi placeholder.
-_TOKEN_RE = re.compile(r"'(?:[^']|'')*'|\?")
+#
+# BUGFIX PRODUKSI (deploy PR #471/#479 gagal total -- "IndexError: tuple
+# index out of range" di postgres_schema.create_all()): regex ini SEBELUMNYA
+# hanya melindungi string literal berkutip SATU ('...'), BUKAN berkutip DUA
+# ("..."). Komentar SQL "-- BUGFIX PERFORMA \"Sudah Booking?\" ..." di
+# postgres_schema.py (ditambahkan PR #471) punya '?' di dalam kutip dua --
+# ikut tertukar jadi placeholder "%s" palsu oleh _translate(), lalu psycopg2
+# gagal (params selalu tuple kosong utk statement DDL polos, tidak ada nilai
+# utk mengisi placeholder itu). Kutip dua ikut dilindungi di sini supaya
+# SELURUH teks (termasuk komentar) aman dari '?' literal apa pun -- bukan
+# cuma menambal satu komentar yang sudah ketahuan, karena komentar SQL baru
+# dengan pola sama (kutip dua + '?') bisa muncul lagi kapan saja.
+_TOKEN_RE = re.compile(r"'(?:[^']|'')*'|\"(?:[^\"]|\"\")*\"|\?")
 _INSERT_RE = re.compile(r"^\s*INSERT\b", re.IGNORECASE)
 _RETURNING_RE = re.compile(r"\bRETURNING\b", re.IGNORECASE)
 
