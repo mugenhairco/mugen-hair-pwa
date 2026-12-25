@@ -214,28 +214,21 @@ const PageAbsensi = (() => {
     });
   }
 
-  // Diagram lingkaran (progress ring) Sisa Limit -- REVISI UI/UX Absensi
-  // Barber (feedback Owner), HANYA dipakai kartu "Sisa Limit Bulan Ini"
-  // milik Barber sendiri (tabel Sisa Limit di sisi Owner/Admin, semua
-  // barber sekaligus, TETAP format tabel biasa -- ring per-baris di tabel
-  // besar tidak praktis). Ring menunjukkan sisa (bukan terpakai) supaya
-  // penuh = anggaran masih utuh, mengosong = anggaran menipis/habis --
-  // warna ikut ambang peringatan yang SAMA dengan formatSisaLimit().
-  function ringLimit(ikon, judul, sisa, batas, ambang) {
-    const pct = batas > 0 ? (sisa / batas) * 100 : 0;
+  // REDESIGN UI/UX (PERMINTAAN Owner: "harus 1 layar full seperti gambar
+  // contoh") -- SEBELUMNYA kartu "Sisa Limit Bulan Ini" pakai progress ring
+  // besar (150px) berdampingan, memakan ruang vertikal sangat banyak
+  // sehingga tab "Absensi" tidak muat satu layar. Diganti baris ringkas
+  // (ikon+label kiri, pill angka menit kanan) sesuai foto referensi --
+  // nilai/ambang peringatan (habis <= ambang) SAMA PERSIS logika lama,
+  // murni tampilan yang jauh lebih pendek.
+  function limitRow(ikon, label, sisa, batas, ambang) {
     const habis = sisa <= (ambang ?? 40);
-    const ring = MugenUI.progressRing(pct, { warna: habis ? "var(--danger)" : "#6D28D9", value: sisa, unit: "", ukuran: 150, tebal: 15 });
-    const pusat = ring.querySelector(".mugen-ring-center");
-    if (pusat) pusat.appendChild(MugenUI.el("div", { class: "absensi-limit-ring-batas" }, `/ ${batas} menit`));
-    return MugenUI.el("div", { class: "absensi-limit-box " + (habis ? "habis" : "ok") }, [
-      MugenUI.el("span", { class: "absensi-limit-icon icon-chip--rivoir", html: ikon }),
-      ring,
-      MugenUI.el("div", { class: "absensi-limit-judul" }, judul),
-      MugenUI.el("div", { class: "absensi-limit-sub" }, "Menit tersisa di bulan ini"),
-      MugenUI.el("div", { class: "absensi-limit-pill " + (habis ? "habis" : "ok") }, [
-        MugenUI.el("span", { html: habis ? MugenIcons.alertCircle : MugenIcons.checkCircle }),
-        MugenUI.el("span", {}, habis ? "Hampir Habis" : "Masih Tersedia"),
+    return MugenUI.el("div", { class: "absensi-limit-row" }, [
+      MugenUI.el("div", { class: "absensi-limit-row-left" }, [
+        MugenUI.el("span", { class: "absensi-limit-row-icon icon-chip--rivoir", html: ikon }),
+        MugenUI.el("span", { class: "absensi-limit-row-label" }, label),
       ]),
+      MugenUI.el("span", { class: "absensi-limit-pill " + (habis ? "habis" : "ok") }, `${sisa} menit`),
     ]);
   }
 
@@ -398,16 +391,16 @@ const PageAbsensi = (() => {
     const liburAktif = saldo.libur && saldo.libur.aktif;
     if (!gabunganAktif && !liburAktif) return;
 
-    const card = MugenUI.el("div", { class: "card" });
-    // REDESIGN UI/UX Absensi Barber: urutan visual diatur lewat CSS flex
-    // "order" di panelAbsensi (lihat catatan di render(), bukan di sini) --
-    // kartu Kuota TAMPIL SETELAH "Absensi Hari Ini" + "Ajukan Koreksi".
-    card.style.order = "3";
-    card.appendChild(MugenUI.el("div", { class: "absensi-card-head" }, [
-      MugenUI.el("span", { class: "card-collapse-icon icon-chip--rivoir", html: MugenIcons.calendar }),
-      MugenUI.el("span", { class: "absensi-card-head-title" }, "Sisa Kuota"),
-    ]));
-    const grid = MugenUI.el("div", { class: "grid-cards" });
+    // REDESIGN UI/UX (PERMINTAAN Owner: "harus 1 layar full seperti gambar
+    // contoh") -- SEBELUMNYA dibungkus kartu "Sisa Kuota" tersendiri + tiap
+    // tile punya header ikon+judul (30px) + baris "Periode: ..." sendiri,
+    // cukup tinggi. Foto referensi menampilkan 2 tile ringkas berdampingan
+    // TANPA kartu pembungkus luar (ikon+label kecil jadi satu baris, angka
+    // besar, subjudul singkat "Hari terpakai") -- grid 2 kolom TETAP (bukan
+    // auto-fit) supaya selalu berdampingan walau di layar HP sempit. Field/
+    // perhitungan (terpakai/kuota_gabungan, dst) SAMA PERSIS, murni tampilan.
+    const grid = MugenUI.el("div", { class: "grid-cards absensi-kuota-grid", style: "grid-template-columns:1fr 1fr;" });
+    grid.style.order = "3"; // lihat catatan urutan CSS flex di awal render()
 
     if (gabunganAktif) {
       const habis = saldo.sisa_gabungan <= 0;
@@ -416,32 +409,32 @@ const PageAbsensi = (() => {
       // habis), bukan makin turun ke 0.
       const terpakai = saldo.kuota_gabungan - saldo.sisa_gabungan;
       const anak = [
-        MugenUI.el("div", { class: "absensi-card-head" }, [
-          MugenUI.el("span", { class: "card-collapse-icon icon-chip--rivoir", html: MugenIcons.calendar }),
-          MugenUI.el("span", { class: "absensi-card-head-title" }, "Izin + Cuti"),
+        MugenUI.el("div", { class: "absensi-kuota-head" }, [
+          MugenUI.el("span", { class: "absensi-limit-row-icon icon-chip--rivoir", html: MugenIcons.calendar }),
+          MugenUI.el("span", { class: "absensi-kuota-label" }, "Izin + Cuti"),
         ]),
         MugenUI.el("div", { class: "big-number" }, `${terpakai} / ${saldo.kuota_gabungan} hari`),
-        MugenUI.el("div", { class: "subtitle" }, `Periode: ${saldo.periode_awal} s/d ${saldo.periode_akhir}.`),
+        MugenUI.el("div", { class: "subtitle" }, "Hari terpakai"),
       ];
-      grid.appendChild(MugenUI.el("div", { class: "card" + (habis ? " card-danger" : " absensi-kuota-card") }, anak));
+      grid.appendChild(MugenUI.el("div", { class: "card absensi-kuota-tile" + (habis ? " card-danger" : " absensi-kuota-card") }, anak));
     }
     if (liburAktif) {
       const habis = saldo.libur.sisa <= 0;
       const anak = [
-        MugenUI.el("div", { class: "absensi-card-head" }, [
-          MugenUI.el("span", { class: "card-collapse-icon icon-chip--green2", html: MugenIcons.sun }),
-          MugenUI.el("span", { class: "absensi-card-head-title" }, "Libur"),
+        MugenUI.el("div", { class: "absensi-kuota-head" }, [
+          MugenUI.el("span", { class: "absensi-limit-row-icon icon-chip--green2", html: MugenIcons.sun }),
+          MugenUI.el("span", { class: "absensi-kuota-label" }, "Libur"),
         ]),
         MugenUI.el("div", { class: "big-number" }, `${saldo.libur.terpakai} / ${saldo.libur.kuota} hari`),
+        MugenUI.el("div", { class: "subtitle" }, "Hari terpakai"),
       ];
       if (habis) {
         anak.push(MugenUI.el("div", { class: "subtitle" },
           "Kuota Libur bulan ini sudah habis -- Tandai Libur berikutnya otomatis dicatat sebagai Cuti."));
       }
-      grid.appendChild(MugenUI.el("div", { class: "card" + (habis ? " card-danger" : " absensi-kuota-card libur") }, anak));
+      grid.appendChild(MugenUI.el("div", { class: "card absensi-kuota-tile" + (habis ? " card-danger" : " absensi-kuota-card libur") }, anak));
     }
-    card.appendChild(grid);
-    root.appendChild(card);
+    root.appendChild(grid);
 
     // Snapshot HISTORIS (mis. migrasi Agustus 2026) -- murni catatan, HANYA
     // tampil kalau ada baris (kebanyakan tenant TIDAK akan punya apa pun
@@ -570,7 +563,7 @@ const PageAbsensi = (() => {
     panelAbsensi.appendChild(panelAbsensiFlex);
 
     await renderSaldoKuota(panelAbsensiFlex);
-    const card = MugenUI.el("div", { class: "card" });
+    const card = MugenUI.el("div", { class: "card absensi-card-tight" });
     card.style.order = "1";
     panelAbsensiFlex.appendChild(card);
     const body = MugenUI.el("div");
@@ -605,7 +598,7 @@ const PageAbsensi = (() => {
       hasil.appendChild(MugenUI.el("div", { class: "absensi-hero-head" }, [
         MugenUI.el("div", { class: "absensi-hero-head-left" }, [
           MugenUI.el("span", { class: "card-collapse-icon icon-chip--rivoir", html: MugenIcons.calendar }),
-          MugenUI.el("div", {}, [
+          MugenUI.el("div", { class: "absensi-hero-head-left-text" }, [
             MugenUI.el("div", { class: "absensi-hero-title" }, "Absensi Hari Ini"),
             MugenUI.el("div", { class: "absensi-hero-date" }, _namaHariTanggal(MugenUI.isoHariIniWib())),
           ]),
@@ -628,11 +621,19 @@ const PageAbsensi = (() => {
       // berdenyut lembut status "Sedang Bekerja", SAMA PERSIS dipakai
       // statusIlustrasi() versi lama) -- dukungan prefers-reduced-motion
       // juga ikut (aturan CSS-nya sendiri TIDAK disentuh).
+      // REDESIGN (koreksi Owner: "posisi jam dan icon itu sebelahan, bukan
+      // atas dan bawah") -- SEBELUMNYA ikon jam (lingkaran besar) di ATAS
+      // angka jam (dua elemen bertumpuk vertikal) -- sekarang SATU baris
+      // flex, ikon kecil SEBELAH angka jam (sejajar horizontal, SAMA
+      // PERSIS posisi di foto referensi), keduanya di-center sebagai satu
+      // unit. Data/tone warna/animasi pulse TIDAK berubah.
       const heroClockWrap = MugenUI.el("div", { class: `absensi-hero-clock-wrap ${toneHero}`, html: MugenIcons.clock });
       if (status === "sedang_bekerja") heroClockWrap.appendChild(MugenUI.el("div", { class: "mugen-pulse-ring" }));
-      hasil.appendChild(heroClockWrap);
       const jamUtama = (log && log.check_in_at) ? jamDariIso(log.check_in_at) : "--:--";
-      hasil.appendChild(MugenUI.el("div", { class: `absensi-hero-time ${toneHero}` }, jamUtama));
+      hasil.appendChild(MugenUI.el("div", { class: "absensi-hero-time-row" }, [
+        heroClockWrap,
+        MugenUI.el("div", { class: `absensi-hero-time ${toneHero}` }, jamUtama),
+      ]));
       if (log && log.durasi_kerja_menit != null) {
         hasil.appendChild(MugenUI.el("div", { class: "absensi-hero-durasi" }, `Durasi kerja: ${durasiText(log.durasi_kerja_menit)}`));
       }
@@ -876,14 +877,14 @@ const PageAbsensi = (() => {
     // TIDAK PERNAH untuk Kru (lihat komentar di atas) -- panggilan API-nya
     // pun tidak dijalankan.
     if (!_isKruAbsensiBarberView) {
-      const limitCard = MugenUI.el("div", { class: "card" });
+      const limitCard = MugenUI.el("div", { class: "card absensi-card-tight" });
       limitCard.style.order = "4"; // lihat catatan urutan CSS flex di awal render()
       panelAbsensiFlex.appendChild(limitCard);
       limitCard.appendChild(MugenUI.el("div", { class: "absensi-card-head" }, [
         MugenUI.el("span", { class: "card-collapse-icon icon-chip--rivoir", html: MugenIcons.layers }),
         MugenUI.el("span", { class: "absensi-card-head-title" }, "Sisa Limit Bulan Ini"),
       ]));
-      const limitSubtitle = MugenUI.el("div", { class: "subtitle", style: "margin-bottom:10px;" },
+      const limitSubtitle = MugenUI.el("div", { class: "subtitle", style: "margin-bottom:4px;" },
         "Reset otomatis setiap tanggal 1");
       limitCard.appendChild(limitSubtitle);
       const limitBody = MugenUI.el("div");
@@ -896,15 +897,13 @@ const PageAbsensi = (() => {
           } catch (e) {
             return MugenUI.errorState(e.detail && e.detail.detail ? e.detail.detail : e.message);
           }
-          return MugenUI.el("div", {}, [
-            MugenUI.el("div", { class: "absensi-limit-grid" }, [
-              ringLimit(MugenIcons.clock, "Limit Terlambat", r.sisa_limit_terlambat, r.batas_menit_terlambat, r.ambang_peringatan_menit),
-              ringLimit(MugenIcons.logout, "Limit Pulang Lebih Awal", r.sisa_limit_pulang_awal, r.batas_menit_pulang_awal, r.ambang_peringatan_menit),
-            ]),
-            MugenUI.el("div", { class: "absensi-limit-banner" }, [
-              MugenUI.el("span", { html: MugenIcons.infoCircle }),
-              MugenUI.el("span", {}, "Limit tidak membatasi absensi, hanya sebagai catatan kedisiplinan."),
-            ]),
+          // REDESIGN (PERMINTAAN Owner, foto referensi): label dipersingkat
+          // ("Keterlambatan"/"Pulang lebih awal", sama seperti foto) --
+          // field/nilai yang dipakai (sisa_limit_terlambat/batas_menit_
+          // terlambat/dst) SAMA PERSIS, murni teks label yang berubah.
+          return MugenUI.el("div", { class: "absensi-limit-list" }, [
+            limitRow(MugenIcons.clock, "Keterlambatan", r.sisa_limit_terlambat, r.batas_menit_terlambat, r.ambang_peringatan_menit),
+            limitRow(MugenIcons.logout, "Pulang lebih awal", r.sisa_limit_pulang_awal, r.batas_menit_pulang_awal, r.ambang_peringatan_menit),
           ]);
         }, { skeleton: { kind: "card", lines: 1 } });
       };
@@ -964,7 +963,7 @@ const PageAbsensi = (() => {
     // awal fungsi ini). Riwayat pengajuannya SENDIRI sekarang kartu
     // terpisah di tab "Riwayat Koreksi Saya" (lihat koreksiHistCard di
     // bawah) -- SEBELUMNYA nested di dalam kartu ini juga. ----
-    const koreksiCard = MugenUI.el("div", { class: "card" });
+    const koreksiCard = MugenUI.el("div", { class: "card absensi-card-tight" });
     koreksiCard.style.order = "2"; // lihat catatan urutan CSS flex di awal render()
     panelAbsensiFlex.appendChild(koreksiCard);
     // REDESIGN UI/UX Absensi Barber (PERMINTAAN Owner, foto referensi BARU):

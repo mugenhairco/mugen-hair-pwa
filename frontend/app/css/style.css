@@ -5109,30 +5109,56 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
 .absensi-card-head-title { font-weight: 700; font-size: 16px; }
 
 /* ---- Kartu "Absensi Hari Ini" (hero) ---- */
-.absensi-hero-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.absensi-hero-head-left { display: flex; align-items: center; gap: 10px; }
-.absensi-hero-title { font-weight: 700; font-size: 17px; }
-.absensi-hero-date { font-size: 13px; color: var(--text-dim); margin-top: 1px; }
+/* REDESIGN (PERMINTAAN Owner: "harus 1 layar full seperti gambar contoh")
+   -- ".absensi-card-tight" override padding ".card" (22px bawaan, global,
+   TIDAK disentuh) jadi lebih padat KHUSUS 3 kartu tab Absensi (hero/
+   Ajukan Koreksi/Sisa Limit) supaya seluruh tab muat satu layar tanpa
+   scroll, tanpa mengubah padding kartu di halaman lain mana pun. */
+.absensi-card-tight { padding: 16px; }
+/* KOREKSI Owner: badge status ("Sedang Bekerja", dst) HARUS tetap SEBARIS
+   dengan judul+tanggal (pojok kanan-atas), TIDAK boleh turun ke baris baru
+   walau teksnya panjang (mis. "Sedang Bekerja (Terlambat)") -- flex-wrap
+   dihapus (SEBELUMNYA "wrap", memicu badge jatuh ke bawah saat lebar tidak
+   cukup), blok kiri (ikon+judul+tanggal) dibuat bisa menyusut (min-width:0)
+   supaya badge di kanan tidak pernah terdesak turun. */
+.absensi-hero-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: nowrap; }
+.absensi-hero-head-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 0 1 auto; }
+.absensi-hero-head-left span.card-collapse-icon { flex-shrink: 0; width: 26px; height: 26px; }
+.absensi-hero-head-left span.card-collapse-icon svg { width: 14px; height: 14px; }
+.absensi-hero-head-left-text { min-width: 0; }
+.absensi-hero-title { font-weight: 700; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.absensi-hero-date { font-size: 13px; color: var(--text-dim); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.absensi-hero-head .badge {
+  flex-shrink: 0; white-space: nowrap; font-size: 11px; padding: 3px 8px;
+  max-width: 128px; overflow: hidden; text-overflow: ellipsis;
+}
+/* KOREKSI Owner: "posisi jam dan icon itu sebelahan, bukan atas dan
+   bawah" -- SEBELUMNYA ikon (lingkaran besar) di ATAS angka jam (dua
+   elemen bertumpuk vertikal terpisah) -- sekarang SATU baris flex
+   (".absensi-hero-time-row", dibungkus di absensi.js), ikon jadi ukuran
+   kecil SEJAJAR di samping kiri angka jam, bukan lagi lingkaran besar
+   berdiri sendiri di atasnya.*/
+.absensi-hero-time-row { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 10px 0 2px; }
 .absensi-hero-clock-wrap {
-  width: 84px; height: 84px; border-radius: 50%; margin: 18px auto 6px;
+  width: 44px; height: 44px; border-radius: 50%; flex-shrink: 0;
   display: flex; align-items: center; justify-content: center; position: relative;
   background: color-mix(in srgb, var(--success) 12%, transparent);
 }
 .absensi-hero-clock-wrap.tone-neutral { background: #EDE4FF; }
 :root[data-theme="dark"] .absensi-hero-clock-wrap.tone-neutral { background: rgba(109,40,217,0.22); }
 .absensi-hero-clock-wrap.tone-danger { background: color-mix(in srgb, var(--danger) 12%, transparent); }
-.absensi-hero-clock-wrap svg { width: 36px; height: 36px; }
+.absensi-hero-clock-wrap svg { width: 22px; height: 22px; }
 .absensi-hero-clock-wrap.tone-neutral svg { color: #6D28D9; }
 :root[data-theme="dark"] .absensi-hero-clock-wrap.tone-neutral svg { color: #D8B4FE; }
 .absensi-hero-clock-wrap.tone-success svg { color: var(--success); }
 .absensi-hero-clock-wrap.tone-danger svg { color: var(--danger); }
-.absensi-hero-time { text-align: center; font-size: 38px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.1; }
+.absensi-hero-time { font-size: 32px; font-weight: 800; letter-spacing: -0.01em; line-height: 1; }
 .absensi-hero-time.tone-success { color: var(--success); }
 .absensi-hero-time.tone-danger { color: var(--danger); }
 .absensi-hero-time.tone-neutral { color: #6D28D9; }
 :root[data-theme="dark"] .absensi-hero-time.tone-neutral { color: #D8B4FE; }
-.absensi-hero-durasi { text-align: center; font-size: 13px; color: var(--text-dim); margin-bottom: 14px; }
-.absensi-hero-inout { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; background: var(--bg-input); border-radius: 14px; padding: 12px; margin-bottom: 14px; }
+.absensi-hero-durasi { text-align: center; font-size: 13px; color: var(--text-dim); margin-bottom: 8px; }
+.absensi-hero-inout { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; background: var(--bg-input); border-radius: 14px; padding: 10px; margin-bottom: 10px; }
 .absensi-hero-inout-item { display: flex; align-items: center; gap: 10px; }
 .absensi-hero-inout-item + .absensi-hero-inout-item { border-left: 1px solid var(--border); padding-left: 10px; }
 .absensi-hero-inout-icon { flex-shrink: 0; width: 30px; height: 30px; border-radius: 9px; display: flex; align-items: center; justify-content: center; background: var(--bg-card); color: var(--text-dim); }
@@ -5144,8 +5170,8 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
    bawah) -- HANYA restyle visual, bukan live GPS check (lihat komentar
    lokasiInfo di absensi.js). */
 .absensi-lokasi-row {
-  display: flex; align-items: center; gap: 8px; margin-top: 12px;
-  padding: 8px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+  display: flex; align-items: center; gap: 8px; margin-top: 8px;
+  padding: 7px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
   background: rgba(22,163,74,0.12); color: var(--success);
 }
 .absensi-lokasi-row svg { width: 15px; height: 15px; flex-shrink: 0; }
@@ -5262,80 +5288,39 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
    tidak melebar penuh di baris header flex (pola sama POS/Dashboard). */
 .absensi-filter-wrap { flex: 0 0 auto; width: 160px; }
 
-/* ---- Kartu "Sisa Limit Bulan Ini" (PERMINTAAN Owner, contoh foto baru):
-   dua kotak berdampingan (Terlambat/Pulang Lebih Awal), masing-masing
-   ring BESAR (angka tersisa + "/ batas menit" dua baris, lihat absensi.js::
-   ringLimit() -- MugenUI.progressRing() generik TIDAK diubah, hanya
-   dibungkus+ditambah baris kedua di sini) + pill status warna. Reuse
-   ".mugen-ring-*" apa adanya, HANYA override ukuran teks di dalam
-   scope ".absensi-limit-box" supaya pemakai progressRing() di tempat lain
-   (kalau ada di masa depan) tidak ikut berubah. */
-/* flex-wrap:nowrap + basis 0 (BUKAN "220px" seperti draf awal) -- supaya
-   DUA kotak TETAP berdampingan kiri-kanan di layar mobile sempit (permintaan
-   Owner: "Untuk tampilan mobile harus kiri kanan, jangan atas bawah"),
-   bukan tumpuk vertikal seperti kalau basis-nya lebih lebar dari viewport. */
-.absensi-limit-grid { display: flex; flex-wrap: nowrap; gap: 10px; margin-top: 10px; }
-.absensi-limit-box {
-  flex: 1 1 0; min-width: 0;
-  border: 1px solid var(--border); border-radius: 18px; padding: 14px 8px 14px;
-  display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px;
-}
-.absensi-limit-icon { width: 32px; height: 32px; border-radius: 10px; align-self: flex-start; }
-.absensi-limit-icon svg { width: 16px; height: 16px; }
-/* progressRing() di absensi.js SELALU dipanggil ukuran:150 (atribut SVG
-   width/height/viewBox tetap 150 di DOM) -- di layar sempit ring di-KECILKAN
-   murni lewat CSS (viewBox membuat seluruh isi SVG, termasuk stroke-width,
-   ikut terskala proporsional saat width/height CSS-nya diperkecil), supaya
-   dua kotak tetap muat berdampingan tanpa perlu ubah parameter JS/ukuran
-   breakpoint di banyak tempat. ".mugen-ring-wrap" diset lewat INLINE style
-   oleh progressRing() (prioritas lebih tinggi dari CSS biasa) makanya perlu
-   !important di sini; elemen <svg> di dalamnya pakai ATRIBUT width/height
-   (bukan inline style), jadi CSS biasa (tanpa !important) sudah menang. */
-.absensi-limit-box .mugen-ring-wrap { width: 112px !important; height: 112px !important; margin: 8px 0 8px; }
-.absensi-limit-box .mugen-ring-wrap svg { width: 112px; height: 112px; }
-.absensi-limit-box .mugen-ring-value { font-size: 26px; font-weight: 800; letter-spacing: -0.01em; }
-.absensi-limit-ring-batas { font-size: 11px; color: var(--text-dim); margin-top: 1px; }
-.absensi-limit-judul { font-weight: 700; font-size: 13px; margin-top: 4px; }
-.absensi-limit-sub { font-size: 11px; color: var(--text-dim); margin-bottom: 8px; }
+/* ---- Kartu "Sisa Limit Bulan Ini" (REDESIGN, PERMINTAAN Owner: "harus 1
+   layar full seperti gambar contoh") -- SEBELUMNYA dua ring progress besar
+   (150px) berdampingan, memakan ruang vertikal terlalu banyak sehingga tab
+   Absensi tidak muat satu layar. Diganti baris ringkas (ikon+label kiri,
+   pill angka menit kanan, lihat absensi.js::limitRow()) sesuai foto. */
+.absensi-limit-list { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.absensi-limit-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.absensi-limit-row-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.absensi-limit-row-label { font-weight: 700; font-size: 13.5px; color: var(--text); }
 .absensi-limit-pill {
-  display: inline-flex; align-items: center; gap: 5px;
-  padding: 6px 10px; border-radius: 999px; font-weight: 700; font-size: 12px;
-  white-space: nowrap;
+  flex-shrink: 0; padding: 7px 14px; border-radius: 999px; font-weight: 700; font-size: 13px;
+  white-space: nowrap; background: var(--bg-input); color: var(--text);
 }
-.absensi-limit-pill svg { width: 14px; height: 14px; flex-shrink: 0; }
-.absensi-limit-pill.ok { background: rgba(22,163,74,0.12); color: var(--success); }
 .absensi-limit-pill.habis { background: rgba(220,38,38,0.1); color: var(--danger); }
-@media (min-width: 560px) {
-  .absensi-limit-grid { gap: 14px; }
-  .absensi-limit-box { padding: 18px 14px 16px; }
-  .absensi-limit-icon { width: 36px; height: 36px; }
-  .absensi-limit-icon svg { width: 18px; height: 18px; }
-  .absensi-limit-box .mugen-ring-wrap { width: 150px !important; height: 150px !important; margin: 10px 0 8px; }
-  .absensi-limit-box .mugen-ring-wrap svg { width: 150px; height: 150px; }
-  .absensi-limit-box .mugen-ring-value { font-size: 30px; }
-  .absensi-limit-ring-batas { font-size: 12px; }
-  .absensi-limit-judul { font-size: 15px; }
-  .absensi-limit-sub { font-size: 12px; }
-  .absensi-limit-pill { padding: 7px 14px; font-size: 13px; gap: 6px; }
-  .absensi-limit-pill svg { width: 15px; height: 15px; }
-}
-/* Warna ring (mugen-ring-arc) di-override DI SINI (CSS selector menang atas
-   atribut presentasi SVG stroke="..." yang diset progressRing() lewat JS)
-   -- supaya ungu Rivoir ikut berganti sesuai dark mode TANPA perlu token
-   CSS baru di :root (yang dipakai LUAS lintas halaman) atau deteksi tema
-   manual di JS. ringLimit() di absensi.js cukup menambah class "ok"/"habis"
-   ke pembungkus ".absensi-limit-box", warna arc diatur SEPENUHNYA di sini. */
-.absensi-limit-box.ok .mugen-ring-arc { stroke: #6D28D9; }
-:root[data-theme="dark"] .absensi-limit-box.ok .mugen-ring-arc { stroke: #D8B4FE; }
-.absensi-limit-box.habis .mugen-ring-arc { stroke: var(--danger); }
-.absensi-limit-banner {
-  display: flex; align-items: flex-start; gap: 10px; margin-top: 14px;
-  background: #F7F4FF; border: 1px solid #EDE4FF; border-radius: 14px; padding: 12px 14px;
-  font-size: 13px; color: var(--text-dim);
-}
-:root[data-theme="dark"] .absensi-limit-banner { background: rgba(109,40,217,0.1); border-color: rgba(109,40,217,0.25); }
-.absensi-limit-banner svg { width: 17px; height: 17px; flex-shrink: 0; color: #6D28D9; margin-top: 1px; }
-:root[data-theme="dark"] .absensi-limit-banner svg { color: #D8B4FE; }
+
+/* Ikon chip 36px dipakai BERSAMA oleh baris "Sisa Limit Bulan Ini" DAN tile
+   "Sisa Kuota" di bawah (keduanya REDESIGN sekaligus, ukuran ikon SAMA
+   PERSIS supaya konsisten) -- reuse ".icon-chip--xxx2" yang SUDAH ADA untuk
+   warnanya, class ini HANYA override ukuran. */
+.absensi-limit-row-icon { width: 30px; height: 30px; border-radius: 9px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+.absensi-limit-row-icon svg { width: 15px; height: 15px; }
+
+/* ---- Tile "Sisa Kuota" (Izin+Cuti/Libur) -- REDESIGN (PERMINTAAN Owner,
+   foto referensi): SEBELUMNYA dibungkus kartu "Sisa Kuota" + tiap tile
+   punya header 30px + baris "Periode: ...", sekarang 2 tile ringkas
+   berdampingan TANPA pembungkus luar (ikon+label satu baris, angka besar,
+   subjudul singkat), reuse ".card"/".card-danger"/".absensi-kuota-card"
+   yang SUDAH ADA untuk warna latar -- HANYA padding/line-height yang
+   dipadatkan di sini. */
+.absensi-kuota-tile { padding: 14px; }
+.absensi-kuota-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.absensi-kuota-label { font-weight: 700; font-size: 13px; color: var(--text); }
+.absensi-kuota-tile .big-number { font-size: 22px; }
 
 /* ---- Redesign Dashboard Barber (PERMINTAAN Owner, contoh foto baru):
    kartu statistik jadi baris ikon+teks (bukan ikon-di-atas-angka seperti
