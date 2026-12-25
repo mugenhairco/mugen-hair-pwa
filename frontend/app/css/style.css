@@ -5285,3 +5285,130 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
 :root[data-theme="dark"] .absensi-limit-banner { background: rgba(109,40,217,0.1); border-color: rgba(109,40,217,0.25); }
 .absensi-limit-banner svg { width: 17px; height: 17px; flex-shrink: 0; color: #6D28D9; margin-top: 1px; }
 :root[data-theme="dark"] .absensi-limit-banner svg { color: #D8B4FE; }
+
+/* ---- Redesign Dashboard Barber (PERMINTAAN Owner, contoh foto baru):
+   kartu statistik jadi baris ikon+teks (bukan ikon-di-atas-angka seperti
+   .card/.big-number lama), Progress Target Service pakai progress bar
+   visual, "Service Bulan Ini" jadi accordion (reuse ".jk-acc-*" APA
+   ADANYA, tidak diubah), "Rekap Transaksi Bulanan" preview 3 baris +
+   expand, Kasbon/Reimburse jadi kartu ringkasan link. Semua class baru
+   prefix ".db-*", DIKOMPOSISI dengan class warna yang SUDAH ADA
+   (".card--xxx"/".icon-chip--xxx2") -- TIDAK ada warna baru didefinisikan
+   di sini, murni ukuran/jarak/layout. */
+/* Ungu Rivoir khusus redesain ini (token baru, SCOPED -- bukan var(--accent)
+   yang sebenarnya netral slate-gray, lihat :root di awal file) supaya warna
+   progress bar/angka %/badge jumlah di sini ikut dark mode tanpa menyentuh
+   token var(--accent) yang dipakai LUAS di seluruh halaman lain. */
+:root { --db-purple: #6D28D9; }
+:root[data-theme="dark"] { --db-purple: #D8B4FE; }
+
+.db-subtitle { font-size: 13px; color: var(--text-dim); margin: -6px 0 16px; }
+
+.db-stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+.db-stat-card {
+  display: flex; align-items: center; gap: 12px;
+  border-radius: 20px; padding: 16px; margin-bottom: 0;
+}
+.db-stat-icon { width: 44px; height: 44px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+.db-stat-icon svg { width: 21px; height: 21px; }
+.db-icon-sm { width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+.db-icon-sm svg { width: 16px; height: 16px; }
+.db-stat-text { min-width: 0; }
+.db-stat-label { font-size: 12.5px; font-weight: 600; color: var(--text-dim); }
+.db-stat-value { font-size: 19px; font-weight: 800; color: var(--text-number); letter-spacing: -0.01em; margin-top: 2px; }
+@media (min-width: 420px) {
+  .db-stat-value { font-size: 21px; }
+}
+
+.db-trend-card { position: relative; overflow: hidden; }
+.db-trend-row { display: flex; align-items: center; gap: 16px; }
+.db-trend-main { display: flex; align-items: center; gap: 12px; flex: 1 1 auto; min-width: 0; }
+.db-trend-divider { width: 1px; align-self: stretch; background: var(--border); flex-shrink: 0; }
+.db-trend-side { flex-shrink: 0; text-align: right; }
+.db-trend-badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  background: rgba(22,163,74,0.14); color: var(--success);
+  font-weight: 800; font-size: 12.5px; padding: 4px 10px; border-radius: 999px;
+}
+.db-trend-badge svg { width: 12px; height: 12px; }
+.db-trend-badge.db-trend-badge--down { background: rgba(220,38,38,0.12); color: var(--danger); }
+.db-trend-sub { font-size: 11.5px; color: var(--text-dim); margin-top: 5px; }
+.db-trend-wave { position: absolute; right: 14px; bottom: 10px; width: 70px; height: 26px; color: var(--db-purple); opacity: 0.3; pointer-events: none; }
+@media (max-width: 420px) { .db-trend-wave { display: none; } }
+
+.db-progress-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.db-progress-head-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.db-progress-pill {
+  display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  background: rgba(22,163,74,0.12); color: var(--success);
+  font-weight: 700; font-size: 12.5px; padding: 6px 12px; border-radius: 999px;
+}
+.db-progress-pill svg { width: 14px; height: 14px; flex-shrink: 0; }
+.db-progress-numbers { display: flex; align-items: baseline; justify-content: space-between; margin-top: 16px; gap: 8px; }
+.db-progress-numbers-main { font-size: 20px; font-weight: 800; color: var(--text-number); }
+.db-progress-numbers-pct { font-size: 20px; font-weight: 800; color: var(--db-purple); }
+.db-progress-track { width: 100%; height: 10px; border-radius: 999px; background: var(--bg-input); overflow: hidden; margin-top: 10px; }
+.db-progress-fill { height: 100%; border-radius: 999px; background: var(--db-purple); transition: width 400ms var(--ease-standard); }
+.db-progress-divider { height: 1px; background: var(--border); margin: 16px 0; }
+.db-progress-footer { display: flex; gap: 14px; flex-wrap: wrap; }
+.db-progress-footer-item { flex: 1 1 160px; display: flex; align-items: center; gap: 10px; min-width: 0; }
+.db-progress-footer-label { font-size: 12px; color: var(--text-dim); }
+.db-progress-footer-value { font-size: 14px; font-weight: 700; color: var(--text); margin-top: 1px; }
+
+/* "Service Bulan Ini" (accordion, reuse MugenUI.accordionCard()) + "Rekap
+   Transaksi Bulanan" (judul section pakai ikon, bukan <h2> polos lagi). */
+.db-section-head { display: flex; align-items: center; gap: 10px; margin: 18px 0 10px; }
+.db-section-head h2 { margin: 0; font-size: 15px; font-weight: 700; color: var(--text); }
+.db-acc-head { display: flex; align-items: center; gap: 10px; }
+.db-acc-head-title { font-size: 14.5px; font-weight: 700; color: var(--text); }
+.db-acc-head-sub { font-size: 12px; color: var(--text-dim); font-weight: 400; margin-top: 1px; }
+
+.db-tx-row {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 0; border-bottom: 1px solid var(--border);
+}
+.db-tx-row:last-child { border-bottom: none; }
+.db-tx-date { flex-shrink: 0; text-align: center; min-width: 38px; }
+.db-tx-date-day { font-size: 16px; font-weight: 800; color: var(--text); line-height: 1.1; }
+.db-tx-date-month { font-size: 11px; color: var(--text-dim); }
+.db-tx-mid { flex: 1 1 auto; min-width: 0; }
+.db-tx-mid-service { font-size: 13.5px; font-weight: 700; color: var(--text); }
+.db-tx-mid-sub { font-size: 11.5px; color: var(--text-dim); margin-top: 1px; }
+.db-tx-values { display: flex; gap: 14px; flex-shrink: 0; }
+.db-tx-value { text-align: right; }
+.db-tx-value-label { font-size: 10.5px; color: var(--text-dim); }
+.db-tx-value-amount { font-size: 12.5px; font-weight: 700; color: var(--text); margin-top: 1px; }
+.db-tx-value-amount--total { color: var(--db-purple); }
+@media (max-width: 480px) {
+  .db-tx-values { gap: 10px; }
+  .db-tx-value-label { display: none; }
+}
+.db-tx-expand {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  width: 100%; margin-top: 8px; padding: 10px; border-radius: 12px;
+  border: 1px dashed var(--border); background: transparent;
+  color: var(--db-purple); font-weight: 700; font-size: 13px; cursor: pointer;
+}
+/* chevron teks polos "⌄" -- pola SAMA PERSIS seperti ".jk-acc-chevron"
+   (MugenUI.accordionCard()), bukan ikon SVG baru. */
+.db-tx-expand-chevron { font-size: 16px; line-height: 1; transition: transform 200ms var(--ease-press); }
+.db-tx-expand.db-tx-expand--open .db-tx-expand-chevron { transform: rotate(180deg); }
+
+.db-link-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.db-link-card {
+  display: flex; flex-direction: column; gap: 10px;
+  cursor: pointer; text-align: left;
+}
+.db-link-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.db-link-card-title { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13.5px; font-weight: 700; color: var(--text); }
+.db-link-count {
+  flex-shrink: 0; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px;
+  background: var(--db-purple); color: #fff; font-size: 11px; font-weight: 700;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.db-link-chevron { flex-shrink: 0; font-size: 18px; color: var(--text-dim); line-height: 1; }
+.db-link-total-label { font-size: 11.5px; color: var(--text-dim); }
+.db-link-total-value { font-size: 16px; font-weight: 800; color: var(--text-number); margin-top: 2px; }
+@media (max-width: 420px) {
+  .db-stat-grid, .db-link-grid { grid-template-columns: 1fr; }
+}

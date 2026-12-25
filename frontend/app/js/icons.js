@@ -190,6 +190,7 @@ const MugenIcons = (() => {
     layers: `<svg ${S}><path d="M12 3 2.5 8 12 13l9.5-5Z"/><path d="M2.5 13 12 18l9.5-5"/></svg>`,
     calendarEdit: `<svg ${S}><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="M14.5 16.2 17 13.7l1.3 1.3-2.5 2.5-1.6.3z"/></svg>`,
     alertCircle: `<svg ${S}><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>`,
+    target: `<svg ${S}><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/></svg>`,
   };
 })();
 
