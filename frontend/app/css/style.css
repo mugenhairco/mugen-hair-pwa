@@ -4312,8 +4312,8 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
 }
 .pos-service-card {
   position: relative;
-  display: flex; flex-direction: column; gap: 6px;
-  padding: 14px;
+  display: flex; flex-direction: column; gap: 2px;
+  padding: 6px 12px;
   background: var(--bg-card);
   border: 1.5px solid var(--border);
   border-radius: var(--radius-card);
@@ -4323,16 +4323,22 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
     transform var(--dur-fast) var(--ease-standard), box-shadow var(--dur-base) var(--ease-standard);
 }
 .pos-service-card:hover { border-color: var(--accent); transform: translateY(-1px); box-shadow: var(--shadow-elevated); }
-.pos-service-card.selected { border-color: var(--accent); background: rgba(51,65,85,0.07); box-shadow: 0 0 0 2px var(--accent) inset; }
-:root[data-theme="dark"] .pos-service-card.selected { background: rgba(148,163,184,0.12); }
-.pos-service-card-nama { font-weight: 700; font-size: 14px; color: var(--text); padding-right: 22px; line-height: 1.3; }
-.pos-service-card-harga { font-size: 15px; font-weight: 700; color: var(--text-dim); }
+.pos-service-card.selected { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--bg-card)); box-shadow: 0 0 0 2px var(--accent) inset; }
+:root[data-theme="dark"] .pos-service-card.selected { background: color-mix(in srgb, var(--accent) 18%, var(--bg-card)); }
+/* REDESIGN POS (ukuran disesuaikan presisi ke foto referensi, PERMINTAAN
+   Owner "ukuran kartu...jarak antar font...tinggi fontnya harus mirip" --
+   diukur langsung dari piksel foto, BUKAN tebakan): 14px/15px -> 13px,
+   padding 14px -> 6px/12px + line-height 1.15 (bukan default ~1.4) di
+   atas, supaya tinggi kartu mendekati rasio foto (kartu jauh lebih
+   kompak dari sebelumnya). */
+.pos-service-card-nama { font-weight: 700; font-size: 13px; color: var(--text); padding-right: 20px; line-height: 1.15; }
+.pos-service-card-harga { font-size: 13px; font-weight: 700; color: var(--text-dim); line-height: 1.15; }
 .pos-service-card.selected .pos-service-card-harga { color: var(--accent); }
 .pos-service-card-check {
-  position: absolute; top: 10px; right: 10px;
-  width: 20px; height: 20px; border-radius: 50%;
+  position: absolute; top: 8px; right: 8px;
+  width: 16px; height: 16px; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
-  color: #fff; background: var(--accent); font-size: 11px;
+  color: #fff; background: var(--accent); font-size: 9px;
   opacity: 0; transform: scale(0.5);
   transition: opacity var(--dur-fast) var(--ease-standard), transform var(--dur-fast) var(--ease-emphasized);
 }
@@ -4441,8 +4447,138 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
   padding: 12px 2px; border-bottom: 1px solid var(--border);
 }
 .pos-produk-terpilih-row:last-child { border-bottom: none; }
-.pos-produk-terpilih-nama { font-weight: 600; font-size: 14px; color: var(--text); }
+.pos-produk-terpilih-info { flex: 1; min-width: 0; }
+.pos-produk-terpilih-nama { font-weight: 700; font-size: 13px; color: var(--text); }
 .pos-produk-terpilih-harga { font-size: 12px; color: var(--text-dim); margin-top: 2px; }
+
+/* ===========================================================================
+   REDESIGN POS -- lanjutan pixel-match (PERMINTAAN Owner, iterasi kedua
+   setelah foto referensi dikirim ulang): tab bar ikon+pill, kartu Ringkasan/
+   Total bertema ungu, baris Rincian Pesanan berikon warna-warni, total
+   bertumpuk (label kecil + nominal besar tebal), tombol Detail jadi pill.
+   SEMUA aturan di bawah SENGAJA scoped ke class/wrapper baru (`.pos-*`) --
+   TIDAK SATU PUN selector lama (`.mugen-tabs`, `.card`, dst) diedit
+   langsung, supaya halaman lain yang ikut memakai komponen bersama itu
+   (mis. `.mugen-tabs` dipakai PULUHAN halaman lain) tidak ikut berubah.
+   =========================================================================== */
+
+/* ---- Tab bar Kasir/Transaksi Hari Ini: ikon+label, pill aktif (lihat
+   foto referensi) -- reuse fungsi MugenUI.tabs() APA ADANYA (cuma `label`
+   diisi node ikon+teks, bukan string polos), restyle MURNI lewat wrapper
+   baru ini supaya `.mugen-tabs` di halaman LAIN tidak ikut berubah. */
+.pos-tabs-wrap { background: var(--bg-input); border-radius: 999px; padding: 4px; margin-bottom: 18px; }
+.pos-tabs-wrap .mugen-tabs { border-bottom: none; margin-bottom: 0; gap: 2px; }
+.pos-tabs-wrap .mugen-tabs button {
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  padding: 8px 14px; border-radius: 999px; font-weight: 600; font-size: 13px; position: relative; z-index: 1;
+}
+.pos-tabs-wrap .mugen-tabs button.active { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.pos-tabs-wrap .pos-tab-icon { display: inline-flex; width: 14px; height: 14px; flex-shrink: 0; }
+.pos-tabs-wrap .pos-tab-icon svg { width: 100%; height: 100%; }
+/* REVISI (PERMINTAAN Owner: "hilangkan garis di bawah tab menu") -- pill
+   aktif (".mugen-tabs button.active" di atas) sudah cukup menandai tab
+   terpilih, garis indikator bawaan ".mugen-tabs-indicator" (dipakai
+   halaman LAIN sebagai underline tab, TIDAK disentuh di sana) disembunyikan
+   KHUSUS di dalam wrapper POS ini saja. */
+.pos-tabs-wrap .mugen-tabs-indicator { display: none; }
+
+/* ---- Kartu "Ringkasan" (reuse .card--purple yang sudah ada) + baris
+   "Total Payment" bertumpuk (label kecil di atas, nominal besar tebal di
+   bawah -- dipakai barisTotal(), lihat pos.js) supaya nominal lebih
+   gampang terbaca (PERMINTAAN Owner "pastikan nominal mudah terlihat"). */
+.pos-total-row { display: flex; flex-direction: column; gap: 2px; }
+.pos-total-value { font-size: 22px; font-weight: 800; color: var(--text); line-height: 1.2; }
+.pos-total-card { display: flex; align-items: center; gap: 12px; }
+.icon-chip--dark { background: #0F172A; color: #fff; }
+:root[data-theme="dark"] .icon-chip--dark { background: #1E293B; color: #E2E8F0; }
+
+/* ---- Bar sticky total+tombol "Lanjut ke Payment" di dasar layar (tab
+   Kasir) -- pola SAMA PERSIS .book-sticky-bar (booking publik), TAPI
+   margin negatif mengikuti padding `.content` SPA (28px desktop/22px
+   tablet/16px mobile, lihat breakpoint `.content` masing-masing) -- BUKAN
+   reuse class itu langsung (`.book-sticky-bar` scoped ke `.book-public`
+   yang paddingnya beda, dipakainya di sini bikin margin negatif salah). */
+.pos-sticky-bar {
+  position: sticky; bottom: 0; z-index: 5;
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  margin: 16px -28px calc(-28px - env(safe-area-inset-bottom));
+  padding: 14px 28px calc(14px + env(safe-area-inset-bottom));
+  background: var(--bg); border-top: 1px solid var(--border);
+  box-shadow: 0 -8px 20px rgba(15,23,42,0.07);
+}
+.pos-sticky-bar .btn-primary { width: auto; white-space: nowrap; }
+@media (min-width: 821px) and (max-width: 1100px) {
+  .pos-sticky-bar { margin: 16px -22px calc(-22px - env(safe-area-inset-bottom)); padding: 14px 22px calc(14px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 820px) {
+  .pos-sticky-bar { margin: 16px -16px calc(-16px - env(safe-area-inset-bottom)); padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); }
+}
+
+/* ---- Rincian Pesanan (nota Payment): tiap baris dapat ikon chip warna
+   (reuse .card-collapse-icon + .icon-chip--xxx2 yang SUDAH ADA, SAMA
+   dipakai kartu statistik Dashboard -- TIDAK ada warna baru). */
+.pos-nota-section { display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.pos-nota-section:last-child { border-bottom: none; }
+.pos-nota-section-body { flex: 1; min-width: 0; }
+.pos-nota-section-label { font-size: 12px; color: var(--text-dim); margin-bottom: 2px; }
+
+/* ---- Tombol "Detail" (Transaksi Hari Ini) jadi pill terisi (ikuti foto
+   referensi) -- menggantikan gaya link polos `.text-link-aksi` KHUSUS di
+   sini saja (class `.text-link-aksi` itu sendiri TIDAK disentuh, baris
+   "Hapus" di kolom Aksi tabel tetap pakai gaya lama). */
+.pos-detail-pill-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: #DDD0FE; color: #6D28D9; border: none; box-shadow: none;
+  font-weight: 700; font-size: 13px; padding: 8px 16px; border-radius: 999px; min-height: auto;
+}
+.pos-detail-pill-btn svg { width: 15px; height: 15px; }
+.pos-detail-pill-btn:hover:not(:disabled) { background: #CDBBFC; }
+:root[data-theme="dark"] .pos-detail-pill-btn { background: rgba(109,40,217,0.28); color: #D8B4FE; }
+:root[data-theme="dark"] .pos-detail-pill-btn:hover:not(:disabled) { background: rgba(109,40,217,0.4); }
+
+/* ---- Iterasi KETIGA (PERMINTAAN Owner: "ukuran kartu...jgn terlalu
+   banyak meninggalkan space kosong", + "kartu total payment...warna
+   backgroundnya sama persis seperti contoh") ----
+   `.pos-card-tight`: padding kartu generik (".card", default 22px --
+   dipakai SELURUH halaman lain, TIDAK disentuh di sini) dipangkas KHUSUS
+   untuk kartu POS yang isinya cuma beberapa baris pendek (Ringkasan,
+   Rincian Pesanan, Total Payment, Service/Produk di tab Transaksi Hari
+   Ini) -- spesifisitas 2 class (".card.pos-card-tight") menang atas
+   ".card" (1 class) apa pun urutannya di file ini. */
+.card.pos-card-tight { padding: 14px 16px; }
+
+/* Warna latar kartu "Total Payment" (layar Payment) diukur LANGSUNG dari
+   piksel foto referensi (rgb(236,233,253) / #ECE9FD) -- BEDA dari token
+   ".card--purple" bersama (#EDE4FF, dipakai juga kartu Ringkasan/statistik
+   Dashboard) supaya persis sama dengan contoh, tanpa mengubah token
+   bersama itu. Menang atas ".card--purple" karena didefinisikan belakangan
+   + spesifisitas sama (".pos-total-card" 1 class vs ".card--purple" 1
+   class, urutan file yang menentukan). */
+.pos-total-card { background: #ECE9FD; border-color: #DDD4FB; }
+:root[data-theme="dark"] .pos-total-card { background: rgba(109,40,217,0.18); border-color: rgba(109,40,217,0.35); }
+
+/* ---- Iterasi KEDUA pixel-match (PERMINTAAN Owner setelah foto dikirim
+   ulang: "ukuran kartu, panjangnya, jarak antar font, tinggi fontnya,
+   jarak antar tinggi font harus mirip") -- diukur LANGSUNG dari piksel
+   foto referensi (bukan tebakan): chip ikon header section foto HANYA
+   ~20px (bukan 30px seperti .card-collapse-icon dashboard), dropdown/
+   trigger foto ~28px tinggi (bukan ~46px konvensi tombol global app).
+   `.pos-chip-sm` dipasang SEBAGAI TAMBAHAN class (bukan pengganti)
+   `.card-collapse-icon` pada elemen section-header/nota/produk POS --
+   spesifisitas sama (1 class), menang karena didefinisikan belakangan di
+   file ini, TIDAK mengubah `.card-collapse-icon` based ITU SENDIRI (dipakai
+   JUGA kartu statistik Dashboard, tetap 30px di sana). */
+.pos-chip-sm { width: 20px; height: 20px; border-radius: 7px; flex-shrink: 0; }
+.pos-chip-sm svg { width: 13px; height: 13px; }
+
+/* `.pos-compact-dropdown` -- dipasang pada wrapper (".mugen-dropdown" hasil
+   MugenUI.dropdownSelect(), atau wrapper lebar-tetap di sekitar native
+   <select>) KHUSUS di halaman POS -- `.mugen-dropdown-trigger`/`select`
+   ITU SENDIRI (dipakai puluhan halaman lain) TIDAK disentuh sama sekali,
+   murni override descendant selector yang menang lewat spesifisitas lebih
+   tinggi (2 class > 1 class). */
+.pos-compact-dropdown .mugen-dropdown-trigger { padding: 7px 14px; font-size: 13px; }
+.pos-compact-dropdown select { min-height: 34px; padding-top: 6px; padding-bottom: 6px; font-size: 13px; }
 
 /* PERMINTAAN Owner (tombol "+ Tambah ke Keranjang" jadi ikon saja): sama
    persis konvensi .book-download-qris-btn--icon di atas -- polos, TANPA
@@ -4467,7 +4603,9 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
    Service/Metode Bayar) ditambahkan langsung di dalam kartu yang sama
    saat diklik -- TIDAK ada modal/halaman terpisah. */
 .pos-draft-section { margin-bottom: 18px; }
-.pos-draft-baru-link { font-size: 14px; }
+.pos-draft-baru-link { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+.pos-draft-baru-icon { display: inline-flex; width: 15px; height: 15px; flex-shrink: 0; }
+.pos-draft-baru-icon svg { width: 100%; height: 100%; }
 .pos-draft-list { margin-top: 10px; display: flex; flex-direction: column; gap: 10px; }
 .pos-draft-card {
   background: var(--bg-card); border: 1px solid var(--border);
