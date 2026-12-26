@@ -2859,11 +2859,23 @@ const PageBooking = (() => {
     if (typeof MugenFeature !== "undefined" && !MugenFeature.has("booking_online")) {
       body.appendChild(MugenFeature.upgradeBlock("Booking Online"));
     }
-    const linkCard = MugenUI.el("div", { class: "card" });
-    body.appendChild(linkCard);
-    linkCard.appendChild(MugenUI.el("h2", {}, "Link Booking"));
-    linkCard.appendChild(MugenUI.el("div", { class: "subtitle" },
-      "Setiap toko punya alamat booking publik sendiri (subdomain) -- bagikan ke customer, atau ubah bagian depannya di bawah."));
+    // RESTYLE Booking Settings (PERMINTAAN Owner, tampilan saja): kartu Link
+    // Booking + Pengaturan Booking berdampingan, lalu Pesan Booking, lalu
+    // Reset Riwayat Booking (merah).
+    const kepalaBs = (ikon, judul, sub, kelas = "") => MugenUI.el("div", { class: "oh-head " + kelas }, [
+      MugenUI.el("span", { class: "bm-head-ikon", html: ikon }),
+      MugenUI.el("div", {}, [MugenUI.el("h2", {}, judul), MugenUI.el("div", { class: "subtitle" }, sub)]),
+    ]);
+    const lblBs = (t) => MugenUI.el("label", { class: "bm-label" }, t);
+    const btnIkon = (ikon, teks, kelas = "btn-primary oh-btn") => MugenUI.el("button", { class: kelas, type: "button" }, [
+      MugenUI.el("span", { class: "oh-btn-ikon", html: ikon }), teks,
+    ]);
+    const barisAtas = MugenUI.el("div", { class: "oh-grid bs-atas" });
+    body.appendChild(barisAtas);
+    const linkCard = MugenUI.el("div", { class: "card oh-card" });
+    barisAtas.appendChild(linkCard);
+    linkCard.appendChild(kepalaBs(MugenIcons.tautan, "Link Booking",
+      "Atur alamat publik untuk halaman booking customer. Setiap toko punya alamat booking sendiri (subdomain) -- bagikan ke customer, atau ubah bagian depannya di bawah."));
 
     // FITUR URL Booking Publik per Tenant: Link Booking SEKARANG dibentuk
     // backend dari booking_slug tenant (subdomain <booking_slug>.<domain>/
@@ -2877,11 +2889,13 @@ const PageBooking = (() => {
     // yang bisa basi) -- begitu diubah lewat form di bawah, link ini ikut
     // berubah otomatis tanpa reload halaman.
     const inLink = MugenUI.el("input", { type: "text", value: "", readOnly: true });
-    const btnSalinLink = MugenUI.el("button", {}, "Salin Link");
+    const btnSalinLink = btnIkon(MugenIcons.salin, "Salin Link", "bs-btn-lembut");
     const btnBukaLink = MugenUI.el(
-      "a", { href: "#", target: "_blank", rel: "noopener noreferrer", class: "btn-primary" }, "Buka",
+      "a", { href: "#", target: "_blank", rel: "noopener noreferrer", class: "bs-btn-lembut" },
+      [MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.bukaLuar }), "Buka"],
     );
-    linkCard.appendChild(MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;" }, [inLink, btnSalinLink, btnBukaLink]));
+    linkCard.appendChild(lblBs("Link Booking (Publik)"));
+    linkCard.appendChild(MugenUI.el("div", { class: "bs-baris" }, [MugenUI.selectIcon(MugenIcons.tautan, inLink), btnSalinLink, btnBukaLink]));
     btnSalinLink.addEventListener("click", async () => {
       try {
         await navigator.clipboard.writeText(inLink.value);
@@ -2894,12 +2908,12 @@ const PageBooking = (() => {
 
     const inSlug = MugenUI.el("input", { type: "text", placeholder: "mis. mugenhairco" });
     const errorBoxSlug = MugenUI.el("div", { class: "login-error" });
-    const btnSimpanSlug = MugenUI.el("button", { class: "btn-primary" }, "Simpan Alamat Booking");
-    linkCard.appendChild(MugenUI.el("label", { style: "margin-top:12px;" },
-      "Ubah Alamat Booking (huruf kecil & angka saja, tanpa spasi/karakter khusus)"));
-    linkCard.appendChild(inSlug);
+    const btnSimpanSlug = btnIkon(MugenIcons.simpan, "Simpan Alamat Booking");
+    linkCard.appendChild(MugenUI.el("div", { class: "bs-sekat-h" }));
+    linkCard.appendChild(lblBs("Ubah Alamat Booking"));
+    linkCard.appendChild(MugenUI.el("div", { class: "bs-baris" }, [MugenUI.selectIcon(MugenIcons.tautan, inSlug), btnSimpanSlug]));
+    linkCard.appendChild(MugenUI.el("div", { class: "bs-hint" }, "huruf kecil & angka saja, tanpa spasi/karakter khusus"));
     linkCard.appendChild(errorBoxSlug);
-    linkCard.appendChild(MugenUI.el("div", { style: "margin-top:12px;" }, btnSimpanSlug));
 
     function terapkanBookingSlug(hasil) {
       inLink.value = hasil.booking_url || "";
@@ -2924,11 +2938,10 @@ const PageBooking = (() => {
       } catch (e) { errorBoxSlug.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message; }
     });
 
-    const card = MugenUI.el("div", { class: "card" });
-    body.appendChild(card);
-    card.appendChild(MugenUI.el("h2", {}, "Pengaturan Booking"));
-    card.appendChild(MugenUI.el("div", { class: "subtitle" },
-      "Durasi per service diatur di menu Setting > Layanan (bukan di sini)."));
+    const card = MugenUI.el("div", { class: "card oh-card" });
+    barisAtas.appendChild(card);
+    card.appendChild(kepalaBs(MugenIcons.setting, "Pengaturan Booking",
+      "Pengaturan umum untuk sistem booking. Durasi per service diatur di menu Setting > Layanan (bukan di sini)."));
 
     let s;
     try { s = await MugenApi.get("/api/booking/pengaturan"); } catch (e) { card.appendChild(MugenUI.el("div", {}, e.message)); return; }
@@ -2951,17 +2964,18 @@ const PageBooking = (() => {
     inInterval.value = String(s.interval_menit);
     const inMaksHari = MugenUI.el("input", { type: "number", min: "1", placeholder: "—", value: MugenUI.nilaiTampilAngka(s.maksimal_hari_kedepan) });
     const errorBox = MugenUI.el("div", { class: "login-error" });
-    const btnSimpan = MugenUI.el("button", { class: "btn-primary" }, "Simpan");
+    const btnSimpan = btnIkon(MugenIcons.simpan, "Simpan");
 
-    card.appendChild(MugenUI.el("label", {}, "Interval Slot (menit)"));
-    card.appendChild(inInterval);
-    card.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-top:-6px;" },
-      "Durasi tiap layanan (Setting > Layanan) harus kelipatan nilai ini -- ganti interval ditolak kalau " +
-      "ada layanan yang durasinya jadi tidak sesuai kelipatan baru."));
-    card.appendChild(MugenUI.el("label", {}, "Maksimal Booking ke Depan (hari)"));
-    card.appendChild(inMaksHari);
+    card.appendChild(lblBs("Interval Slot (menit)"));
+    card.appendChild(MugenUI.selectIcon(MugenIcons.clock, inInterval));
+    card.appendChild(MugenUI.el("div", { class: "bs-info" }, [
+      MugenUI.el("span", { class: "bs-info-ikon", html: MugenIcons.infoCircle }),
+      MugenUI.el("span", {}, "Durasi layanan di Setting > Layanan harus merupakan kelipatan dari interval ini. " +
+        "Perubahan interval akan ditolak jika masih ada durasi layanan yang tidak sesuai."),
+    ]));
+    card.appendChild(lblBs("Maksimal Booking ke Depan (hari)"));
+    card.appendChild(MugenUI.el("div", { class: "bs-baris" }, [MugenUI.selectIcon(MugenIcons.calendar, inMaksHari), btnSimpan]));
     card.appendChild(errorBox);
-    card.appendChild(MugenUI.el("div", { style: "margin-top:12px;" }, btnSimpan));
 
     btnSimpan.addEventListener("click", async () => {
       errorBox.textContent = "";
@@ -2985,26 +2999,26 @@ const PageBooking = (() => {
     // lihat komentar di booking_db.py: Header/Footer/Pesan Pembuka
     // DIPINDAHKAN ke Booking > Website Content, field di bawah ini tetap
     // di sini karena murni pesan konfirmasi & validasi form) ---
-    const pesanCard = MugenUI.el("div", { class: "card" });
+    const pesanCard = MugenUI.el("div", { class: "card oh-card" });
     body.appendChild(pesanCard);
-    pesanCard.appendChild(MugenUI.el("h2", {}, "Pesan Booking"));
-    pesanCard.appendChild(MugenUI.el("div", { class: "subtitle" },
-      "Tampilan Hero/Footer halaman Website diatur di Booking → Website Content. Pesan di bawah ini khusus untuk konfirmasi & validasi form booking."));
+    pesanCard.appendChild(kepalaBs(MugenIcons.pesanChat, "Pesan Booking",
+      "Atur pesan yang ditampilkan pada proses booking. Tampilan Hero/Footer halaman Website diatur di Booking → Website Content."));
 
     const inPenutup = MugenUI.el("textarea", {}, s.pesan_penutup || "");
     const inNamaKosong = MugenUI.el("input", { type: "text", value: s.pesan_nama_kosong || "" });
     const inWaInvalid = MugenUI.el("input", { type: "text", value: s.pesan_whatsapp_invalid || "" });
     const errorBoxPesan = MugenUI.el("div", { class: "login-error" });
-    const btnSimpanPesan = MugenUI.el("button", { class: "btn-primary" }, "Simpan");
+    const btnSimpanPesan = btnIkon(MugenIcons.simpan, "Simpan");
 
-    pesanCard.appendChild(MugenUI.el("label", {}, "Pesan Penutup (tampil setelah booking berhasil)"));
-    pesanCard.appendChild(inPenutup);
-    pesanCard.appendChild(MugenUI.el("label", {}, "Pesan Validasi: Nama Kosong"));
-    pesanCard.appendChild(inNamaKosong);
-    pesanCard.appendChild(MugenUI.el("label", {}, "Pesan Validasi: WhatsApp Tidak Valid"));
-    pesanCard.appendChild(inWaInvalid);
-    pesanCard.appendChild(errorBoxPesan);
-    pesanCard.appendChild(MugenUI.el("div", { style: "margin-top:12px;" }, btnSimpanPesan));
+    pesanCard.appendChild(MugenUI.el("div", { class: "bs-pesan-grid" }, [
+      MugenUI.el("div", {}, [lblBs("Pesan Penutup (tampil setelah booking berhasil)"), inPenutup]),
+      MugenUI.el("div", { class: "bs-pesan-kanan" }, [
+        lblBs("Pesan Validasi: Nama Kosong"), inNamaKosong,
+        lblBs("Pesan Validasi: WhatsApp Tidak Valid"), inWaInvalid,
+        errorBoxPesan,
+        MugenUI.el("div", { class: "bs-simpan-kanan" }, btnSimpanPesan),
+      ]),
+    ]));
 
     btnSimpanPesan.addEventListener("click", async () => {
       errorBoxPesan.textContent = "";
@@ -3023,15 +3037,19 @@ const PageBooking = (() => {
     // SAMA PERSIS seperti "Reset Riwayat Absensi Karyawan" di
     // pages/absensi.js: Owner ATAU Admin (staff) SAMA-SAMA boleh (backend
     // require_owner_or_staff, TANPA delegasi permission terpisah). ---
-    const resetCard = MugenUI.el("div", { class: "card" });
+    const resetCard = MugenUI.el("div", { class: "card oh-card bs-reset" });
     body.appendChild(resetCard);
-    resetCard.appendChild(MugenUI.el("h2", {}, "Reset Riwayat Booking"));
-    resetCard.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-bottom:10px;" },
-      "Hapus PERMANEN riwayat Booking (termasuk riwayat transaksi Payment Gateway terkait) untuk mengantisipasi data yang menumpuk. Kosongkan tanggal untuk menghapus SEMUA booking, atau isi untuk hanya menghapus booking SEBELUM tanggal itu (booking hari ini/mendatang tetap aman). Tindakan ini TIDAK BISA dibatalkan."));
     const inResetSebelum = MugenUI.el("input", { type: "date" });
-    const btnResetRiwayat = MugenUI.el("button", { class: "btn-danger" }, "Hapus Riwayat Booking");
-    resetCard.appendChild(MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;flex:none;gap:10px;" },
-      [inResetSebelum, btnResetRiwayat]));
+    const btnResetRiwayat = btnIkon(MugenIcons.tempatSampah, "Hapus Riwayat Booking", "bs-btn-bahaya");
+    resetCard.appendChild(MugenUI.el("div", { class: "bs-reset-grid" }, [
+      kepalaBs(MugenIcons.tempatSampah, "Reset Riwayat Booking",
+        "Hapus seluruh riwayat booking secara permanen, termasuk riwayat pembayaran dari payment gateway. Tindakan ini TIDAK BISA dibatalkan.", "bs-reset-kepala"),
+      MugenUI.el("div", {}, [
+        lblBs("Hapus booking sebelum tanggal"),
+        MugenUI.el("div", { class: "bs-baris" }, [MugenUI.selectIcon(MugenIcons.calendar, inResetSebelum), btnResetRiwayat]),
+        MugenUI.el("div", { class: "bs-hint" }, "Kosongkan tanggal untuk menghapus SEMUA booking. Jika diisi, booking hari ini/mendatang tetap aman."),
+      ]),
+    ]));
 
     btnResetRiwayat.addEventListener("click", async () => {
       const cakupan = inResetSebelum.value
@@ -3089,31 +3107,53 @@ const PageBooking = (() => {
       });
     }
 
-    body.appendChild(MugenUI.el("div", { class: "subtitle" },
-      "Seluruh konten di sini tampil di halaman Website publik (/book), langsung tanpa perlu deploy ulang. Field yang bertanda \"dikelola di ...\" diedit dari tab/menu lain supaya tidak ada dua tempat berbeda untuk data yang sama."));
+    // RESTYLE Website Content (PERMINTAAN Owner, tampilan saja): satu kartu
+    // besar berisi kartu Hero (lebar penuh), About + Visit Us, Social Media +
+    // Book Appointment, lalu Syarat & Ketentuan.
+    const kepalaWc = (ikon, judul, sub) => MugenUI.el("div", { class: "oh-head wc-head" }, [
+      MugenUI.el("span", { class: "bm-head-ikon", html: ikon }),
+      MugenUI.el("div", {}, [MugenUI.el("h2", {}, judul), MugenUI.el("div", { class: "subtitle" }, sub)]),
+    ]);
+    const barisWc = (label, input, ikon) => MugenUI.el("div", { class: "wc-baris" }, [
+      MugenUI.el("label", { class: "bm-label" }, ikon ? [MugenUI.el("span", { class: "wc-ikon-label", html: ikon }), label] : label),
+      input,
+    ]);
+    const btnWc = (teks) => MugenUI.el("button", { class: "btn-primary oh-btn wc-simpan", type: "button" }, [
+      MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.simpan }), teks,
+    ]);
+    const wcWrap = MugenUI.el("div", { class: "card bh-wrap wc-wrap" });
+    body.appendChild(wcWrap);
+    wcWrap.appendChild(MugenUI.el("div", { class: "oh-head bh-head" }, [
+      MugenUI.el("span", { class: "bm-head-ikon", html: MugenIcons.jendela }),
+      MugenUI.el("div", {}, [
+        MugenUI.el("h2", {}, "Website Content"),
+        MugenUI.el("div", { class: "subtitle" },
+          "Kelola konten yang ditampilkan pada website booking publik. Seluruh konten di sini tampil di halaman Website publik (/book), langsung tanpa perlu deploy ulang. Field yang bertanda \"dikelola di ...\" diedit dari tab/menu lain supaya tidak ada dua tempat berbeda untuk data yang sama."),
+      ]),
+    ]));
+    const wcGrid1 = MugenUI.el("div", { class: "wc-grid" });
+    const wcGrid2 = MugenUI.el("div", { class: "wc-grid" });
 
     // --- Hero ---
-    const heroCard = MugenUI.el("div", { class: "card" });
-    body.appendChild(heroCard);
-    heroCard.appendChild(MugenUI.el("h2", {}, "Hero"));
-    heroCard.appendChild(MugenUI.el("div", { class: "subtitle" }, "Nama Brand & Logo dikelola di Setting → Identitas Barbershop."));
+    const heroCard = MugenUI.el("div", { class: "card oh-card wc-kartu" });
+    wcWrap.appendChild(heroCard);
+    heroCard.appendChild(kepalaWc(MugenIcons.gambar, "Hero", "Atur gambar utama dan tagline pada halaman booking. Nama Brand & Logo dikelola di Setting → Identitas Barbershop."));
 
-    // Hero Image
-    const heroImagePreview = MugenUI.el("img", { class: "logo-preview", style: content.hero_image_url ? "" : "display:none;", alt: "Hero Image" });
+    // Hero Image: pratinjau + tombol pensil (ganti) & tempat sampah (hapus) di atas gambar.
+    const heroImagePreview = MugenUI.el("img", { class: "wc-hero-img", style: content.hero_image_url ? "" : "display:none;", alt: "Hero Image" });
     if (content.hero_image_url) heroImagePreview.src = MUGEN_API_BASE + content.hero_image_url;
-    const inHeroImageFile = MugenUI.el("input", { type: "file", accept: "image/jpeg,image/png,image/webp" });
-    const btnUploadHeroImage = MugenUI.el("button", { type: "button" }, "Upload / Ganti Hero Image");
-    const btnHapusHeroImage = MugenUI.el("button", { type: "button", class: "btn-danger" }, "Hapus Hero Image");
+    const inHeroImageFile = MugenUI.el("input", { type: "file", accept: "image/jpeg,image/png,image/webp", style: "display:none;" });
+    const btnUploadHeroImage = MugenUI.el("button", { type: "button", class: "wc-hero-btn", title: "Upload / Ganti Hero Image", "aria-label": "Upload / Ganti Hero Image", html: MugenIcons.pensil });
+    const btnHapusHeroImage = MugenUI.el("button", { type: "button", class: "wc-hero-btn wc-hero-btn--hapus", title: "Hapus Hero Image", "aria-label": "Hapus Hero Image", html: MugenIcons.tempatSampah });
     const errorHeroImage = MugenUI.el("div", { class: "login-error" });
-    heroCard.appendChild(MugenUI.el("label", { style: "margin-top:10px;" }, "Hero Image (JPG/PNG/WEBP)"));
-    heroCard.appendChild(heroImagePreview);
-    heroCard.appendChild(inHeroImageFile);
-    heroCard.appendChild(errorHeroImage);
-    heroCard.appendChild(MugenUI.el("div", { class: "row", style: "flex:none;margin:8px 0;" }, [btnUploadHeroImage, btnHapusHeroImage]));
+    const heroKosong = MugenUI.el("div", { class: "wc-hero-kosong", style: content.hero_image_url ? "display:none;" : "" }, "Belum ada Hero Image");
+    const heroBox = MugenUI.el("div", { class: "wc-hero-box" }, [heroImagePreview, heroKosong, inHeroImageFile, MugenUI.el("div", { class: "wc-hero-aksi" }, [btnUploadHeroImage, btnHapusHeroImage])]);
 
-    btnUploadHeroImage.addEventListener("click", async () => {
+    // Pensil membuka pemilih file lalu langsung mengunggah (alur unggah/hapus di bawah tidak berubah).
+    btnUploadHeroImage.addEventListener("click", () => { errorHeroImage.textContent = ""; inHeroImageFile.click(); });
+    inHeroImageFile.addEventListener("change", async () => {
       errorHeroImage.textContent = "";
-      if (!inHeroImageFile.files || !inHeroImageFile.files[0]) { errorHeroImage.textContent = "Pilih file gambar dulu."; return; }
+      if (!inHeroImageFile.files || !inHeroImageFile.files[0]) return;
       try {
         // REVISI UI/UX Premium: withButtonLoading() menggantikan withLoading().
         const hasil = await MugenUI.withButtonLoading(btnUploadHeroImage,
@@ -3121,8 +3161,10 @@ const PageBooking = (() => {
         content.hero_image_url = hasil.hero_image_url;
         heroImagePreview.src = MUGEN_API_BASE + hasil.hero_image_url + "&t=" + Date.now();
         heroImagePreview.style.display = "";
+        heroKosong.style.display = "none";
         MugenUI.toast("Hero Image disimpan.", "success");
       } catch (e) { errorHeroImage.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message; }
+      inHeroImageFile.value = "";
     });
     btnHapusHeroImage.addEventListener("click", async () => {
       if (!(await MugenUI.confirmModal({ message: "Hapus Hero Image yang sedang aktif?", danger: true }))) return;
@@ -3130,18 +3172,26 @@ const PageBooking = (() => {
         await MugenUI.withButtonLoading(btnHapusHeroImage, () => MugenApi.del("/api/website/hero-image"));
         content.hero_image_url = null;
         heroImagePreview.style.display = "none";
+        heroKosong.style.display = "";
         MugenUI.toast("Hero Image dihapus.", "success");
       } catch (e) { MugenUI.toast(e.message, "error"); }
     });
 
     const inTagline = MugenUI.el("input", { type: "text", value: content.tagline || "", placeholder: "mis. We don't fix hair. We fix egos." });
-    heroCard.appendChild(MugenUI.el("label", { style: "margin-top:10px;" }, "Tagline"));
-    heroCard.appendChild(inTagline);
 
     const errorHero = MugenUI.el("div", { class: "login-error" });
-    const btnSimpanHero = MugenUI.el("button", { class: "btn-primary" }, "Simpan Hero");
+    const btnSimpanHero = btnWc("Simpan Hero");
+    heroCard.appendChild(MugenUI.el("div", { class: "wc-hero" }, [
+      heroBox,
+      MugenUI.el("div", { class: "wc-hero-tengah" }, [MugenUI.el("label", { class: "bm-label" }, "Tagline / Headline"), inTagline]),
+      MugenUI.el("div", { class: "bs-info wc-hero-info" }, [
+        MugenUI.el("span", { class: "bs-info-ikon", html: MugenIcons.infoCircle }),
+        MugenUI.el("span", {}, "Format gambar: JPG, PNG, WebP. Rasio rekomendasi: 16:9. Maksimal ukuran: 10 MB."),
+      ]),
+      MugenUI.el("div", { class: "wc-hero-simpan" }, btnSimpanHero),
+    ]));
+    heroCard.appendChild(errorHeroImage);
     heroCard.appendChild(errorHero);
-    heroCard.appendChild(MugenUI.el("div", { style: "margin-top:12px;" }, btnSimpanHero));
     btnSimpanHero.addEventListener("click", async () => {
       errorHero.textContent = "";
       try {
@@ -3154,20 +3204,18 @@ const PageBooking = (() => {
     });
 
     // --- About ---
-    const aboutCard = MugenUI.el("div", { class: "card" });
-    body.appendChild(aboutCard);
-    aboutCard.appendChild(MugenUI.el("h2", {}, "About"));
+    const aboutCard = MugenUI.el("div", { class: "card oh-card wc-kartu" });
+    wcGrid1.appendChild(aboutCard);
+    aboutCard.appendChild(kepalaWc(MugenIcons.karyawan, "About", "Atur judul dan deskripsi tentang barbershop kamu."));
     const inAboutJudul = MugenUI.el("input", { type: "text", value: content.about_judul || "" });
     const inAboutDeskripsi = MugenUI.el("textarea", {}, content.about_deskripsi || "");
-    aboutCard.appendChild(MugenUI.el("label", {}, "Judul"));
-    aboutCard.appendChild(inAboutJudul);
-    aboutCard.appendChild(MugenUI.el("label", {}, "Deskripsi"));
-    aboutCard.appendChild(inAboutDeskripsi);
+    aboutCard.appendChild(barisWc("Judul", inAboutJudul));
+    aboutCard.appendChild(barisWc("Deskripsi", inAboutDeskripsi));
 
     const errorAbout = MugenUI.el("div", { class: "login-error" });
-    const btnSimpanAbout = MugenUI.el("button", { class: "btn-primary" }, "Simpan About");
+    const btnSimpanAbout = btnWc("Simpan About");
     aboutCard.appendChild(errorAbout);
-    aboutCard.appendChild(MugenUI.el("div", { style: "margin-top:12px;" }, btnSimpanAbout));
+    aboutCard.appendChild(MugenUI.el("div", { class: "wc-simpan-baris" }, btnSimpanAbout));
     btnSimpanAbout.addEventListener("click", async () => {
       errorAbout.textContent = "";
       try {
@@ -3179,22 +3227,19 @@ const PageBooking = (() => {
     });
 
     // --- Visit Us ---
-    const visitCard = MugenUI.el("div", { class: "card" });
-    body.appendChild(visitCard);
-    visitCard.appendChild(MugenUI.el("h2", {}, "Visit Us"));
+    const visitCard = MugenUI.el("div", { class: "card oh-card wc-kartu" });
+    wcGrid1.appendChild(visitCard);
+    visitCard.appendChild(kepalaWc(MugenIcons.mapPin, "Visit Us", "Atur informasi alamat dan tautan lokasi toko."));
     const inAlamat = MugenUI.el("textarea", {}, content.alamat || "");
     const inMapsEmbed = MugenUI.el("input", { type: "text", value: content.visit_maps_embed_url || "", placeholder: "URL src iframe Google Maps Embed" });
     const inMapsLink = MugenUI.el("input", { type: "text", value: content.visit_maps_link || "", placeholder: "Link “Buka di Google Maps”" });
-    visitCard.appendChild(MugenUI.el("label", {}, "Alamat"));
-    visitCard.appendChild(inAlamat);
-    visitCard.appendChild(MugenUI.el("label", {}, "Google Maps Embed URL"));
-    visitCard.appendChild(inMapsEmbed);
-    visitCard.appendChild(MugenUI.el("label", {}, "Link Google Maps"));
-    visitCard.appendChild(inMapsLink);
+    visitCard.appendChild(barisWc("Alamat", inAlamat));
+    visitCard.appendChild(barisWc("Google Maps Embed URL", inMapsEmbed));
+    visitCard.appendChild(barisWc("Link Google Maps", inMapsLink));
     const errorVisit = MugenUI.el("div", { class: "login-error" });
-    const btnSimpanVisit = MugenUI.el("button", { class: "btn-primary" }, "Simpan Visit Us");
+    const btnSimpanVisit = btnWc("Simpan Visit Us");
     visitCard.appendChild(errorVisit);
-    visitCard.appendChild(MugenUI.el("div", { style: "margin-top:12px;" }, btnSimpanVisit));
+    visitCard.appendChild(MugenUI.el("div", { class: "wc-simpan-baris" }, btnSimpanVisit));
     btnSimpanVisit.addEventListener("click", async () => {
       errorVisit.textContent = "";
       try {
@@ -3207,23 +3252,20 @@ const PageBooking = (() => {
     });
 
     // --- Social Media ---
-    const socialCard = MugenUI.el("div", { class: "card" });
-    body.appendChild(socialCard);
-    socialCard.appendChild(MugenUI.el("h2", {}, "Social Media"));
-    socialCard.appendChild(MugenUI.el("div", { class: "subtitle" }, "Ikon hanya tampil di Website kalau link-nya diisi."));
+    wcWrap.appendChild(wcGrid1);
+    const socialCard = MugenUI.el("div", { class: "card oh-card wc-kartu" });
+    wcGrid2.appendChild(socialCard);
+    socialCard.appendChild(kepalaWc(MugenIcons.bagikan, "Social Media", "Atur tautan media sosial dan WhatsApp. Ikon hanya tampil di Website kalau link-nya diisi."));
     const inInstagram = MugenUI.el("input", { type: "text", value: content.instagram || "", placeholder: "https://instagram.com/..." });
     const inTiktok = MugenUI.el("input", { type: "text", value: content.tiktok || "", placeholder: "https://tiktok.com/@..." });
     const inWhatsapp = MugenUI.el("input", { type: "text", value: content.whatsapp || "", placeholder: "08xxxxxxxxxx" });
-    socialCard.appendChild(MugenUI.el("label", {}, "Instagram"));
-    socialCard.appendChild(inInstagram);
-    socialCard.appendChild(MugenUI.el("label", {}, "TikTok"));
-    socialCard.appendChild(inTiktok);
-    socialCard.appendChild(MugenUI.el("label", {}, "WhatsApp"));
-    socialCard.appendChild(inWhatsapp);
+    socialCard.appendChild(barisWc("Instagram", inInstagram, MugenIcons.instagram));
+    socialCard.appendChild(barisWc("TikTok", inTiktok, MugenIcons.tiktok));
+    socialCard.appendChild(barisWc("WhatsApp", inWhatsapp, MugenIcons.whatsapp));
     const errorSocial = MugenUI.el("div", { class: "login-error" });
-    const btnSimpanSocial = MugenUI.el("button", { class: "btn-primary" }, "Simpan Social Media");
+    const btnSimpanSocial = btnWc("Simpan Social Media");
     socialCard.appendChild(errorSocial);
-    socialCard.appendChild(MugenUI.el("div", { style: "margin-top:12px;" }, btnSimpanSocial));
+    socialCard.appendChild(MugenUI.el("div", { class: "wc-simpan-baris" }, btnSimpanSocial));
     btnSimpanSocial.addEventListener("click", async () => {
       errorSocial.textContent = "";
       try {
@@ -3238,23 +3280,19 @@ const PageBooking = (() => {
     // --- Book Appointment (satu-satunya tombol CTA di halaman, SELALU
     // mengarah ke form booking -- tidak ada pengaturan link, lihat
     // instruksi #7) ---
-    const ctaCard = MugenUI.el("div", { class: "card" });
-    body.appendChild(ctaCard);
-    ctaCard.appendChild(MugenUI.el("h2", {}, "Book Appointment"));
-    ctaCard.appendChild(MugenUI.el("div", { class: "subtitle" }, "Tombol ini selalu membuka form booking. Posisinya di bawah Opening Hours, di atas Connect With Us."));
+    const ctaCard = MugenUI.el("div", { class: "card oh-card wc-kartu" });
+    wcGrid2.appendChild(ctaCard);
+    ctaCard.appendChild(kepalaWc(MugenIcons.kalenderCek, "Book Appointment", "Atur judul, subjudul, dan teks tombol ajakan booking. Tombol ini selalu membuka form booking (posisinya di bawah Opening Hours, di atas Connect With Us)."));
     const inCtaJudul = MugenUI.el("input", { type: "text", value: content.booking_cta_judul || "", placeholder: "mis. Ready for your next cut?" });
     const inCtaSubjudul = MugenUI.el("input", { type: "text", value: content.booking_cta_subjudul || "" });
     const inCtaTombolTeks = MugenUI.el("input", { type: "text", value: content.booking_cta_tombol_teks || "", placeholder: "Book Appointment" });
-    ctaCard.appendChild(MugenUI.el("label", {}, "Heading"));
-    ctaCard.appendChild(inCtaJudul);
-    ctaCard.appendChild(MugenUI.el("label", {}, "Subheading (opsional)"));
-    ctaCard.appendChild(inCtaSubjudul);
-    ctaCard.appendChild(MugenUI.el("label", {}, "Tulisan Tombol"));
-    ctaCard.appendChild(inCtaTombolTeks);
+    ctaCard.appendChild(barisWc("Heading", inCtaJudul));
+    ctaCard.appendChild(barisWc("Subheading (opsional)", inCtaSubjudul));
+    ctaCard.appendChild(barisWc("Tulisan Tombol", inCtaTombolTeks));
     const errorCta = MugenUI.el("div", { class: "login-error" });
-    const btnSimpanCta = MugenUI.el("button", { class: "btn-primary" }, "Simpan Book Appointment");
+    const btnSimpanCta = btnWc("Simpan CTA");
     ctaCard.appendChild(errorCta);
-    ctaCard.appendChild(MugenUI.el("div", { style: "margin-top:12px;" }, btnSimpanCta));
+    ctaCard.appendChild(MugenUI.el("div", { class: "wc-simpan-baris" }, btnSimpanCta));
     btnSimpanCta.addEventListener("click", async () => {
       errorCta.textContent = "";
       try {
@@ -3271,18 +3309,18 @@ const PageBooking = (() => {
     // di fase Pembayaran Booking Online, muncul sebagai kartu saat diklik
     // -- lihat renderFaseMetode() di book_public.js. Kosong = link
     // disembunyikan total (pola sama seperti nomor WA bantuan di atas).
-    const syaratCard = MugenUI.el("div", { class: "card" });
-    body.appendChild(syaratCard);
-    syaratCard.appendChild(MugenUI.el("h2", {}, "Syarat & Ketentuan Booking Online"));
-    syaratCard.appendChild(MugenUI.el("div", { class: "subtitle" },
-      "Tampil sebagai link di halaman Booking Online, pada tahap pemilihan metode pembayaran. Kosongkan untuk menyembunyikan link ini sama sekali."));
+    wcWrap.appendChild(wcGrid2);
+    const syaratCard = MugenUI.el("div", { class: "card oh-card wc-kartu" });
+    wcWrap.appendChild(syaratCard);
     const inSyarat = MugenUI.el("textarea", { rows: 8, placeholder: "mis. 1. Booking yang sudah dikonfirmasi tidak dapat dibatalkan sepihak..." }, content.syarat_ketentuan_booking || "");
-    syaratCard.appendChild(MugenUI.el("label", {}, "Isi Syarat & Ketentuan"));
-    syaratCard.appendChild(inSyarat);
     const errorSyarat = MugenUI.el("div", { class: "login-error" });
-    const btnSimpanSyarat = MugenUI.el("button", { class: "btn-primary" }, "Simpan Syarat & Ketentuan");
-    syaratCard.appendChild(errorSyarat);
-    syaratCard.appendChild(MugenUI.el("div", { style: "margin-top:12px;" }, btnSimpanSyarat));
+    const btnSimpanSyarat = btnWc("Simpan Syarat & Ketentuan");
+    syaratCard.appendChild(MugenUI.el("div", { class: "wc-syarat" }, [
+      kepalaWc(MugenIcons.dokumen, "Syarat & Ketentuan Booking Online",
+        "Tampil sebagai link di halaman Booking Online, pada tahap pemilihan metode pembayaran. Kosongkan untuk menyembunyikan link ini sama sekali."),
+      MugenUI.el("div", {}, [MugenUI.el("label", { class: "bm-label" }, "Isi Syarat & Ketentuan"), inSyarat, errorSyarat]),
+      MugenUI.el("div", { class: "wc-syarat-simpan" }, btnSimpanSyarat),
+    ]));
     btnSimpanSyarat.addEventListener("click", async () => {
       errorSyarat.textContent = "";
       try {
