@@ -1273,7 +1273,7 @@ const PageBooking = (() => {
   function bookingTable(rows, {
     withBarber = true, withWhatsapp = true, onVerifikasi = null, onBatalkan = null,
     onReschedule = null, onHapus = null, onTandaiDilihat = null, onMatikanNotifikasi = null,
-    withFooter = false,
+    withFooter = false, paging = null,
   } = {}) {
     // Format Baru Nomor Transaksi Booking: booking BARU sudah punya
     // r.nomor_transaksi tersimpan dari server (booking_db.py::
@@ -1511,13 +1511,48 @@ const PageBooking = (() => {
     });
     tabelEl.classList.add("bk-tabel");
     if (!withFooter || !rows || rows.length === 0) return tabelEl;
-    // Footer ringkas "Menampilkan 1 – N dari N booking" (restyle tampilan).
-    // Fragment: .table-wrap TETAP anak langsung tableWrap (dibutuhkan
-    // _jagaScrollSaatUbahTabel()/_pulihkanScrollLeft()).
+    // Footer "Menampilkan X – Y dari N booking" + tombol halaman
+    // (« ‹ 1 2 3 › »). `paging` = { total, mulai, halaman, jumlah, onUbah }
+    // dari renderBookingList() (rows yang masuk sudah potongan halaman
+    // aktif). Fragment: .table-wrap TETAP anak langsung tableWrap
+    // (dibutuhkan _jagaScrollSaatUbahTabel()/_pulihkanScrollLeft()).
     const frag = document.createDocumentFragment();
     frag.appendChild(tabelEl);
-    frag.appendChild(MugenUI.el("div", { class: "bk-footer" }, `Menampilkan 1 – ${rows.length} dari ${rows.length} booking`));
+    const total = paging ? paging.total : rows.length;
+    const mulai = paging ? paging.mulai : 0;
+    const footer = MugenUI.el("div", { class: "bk-footer" }, [
+      MugenUI.el("span", { class: "bk-footer-teks" }, `Menampilkan ${mulai + 1} – ${mulai + rows.length} dari ${total} booking`),
+    ]);
+    if (paging && paging.jumlah > 1) footer.appendChild(buatTombolHalamanBooking(paging));
+    frag.appendChild(footer);
     return frag;
+  }
+
+  // Tombol halaman: « ‹ 1 … 4 5 6 … 9 › »
+  function buatTombolHalamanBooking({ halaman, jumlah, onUbah }) {
+    const nav = MugenUI.el("div", { class: "bk-halaman", role: "navigation", "aria-label": "Halaman" });
+    const tombol = (label, tujuan, { aktif = false, mati = false, aria } = {}) => {
+      const b = MugenUI.el("button", {
+        type: "button", class: "bk-hal-btn" + (aktif ? " bk-hal-btn--aktif" : ""), "aria-label": aria || `Halaman ${label}`,
+        ...(aktif ? { "aria-current": "page" } : {}),
+      }, label);
+      if (mati) b.disabled = true;
+      else b.addEventListener("click", () => onUbah(tujuan));
+      return b;
+    };
+    nav.appendChild(tombol("«", 1, { mati: halaman === 1, aria: "Halaman pertama" }));
+    nav.appendChild(tombol("‹", halaman - 1, { mati: halaman === 1, aria: "Halaman sebelumnya" }));
+    const nomor = new Set([1, jumlah]);
+    for (let i = halaman - 1; i <= halaman + 1; i++) if (i >= 1 && i <= jumlah) nomor.add(i);
+    let sebelumnya = 0;
+    for (const n of [...nomor].sort((x, y) => x - y)) {
+      if (n - sebelumnya > 1) nav.appendChild(MugenUI.el("span", { class: "bk-hal-titik" }, "…"));
+      nav.appendChild(tombol(String(n), n, { aktif: n === halaman }));
+      sebelumnya = n;
+    }
+    nav.appendChild(tombol("›", halaman + 1, { mati: halaman === jumlah, aria: "Halaman berikutnya" }));
+    nav.appendChild(tombol("»", jumlah, { mati: halaman === jumlah, aria: "Halaman terakhir" }));
+    return nav;
   }
 
   // "Jum, 26 Des 2026" dari "2026-12-26" (restyle Booking List).
@@ -1678,6 +1713,7 @@ const PageBooking = (() => {
     body.appendChild(cariWrapBaris);
     inputCariBooking.addEventListener("input", () => {
       _searchQueryBookingList = inputCariBooking.value.trim();
+      _halamanBooking = 1;
       if (_bookingListRowsSaatIni) tampilkanRows(_bookingListRowsSaatIni);
     });
     body.appendChild(tableWrap);
@@ -1711,6 +1747,24 @@ const PageBooking = (() => {
     // suntik diam-diam), supaya pencarian ikut berlaku di KETIGA jalur itu
     // tanpa fetch ulang apa pun.
     let _searchQueryBookingList = "";
+    // Pagination Booking List (tampilan): 10 baris per halaman, filter/
+    // pencarian ditaruh SEBELUM dipotong halaman. _jagaScrollSaatUbahTabel()
+    // menerima potongan halaman (urutan baris = urutan <tr>).
+    const UKURAN_HALAMAN_BOOKING = 10;
+    let _halamanBooking = 1;
+    let _bookingListRowsSaatIni = null; // rows mentah terakhir (sebelum saring/halaman)
+    function potongHalamanBooking(rowsTerfilter) {
+      const jumlah = Math.max(1, Math.ceil(rowsTerfilter.length / UKURAN_HALAMAN_BOOKING));
+      _halamanBooking = Math.min(Math.max(1, _halamanBooking), jumlah);
+      const mulai = (_halamanBooking - 1) * UKURAN_HALAMAN_BOOKING;
+      return {
+        rowsHalaman: rowsTerfilter.slice(mulai, mulai + UKURAN_HALAMAN_BOOKING),
+        paging: {
+          total: rowsTerfilter.length, mulai, halaman: _halamanBooking, jumlah,
+          onUbah: (h) => { _halamanBooking = h; if (_bookingListRowsSaatIni) tampilkanRows(_bookingListRowsSaatIni); },
+        },
+      };
+    }
     function saringPencarianBooking(rows) {
       const q = _searchQueryBookingList.toLowerCase();
       if (!q) return rows;
@@ -1839,19 +1893,21 @@ const PageBooking = (() => {
       // atas) supaya baris yang sedang dilihat user tetap di posisi
       // layar yang sama di SEMUA jalur yang lewat sini (pencarian, suntik
       // diam-diam, jalur cepat 10 teratas).
+      _bookingListRowsSaatIni = rows;
       const rowsTerfilter = saringPencarianBooking(rows);
+      const { rowsHalaman, paging } = potongHalamanBooking(rowsTerfilter);
       _jagaScrollSaatUbahTabel(() => {
-        tableWrap.replaceChildren(renderRows(rowsTerfilter));
-      }, rowsTerfilter);
+        tableWrap.replaceChildren(renderRows(rowsHalaman, paging));
+      }, rowsHalaman);
     }
 
-    function renderRows(rows) {
+    function renderRows(rows, paging) {
       // Hak Akses Menu: level "Baca" (bolehEdit=false) -- tombol
       // Verifikasi/Batalkan/Reschedule TIDAK dikirim ke bookingTable()
       // sama sekali (null = disembunyikan, lihat bookingTable() di atas),
       // data booking TETAP tampil apa adanya.
       return bookingTable(rows, {
-        withFooter: true,
+        withFooter: true, paging,
         // PERMINTAAN Owner (hentikan notifikasi suara booking ini SAJA,
         // walau belum diverifikasi): lihat bookingTable()::no_transaksi
         // utk kapan kolom ini bisa diklik. refreshNow() di sini langsung
@@ -2087,12 +2143,14 @@ const PageBooking = (() => {
         // tetap di posisi layar yang sama walau baris yang baru saja
         // dibatalkan/dihapus ikut hilang dari tabel -- bukan cuma
         // scrollTop numerik, tapi baris ACUAN-nya sendiri yang dilacak.
-        const rowsTerfilterBaru = saringPencarianBooking(rowsTerurut);
+        _bookingListRowsSaatIni = rowsTerurut;
+        const rowsTerfilterBaru0 = saringPencarianBooking(rowsTerurut);
+        const { rowsHalaman: rowsTerfilterBaru, paging: pagingBaru } = potongHalamanBooking(rowsTerfilterBaru0);
         _jagaScrollSaatUbahTabel(() => {
           const elemenBaru = [];
           // AUDIT SINKRONISASI: lihat komentar di renderBarberList() di atas.
           if (data.__offline) elemenBaru.push(MugenUI.offlineBanner(data.__cachedAt));
-          elemenBaru.push(renderRows(rowsTerfilterBaru));
+          elemenBaru.push(renderRows(rowsTerfilterBaru, pagingBaru));
           tableWrap.replaceChildren(...elemenBaru);
         }, rowsTerfilterBaru);
         // Jalur PENUH (otoritatif) selesai -- ring loading (kalau masih
@@ -2128,9 +2186,10 @@ const PageBooking = (() => {
         }
       }
     }
-    selBulan.addEventListener("change", load);
-    selTahun.addEventListener("change", load);
-    selBarber.addEventListener("change", load);
+    const muatUlangFilter = () => { _halamanBooking = 1; load(); };
+    selBulan.addEventListener("change", muatUlangFilter);
+    selTahun.addEventListener("change", muatUlangFilter);
+    selBarber.addEventListener("change", muatUlangFilter);
     _bookingQuietReload = load;
     _bookingSuntikBaris = suntikBarisBookingList;
     _tampilkanRowsBookingListAktif = tampilkanRows;

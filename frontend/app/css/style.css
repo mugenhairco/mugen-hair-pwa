@@ -6057,3 +6057,17 @@ button.pos-btn-upload:disabled { opacity: 0.6; }
 .bk-tabel table.data-table td:has(.bk-pil) { white-space: normal; }
 
 .bk-footer { margin-top: 8px; font-size: 12.5px; color: var(--text-dim); }
+
+/* Booking List -- footer + pagination */
+.bk-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.bk-halaman { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+button.bk-hal-btn {
+  min-width: 30px; min-height: 30px; height: 30px; padding: 0 8px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--bg-card); color: var(--text);
+  font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+button.bk-hal-btn:hover:not(:disabled) { border-color: var(--pos-ungu); color: var(--pos-ungu); }
+button.bk-hal-btn:disabled { opacity: 0.4; cursor: default; }
+button.bk-hal-btn.bk-hal-btn--aktif { background: var(--pos-ungu); border-color: var(--pos-ungu); color: #fff; }
+:root[data-theme="dark"] button.bk-hal-btn.bk-hal-btn--aktif { color: #1e1b4b; }
+.bk-hal-titik { padding: 0 2px; color: var(--text-dim); }
