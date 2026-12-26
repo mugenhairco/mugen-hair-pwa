@@ -5788,3 +5788,43 @@ button.pos-draft-item.selected { border-color: var(--pos-ungu); }
 /* Daftar service di wizard "Lanjutkan Transaksi" (tab Draft): checklist yang
    sama dengan tab Kasir, tinggi dibatasi dan scroll di dalam kotaknya. */
 .pos-svc-list--draft { max-height: 240px; overflow-y: auto; border: 1px solid var(--border); border-radius: 12px; padding: 2px 6px; }
+
+/* ---- Layar Pembayaran (REDESAIN, PERMINTAAN Owner, foto referensi): panah
+   kembali + judul, kotak total ungu, kartu pilihan metode, ringkasan, tombol
+   "Buat Pembayaran". Dipakai tab Kasir DAN pembayaran draft. ---- */
+.pos-pay-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.pos-pay-head h2 { margin: 0; font-size: 20px; font-weight: 800; color: var(--text); }
+.pos-pay-box { margin-bottom: 8px; }
+.pos-total-banner {
+  display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px;
+  background: linear-gradient(90deg, var(--pos-ungu-muda), color-mix(in srgb, var(--pos-ungu-muda) 40%, transparent));
+}
+.pos-total-banner-ikon {
+  width: 42px; height: 42px; flex-shrink: 0; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center;
+  background: color-mix(in srgb, var(--pos-ungu) 16%, transparent); color: var(--pos-ungu);
+}
+.pos-total-banner-ikon svg { width: 22px; height: 22px; }
+.pos-total-banner-label { font-size: 14px; font-weight: 600; color: var(--text); }
+.pos-total-banner-nilai { font-size: 26px; font-weight: 800; color: var(--pos-ungu); line-height: 1.15; }
+.pos-metode-judul { font-size: 15px; font-weight: 800; color: var(--text); margin: 10px 0 6px; }
+.pos-metode-list { display: flex; flex-direction: column; gap: 6px; }
+button.pos-metode-kartu {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 0; padding: 7px 10px; text-align: left;
+  background: var(--bg-card); border: 1.5px solid var(--border); border-radius: 12px; box-shadow: none; color: var(--text);
+}
+button.pos-metode-kartu:hover:not(:disabled) { border-color: var(--border); }
+button.pos-metode-kartu.selected { border-color: var(--pos-ungu); background: var(--pos-ungu-muda); }
+.pos-metode-ikon {
+  width: 34px; height: 34px; flex-shrink: 0; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center;
+  background: var(--bg-input); color: var(--text);
+}
+button.pos-metode-kartu.selected .pos-metode-ikon { background: color-mix(in srgb, var(--pos-ungu) 14%, transparent); color: var(--pos-ungu); }
+.pos-metode-ikon svg { width: 20px; height: 20px; }
+.pos-metode-nama { flex: 1; font-size: 14.5px; font-weight: 700; }
+.pos-metode-radio { width: 22px; height: 22px; flex-shrink: 0; border-radius: 50%; border: 2px solid var(--text-dim); background: var(--bg-card); position: relative; }
+button.pos-metode-kartu.selected .pos-metode-radio { border-color: var(--pos-ungu); background: var(--pos-ungu); }
+button.pos-metode-kartu.selected .pos-metode-radio::after {
+  content: ""; position: absolute; inset: 5px; border-radius: 50%; background: #fff;
+}
+.pos-ringkasan-bayar { margin-bottom: 8px; }
+button.pos-btn-draft-buat { flex: 1; padding: 9px 14px; font-size: 14px; }

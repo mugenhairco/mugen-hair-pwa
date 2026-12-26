@@ -780,6 +780,17 @@ const PagePos = (() => {
   // TAPI ukurannya pakai `.pos-chip-sm` (20px) -- diukur presisi dari piksel
   // foto referensi (chip di foto HANYA ~20px, BUKAN 30px seperti
   // `.card-collapse-icon` dasar yang dipakai Dashboard) -- lihat style.css.
+  // Kartu pilihan metode pembayaran (REDESAIN layar Pembayaran, foto
+  // referensi): ikon + nama metode + radio bulat. Dipakai layar Pembayaran
+  // Kasir DAN pembayaran draft.
+  function kartuMetodePos(o, dipilih) {
+    return MugenUI.el("button", { type: "button", class: "pos-metode-kartu" + (dipilih ? " selected" : "") }, [
+      MugenUI.el("span", { class: "pos-metode-ikon", html: o.icon || MugenIcons.gateway }),
+      MugenUI.el("span", { class: "pos-metode-nama" }, o.label),
+      MugenUI.el("span", { class: "pos-metode-radio" }),
+    ]);
+  }
+
   function posLabelIkon(icon, text, marginTop) {
     return MugenUI.el("div", { style: `display:flex;align-items:center;gap:8px;margin:${marginTop || 16}px 0 6px;` }, [
       MugenUI.el("span", { class: "card-collapse-icon icon-chip--purple2 pos-chip-sm", html: icon }),
@@ -1479,21 +1490,18 @@ const PagePos = (() => {
 
     // ---- fase "payment": pilih metode (QRIS manual/Payment Gateway) ----
     function renderPayment() {
-      body.appendChild(MugenUI.el("h2", {}, "Payment"));
-      const nota = buatRincianNota();
-      if (nota) body.appendChild(nota);
-      // REDESIGN POS (ikuti foto referensi): kartu "Total Payment" di layar
-      // Payment dapat ikon chip gelap + latar ".card--purple" (sama-sama
-      // SUDAH ADA, bukan warna baru) supaya menonjol dibanding nota di
-      // atasnya -- teks "Total Payment" & perhitungannya (barisTotal())
-      // TIDAK berubah sama sekali.
-      body.appendChild(MugenUI.el("div", { class: "card card--purple pos-total-card pos-card-tight" }, [
-        MugenUI.el("span", { class: "card-collapse-icon icon-chip--dark pos-chip-sm", html: MugenIcons.wallet }),
-        barisTotal(),
-      ]));
+      // REDESAIN layar Pembayaran (PERMINTAAN Owner, foto referensi): panah
+      // kembali + judul "Pembayaran", kotak total ungu, kartu pilihan metode
+      // (QRIS/Virtual Account/Tunai), kartu "Ringkasan Transaksi" dan tombol
+      // "Buat Pembayaran". LOGIKA (metode, bank, pemulihan checkout, payload
+      // _buatTransaksiAman) TIDAK berubah dari versi sebelumnya.
+      const rp = (n) => MugenUI.formatRupiah(n);
+      const btnKembali = MugenUI.el("button", { type: "button", class: "pos-icon-btn", "aria-label": "Kembali", title: "Kembali", html: MugenIcons.chevronKiri });
+      btnKembali.addEventListener("click", () => { fase = "pilih"; gantiFase(); });
+      body.appendChild(MugenUI.el("div", { class: "pos-pay-head" }, [btnKembali, MugenUI.el("h2", {}, "Pembayaran")]));
 
-      const errorBox = MugenUI.el("div", { class: "login-error" });
-      const metodeBox = MugenUI.el("div", { class: "book-metode-list", style: "margin-top:4px;" });
+      const errorBox = MugenUI.el("div", { class: "login-error pos-error" });
+      const metodeBox = MugenUI.el("div", { class: "pos-metode-list" });
       const bankBox = MugenUI.el("div", { class: "bank-grid" });
 
       function renderBankBox() {
@@ -1515,27 +1523,8 @@ const PagePos = (() => {
         if (kodeList.length === 1) state.bankCode = kodeList[0];
       }
 
-      // REDESIGN POS (ikuti gambar referensi, PERMINTAAN Owner): ikon +
-      // deskripsi singkat per opsi -- reuse persis pola `kontenOpsiMetode()`
-      // di book_public.js (ikon badge + judul + radio bulat kanan, class
-      // `.book-metode-list`/`.book-metode-btn`/dkk, SUDAH ada & dipakai
-      // Booking Online, TIDAK ada CSS baru) supaya konsisten dengan
-      // halaman lain yang sudah punya pola ini. TIDAK mengubah
-      // label/`o.label` yang dikirim ke payload sama sekali.
-      // REVISI (PERMINTAAN Owner: "keterangan di bawah metode pembayaran
-      // dihilangkan saja") -- baris deskripsi kecil di bawah judul tiap
-      // opsi (DULU ada, lihat riwayat) DIHAPUS, kartu metode sekarang
-      // ikon+judul+radio saja.
       const IKON_METODE_POS = { qris: MugenIcons.qris, cash: MugenIcons.cash };
       const IKON_CHANNEL_POS = { va: MugenIcons.bank, qris: MugenIcons.qris };
-
-      function kontenOpsiMetodePos(o) {
-        return [
-          MugenUI.el("span", { class: "book-dlx-icon-badge", html: o.icon || MugenIcons.gateway }),
-          MugenUI.el("div", { class: "book-metode-info" }, [MugenUI.el("div", { class: "book-metode-title" }, o.label)]),
-          MugenUI.el("span", { class: "book-metode-radio" }),
-        ];
-      }
 
       const opsi = [];
       for (const m of metodeAktif) {
@@ -1553,47 +1542,73 @@ const PagePos = (() => {
           });
         }
       }
-      // PERMINTAAN Owner: kalau cuma SATU opsi pembayaran yang tersedia
-      // (satu-satunya metode aktif, dengan paling banyak satu channel),
-      // JANGAN paksa Kasir memilih -- langsung pakai opsi itu, tampilkan
-      // sebagai info saja (tombol Back masih bisa kembali ke "pilih").
+      // Kalau cuma SATU opsi pembayaran tersedia, langsung dipakai (tidak
+      // memaksa Kasir memilih) -- tetap tampil sebagai kartu terpilih.
       const satuOpsi = opsi.length === 1;
+      if (satuOpsi) { state.metode = opsi[0].metode; state.channel = opsi[0].channel; }
+
+      // Tombol bayar: ikon mengikuti metode terpilih.
+      const ikonTombol = MugenUI.el("span", { class: "pos-btn-ikon", html: MugenIcons.qris });
+      function perbaruiIkonTombol() {
+        const o = opsi.find((x) => x.metode === state.metode && x.channel === state.channel);
+        ikonTombol.innerHTML = (o && o.icon) || MugenIcons.qris;
+      }
+
+      const kartuMetode = MugenUI.el("div", { class: "pos-box pos-pay-box" });
+      kartuMetode.appendChild(MugenUI.el("div", { class: "pos-total-banner" }, [
+        MugenUI.el("span", { class: "pos-total-banner-ikon", html: MugenIcons.inputData }),
+        MugenUI.el("div", {}, [
+          MugenUI.el("div", { class: "pos-total-banner-label" }, "Total Pembayaran"),
+          MugenUI.el("div", { class: "pos-total-banner-nilai" }, rp(totalHarga())),
+        ]),
+      ]));
       if (!opsi.length) {
-        body.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-top:12px;" },
+        kartuMetode.appendChild(MugenUI.el("div", { class: "pos-kosong" },
           "Belum ada metode pembayaran aktif untuk Point of Sale. Hubungi Superadmin."));
       } else {
-        // REDESIGN POS (ikuti foto referensi): header ini BARU ditambahkan
-        // lewat redesign ini sendiri (sebelumnya TIDAK ADA judul apa pun di
-        // sini) -- bukan rename teks lama, jadi bebas pakai persis kata
-        // foto referensi ("Metode Pembayaran"). BEDA dengan label "Metode
-        // Bayar" di alur Draft POS (renderIsi() di bawah) yang memang
-        // SUDAH ADA sebelum redesign -- itu TETAP tidak diubah.
-        body.appendChild(MugenUI.el("div", { style: "font-weight:700;margin:12px 0 4px;" }, "Metode Pembayaran"));
-      }
-      if (satuOpsi) {
-        state.metode = opsi[0].metode; state.channel = opsi[0].channel;
-        metodeBox.appendChild(MugenUI.el("button", {
-          type: "button", class: "book-metode-btn selected", disabled: "disabled",
-        }, kontenOpsiMetodePos(opsi[0])));
-        renderBankBox();
-      } else if (opsi.length) {
+        kartuMetode.appendChild(MugenUI.el("div", { class: "pos-metode-judul" }, "Pilih Metode Pembayaran"));
         for (const o of opsi) {
           const dipilih = state.metode === o.metode && state.channel === o.channel;
-          const btn = MugenUI.el("button", {
-            type: "button", class: "book-metode-btn" + (dipilih ? " selected" : ""),
-          }, kontenOpsiMetodePos(o));
+          const btn = kartuMetodePos(o, dipilih);
           btn.addEventListener("click", () => {
             state.metode = o.metode; state.channel = o.channel; state.bankCode = null;
             for (const el of metodeBox.children) el.classList.remove("selected");
             btn.classList.add("selected");
-            renderBankBox();
+            renderBankBox(); perbaruiIkonTombol();
           });
           metodeBox.appendChild(btn);
         }
+        kartuMetode.appendChild(metodeBox);
+        renderBankBox();
       }
-      body.appendChild(metodeBox);
-      body.appendChild(bankBox);
+      kartuMetode.appendChild(bankBox);
+      body.appendChild(kartuMetode);
+
+      // Ringkasan Transaksi (dari state yang sama dengan totalHarga()).
+      const itemsFinal = state.jasaItemsFinal || [];
+      let totalService = 0, totalTips = 0;
+      for (const it of itemsFinal) {
+        totalTips += it.tips || 0;
+        for (const sid of it.serviceIds) { const s = pengaturan.services.find((x) => x.id === sid); if (s) totalService += s.harga; }
+      }
+      const idsProduk = Object.keys(state.produk).map(Number).filter((id) => state.produk[id] > 0);
+      let totalProduk = 0;
+      for (const pid of idsProduk) { const p = pengaturan.produk.find((x) => x.id === pid); if (p) totalProduk += p.harga_jual * state.produk[pid]; }
+      const kartuRingkasan = MugenUI.el("div", { class: "pos-box pos-ringkasan-box pos-ringkasan-bayar" }, [
+        MugenUI.el("div", { class: "pos-ring-judul" }, "Ringkasan Transaksi"),
+      ]);
+      const barisRing = (label, nominal) => MugenUI.el("div", { class: "pos-ring-row" }, [
+        MugenUI.el("span", {}, label), MugenUI.el("span", { class: "pos-ring-nilai" }, rp(nominal)),
+      ]);
+      if (itemsFinal.some((it) => it.serviceIds.length)) kartuRingkasan.appendChild(barisRing(`Service (${itemsFinal.length} barber)`, totalService));
+      if (idsProduk.length) kartuRingkasan.appendChild(barisRing(`Produk (${idsProduk.length} item)`, totalProduk));
+      if (totalTips) kartuRingkasan.appendChild(barisRing("Tips", totalTips));
+      kartuRingkasan.appendChild(MugenUI.el("div", { class: "pos-total-bar" }, [
+        MugenUI.el("span", {}, "Total Pembayaran"), MugenUI.el("span", { class: "pos-total-nilai" }, rp(totalHarga())),
+      ]));
+      body.appendChild(kartuRingkasan);
       body.appendChild(errorBox);
+
       _opsiPemulihanCheckout(body, (hasil, payload) => {
         state.metode = payload.metode_pembayaran;
         state.transaksi = hasil;
@@ -1613,12 +1628,12 @@ const PagePos = (() => {
         gantiFase();
       }, errorBox);
 
-      body.appendChild(MugenUI.el("div", { class: "book-nav-row" }, [
-        MugenUI.el("button", { type: "button", onclick: () => { fase = "pilih"; gantiFase(); } }, "< Back"),
-      ]));
-
-      const btnBuat = MugenUI.el("button", { class: "btn-primary", type: "button", style: "width:100%;margin-top:12px;" },
-        "Buat Transaksi");
+      const btnBuat = MugenUI.el("button", { class: "pos-btn-ungu pos-btn-lanjut", type: "button" }, [
+        ikonTombol,
+        MugenUI.el("span", { class: "pos-btn-lanjut-teks" }, "Buat Pembayaran"),
+        MugenUI.el("span"),
+      ]);
+      perbaruiIkonTombol();
       btnBuat.addEventListener("click", async () => {
         errorBox.textContent = "";
         if (!state.metode) { errorBox.textContent = "Pilih metode pembayaran terlebih dahulu."; return; }
@@ -2461,7 +2476,7 @@ const PagePos = (() => {
       MugenUI.attachNumericKeypad(inputTips, { rupiah: true });
       container.appendChild(inputTips);
 
-      const metodeBox = MugenUI.el("div", { class: "book-metode-list", style: "margin-top:4px;" });
+      const metodeBox = MugenUI.el("div", { class: "pos-metode-list" });
       const bankBox = MugenUI.el("div", { class: "bank-grid" });
 
       function renderBankBox() {
@@ -2514,22 +2529,15 @@ const PagePos = (() => {
           });
         }
       }
-      container.appendChild(MugenUI.el("div", { style: "font-weight:700;margin:12px 0 4px;" }, "Metode Bayar"));
+      container.appendChild(MugenUI.el("div", { class: "pos-metode-judul" }, "Pilih Metode Pembayaran"));
       const satuOpsi = opsi.length === 1;
       if (!opsi.length) {
         container.appendChild(MugenUI.el("div", { class: "subtitle" }, "Belum ada metode pembayaran aktif."));
-      } else if (satuOpsi) {
-        state.metode = opsi[0].metode; state.channel = opsi[0].channel;
-        metodeBox.appendChild(MugenUI.el("button", {
-          type: "button", class: "book-metode-btn selected", disabled: "disabled",
-        }, kontenOpsiMetodePosDraft(opsi[0])));
-        renderBankBox();
       } else {
+        if (satuOpsi) { state.metode = opsi[0].metode; state.channel = opsi[0].channel; }
         for (const o of opsi) {
           const dipilih = state.metode === o.metode && state.channel === o.channel;
-          const btn = MugenUI.el("button", {
-            type: "button", class: "book-metode-btn" + (dipilih ? " selected" : ""),
-          }, kontenOpsiMetodePosDraft(o));
+          const btn = kartuMetodePos(o, dipilih);
           btn.addEventListener("click", () => {
             state.metode = o.metode; state.channel = o.channel; state.bankCode = null;
             for (const el of metodeBox.children) el.classList.remove("selected");
@@ -2538,16 +2546,19 @@ const PagePos = (() => {
           });
           metodeBox.appendChild(btn);
         }
+        renderBankBox();
       }
       container.appendChild(metodeBox);
       container.appendChild(bankBox);
 
-      const totalBox = MugenUI.el("div", { class: "card", style: "margin-top:12px;" });
+      const totalBox = MugenUI.el("div", { class: "pos-total-banner", style: "margin-top:10px;" });
       container.appendChild(totalBox);
       function renderTotal() {
         totalBox.innerHTML = "";
-        totalBox.appendChild(MugenUI.el("div", { style: "display:flex;justify-content:space-between;font-weight:700;" }, [
-          MugenUI.el("span", {}, "Total Payment"), MugenUI.el("span", {}, MugenUI.formatRupiah(totalHarga())),
+        totalBox.appendChild(MugenUI.el("span", { class: "pos-total-banner-ikon", html: MugenIcons.inputData }));
+        totalBox.appendChild(MugenUI.el("div", {}, [
+          MugenUI.el("div", { class: "pos-total-banner-label" }, "Total Pembayaran"),
+          MugenUI.el("div", { class: "pos-total-banner-nilai" }, MugenUI.formatRupiah(totalHarga())),
         ]));
       }
       renderTotal();
@@ -2577,8 +2588,10 @@ const PagePos = (() => {
       const btnTutup = MugenUI.el("button", { type: "button" }, "Tutup");
       btnTutup.addEventListener("click", () => onBatal());
 
-      const btnBuat = MugenUI.el("button", { class: "btn-primary", type: "button", style: "width:100%;margin-top:12px;" },
-        "Buat Transaksi");
+      const btnBuat = MugenUI.el("button", { class: "pos-btn-ungu pos-btn-draft-buat", type: "button" }, [
+        MugenUI.el("span", { class: "pos-btn-ikon", html: MugenIcons.qris }),
+        MugenUI.el("span", {}, "Buat Pembayaran"),
+      ]);
       btnBuat.addEventListener("click", async () => {
         errorBox.textContent = "";
         if (!state.serviceIds.size && !Object.keys(state.produk).length) {
