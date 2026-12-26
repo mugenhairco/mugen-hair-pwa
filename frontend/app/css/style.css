@@ -20,7 +20,8 @@
   --bg-input: #F8FAFC;
   --border: #E2E8F0;
   --text: #0F172A;
-  --text-dim: #64748B;
+  /* Dipekatkan (PERMINTAAN Owner, teks kurang pekat): #64748B -> #475569 (kontras ~7,6:1). */
+  --text-dim: #475569;
   /* PERMINTAAN Owner ("kembalikan warna tombol seperti semula, contoh
      tombol di web booking"): Primary dikembalikan ke slate netral ASLI
      (sebelum revisi slate -> indigo -> hijau sesi-sesi sebelumnya) --
@@ -40,7 +41,8 @@
      (slate) supaya warna angka tetap seperti semula, lepas dari perubahan
      --accent di atas maupun warna custom tenant (brand.js TIDAK menyentuh
      token ini sama sekali). */
-  --text-number: #334155;
+  /* Dipekatkan: #334155 -> #0F172A, sama dengan --text. */
+  --text-number: #0F172A;
   /* Secondary -- token TERPISAH dari --accent (Primary), dipakai elemen
      yang perlu dibedakan dari aksi utama (link hover, badge sekunder). */
   --accent-secondary: #0891B2; /* Secondary (warna ASLI, lihat catatan --accent di atas) */
@@ -208,7 +210,7 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  -webkit-font-smoothing: antialiased;
+  /* font-smoothing antialiased DIHAPUS (PERMINTAAN Owner): membuat huruf tampak tipis/pudar di iPhone & Mac. */
   padding-top: var(--safe-top, env(safe-area-inset-top));
   padding-bottom: env(safe-area-inset-bottom);
 }
@@ -1010,7 +1012,7 @@ a:hover { color: var(--accent-secondary); }
   animation: mugen-fade-slide-in 220ms ease-out both;
 }
 
-.card h2 { margin-top: 0; font-size: 14px; color: var(--text-dim); font-weight: 600; letter-spacing: 0.01em; }
+.card h2 { margin-top: 0; font-size: 14px; color: var(--text); font-weight: 700; letter-spacing: 0.01em; }
 .card .big-number { font-size: 28px; font-weight: 700; color: var(--text-number); letter-spacing: -0.01em; }
 
 /* KOREKSI Owner (Kuota Libur/Cuti&Izin habis): kartu/baris tabel berubah
@@ -2668,7 +2670,7 @@ button:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
   --bg-input: #F8FAFC;
   --border: #E2E8F0;
   --text: #0F172A;
-  --text-dim: #64748B;
+  --text-dim: #475569;
   --accent: #334155;
   --accent-hover: #1E293B;
   --accent-pressed: #0F172A;
