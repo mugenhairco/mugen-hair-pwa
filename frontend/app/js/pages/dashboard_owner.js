@@ -87,7 +87,11 @@ const PageDashboardOwner = (() => {
 
     root.innerHTML = "";
     const header = MugenUI.el("div", { style: "display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;" });
-    header.appendChild(MugenUI.pageTitle(isOwner ? "Dashboard Owner" : "Dashboard Admin", MugenIcons.dashboard));
+    // RESTYLE Dashboard (PERMINTAAN Owner, tampilan saja): judul + subjudul di kiri.
+    header.appendChild(MugenUI.el("div", { class: "dof-judul" }, [
+      MugenUI.pageTitle(isOwner ? "Dashboard Owner" : "Dashboard Admin", MugenIcons.dashboard),
+      MugenUI.el("div", { class: "subtitle" }, "Ringkasan performa dan keuangan tokomu."),
+    ]));
 
     // PERMINTAAN Owner ("hapus fitur Periode, jangan cuma disembunyikan --
     // tulisan 'Bulanan' juga dihapus karena sudah tidak ada pilihan lagi
@@ -134,12 +138,12 @@ const PageDashboardOwner = (() => {
     // card() lama (Dashboard Admin tanpa izin kartu ini -- tidak dirender).
     function heroNilaiService(nilai) {
       if (nilai === null || nilai === undefined) return null;
-      return MugenUI.el("div", { class: "dof-hero" }, [
+      return MugenUI.el("div", { class: "dof-hero dof-hero-kartu" }, [
         MugenUI.el("div", { class: "dof-hero-head" }, [
-          MugenUI.el("span", { class: "card-collapse-icon icon-chip--purple2", html: MugenIcons.service }),
           MugenUI.el("span", { class: "dof-hero-label" }, "Nilai Service"),
         ]),
         MugenUI.el("div", { class: "dof-hero-value" }, MugenUI.formatRupiah(nilai)),
+        MugenUI.el("span", { class: "dof-hero-aksen" }),
       ]);
     }
 
@@ -148,12 +152,13 @@ const PageDashboardOwner = (() => {
     // (ikon kiri, label, nominal rata kanan, garis pemisah tipis), ikuti
     // gambar referensi. Warna ikon per indikator TETAP SAMA seperti
     // sebelumnya (hanya wadah visualnya yang berubah dari kartu ke baris).
-    function listRow(label, value, icon, warna) {
+    function listRow(label, value, icon, warna, { negatif = false, sorot = false } = {}) {
       if (value === null || value === undefined) return null; // staff tanpa izin untuk baris ini
-      return MugenUI.el("div", { class: "dof-list-row" }, [
+      const teks = (negatif && value > 0 ? "- " : "") + MugenUI.formatRupiah(value);
+      return MugenUI.el("div", { class: "dof-list-row" + (sorot ? " dof-list-row--sorot" : "") }, [
         MugenUI.el("span", { class: "card-collapse-icon icon-chip--" + warna + "2", html: icon }),
         MugenUI.el("span", { class: "dof-list-label" }, label),
-        MugenUI.el("span", { class: "dof-list-value" }, MugenUI.formatRupiah(value)),
+        MugenUI.el("span", { class: "dof-list-value" + (negatif && value > 0 ? " dof-list-value--negatif" : "") }, teks),
       ]);
     }
 
@@ -217,13 +222,16 @@ const PageDashboardOwner = (() => {
       const section = MugenUI.el("div", { class: "grafik-pendapatan" });
       const btn7 = MugenUI.el("button", { type: "button", class: "gp-filter-btn active" }, "7 Hari");
       const btn30 = MugenUI.el("button", { type: "button", class: "gp-filter-btn" }, "30 Hari");
-      section.appendChild(MugenUI.el("div", { class: "gp-head" }, [
-        titleRow(MugenIcons.trendingUp, "Pendapatan Harian", "purple"),
-        MugenUI.el("div", { class: "gp-filter" }, [btn7, btn30]),
-      ]));
+      btn7.classList.remove("active"); btn30.classList.add("active"); // default 30 Hari (sesuai desain)
       const totalValue = MugenUI.el("span", { class: "gp-total-value" }, "Rp 0");
       const totalLabel = MugenUI.el("span", { class: "gp-total-label" }, "");
-      section.appendChild(MugenUI.el("div", { class: "gp-total-row" }, [totalValue, totalLabel]));
+      section.appendChild(MugenUI.el("div", { class: "gp-head" }, [
+        MugenUI.el("div", { class: "gp-head-kiri" }, [
+          titleRow(MugenIcons.rekap, "Pendapatan Harian", "purple"),
+          MugenUI.el("div", { class: "gp-total-row" }, [MugenUI.el("span", { class: "gp-total-prefix" }, "Total:"), totalValue, totalLabel]),
+        ]),
+        MugenUI.el("div", { class: "gp-filter" }, [btn7, btn30]),
+      ]));
       // BUGFIX (posisi scroll reset ke atas setelah refresh): chartWrap
       // SEKARANG polos, murni titik pasang untuk MugenUI.refreshInto() di
       // muatGp() di bawah -- gambar() tidak lagi memutasi chartWrap
@@ -248,11 +256,11 @@ const PageDashboardOwner = (() => {
         // 1jt), baru dikali 3 jadi puncak sumbu -- kalau niceRoundUpGp()
         // dipanggil ke rawMax langsung lalu tick dibagi rata 1/3-2/3,
         // angka tick TENGAH jadi pecahan ganjil (mis. "166.7rb").
-        const W = 720, H = 220, padL = 30, padR = 10, padT = 18, padB = 28;
+        const W = 640, H = 250, padL = 96, padR = 12, padT = 18, padB = 30;
         const innerW = W - padL - padR, innerH = H - padT - padB;
         const rawMax = Math.max(...data.map((d) => d.nilai), 0);
-        const stepGp = niceRoundUpGp(rawMax / 3);
-        const maxVal = stepGp * 3;
+        const stepGp = niceRoundUpGp(rawMax / 6);
+        const maxVal = stepGp * 6;
 
         const points = data.map((d, i) => ({
           x: padL + (data.length === 1 ? innerW / 2 : (i / (data.length - 1)) * innerW),
@@ -270,20 +278,20 @@ const PageDashboardOwner = (() => {
             : "")
           .join("");
         const dots = points
-          .map((p, i) => `<circle class="gp-dot" style="animation-delay:${1 + i * 0.03}s" cx="${p.x}" cy="${p.y}" r="3.2" fill="#ffffff" stroke="#7C5CFC" stroke-width="2"></circle>`)
+          .map((p, i) => `<circle class="gp-dot" style="animation-delay:${1 + i * 0.03}s" cx="${p.x}" cy="${p.y}" r="3.2" fill="#ffffff" stroke="#6D28D9" stroke-width="2"></circle>`)
           .join("");
 
         // REDESIGN (ikuti gambar referensi, PERMINTAAN Owner -- "Tampilkan
         // sumbu ... dan nominal"): 4 garis bantu horizontal + label nominal
         // di sumbu kiri (0, 1/3, 2/3, puncak) -- SEBELUMNYA tidak ada skala
         // nominal sama sekali, hanya label tanggal di sumbu bawah.
-        const JUMLAH_TICK_GP = 4;
+        const JUMLAH_TICK_GP = 7;
         let gridLines = "", yLabels = "";
         for (let i = 0; i < JUMLAH_TICK_GP; i++) {
           const frac = i / (JUMLAH_TICK_GP - 1);
           const yTick = padT + innerH - frac * innerH;
           gridLines += `<line class="gp-grid-line" x1="${padL}" y1="${yTick}" x2="${W - padR}" y2="${yTick}"></line>`;
-          yLabels += `<text class="gp-y-label" x="${padL - 6}" y="${yTick + 3}" text-anchor="end">${formatNominalRingkasGp(maxVal * frac)}</text>`;
+          yLabels += `<text class="gp-y-label" x="${padL - 6}" y="${yTick + 3}" text-anchor="end">Rp ${Math.round(maxVal * frac).toLocaleString("id-ID")}</text>`;
         }
 
         const wrap = MugenUI.el("div", { class: "gp-chart-wrap" });
@@ -291,13 +299,13 @@ const PageDashboardOwner = (() => {
           <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" class="gp-svg">
             <defs>
               <linearGradient id="gpAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#8B5CF6" stop-opacity="0.38" />
-                <stop offset="55%" stop-color="#6D7CF7" stop-opacity="0.16" />
-                <stop offset="100%" stop-color="#3B82F6" stop-opacity="0" />
+                <stop offset="0%" stop-color="#8B5CF6" stop-opacity="0.34" />
+                <stop offset="60%" stop-color="#A78BFA" stop-opacity="0.14" />
+                <stop offset="100%" stop-color="#C4B5FD" stop-opacity="0.02" />
               </linearGradient>
               <linearGradient id="gpLineGrad" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0%" stop-color="#8B5CF6" />
-                <stop offset="100%" stop-color="#3B82F6" />
+                <stop offset="0%" stop-color="#6D28D9" />
+                <stop offset="100%" stop-color="#7C3AED" />
               </linearGradient>
               <clipPath id="gpRevealClip"><rect x="0" y="0" width="${W}" height="${H}" /></clipPath>
             </defs>
@@ -380,7 +388,7 @@ const PageDashboardOwner = (() => {
         muatGp(30);
       });
 
-      muatGp(7);
+      muatGp(30);
       return section;
     }
 
@@ -442,25 +450,34 @@ const PageDashboardOwner = (() => {
 
         const t = data.total_toko;
 
+        // RESTYLE (PERMINTAAN Owner, tampilan saja): grid kartu -- Nilai Service +
+        // Jumlah Service (kiri atas), Ringkasan Keuangan (kanan atas),
+        // Pendapatan Harian (kiri bawah), Service Terpopuler (kanan bawah).
+        const grid = MugenUI.el("div", { class: "dof-grid" });
+        body.appendChild(grid);
+
         // ================= NILAI SERVICE (hero) =================
         const hero = heroNilaiService(t.nilai_service);
-        if (hero) body.appendChild(hero);
+        if (hero) { hero.classList.add("dof-area-hero"); grid.appendChild(hero); }
 
-        // ================= RINGKASAN KEUANGAN (daftar horizontal) =====
+        // ================= RINGKASAN KEUANGAN =====
         const baris = [
-          listRow("Total Komisi Barber", t.komisi, MugenIcons.komisi, "green"),
-          listRow("Total Tips", t.tips, MugenIcons.tips, "orange"),
-          listRow("Uang Harian", t.uang_harian, MugenIcons.uangHarian, "purple"),
-          listRow("Pengeluaran Toko", data.total_pengeluaran, MugenIcons.pengeluaran, "green"),
-          listRow("Penjualan Produk", data.penjualan_produk, MugenIcons.penjualanProduk, "orange"),
-          listRow("Laba Kotor Toko", data.laba_kotor, MugenIcons.labaKotor, "purple"),
+          listRow("Total Komisi Barber", t.komisi, MugenIcons.service, "purple"),
+          listRow("Total Tips", t.tips, MugenIcons.hadiah, "purple"),
+          listRow("Uang Harian", t.uang_harian, MugenIcons.wallet, "purple"),
+          listRow("Pengeluaran Toko", data.total_pengeluaran, MugenIcons.minusLingkaran, "purple", { negatif: true }),
+          listRow("Penjualan Produk", data.penjualan_produk, MugenIcons.produk, "purple"),
+          listRow("Laba Kotor Toko", data.laba_kotor, MugenIcons.rekap, "purple", { sorot: true }),
         ].filter((el) => el !== null);
 
         if (!hero && baris.length === 0) {
           body.appendChild(MugenUI.el("div", { class: "card" },
             "Belum ada kartu Dashboard yang diizinkan untuk akun Admin ini. Hubungi Owner untuk mengatur hak akses lewat Setting > Hak Akses Admin."));
         } else if (baris.length) {
-          body.appendChild(MugenUI.el("div", { class: "dof-list" }, baris));
+          grid.appendChild(MugenUI.el("div", { class: "card dof-ringkasan dof-area-ringkasan" }, [
+            MugenUI.el("h2", { class: "dof-kartu-judul" }, "Ringkasan Keuangan"),
+            MugenUI.el("div", { class: "dof-list" }, baris),
+          ]));
         }
 
         // ================= BAGIAN KHUSUS OWNER =================
@@ -471,84 +488,51 @@ const PageDashboardOwner = (() => {
         if (!isOwner) return;
 
         // ================= JUMLAH SERVICE (panel ungu) =================
-        // REDESIGN (ikuti gambar referensi, PERMINTAAN Owner): SEBELUMNYA
-        // kartu ini ("cardJumlahService") tampil di grid kartu atas, dan
-        // dropdown filter barber-nya numpang di kartu "SERVICE BULAN INI"
-        // di bawah (terpisah) -- SEKARANG jadi SATU panel ungu tersendiri
-        // dengan dropdown-nya sendiri (ikuti gambar), yang nilainya
-        // MENGIKUTI filter barber yang sama persis dipakai kartu "Service
-        // Terpopuler" di bawah (satu dropdown, dua tampilan -- bukan dua
-        // dropdown terpisah seperti sebelumnya). Fungsi filter barber yang
-        // sudah ada TIDAK berubah, murni posisi UI-nya dipindah/disatukan.
-        const selBarberFilter = MugenUI.el("select", {});
-        selBarberFilter.appendChild(MugenUI.el("option", { value: "" }, "Semua Barber"));
-        for (const r of data.per_barber) {
-          selBarberFilter.appendChild(MugenUI.el("option", { value: String(r.barber.id) }, r.barber.nama));
+        // Dropdown barber ada DUA (panel ungu + kartu Service Terpopuler,
+        // sesuai desain) tetapi SATU state: mengganti salah satu menyamakan
+        // yang lain, lalu rincian dirender ulang (fungsi filter tidak berubah).
+        function buatSelectBarber() {
+          const sel = MugenUI.el("select", {});
+          sel.appendChild(MugenUI.el("option", { value: "" }, "Semua Barber"));
+          for (const r of data.per_barber) {
+            sel.appendChild(MugenUI.el("option", { value: String(r.barber.id) }, r.barber.nama));
+          }
+          return sel;
         }
-        // BUGFIX (lebar dropdown di header flex): `.select-icon-wrap`
-        // (dipakai selectIcon() di bawah) punya width:100% -- sebagai anak
-        // LANGSUNG flex row (.dof-card-head), width:100% itu jadi flex-
-        // basis dan melebar mengisi hampir seluruh baris. Dibungkus div
-        // lebar tetap di sini supaya width:100%-nya mengacu ke pembungkus
-        // ini -- 155px cukup utk "Semua Barber" tanpa terpotong TAPI masih
-        // cukup sempit supaya tetap satu baris dengan judul "Jumlah
-        // Service" di layar HP sempit (lihat .dof-card-head, flex-wrap).
-        // Nama barber yang jauh lebih panjang bisa saja terlihat terpotong
-        // di tampilan TERTUTUP select (perilaku native <select> yang sudah
-        // ada -- sama seperti dropdown ini SEBELUM redesain ini, max-width
-        // 220px), opsi LENGKAP tetap terlihat saat dropdown dibuka.
-        const selBarberFilterWrap = MugenUI.el("div", { style: "flex:0 0 auto;width:155px;" },
-          MugenUI.selectIcon(MugenIcons.karyawan, selBarberFilter));
+        const selBarberFilter = buatSelectBarber();
+        const selBarberFilter2 = buatSelectBarber();
 
-        const jumlahServiceValue = MugenUI.el("div", { class: "big-number" }, "0");
-        const jumlahServicePanel = MugenUI.el("div", { class: "card card--purple" }, [
-          MugenUI.el("div", { class: "dof-card-head" }, [
-            titleRow(MugenIcons.rekap, "Jumlah Service", "purple"),
-            selBarberFilterWrap,
+        const jumlahServiceValue = MugenUI.el("div", { class: "dof-js-angka" }, "0");
+        grid.appendChild(MugenUI.el("div", { class: "dof-js-panel dof-area-js" }, [
+          MugenUI.el("div", { class: "dof-js-kiri" }, [
+            MugenUI.el("div", { class: "dof-js-judul" }, [
+              MugenUI.el("span", { class: "dof-js-ikon", html: MugenIcons.service }),
+              "Jumlah Service",
+            ]),
+            MugenUI.el("div", { class: "dof-js-select" }, MugenUI.selectIcon(MugenIcons.karyawan, selBarberFilter)),
           ]),
-          jumlahServiceValue,
-          MugenUI.el("div", { class: "dof-service-sub" }, "Total seluruh service bulan ini"),
-        ]);
-        body.appendChild(jumlahServicePanel);
+          MugenUI.el("span", { class: "dof-js-sekat" }),
+          MugenUI.el("div", { class: "dof-js-kanan" }, [
+            jumlahServiceValue,
+            MugenUI.el("div", { class: "dof-js-satuan" }, "Service"),
+          ]),
+        ]));
 
         // ================= GRAFIK PENDAPATAN HARIAN =================
-        // PERMINTAAN Owner (smooth gradient area chart, ungu->biru) --
-        // REDESIGN (ikuti gambar referensi, REVISI): SEBELUMNYA dibungkus
-        // kotak lavender ("menyatu" artinya "tidak dibungkus .card", TAPI
-        // masih punya kotak warna sendiri) -- SEKARANG benar-benar menyatu
-        // dengan background halaman (lihat .grafik-pendapatan di
-        // style.css). Filter 7/30 Hari, tooltip saat disentuh/hover,
-        // animasi reveal kiri->kanan saat pertama dimuat, SEKARANG + sumbu
-        // nominal kiri (0/1jt/2jt/3jt dst). Data NYATA dari backend (GET
-        // /api/dashboard/owner/pendapatan-harian, rumus sama persis dengan
-        // "Nilai Service" di atas) -- BUKAN data dummy. Animasi/tooltip
-        // MURNI lokal (CSS/SVG) setelah data diambil, TIDAK ada panggilan
-        // server berulang -- satu fetch per load halaman atau per klik
-        // ganti filter 7/30 Hari.
-        body.appendChild(renderGrafikPendapatan());
+        // Smooth area chart ungu, filter 7/30 Hari, tooltip, animasi reveal;
+        // data NYATA dari GET /api/dashboard/owner/pendapatan-harian.
+        grid.appendChild(MugenUI.el("div", { class: "card dof-grafik dof-area-grafik" }, renderGrafikPendapatan()));
 
         // ================= SERVICE TERPOPULER =================
-        // REDESIGN (ikuti gambar referensi, PERMINTAAN Owner): header kartu
-        // SEKARANG ikon bintang + judul "Service Terpopuler" + "Lihat
-        // Semua" (teks statis, lihat .dof-link-inert -- daftar di bawahnya
-        // SUDAH menampilkan seluruh service, tidak ada yang terpotong).
-        // Badge periode ("Desember 2026") DIHAPUS -- info yang SAMA sudah
-        // terlihat jelas dari filter Bulan/Tahun di atas halaman, bukan
-        // informasi yang hilang. Dua stat-tile "Total Service"/"Best
-        // Seller" (sp-stats) DIHAPUS juga -- "Total Service" SEKARANG satu-
-        // satunya ditampilkan di panel "Jumlah Service" di atas (bukan
-        // dihapus, cuma dipindah supaya tidak dobel), "Best Seller" tetap
-        // terlihat sebagai baris nomor 1 di daftar terurut di bawah (data
-        // SAMA, tidak hilang, hanya tidak diulang sebagai tile terpisah).
-        const serviceCard = MugenUI.el("div", { class: "card" });
+        const serviceCard = MugenUI.el("div", { class: "card dof-populer dof-area-populer" });
         serviceCard.appendChild(MugenUI.el("div", { class: "dof-card-head" }, [
-          titleRow(MugenIcons.star, "Service Terpopuler", "purple"),
-          MugenUI.el("span", { class: "dof-link-inert" }, "Lihat Semua ›"),
+          titleRow(MugenIcons.layers, "Service Terpopuler", "purple"),
+          MugenUI.el("div", { class: "dof-populer-select" }, MugenUI.selectIcon(MugenIcons.karyawan, selBarberFilter2)),
         ]));
 
         const serviceBox = MugenUI.el("div", { class: "sp-wrap" });
         serviceCard.appendChild(serviceBox);
-        body.appendChild(serviceCard);
+        grid.appendChild(serviceCard);
 
         function renderRincianService() {
           const rincian = !selBarberFilter.value
@@ -567,38 +551,26 @@ const PageDashboardOwner = (() => {
           const maxJumlah = terurut[0].jumlah || 1;
           jumlahServiceValue.textContent = String(totalTransaksi);
 
-          const list = MugenUI.el("div", { class: "sp-list" });
+          const list = MugenUI.el("div", { class: "dof-pop-list" });
           terurut.forEach((s, i) => {
-            const warnaBar = (i % 5) + 1;
             const persen = Math.max((s.jumlah / maxJumlah) * 100, 3);
-            list.appendChild(MugenUI.el("div", { class: "sp-row" }, [
-              MugenUI.el("div", { class: "sp-row-label" }, [
-                MugenUI.el("span", {}, `${i + 1}. ${s.nama_service}`),
-                MugenUI.el("span", { class: "sp-row-count" }, `${s.jumlah}x`),
+            list.appendChild(MugenUI.el("div", { class: "dof-pop-row" }, [
+              MugenUI.el("span", { class: "dof-pop-no" }, String(i + 1)),
+              MugenUI.el("span", { class: "dof-pop-nama" }, s.nama_service),
+              MugenUI.el("div", { class: "dof-pop-track" }, [
+                MugenUI.el("div", { class: "dof-pop-fill", style: `width:${persen}%;` }),
               ]),
-              MugenUI.el("div", { class: "sp-bar-track" }, [
-                MugenUI.el("div", { class: "sp-bar-fill sp-bar--" + warnaBar, style: `width:${persen}%;` }),
-              ]),
+              MugenUI.el("span", { class: "dof-pop-jumlah" }, `${s.jumlah} Service`),
             ]));
           });
           serviceBox.appendChild(list);
-
-          serviceBox.appendChild(MugenUI.el("div", { class: "sp-footer" }, [
-            MugenUI.el("span", {}, "Total seluruh service"),
-            MugenUI.el("strong", {}, `${totalTransaksi} transaksi`),
-          ]));
         }
-        selBarberFilter.addEventListener("change", renderRincianService);
+        selBarberFilter.addEventListener("change", () => { selBarberFilter2.value = selBarberFilter.value; renderRincianService(); });
+        selBarberFilter2.addEventListener("change", () => { selBarberFilter.value = selBarberFilter2.value; renderRincianService(); });
         renderRincianService();
-        // PERMINTAAN Owner: tabel "Per Barber" (ringkasan Komisi/Tips/Uang
-        // Harian/Bonus Customer/Total per baris barber) DIHAPUS PERMANEN
-        // dari sini -- bukan disembunyikan lewat CSS. `data.per_barber`
-        // TETAP dikirim backend & TETAP dipakai di atas (dropdown filter +
-        // rincian service per barber, SENGAJA TIDAK ikut dihapus) dan untuk
-        // menghitung baris ringkasan "Total Komisi Barber"/"Total Tips"/dst
-        // di atas (lihat total_toko di routers/dashboard.py) -- field-field
-        // itu TIDAK bisa dihapus dari payload API tanpa merusak keduanya,
-        // hanya tabel ini yang dihapus.
+        // PERMINTAAN Owner: tabel "Per Barber" DIHAPUS PERMANEN dari sini;
+        // `data.per_barber` TETAP dikirim backend & dipakai di atas (dropdown
+        // filter + rincian service per barber dan ringkasan toko).
     }
 
     // REVISI UI/UX Premium (Contextual Loading): tanpa overlay layar penuh

@@ -6563,3 +6563,117 @@ button.rfc-k-menu svg { width: 18px; height: 18px; }
 .rfc-panel .rfc-send-btn { width: 44px; height: 44px; background: var(--pos-ungu); border-color: var(--pos-ungu); color: #fff; }
 .rfc-panel .rfc-send-btn:hover:not(:disabled) { background: var(--pos-ungu-gelap); border-color: var(--pos-ungu-gelap); }
 :root[data-theme="dark"] .rfc-panel .rfc-send-btn { color: #1e1b4b; }
+
+/* ============================================================
+   Dashboard Owner -- restyle (PERMINTAAN Owner, tampilan saja; gradasi &
+   siluet mengikuti desain). Semua selector berprefix .dof-/.gp- dan
+   dibatasi ke halaman ini.
+   ============================================================ */
+.dof-judul .subtitle { margin: 0 0 0 2px; }
+.dof-grid { display: grid; grid-template-columns: 1fr; gap: 14px; margin-top: 6px; }
+.dof-grid > * { min-width: 0; }
+@media (min-width: 900px) {
+  .dof-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "hero ringkasan" "js ringkasan" "grafik populer";
+  }
+  .dof-area-hero { grid-area: hero; }
+  .dof-area-js { grid-area: js; }
+  .dof-area-ringkasan { grid-area: ringkasan; }
+  .dof-area-grafik { grid-area: grafik; }
+  .dof-area-populer { grid-area: populer; }
+}
+.dof-grid .card { margin: 0; }
+
+/* Nilai Service: kartu putih dengan siluet gelombang lilac di kanan bawah */
+.dof-hero.dof-hero-kartu {
+  position: relative; overflow: hidden; margin: 0; padding: 20px 22px 26px; border-radius: var(--radius-card);
+  background:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 160' preserveAspectRatio='none'><defs><linearGradient id='g' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='%23C4B5FD' stop-opacity='0.75'/><stop offset='1' stop-color='%23EDE4FF' stop-opacity='0.15'/></linearGradient></defs><path d='M0 160 C70 158 120 128 180 100 C250 70 300 78 335 44 C355 24 380 8 400 0 L400 160 Z' fill='url(%23g)'/></svg>") right bottom / 78% 85% no-repeat,
+    var(--bg-card);
+  border: 1px solid var(--border); box-shadow: var(--shadow-card);
+}
+:root[data-theme="dark"] .dof-hero.dof-hero-kartu { background: var(--bg-card); }
+.dof-hero-kartu .dof-hero-label { font-size: 20px; font-weight: 800; color: var(--text-dim); }
+.dof-hero-kartu .dof-hero-head { margin-bottom: 8px; }
+.dof-hero-kartu .dof-hero-value { font-size: clamp(32px, 6vw, 56px); font-weight: 800; color: var(--text); position: relative; }
+.dof-hero-aksen { display: block; width: 78px; height: 7px; border-radius: 999px; margin-top: 12px; background: linear-gradient(90deg, #8B5CF6, #C4B5FD); position: relative; }
+
+/* Jumlah Service: panel ungu bergradasi */
+.dof-js-panel {
+  position: relative; overflow: hidden; display: flex; align-items: center; gap: 18px; padding: 18px 22px; border-radius: var(--radius-card);
+  color: #fff; box-shadow: 0 10px 26px rgba(91, 33, 182, 0.28);
+  background:
+    radial-gradient(circle at 88% 12%, rgba(255, 255, 255, 0.18), transparent 45%),
+    linear-gradient(135deg, #4C1D95 0%, #6D28D9 55%, #7C3AED 100%);
+}
+.dof-js-kiri { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.dof-js-judul { display: flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 800; }
+.dof-js-ikon { display: inline-flex; width: 28px; height: 28px; }
+.dof-js-ikon svg { width: 28px; height: 28px; }
+.dof-js-select { max-width: 260px; }
+.dof-js-select .select-icon-wrap select {
+  background: #fff; color: #1f1537; border: 0; border-radius: 999px; min-height: 40px; font-weight: 700; padding-left: 34px; box-shadow: none;
+}
+.dof-js-select .select-icon { color: #5B21B6; }
+.dof-js-sekat { align-self: stretch; width: 1px; background: rgba(255, 255, 255, 0.35); }
+.dof-js-kanan { flex: none; text-align: center; min-width: 110px; }
+.dof-js-angka { font-size: clamp(44px, 8vw, 68px); font-weight: 800; line-height: 1; }
+.dof-js-satuan { font-size: 18px; margin-top: 4px; opacity: 0.95; }
+@media (max-width: 480px) {
+  .dof-js-panel { padding: 16px; gap: 12px; }
+  .dof-js-judul { font-size: 18px; }
+  .dof-js-kanan { min-width: 80px; }
+}
+
+/* Ringkasan Keuangan */
+.dof-ringkasan { padding: 16px 18px 18px; }
+.dof-kartu-judul { margin: 0 0 8px; font-size: 20px; font-weight: 800; color: var(--text); }
+.dof-ringkasan .dof-list { margin-bottom: 0; }
+.dof-ringkasan .dof-list-row { padding: 10px 6px; gap: 14px; }
+.dof-ringkasan .card-collapse-icon { background: transparent; color: var(--pos-ungu); width: 24px; height: 24px; }
+.dof-ringkasan .card-collapse-icon svg { width: 22px; height: 22px; }
+.dof-ringkasan .dof-list-label { color: var(--text); font-weight: 500; font-size: 15px; }
+.dof-ringkasan .dof-list-value { font-weight: 700; color: var(--text); }
+.dof-list-value--negatif { color: #b91c1c !important; background: rgba(220, 38, 38, 0.08); padding: 3px 10px; border-radius: 8px; }
+.dof-list-row--sorot { margin-top: 10px; border-bottom: 0 !important; border-radius: 12px; padding: 14px 16px !important; background: linear-gradient(90deg, #EDE4FF, #E4D7FF); }
+.dof-ringkasan .dof-list-row--sorot .dof-list-label { font-weight: 800; font-size: 17px; }
+.dof-ringkasan .dof-list-row--sorot .dof-list-value { color: var(--pos-ungu); font-size: 18px; font-weight: 800; }
+:root[data-theme="dark"] .dof-list-row--sorot { background: rgba(124, 58, 237, 0.25); }
+
+/* Pendapatan Harian */
+.dof-grafik { padding: 16px 18px; }
+.dof-grafik .grafik-pendapatan { margin: 0; animation: none; }
+.dof-grafik .gp-head { align-items: flex-start; }
+.dof-grafik .gp-head-kiri { min-width: 0; }
+.dof-grafik .gp-total-row { margin: 4px 0 8px; display: flex; align-items: baseline; gap: 6px; }
+.gp-total-prefix { font-size: 17px; font-weight: 600; color: var(--text); }
+.dof-grafik .gp-total-value { font-size: 22px; font-weight: 800; color: var(--pos-ungu); }
+.dof-grafik .gp-total-label { display: none; }
+.dof-grafik .gp-filter { background: var(--bg-card); border: 1.5px solid var(--border); border-radius: 12px; padding: 3px; }
+.dof-grafik .gp-filter-btn.active { background: var(--pos-ungu); box-shadow: none; color: #fff; }
+:root[data-theme="dark"] .dof-grafik .gp-filter-btn.active { color: #1e1b4b; }
+.dof-grafik .gp-y-label { font-size: 11px; opacity: 0.8; }
+.dof-grafik .gp-axis-label { font-size: 11px; }
+
+/* Service Terpopuler */
+.dof-populer { padding: 16px 18px; }
+.dof-populer .dof-card-head { margin-bottom: 12px; }
+.dof-populer-select { width: 190px; max-width: 100%; }
+.dof-populer-select .select-icon-wrap select { background: var(--bg-card); border: 1.5px solid var(--border); border-radius: 12px; min-height: 40px; font-weight: 700; }
+.dof-pop-list { display: flex; flex-direction: column; gap: 14px; }
+.dof-pop-row { display: grid; grid-template-columns: 30px minmax(70px, 1.1fr) minmax(0, 1.6fr) auto; align-items: center; gap: 12px; }
+.dof-pop-no { width: 30px; height: 30px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; background: var(--pos-ungu-muda); color: var(--pos-ungu); font-weight: 800; }
+.dof-pop-nama { font-weight: 800; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dof-pop-track { height: 9px; border-radius: 999px; background: #E6E0F5; overflow: hidden; }
+:root[data-theme="dark"] .dof-pop-track { background: rgba(255, 255, 255, 0.12); }
+.dof-pop-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #6D28D9, #8B5CF6); transition: width var(--dur-base) var(--ease-standard); }
+.dof-pop-jumlah { font-weight: 700; font-size: 14px; color: var(--text); text-align: right; white-space: nowrap; }
+@media (max-width: 480px) {
+  .dof-pop-row { grid-template-columns: 28px minmax(0, 1fr) auto; }
+  .dof-pop-track { grid-column: 2 / 4; grid-row: 2; }
+}
+
+.dof-ringkasan h2.dof-kartu-judul { margin: 0 0 8px; font-size: 22px; font-weight: 800; color: var(--text); }
+.dof-grafik .gp-y-label { font-size: 13px; opacity: 0.8; }
+.dof-grafik .gp-axis-label { font-size: 13px; }
