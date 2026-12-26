@@ -6339,3 +6339,15 @@ button.btn-primary.bh-save-btn:disabled { opacity: 0.45; cursor: default; }
   .bh-sekat-baris { display: none; }
   button.btn-primary.bh-save-btn { width: 100%; }
 }
+
+/* Closed Slot -- restyle (PERMINTAAN Owner, tampilan saja) */
+.cs-waktu { display: flex; align-items: center; gap: 8px; }
+.cs-waktu > .select-icon-wrap { flex: 1; min-width: 0; }
+.cs-sampai { flex: none; font-size: 13.5px; font-weight: 600; }
+.cs-grid .oh-card { border: 1px solid var(--border); box-shadow: none; }
+.cs-grid .oh-head .oh-hapus { flex: none; align-self: center; }
+.oh-card .bm-label, .bh-wrap .bm-label { color: var(--text); }
+@media (max-width: 560px) {
+  .cs-grid .oh-head { flex-wrap: wrap; }
+  .cs-grid .oh-head .oh-hapus { flex-basis: 100%; justify-content: center; }
+}

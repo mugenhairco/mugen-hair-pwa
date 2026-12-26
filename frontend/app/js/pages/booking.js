@@ -2700,41 +2700,60 @@ const PageBooking = (() => {
 
   // ================= TAB: CLOSED SLOT =================
   async function renderClosedSlot(body, barbers) {
-    const formCard = MugenUI.el("div", { class: "card" });
-    const listCard = MugenUI.el("div", { class: "card" });
-    body.appendChild(formCard);
-    body.appendChild(listCard);
+    // RESTYLE Closed Slot (PERMINTAAN Owner, tampilan saja): kartu besar berisi
+    // header + dua kartu (form & daftar) berdampingan.
+    const kepala = (ikon, judul, sub, extra) => MugenUI.el("div", { class: "oh-head" }, [
+      MugenUI.el("span", { class: "bm-head-ikon", html: ikon }),
+      MugenUI.el("div", { style: "flex:1;min-width:0;" }, [MugenUI.el("h2", {}, judul), MugenUI.el("div", { class: "subtitle" }, sub)]),
+      ...(extra ? [extra] : []),
+    ]);
+    const formCard = MugenUI.el("div", { class: "card oh-card" });
+    const listCard = MugenUI.el("div", { class: "card oh-card" });
+    const csWrap = MugenUI.el("div", { class: "card bh-wrap" });
+    body.appendChild(csWrap);
+    csWrap.appendChild(MugenUI.el("div", { class: "oh-head bh-head" }, [
+      MugenUI.el("span", { class: "bm-head-ikon", html: MugenIcons.larang }),
+      MugenUI.el("div", {}, [
+        MugenUI.el("h2", {}, "Closed Slot"),
+        MugenUI.el("div", { class: "subtitle" },
+          "Tutup sementara slot waktu tertentu agar tidak bisa dibooking oleh customer -- untuk meeting, training, reservasi offline, istirahat, atau keperluan lain, walau barber sedang masuk kerja."),
+      ]),
+    ]));
+    csWrap.appendChild(MugenUI.el("div", { class: "oh-grid cs-grid" }, [formCard, listCard]));
 
-    formCard.appendChild(MugenUI.el("h2", {}, "Tutup Slot"));
-    formCard.appendChild(MugenUI.el("div", { class: "subtitle" },
-      "Untuk meeting, training, reservasi offline, istirahat, atau keperluan pribadi lain -- jam ini tidak bisa dibooking walau barber sedang masuk kerja."));
+    formCard.appendChild(kepala(MugenIcons.calendarTambah, "Tambah Closed Slot", "Tutup slot booking pada tanggal dan waktu tertentu."));
     const selBarber = MugenUI.el("select");
     for (const b of barbers) selBarber.appendChild(MugenUI.el("option", { value: String(b.id) }, b.nama));
     const inputTanggal = MugenUI.el("input", { type: "date", value: isoHariIniWib() });
     const inputJamMulai = MugenUI.el("input", { type: "time" });
     const inputJamSelesai = MugenUI.el("input", { type: "time" });
     const inputKeterangan = MugenUI.el("input", { type: "text", placeholder: "mis. Meeting, Training, Istirahat" });
-    const btnSimpan = MugenUI.el("button", { class: "btn-primary" }, "Tutup Slot");
+    inputKeterangan.placeholder = "Contoh: Maintenance, Meeting, dll.";
+    const btnSimpan = MugenUI.el("button", { class: "btn-primary oh-btn oh-btn--penuh", type: "button" }, [
+      MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.plus }), "Tambah Closed Slot",
+    ]);
     const errorBox = MugenUI.el("div", { class: "login-error" });
+    const lblCs = (t, ket) => MugenUI.el("label", { class: "bm-label" }, ket ? [t + " ", MugenUI.el("span", { class: "bm-ket" }, ket)] : t);
 
-    formCard.appendChild(MugenUI.el("label", {}, "Barber"));
+    formCard.appendChild(lblCs("Tanggal"));
+    formCard.appendChild(MugenUI.selectIcon(MugenIcons.calendar, inputTanggal));
+    formCard.appendChild(lblCs("Barber"));
     formCard.appendChild(MugenUI.selectIcon(MugenIcons.karyawan, selBarber));
-    formCard.appendChild(MugenUI.el("label", {}, "Tanggal"));
-    formCard.appendChild(inputTanggal);
-    formCard.appendChild(MugenUI.el("label", {}, "Jam Mulai"));
-    formCard.appendChild(inputJamMulai);
-    formCard.appendChild(MugenUI.el("label", {}, "Jam Selesai"));
-    formCard.appendChild(inputJamSelesai);
-    formCard.appendChild(MugenUI.el("label", {}, "Keterangan (opsional)"));
+    formCard.appendChild(lblCs("Waktu"));
+    formCard.appendChild(MugenUI.el("div", { class: "cs-waktu" }, [
+      MugenUI.selectIcon(MugenIcons.clock, inputJamMulai),
+      MugenUI.el("span", { class: "cs-sampai" }, "sampai"),
+      MugenUI.selectIcon(MugenIcons.clock, inputJamSelesai),
+    ]));
+    formCard.appendChild(lblCs("Keterangan", "(opsional)"));
     formCard.appendChild(inputKeterangan);
     formCard.appendChild(errorBox);
-    formCard.appendChild(MugenUI.el("div", { style: "margin-top:12px;" }, btnSimpan));
+    formCard.appendChild(MugenUI.el("div", { style: "margin-top:14px;" }, btnSimpan));
 
-    const listHeaderRow = MugenUI.el("div", { style: "display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;" });
-    listHeaderRow.appendChild(MugenUI.el("h2", { style: "margin:0;" }, "Daftar Slot Ditutup Bulan Ini"));
-    const btnHapusSemua = MugenUI.el("button", { class: "btn-danger" }, "Hapus Semua");
-    listHeaderRow.appendChild(btnHapusSemua);
-    listCard.appendChild(listHeaderRow);
+    const btnHapusSemua = MugenUI.el("button", { class: "btn-danger oh-hapus", type: "button" }, [
+      MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.tempatSampah }), "Hapus Semua",
+    ]);
+    listCard.appendChild(kepala(MugenIcons.calendarTambah, "Daftar Closed Slot", "Daftar slot waktu yang telah ditutup bulan ini.", btnHapusSemua));
     const listBody = MugenUI.el("div");
     listCard.appendChild(listBody);
     btnHapusSemua.style.display = "none";
@@ -2752,13 +2771,24 @@ const PageBooking = (() => {
           btnHapusSemua.style.display = Array.isArray(data) && data.length ? "" : "none";
           const tabel = MugenUI.buildTable(
             [
-              { key: "tanggal", label: "Tanggal", format: MugenUI.formatTanggal },
-              { key: "nama_barber", label: "Barber" },
-              { key: "jam_mulai", label: "Jam", format: (_, r) => `${r.jam_mulai}-${r.jam_selesai}` },
+              {
+                key: "tanggal", label: "Tanggal",
+                format: (v) => MugenUI.el("span", { class: "oh-tgl" }, [MugenUI.el("span", { class: "oh-tgl-ikon", html: MugenIcons.calendar }), tanggalLiburPanjang(v)]),
+              },
+              {
+                key: "nama_barber", label: "Barber",
+                format: (v) => MugenUI.el("span", { class: "oh-tgl" }, [MugenUI.el("span", { class: "oh-tgl-ikon", html: MugenIcons.karyawan }), v || "-"]),
+              },
+              {
+                key: "jam_mulai", label: "Waktu",
+                format: (_, r) => MugenUI.el("span", { class: "oh-tgl" }, [MugenUI.el("span", { class: "oh-tgl-ikon", html: MugenIcons.clock }), `${r.jam_mulai} – ${r.jam_selesai}`]),
+              },
               { key: "keterangan", label: "Keterangan", format: (v) => v || "-" },
               {
                 key: "aksi", label: "Aksi", format: (_, r) => {
-                  const btn = MugenUI.el("button", { class: "btn-danger" }, "Hapus");
+                  const btn = MugenUI.el("button", { class: "btn-danger oh-hapus", type: "button" }, [
+                    MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.tempatSampah }), "Hapus",
+                  ]);
                   btn.addEventListener("click", async () => {
                     if (!(await MugenUI.confirmModal({ message: `Hapus tutup slot ${r.tanggal} ${r.jam_mulai}-${r.jam_selesai}?`, danger: true }))) return;
                     try {
@@ -2774,6 +2804,7 @@ const PageBooking = (() => {
             Array.isArray(data) ? data : [],
             { emptyText: "Belum ada slot yang ditutup bulan ini." },
           );
+          tabel.classList.add("bk-tabel");
           return data.__offline
             ? MugenUI.el("div", {}, [MugenUI.offlineBanner(data.__cachedAt), tabel])
             : tabel;
