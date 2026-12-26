@@ -432,7 +432,7 @@ const PageRekap = (() => {
       MugenUI.el("span", { class: "rekap-sheet-submit-ikon", html: MugenIcons.print }),
       MugenUI.el("span", {}, "Cetak PDF"),
     ]);
-    sheet.appendChild(btnCetak);
+    sheet.appendChild(MugenUI.el("div", { class: "rekap-sheet-actions" }, [btnCetak]));
     overlay.appendChild(sheet);
     document.body.appendChild(overlay);
 
