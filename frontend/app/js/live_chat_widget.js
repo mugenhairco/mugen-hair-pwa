@@ -70,6 +70,12 @@ const MugenLiveChatWidget = (() => {
   // FITUR BARU (PERMINTAAN Owner, SAMA PERSIS pages/live_chat.js): filter
   // tab "Semua"/"Belum Dibaca"/"Penting" -- MURNI client-side.
   let _filterAktif = "semua";
+  let _cariQuery = ""; // RESTYLE: pencarian nama/nomor (client-side)
+  let _elemHeaderSub = null;
+  let _elemIkonHeader = null;
+  let _btnHeaderStar = null;
+  let _btnHeaderMenu = null;
+  let _elemChips = null;
   // FITUR BARU Real-Time Update Live Chat (PERMINTAAN Owner, SAMA PERSIS
   // pages/live_chat.js): pesan masuk/keluar SELALU real-time lewat push
   // "live_chat_masuk" (lihat suntikPesanMasuk() di bawah -- app.js
@@ -431,6 +437,21 @@ const MugenLiveChatWidget = (() => {
     return _antrePemutaran(1).catch(() => {});
   }
 
+  // RESTYLE: pemisah tanggal di percakapan ("Hari ini", "Kemarin", atau tanggal).
+  function _kunciHari(iso) {
+    if (!iso) return null;
+    const d = new Date(iso.replace(" ", "T"));
+    return isNaN(d.getTime()) ? null : d.toDateString();
+  }
+  function _labelHari(iso) {
+    const d = new Date(iso.replace(" ", "T"));
+    const sekarang = new Date();
+    if (d.toDateString() === sekarang.toDateString()) return "Hari ini";
+    const kemarin = new Date(sekarang); kemarin.setDate(sekarang.getDate() - 1);
+    if (d.toDateString() === kemarin.toDateString()) return "Kemarin";
+    return d.toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
+  }
+
   function _formatWaktu(iso) {
     if (!iso) return "";
     const d = new Date(iso.replace(" ", "T"));
@@ -509,9 +530,10 @@ const MugenLiveChatWidget = (() => {
       type: "button", class: "aksi-btn rfc-reply-preview-close", "aria-label": "Batal membalas", html: MugenIcons.close,
     });
     btnClose.addEventListener("click", () => _setBalasKe(null));
+    _elemReplyPreview.appendChild(MugenUI.el("span", { class: "rfc-reply-preview-ikon", html: MugenIcons.reply }));
     _elemReplyPreview.appendChild(MugenUI.el("div", { class: "rfc-reply-preview-teks" }, [
-      MugenUI.el("span", { class: "rfc-reply-preview-label" }, "Membalas:"),
-      _balasKe.teks || "(pesan kosong)",
+      MugenUI.el("div", { class: "rfc-reply-preview-label" }, "Membalas:"),
+      MugenUI.el("div", { class: "rfc-reply-preview-isi" }, _balasKe.teks || "(pesan kosong)"),
     ]));
     _elemReplyPreview.appendChild(btnClose);
   }
@@ -536,8 +558,8 @@ const MugenLiveChatWidget = (() => {
 
   function _tombolReply(p) {
     const btn = MugenUI.el("button", {
-      type: "button", class: "live-chat-bubble-reply-btn", "aria-label": "Balas pesan ini", html: MugenIcons.reply,
-    });
+      type: "button", class: "live-chat-bubble-reply-btn", "aria-label": "Balas pesan ini",
+    }, [MugenUI.el("span", { class: "rfc-balas-ikon", html: MugenIcons.reply }), "Balas"]);
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
       _setBalasKe({ id: p.id, teks: _previewTeksBalasKe(p) });
@@ -583,9 +605,32 @@ const MugenLiveChatWidget = (() => {
   // Satu kontak lolos filter tab yang sedang aktif -- SAMA PERSIS
   // pages/live_chat.js::_lolosFilter().
   function _lolosFilter(k) {
+    if (_cariQuery) {
+      const q = _cariQuery.toLowerCase();
+      const cocok = (k.nama_kontak || "").toLowerCase().includes(q) || (k.nomor_wa || "").toLowerCase().includes(q);
+      if (!cocok) return false;
+    }
     if (_filterAktif === "belum_dibaca") return k.belum_dibuka > 0;
     if (_filterAktif === "penting") return !!k.penting;
     return true;
+  }
+
+  // RESTYLE: chip kategori dengan jumlah, mis. "Semua (12)" (jumlah dihitung
+  // dari daftar yang sudah dimuat, tanpa API baru).
+  function _renderChips() {
+    if (!_elemChips) return;
+    const hitung = {
+      semua: _kontakList.length,
+      belum_dibaca: _kontakList.filter((k) => k.belum_dibuka > 0).length,
+      penting: _kontakList.filter((k) => k.penting).length,
+    };
+    const daftar = [["semua", "Semua"], ["belum_dibaca", "Belum Dibaca"], ["penting", "Penting"]];
+    _elemChips.innerHTML = "";
+    for (const [key, label] of daftar) {
+      const chip = MugenUI.el("button", { type: "button", class: "rfc-chip" + (_filterAktif === key ? " aktif" : "") }, `${label} (${hitung[key]})`);
+      chip.addEventListener("click", () => { _filterAktif = key; _renderChips(); _renderListScreen(); });
+      _elemChips.appendChild(chip);
+    }
   }
 
   // FITUR BARU Menu Aksi per percakapan (PERMINTAAN Owner, SAMA PERSIS
@@ -630,10 +675,13 @@ const MugenLiveChatWidget = (() => {
       return;
     }
     for (const k of terfilter) {
-      const namaChildren = [k.nama_kontak || k.nomor_wa];
-      if (k.penting) namaChildren.push(MugenUI.el("span", { class: "live-chat-penting-dot", title: "Penting" }));
+      const btnStar = MugenUI.el("button", {
+        type: "button", class: "rfc-k-star" + (k.penting ? " aktif" : ""), "aria-label": k.penting ? "Lepas tandai penting" : "Tandai penting",
+        html: k.penting ? MugenIcons.bintangIsi : MugenIcons.bintangKosong,
+      });
+      btnStar.addEventListener("click", (e) => { e.stopPropagation(); _tandaiPenting(k.nomor_wa, !k.penting); });
       const btnAksi = MugenUI.el("button", {
-        type: "button", class: "aksi-btn live-chat-kontak-aksi", "aria-label": "Aksi", html: MugenIcons.moreVertical,
+        type: "button", class: "rfc-k-menu", "aria-label": "Aksi", html: MugenIcons.moreVertical,
       });
       btnAksi.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -642,20 +690,19 @@ const MugenLiveChatWidget = (() => {
           { label: "Hapus", danger: true, onClick: () => _hapusKontak(k.nomor_wa, k.nama_kontak) },
         ]);
       });
+      const meta = [MugenUI.el("span", { class: "rfc-k-waktu" }, _formatWaktu(k.waktu_terakhir))];
+      if (k.belum_dibuka > 0) meta.push(MugenUI.el("span", { class: "rfc-k-badge" }, String(k.belum_dibuka)));
       const item = MugenUI.el("div", {
-        class: "live-chat-kontak-item",
+        class: "rfc-k-item" + (k.belum_dibuka > 0 ? " rfc-k-item--baru" : ""),
         onclick: () => _bukaThread(k.nomor_wa),
       }, [
-        MugenUI.el("div", { class: "live-chat-kontak-top" }, [
-          MugenUI.el("span", { class: "live-chat-kontak-nama" }, namaChildren),
-          MugenUI.el("span", { class: "live-chat-kontak-waktu" }, _formatWaktu(k.waktu_terakhir)),
+        MugenUI.el("div", { class: "rfc-k-teks" }, [
+          MugenUI.el("div", { class: "rfc-k-nama" }, k.nama_kontak || k.nomor_wa),
+          MugenUI.el("div", { class: "rfc-k-preview" }, k.preview || ""),
         ]),
-        MugenUI.el("div", { class: "live-chat-kontak-preview" }, k.preview || ""),
-        btnAksi,
+        MugenUI.el("div", { class: "rfc-k-meta" }, meta),
+        MugenUI.el("div", { class: "rfc-k-aksi" }, [btnStar, btnAksi]),
       ]);
-      if (k.belum_dibuka > 0) {
-        item.appendChild(MugenUI.el("span", { class: "badge badge-success live-chat-kontak-badge" }, String(k.belum_dibuka)));
-      }
       _elemList.appendChild(item);
     }
     _elemList.scrollTop = scrollSebelum;
@@ -679,7 +726,9 @@ const MugenLiveChatWidget = (() => {
       return; // offline/gagal -- diamkan, pola sama booking_notif.js
     }
     _updateFabBadge(_kontakList);
+    _renderChips();
     if (_isOpenPanel && _screen === "list") _renderListScreen();
+    else if (_isOpenPanel && _screen === "thread") _perbaruiHeaderThread();
   }
 
   // ---- Layar thread (satu percakapan) ----
@@ -689,10 +738,24 @@ const MugenLiveChatWidget = (() => {
     _elemListWrap.hidden = layar !== "list";
     _elemThreadWrap.hidden = layar !== "thread";
     _elemBtnBack.hidden = layar !== "thread";
+    _elemIkonHeader.hidden = layar === "thread";
+    _btnHeaderStar.hidden = layar !== "thread";
+    _btnHeaderMenu.hidden = layar !== "thread";
     _elemHeaderTitle.textContent = layar === "thread"
       ? (_kontakAktifNama() || _nomorAktif)
       : "Live Chat";
-    if (layar === "list" && _tabsCtl) requestAnimationFrame(_tabsCtl.moveIndicator);
+    _elemHeaderSub.textContent = layar === "thread" ? (_nomorAktif || "") : "Chat WhatsApp Customer";
+    if (layar === "thread") _perbaruiHeaderThread();
+  }
+
+  // RESTYLE: bintang (penting) di header percakapan mengikuti status kontak aktif.
+  function _perbaruiHeaderThread() {
+    if (!_btnHeaderStar) return;
+    const k = _kontakList.find((x) => x.nomor_wa === _nomorAktif);
+    const penting = !!(k && k.penting);
+    _btnHeaderStar.classList.toggle("aktif", penting);
+    _btnHeaderStar.innerHTML = penting ? MugenIcons.bintangIsi : MugenIcons.bintangKosong;
+    _btnHeaderStar.setAttribute("aria-label", penting ? "Lepas tandai penting" : "Tandai penting");
   }
 
   function _kontakAktifNama() {
@@ -702,7 +765,13 @@ const MugenLiveChatWidget = (() => {
 
   async function _renderThread(pesanList) {
     _elemThread.innerHTML = "";
+    let hariTerakhir = null;
     for (const p of pesanList) {
+      const kunciHari = _kunciHari(p.waktu);
+      if (kunciHari && kunciHari !== hariTerakhir) {
+        _elemThread.appendChild(MugenUI.el("div", { class: "rfc-hari" }, MugenUI.el("span", {}, _labelHari(p.waktu))));
+        hariTerakhir = kunciHari;
+      }
       _elemThread.appendChild(await _bangunBubble(p));
     }
     _elemThread.scrollTop = _elemThread.scrollHeight;
@@ -843,29 +912,50 @@ const MugenLiveChatWidget = (() => {
 
     _elemBtnBack = MugenUI.el("button", { class: "rfc-icon-btn", type: "button", "aria-label": "Kembali", html: MugenIcons.arrowLeft, hidden: true });
     _elemBtnBack.addEventListener("click", _kembaliKeList);
+    _elemIkonHeader = MugenUI.el("span", { class: "rfc-header-ikon", html: MugenIcons.pesanChat });
     _elemHeaderTitle = MugenUI.el("div", { class: "rfc-header-title" }, "Live Chat");
+    _elemHeaderSub = MugenUI.el("div", { class: "rfc-header-sub" }, "Chat WhatsApp Customer");
+    // Bintang (penting) + menu (Hapus) di header percakapan.
+    _btnHeaderStar = MugenUI.el("button", { class: "rfc-icon-btn rfc-header-star", type: "button", "aria-label": "Tandai penting", html: MugenIcons.bintangKosong, hidden: true });
+    _btnHeaderStar.addEventListener("click", () => {
+      const k = _kontakList.find((x) => x.nomor_wa === _nomorAktif);
+      if (_nomorAktif) _tandaiPenting(_nomorAktif, !(k && k.penting));
+    });
+    _btnHeaderMenu = MugenUI.el("button", { class: "rfc-icon-btn", type: "button", "aria-label": "Aksi", html: MugenIcons.moreVertical, hidden: true });
+    _btnHeaderMenu.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const k = _kontakList.find((x) => x.nomor_wa === _nomorAktif);
+      if (!k) return;
+      MugenUI.bukaMenuAksi(_btnHeaderMenu, [
+        { label: k.penting ? "Lepas Tandai Penting" : "Tandai Penting", onClick: () => _tandaiPenting(k.nomor_wa, !k.penting) },
+        { label: "Hapus", danger: true, onClick: () => _hapusKontak(k.nomor_wa, k.nama_kontak) },
+      ]);
+    });
     const btnMinimize = MugenUI.el("button", { class: "rfc-icon-btn rfc-only-desktop", type: "button", "aria-label": "Minimize", html: MugenIcons.minimize });
     btnMinimize.addEventListener("click", _tutupPanel);
     const btnClose = MugenUI.el("button", { class: "rfc-icon-btn", type: "button", "aria-label": "Tutup", html: MugenIcons.close });
     btnClose.addEventListener("click", _tutupPanel);
     const header = MugenUI.el("div", { class: "rfc-header" }, [
-      _elemBtnBack, _elemHeaderTitle,
-      MugenUI.el("div", { class: "rfc-header-actions" }, [btnMinimize, btnClose]),
+      _elemBtnBack, _elemIkonHeader,
+      MugenUI.el("div", { class: "rfc-header-teks" }, [_elemHeaderTitle, _elemHeaderSub]),
+      MugenUI.el("div", { class: "rfc-header-actions" }, [_btnHeaderStar, _btnHeaderMenu, btnMinimize, btnClose]),
     ]);
 
-    // FITUR BARU Border Penanda Kategori Chat (PERMINTAAN Owner, SAMA
-    // PERSIS pages/live_chat.js): tab "Semua"/"Belum Dibaca"/"Penting" di
-    // atas daftar kontak -- filter MURNI client-side (_lolosFilter()).
-    _tabsCtl = MugenUI.tabs(
-      [{ key: "semua", label: "Semua" }, { key: "belum_dibaca", label: "Belum Dibaca" }, { key: "penting", label: "Penting" }],
-      { initial: _filterAktif, onChange: (key) => { _filterAktif = key; _renderListScreen(); } },
-    );
-    _tabsCtl.bar.classList.add("live-chat-tabs-bar");
+    // RESTYLE: kolom pencarian + chip kategori (Semua/Belum Dibaca/Penting
+    // dengan jumlah) menggantikan tab lama -- filter tetap client-side.
+    const inputCari = MugenUI.el("input", { type: "text", placeholder: "Cari nama atau nomor…" });
+    inputCari.addEventListener("input", () => { _cariQuery = inputCari.value.trim(); _renderListScreen(); });
+    _elemChips = MugenUI.el("div", { class: "rfc-chips" });
+    const barFilter = MugenUI.el("div", { class: "rfc-filter" }, [
+      MugenUI.el("div", { class: "rfc-cari" }, [MugenUI.selectIcon(MugenIcons.search, inputCari)]),
+      _elemChips,
+    ]);
+    _renderChips();
     _elemList = MugenUI.el("div", { class: "rfc-list" });
-    _elemListWrap = MugenUI.el("div", { class: "rfc-list-wrap" }, [_tabsCtl.bar, _elemList]);
+    _elemListWrap = MugenUI.el("div", { class: "rfc-list-wrap" }, [barFilter, _elemList]);
 
     _elemThread = MugenUI.el("div", { class: "live-chat-thread rfc-thread" });
-    _elemInputBalas = MugenUI.el("textarea", { rows: "1", placeholder: "Tulis balasan...",
+    _elemInputBalas = MugenUI.el("textarea", { rows: "1", placeholder: "Tulis pesan…",
       onkeydown: (e) => {
         if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); _kirimBalasan(); }
       },
