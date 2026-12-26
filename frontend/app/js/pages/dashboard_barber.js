@@ -62,7 +62,7 @@ const PageDashboardBarber = (() => {
     const total = (rincian || []).reduce((jumlah, item) => jumlah + item.jumlah, 0);
     let persen = null;
     if (rSebelum && !rSebelum.__error && !rSebelum.__offline) {
-      const totalSebelum = (rSebelum.rincian_service || []).reduce((jumlah, item) => jumlah + item.jumlah, 0);
+      const totalSebelum = rSebelum.jumlah_service_bulan || 0;
       if (totalSebelum > 0) persen = Math.round(((total - totalSebelum) / totalSebelum) * 100);
     }
     const turun = persen !== null && persen < 0;
@@ -251,11 +251,15 @@ const PageDashboardBarber = (() => {
       const urlA = `/api/dashboard/barber?tahun=${tahun}&bulan=${bulan}`;
       const urlB = `/api/rekap/transaksi?tahun=${tahun}&bulan=${bulan}`;
       // Bulan SEBELUMNYA -- murni untuk badge tren "Jumlah Service" (lihat
-      // cardJumlahServiceTrend() di atas), endpoint yang dipanggil SAMA
-      // PERSIS dengan urlA, tidak ada endpoint/skema baru.
+      // cardJumlahServiceTrend() di atas). OPTIMASI BEBAN SERVER: dulu badge
+      // ini memanggil /api/dashboard/barber PENUH untuk bulan lalu (ikut
+      // menghitung komisi/tips/uang harian/bonus = ~belasan query) hanya demi
+      // SATU angka total service. Sekarang pakai endpoint RINGAN khusus
+      // (/barber/jumlah-service = 1 query) -- lihat routers/dashboard.py.
+      // Respons: { tahun, bulan, jumlah_service_bulan }.
       let bulanSebelum = bulan - 1, tahunSebelum = tahun;
       if (bulanSebelum < 1) { bulanSebelum = 12; tahunSebelum = tahun - 1; }
-      const urlC = `/api/dashboard/barber?tahun=${tahunSebelum}&bulan=${bulanSebelum}`;
+      const urlC = `/api/dashboard/barber/jumlah-service?tahun=${tahunSebelum}&bulan=${bulanSebelum}`;
 
       // PERMINTAAN OWNER: lihat catatan lengkap di dashboard_owner.js --
       // Dashboard dibuka lagi tanpa ada simpan/edit/hapus apa pun sejak

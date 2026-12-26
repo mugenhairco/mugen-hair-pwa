@@ -224,6 +224,32 @@ def dashboard_barber(tahun: int = None, bulan: int = None, user: dict = Depends(
     return _tanpa_kolom_biner_ringkasan(db.get_ringkasan_barber_bulan(barber_id, tahun, bulan))
 
 
+@router.get("/barber/jumlah-service")
+def dashboard_barber_jumlah_service(tahun: int = None, bulan: int = None, user: dict = Depends(require_barber)):
+    """RINGAN (performa, mengurangi beban DB): HANYA total jumlah service
+    barber ini pada satu bulan -- SATU query (db.get_jumlah_service_bulan),
+    BUKAN seluruh ringkasan (~belasan query terpisah) seperti /barber di atas.
+
+    Dipakai Dashboard Barber untuk badge tren "Jumlah Service dibanding bulan
+    lalu" (lihat dashboard_barber.js::cardJumlahServiceTrend). SEBELUMNYA badge
+    itu memanggil /barber PENUH untuk bulan lalu hanya demi SATU angka ini --
+    artinya tiap buka Dashboard = 2x ringkasan penuh (bulan ini + bulan lalu),
+    beban yang pernah memicu keluhan Dashboard terasa berat/lambat. Dengan
+    endpoint ringan ini, panggilan pembanding bulan lalu turun dari ~belasan
+    query jadi 1 query. Rumus get_ringkasan_barber_bulan() TIDAK disentuh sama
+    sekali (jalur Uang Harian Dinamis dkk tetap aman, tidak ada risiko beda
+    hitung). barber_id SELALU dari akun login (require_barber), bukan query
+    string -- konsisten dengan /barber, Barber tidak bisa mengintip barber lain."""
+    if tahun is None or bulan is None:
+        tahun, bulan = _bulan_ini()
+    barber_id = user.get("barber_id")
+    if barber_id is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                             detail="Akun ini belum dikaitkan ke data Barber. Hubungi Owner.")
+    return {"tahun": tahun, "bulan": bulan,
+            "jumlah_service_bulan": db.get_jumlah_service_bulan(barber_id, tahun, bulan)}
+
+
 def _barber_terpilih(barber_id: int, tenant_id: int):
     """Dipakai kedua endpoint grafik di bawah: barber_id kosong (None) berarti
     gabungan SEMUA barber aktif; kalau diisi, hanya barber itu (dicari
