@@ -6080,3 +6080,104 @@ button.bk-hal-btn.bk-hal-btn--aktif { background: var(--pos-ungu); border-color:
   .bk-filter-baris { flex-wrap: nowrap; }
   .bk-filter-baris > * { min-width: 0; }
 }
+
+/* ============================================================
+   Booking Mandiri -- restyle form (PERMINTAAN Owner, tampilan saja).
+   Semua selector dibatasi .bm-form supaya tidak memengaruhi halaman lain.
+   ============================================================ */
+.bm-form { padding: 14px; }
+.bm-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.bm-head h2 { margin: 0; font-size: 20px; }
+.bm-head .subtitle { margin: 2px 0 0; }
+.bm-head-ikon {
+  flex: none; width: 44px; height: 44px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center;
+  background: var(--pos-ungu-muda); color: var(--pos-ungu);
+}
+.bm-head-ikon svg { width: 22px; height: 22px; }
+.bm-form .bm-label { display: block; margin: 12px 0 4px; font-weight: 700; font-size: 13.5px; }
+.bm-form .bm-wajib { color: #dc2626; }
+.bm-form .bm-ket { color: var(--text-dim); font-weight: 500; }
+.bm-form .select-icon-wrap { display: flex; width: 100%; }
+.bm-grid2 { display: grid; grid-template-columns: 1fr; gap: 0 14px; }
+@media (min-width: 560px) { .bm-grid2 { grid-template-columns: 1fr 1fr; } }
+.bm-grid2 > div { min-width: 0; }
+
+/* Service: kartu checkbox */
+.bm-svc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+button.bm-svc {
+  display: flex; align-items: center; gap: 10px; text-align: left; min-height: 0; padding: 8px 10px;
+  background: var(--bg-card); border: 1.5px solid var(--border); border-radius: 10px; box-shadow: none; color: var(--text); cursor: pointer;
+}
+button.bm-svc.selected { border-color: var(--pos-ungu); background: var(--pos-ungu-muda); }
+.bm-cek {
+  flex: none; width: 20px; height: 20px; border-radius: 5px; border: 1.5px solid var(--border); background: var(--bg-card);
+  display: inline-flex; align-items: center; justify-content: center; color: transparent; font-size: 13px; font-weight: 800; line-height: 1;
+}
+button.bm-svc.selected .bm-cek { background: var(--pos-ungu); border-color: var(--pos-ungu); color: #fff; }
+.bm-svc-teks { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.bm-svc-teks strong { font-size: 13.5px; }
+.bm-svc-teks small { font-size: 13px; color: var(--text-dim); }
+
+/* Tanggal + jam berdampingan */
+.bm-grid-tj { display: grid; grid-template-columns: 1fr; gap: 0 18px; }
+@media (min-width: 640px) { .bm-grid-tj { grid-template-columns: minmax(260px, 340px) 1fr; } }
+.bm-grid-tj > div { min-width: 0; }
+.bm-form .bm-calendar { max-width: none; padding: 10px 12px; border-radius: 12px; }
+.bm-form .bm-calendar-nav { font-size: 15px; margin-bottom: 6px; }
+.bm-form .bm-calendar-nav button { background: transparent; border: 0; color: var(--text); font-size: 20px; padding: 0 8px; }
+.bm-form .bm-calendar-nav button:hover:not(:disabled) { background: var(--pos-ungu-muda); color: var(--pos-ungu); }
+.bm-form .bm-calendar-grid { gap: 2px; }
+.bm-form .bm-calendar-dow { text-transform: none; font-size: 12px; }
+.bm-form .bm-calendar-cell { background: transparent; border: 0; border-radius: 50%; font-size: 13px; aspect-ratio: 1; max-height: 36px; }
+.bm-form .bm-calendar-cell:hover:not(.disabled):not(.selected) { background: var(--pos-ungu-muda); }
+.bm-form .bm-calendar-cell.selected { background: var(--pos-ungu); color: #fff; }
+.bm-form .book-slot-grid { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+.bm-form .book-slot-btn { border-radius: 8px; min-height: 36px; padding: 4px 6px; font-size: 14px; }
+.bm-form .book-slot-available.selected { background: var(--pos-ungu); border-color: var(--pos-ungu); box-shadow: none; color: #fff; }
+.bm-form .book-slot-available:hover:not(:disabled) { border-color: var(--pos-ungu); transform: none; box-shadow: none; }
+
+/* Kartu radio: metode, channel, bank */
+.bm-opsi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin-top: 2px; }
+.bm-opsi-grid--2 { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.bm-bank-grid { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+button.bm-opsi {
+  display: flex; align-items: center; gap: 10px; text-align: left; min-height: 0; padding: 9px 12px;
+  background: var(--bg-card); border: 1.5px solid var(--border); border-radius: 10px; box-shadow: none; color: var(--text); cursor: pointer;
+  transform: none;
+}
+button.bm-opsi:hover { border-color: var(--pos-ungu); transform: none; box-shadow: none; }
+button.bm-opsi.selected { border-color: var(--pos-ungu); background: var(--pos-ungu-muda); }
+.bm-radio {
+  flex: none; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--border); background: var(--bg-card); box-sizing: border-box;
+}
+button.bm-opsi.selected .bm-radio { border-color: var(--pos-ungu); background: radial-gradient(circle, var(--pos-ungu) 0 4px, var(--bg-card) 5px); }
+.bm-opsi-ikon { flex: none; display: inline-flex; width: 22px; height: 22px; color: var(--pos-ungu); }
+.bm-opsi-ikon svg { width: 22px; height: 22px; }
+.bm-opsi-teks { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.bm-opsi-teks strong { font-size: 13.5px; }
+.bm-opsi-teks small { font-size: 12px; color: var(--text-dim); font-weight: 400; }
+.bm-form .bm-bank .bank-logo-badge { width: 30px; height: 30px; border-radius: 8px; font-size: 10px; }
+.bm-form .bm-bank .bank-logo-img { height: 20px; max-width: 64px; padding: 3px 6px; }
+
+/* Tombol submit */
+button.btn-primary.bm-submit {
+  display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-top: 14px;
+  background: var(--pos-ungu); border-color: var(--pos-ungu); color: #fff; font-weight: 700; border-radius: 10px;
+}
+button.btn-primary.bm-submit:hover:not(:disabled) { background: var(--pos-ungu-gelap); border-color: var(--pos-ungu-gelap); }
+:root[data-theme="dark"] button.btn-primary.bm-submit { color: #1e1b4b; }
+.bm-submit-ikon { display: inline-flex; width: 18px; height: 18px; }
+.bm-submit-ikon svg { width: 18px; height: 18px; }
+
+/* Kartu hasil */
+.bm-sukses { margin-top: 14px; padding: 12px; border-radius: 12px; background: var(--pos-ungu-muda); border: 1px solid var(--border); }
+.bm-sukses-atas { display: flex; align-items: center; gap: 12px; }
+.bm-sukses-atas strong { color: var(--success); font-size: 16px; }
+.bm-sukses-atas .subtitle { margin: 2px 0 0; }
+.bm-sukses-ikon { flex: none; width: 40px; height: 40px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: rgba(22, 163, 74, 0.15); color: var(--success); }
+.bm-sukses-ikon svg { width: 22px; height: 22px; }
+.bm-sukses-info { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 16px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
+.bm-sukses-kolom { display: flex; flex-direction: column; gap: 3px; min-width: 0; font-size: 13.5px; font-weight: 600; }
+.bm-sukses-kolom small { color: var(--text-dim); font-weight: 500; font-size: 12px; }
+.bm-sukses-kolom .bk-no-pill { align-self: flex-start; }
+.bm-head h2 { color: var(--text); font-weight: 800; }
