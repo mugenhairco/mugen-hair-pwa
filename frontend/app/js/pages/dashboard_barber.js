@@ -197,7 +197,7 @@ const PageDashboardBarber = (() => {
     let bulan = today.getMonth() + 1;
 
     root.innerHTML = "";
-    const header = MugenUI.el("div", { style: "display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;" });
+    const header = MugenUI.el("div", { style: "display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;margin-bottom:10px;" });
     const headerLeft = MugenUI.el("div", {});
     headerLeft.appendChild(MugenUI.pageTitle("Dashboard Barber", MugenIcons.dashboard));
     headerLeft.appendChild(MugenUI.el("div", { class: "db-subtitle" }, "Ringkasan performa dan pendapatan kamu"));
