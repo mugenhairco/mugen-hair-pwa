@@ -2400,11 +2400,23 @@ const PageBooking = (() => {
     senin: "Senin", selasa: "Selasa", rabu: "Rabu", kamis: "Kamis", jumat: "Jumat", sabtu: "Sabtu", minggu: "Minggu",
   };
 
+  // "2027-01-01" -> "01 Jan 2027" (restyle Operating Hours)
+  function tanggalLiburPanjang(iso) {
+    if (!iso) return "-";
+    const [y, m, d] = iso.split("-");
+    const bln = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+    return `${d} ${bln[Number(m) - 1]} ${y}`;
+  }
+
   async function renderOperatingHours(body) {
-    const card = MugenUI.el("div", { class: "card" });
+    // RESTYLE Operating Hours (PERMINTAAN Owner, tampilan saja).
+    const kepalaKartu = (ikon, judul, sub) => MugenUI.el("div", { class: "oh-head" }, [
+      MugenUI.el("span", { class: "bm-head-ikon", html: ikon }),
+      MugenUI.el("div", {}, [MugenUI.el("h2", {}, judul), MugenUI.el("div", { class: "subtitle" }, sub)]),
+    ]);
+    const card = MugenUI.el("div", { class: "card oh-card" });
     body.appendChild(card);
-    card.appendChild(MugenUI.el("h2", {}, "Jam Operasional"));
-    card.appendChild(MugenUI.el("div", { class: "subtitle" }, "Semua slot booking mengikuti jam & hari ini."));
+    card.appendChild(kepalaKartu(MugenIcons.clock, "Jam Operasional", "Atur jam buka, jam tutup, dan hari operasional toko untuk sistem booking. Semua slot booking mengikuti jam & hari ini."));
 
     let s;
     try { s = await MugenApi.get("/api/booking/pengaturan"); } catch (e) { card.appendChild(MugenUI.el("div", {}, e.message)); return; }
@@ -2413,24 +2425,28 @@ const PageBooking = (() => {
     const inTutup = MugenUI.el("input", { type: "time", value: s.jam_tutup });
     const hariAktif = new Set(s.hari_operasional || Object.keys(HARI_OPERASIONAL_LABEL));
     const hariChecks = {};
-    const hariBox = MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;flex:none;gap:14px;" });
+    const hariBox = MugenUI.el("div", { class: "oh-hari" });
     for (const [key, label] of Object.entries(HARI_OPERASIONAL_LABEL)) {
       const cb = MugenUI.el("input", { type: "checkbox" });
       cb.checked = hariAktif.has(key);
       hariChecks[key] = cb;
-      hariBox.appendChild(MugenUI.el("label", { style: "display:flex;align-items:center;gap:6px;width:auto;" }, [cb, label]));
+      const chip = MugenUI.el("label", { class: "oh-hari-chip" + (cb.checked ? " aktif" : "") }, [cb, label]);
+      cb.addEventListener("change", () => chip.classList.toggle("aktif", cb.checked));
+      hariBox.appendChild(chip);
     }
-    const btnSimpan = MugenUI.el("button", { class: "btn-primary" }, "Simpan");
+    const btnSimpan = MugenUI.el("button", { class: "btn-primary oh-btn", type: "button" }, [
+      MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.simpan }), "Simpan",
+    ]);
     const errorBox = MugenUI.el("div", { class: "login-error" });
 
-    card.appendChild(MugenUI.el("label", {}, "Jam Buka"));
-    card.appendChild(inBuka);
-    card.appendChild(MugenUI.el("label", {}, "Jam Tutup"));
-    card.appendChild(inTutup);
-    card.appendChild(MugenUI.el("label", {}, "Hari Operasional"));
-    card.appendChild(hariBox);
+    card.appendChild(MugenUI.el("div", { class: "oh-baris" }, [
+      MugenUI.el("div", { class: "oh-jam" }, [MugenUI.el("label", { class: "bm-label" }, "Jam Buka"), MugenUI.selectIcon(MugenIcons.clock, inBuka)]),
+      MugenUI.el("div", { class: "oh-jam" }, [MugenUI.el("label", { class: "bm-label" }, "Jam Tutup"), MugenUI.selectIcon(MugenIcons.clock, inTutup)]),
+      MugenUI.el("div", { class: "oh-sekat" }),
+      MugenUI.el("div", { class: "oh-hari-kol" }, [MugenUI.el("label", { class: "bm-label" }, "Hari Operasional"), hariBox]),
+      MugenUI.el("div", { class: "oh-simpan" }, btnSimpan),
+    ]));
     card.appendChild(errorBox);
-    card.appendChild(MugenUI.el("div", { style: "margin-top:12px;" }, btnSimpan));
 
     btnSimpan.addEventListener("click", async () => {
       errorBox.textContent = "";
@@ -2447,27 +2463,29 @@ const PageBooking = (() => {
     });
 
     // --- Hari Libur Toko (kalender libur seluruh toko, semua barber sekaligus) ---
-    const liburFormCard = MugenUI.el("div", { class: "card" });
-    const liburListCard = MugenUI.el("div", { class: "card" });
-    body.appendChild(liburFormCard);
-    body.appendChild(liburListCard);
+    const liburFormCard = MugenUI.el("div", { class: "card oh-card" });
+    const liburListCard = MugenUI.el("div", { class: "card oh-card" });
+    body.appendChild(MugenUI.el("div", { class: "oh-grid" }, [liburFormCard, liburListCard]));
 
-    liburFormCard.appendChild(MugenUI.el("h2", {}, "Hari Libur Toko"));
-    liburFormCard.appendChild(MugenUI.el("div", { class: "subtitle" },
-      "Berbeda dengan Barber Holiday (per-barber): tanggal di sini menutup SELURUH barber sekaligus, mis. hari libur nasional."));
+    liburFormCard.appendChild(kepalaKartu(MugenIcons.calendarTambah, "Hari Libur Toko",
+      "Tambahkan tanggal libur toko, misalnya hari besar atau libur khusus. Berlaku untuk SELURUH barber sekaligus (beda dengan Barber Holiday)."));
     const inLiburTanggal = MugenUI.el("input", { type: "date", value: isoHariIniWib() });
     const inLiburKeterangan = MugenUI.el("input", { type: "text", placeholder: "mis. Libur Lebaran, Tahun Baru" });
-    const btnTambahLibur = MugenUI.el("button", { class: "btn-primary" }, "Tambah Libur Toko");
+    const btnTambahLibur = MugenUI.el("button", { class: "btn-primary oh-btn oh-btn--penuh", type: "button" }, [
+      MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.plus }), "Tambah Libur Toko",
+    ]);
     const liburError = MugenUI.el("div", { class: "login-error" });
 
-    liburFormCard.appendChild(MugenUI.el("label", {}, "Tanggal"));
-    liburFormCard.appendChild(inLiburTanggal);
-    liburFormCard.appendChild(MugenUI.el("label", {}, "Keterangan (opsional)"));
+    liburFormCard.appendChild(MugenUI.el("label", { class: "bm-label" }, "Tanggal Libur"));
+    liburFormCard.appendChild(MugenUI.selectIcon(MugenIcons.calendar, inLiburTanggal));
+    liburFormCard.appendChild(MugenUI.el("label", { class: "bm-label" }, [
+      "Keterangan ", MugenUI.el("span", { class: "bm-ket" }, "(opsional)"),
+    ]));
     liburFormCard.appendChild(inLiburKeterangan);
     liburFormCard.appendChild(liburError);
-    liburFormCard.appendChild(MugenUI.el("div", { style: "margin-top:12px;" }, btnTambahLibur));
+    liburFormCard.appendChild(MugenUI.el("div", { style: "margin-top:14px;" }, btnTambahLibur));
 
-    liburListCard.appendChild(MugenUI.el("h2", {}, "Daftar Libur Toko"));
+    liburListCard.appendChild(kepalaKartu(MugenIcons.calendarTambah, "Daftar Libur Toko", "Daftar tanggal libur toko yang telah ditambahkan."));
     const liburListBody = MugenUI.el("div");
     liburListCard.appendChild(liburListBody);
 
@@ -2486,11 +2504,18 @@ const PageBooking = (() => {
           const data = await MugenApi.get("/api/booking/toko-libur", { useCache: true });
           const tabel = MugenUI.buildTable(
             [
-              { key: "tanggal", label: "Tanggal", format: MugenUI.formatTanggal },
+              {
+                key: "tanggal", label: "Tanggal",
+                format: (v) => MugenUI.el("span", { class: "oh-tgl" }, [
+                  MugenUI.el("span", { class: "oh-tgl-ikon", html: MugenIcons.calendar }), tanggalLiburPanjang(v),
+                ]),
+              },
               { key: "keterangan", label: "Keterangan", format: (v) => v || "-" },
               {
                 key: "aksi", label: "Aksi", format: (_, r) => {
-                  const btn = MugenUI.el("button", { class: "btn-danger" }, "Hapus");
+                  const btn = MugenUI.el("button", { class: "btn-danger oh-hapus", type: "button" }, [
+                    MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.tempatSampah }), "Hapus",
+                  ]);
                   btn.addEventListener("click", async () => {
                     if (!(await MugenUI.confirmModal({ message: `Hapus libur toko ${r.tanggal}?`, danger: true }))) return;
                     try {
@@ -2506,6 +2531,7 @@ const PageBooking = (() => {
             Array.isArray(data) ? data : [],
             { emptyText: "Belum ada libur toko yang dijadwalkan." },
           );
+          tabel.classList.add("bk-tabel");
           return data.__offline
             ? MugenUI.el("div", {}, [MugenUI.offlineBanner(data.__cachedAt), tabel])
             : tabel;
@@ -2572,19 +2598,28 @@ const PageBooking = (() => {
     const header = MugenUI.el("div", {
       class: "bh-card-header", role: "button", tabindex: "0", "aria-expanded": "false",
     });
-    const ringkasanEl = MugenUI.el("div", { class: "bh-card-ringkasan" }, _ringkasanLiburBarber(hariPilihan));
+    // RESTYLE (PERMINTAAN Owner, tampilan saja): nama | pil ringkasan ungu | chevron.
+    const ringkasanEl = MugenUI.el("span", { class: "bh-pil" }, _ringkasanLiburBarber(hariPilihan));
+    const setRingkasan = () => {
+      ringkasanEl.textContent = _ringkasanLiburBarber(hariPilihan);
+      ringkasanEl.classList.toggle("bh-pil--kosong", !hariPilihan.size);
+    };
+    ringkasanEl.classList.toggle("bh-pil--kosong", !hariPilihan.size);
     header.appendChild(MugenUI.el("div", { class: "bh-card-headtext" }, [
-      MugenUI.el("div", { class: "bh-card-nama" }, b.nama),
+      MugenUI.el("span", { class: "bh-card-nama" }, b.nama),
+      MugenUI.el("span", { class: "bh-sekat-v" }),
       ringkasanEl,
     ]));
-    header.appendChild(MugenUI.el("div", { class: "bh-card-chevron" }, "⌄"));
+    header.appendChild(MugenUI.el("div", { class: "bh-card-chevron", html: MugenIcons.chevronBawah }));
     card.appendChild(header);
 
     const bodyWrap = MugenUI.el("div", { class: "bh-card-body" });
     const chipGrid = MugenUI.el("div", { class: "bh-chip-grid" });
     const errorBox = MugenUI.el("div", { class: "login-error" });
-    const btnSimpan = MugenUI.el("button", { class: "btn-primary bh-save-btn" }, "Simpan");
-    btnSimpan.style.display = "none";
+    const btnSimpan = MugenUI.el("button", { class: "btn-primary bh-save-btn", type: "button" }, [
+      MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.simpan }), "Simpan",
+    ]);
+    btnSimpan.disabled = true; // aktif hanya kalau ada perubahan
 
     function adaPerubahan() {
       if (hariPilihan.size !== hariTersimpan.size) return true;
@@ -2592,23 +2627,26 @@ const PageBooking = (() => {
       return false;
     }
     function perbaruiTombolSimpan() {
-      btnSimpan.style.display = adaPerubahan() ? "" : "none";
+      btnSimpan.disabled = !adaPerubahan();
     }
 
     for (const h of HARI_LIBUR_MINGGUAN) {
       const chip = MugenUI.el("button", {
         type: "button", class: "bh-chip" + (hariPilihan.has(h.value) ? " bh-chip--active" : ""),
-      }, h.pendek);
+      }, [MugenUI.el("span", { class: "bh-cek" }), h.pendek]);
       chip.addEventListener("click", () => {
         if (hariPilihan.has(h.value)) hariPilihan.delete(h.value); else hariPilihan.add(h.value);
         chip.classList.toggle("bh-chip--active", hariPilihan.has(h.value));
-        ringkasanEl.textContent = _ringkasanLiburBarber(hariPilihan);
+        setRingkasan();
         perbaruiTombolSimpan();
       });
       chipGrid.appendChild(chip);
     }
-    bodyWrap.appendChild(chipGrid);
-    bodyWrap.appendChild(MugenUI.el("div", { class: "bh-card-actions" }, [errorBox, btnSimpan]));
+    bodyWrap.appendChild(MugenUI.el("div", { class: "bh-body-isi" }, [
+      MugenUI.el("div", { class: "bm-label bh-label" }, "Pilih Hari Libur Mingguan"),
+      MugenUI.el("div", { class: "bh-baris" }, [chipGrid, MugenUI.el("span", { class: "bh-sekat-v bh-sekat-baris" }), btnSimpan]),
+      errorBox,
+    ]));
     card.appendChild(bodyWrap);
 
     function bukaTutup() {
@@ -2636,57 +2674,86 @@ const PageBooking = (() => {
   }
 
   async function renderBarberHoliday(body, barbers) {
-    body.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-bottom:14px;" },
-      "Pilih hari yang rutin libur untuk tiap barber -- otomatis berlaku setiap minggu, barber tidak bisa dibooking pada hari itu. " +
-      "Kalau barber ternyata Check In di hari libur rutinnya sendiri (shift tukar dadakan), hari itu otomatis dianggap tidak libur lagi."));
+    // RESTYLE (PERMINTAAN Owner, tampilan saja): satu kartu besar berisi header
+    // + daftar kartu barber (accordion).
+    const wrap = MugenUI.el("div", { class: "card bh-wrap" });
+    body.appendChild(wrap);
+    wrap.appendChild(MugenUI.el("div", { class: "oh-head bh-head" }, [
+      MugenUI.el("span", { class: "bm-head-ikon", html: MugenIcons.gunting }),
+      MugenUI.el("div", {}, [
+        MugenUI.el("h2", {}, "Barber Holiday"),
+        MugenUI.el("div", { class: "subtitle" },
+          "Atur hari libur rutin mingguan untuk setiap barber. Hari libur akan berlaku otomatis setiap minggu, barber tidak bisa dibooking pada hari itu. " +
+          "Kalau barber ternyata Check In di hari libur rutinnya sendiri (shift tukar dadakan), hari itu otomatis dianggap tidak libur lagi."),
+      ]),
+    ]));
 
     if (!barbers.length) {
-      body.appendChild(MugenUI.emptyState("Belum ada barber."));
+      wrap.appendChild(MugenUI.emptyState("Belum ada barber."));
       return;
     }
 
     const list = MugenUI.el("div", { class: "bh-list" });
     for (const b of barbers) list.appendChild(_buatKartuBarberHoliday(b));
-    body.appendChild(list);
+    wrap.appendChild(list);
   }
 
   // ================= TAB: CLOSED SLOT =================
   async function renderClosedSlot(body, barbers) {
-    const formCard = MugenUI.el("div", { class: "card" });
-    const listCard = MugenUI.el("div", { class: "card" });
-    body.appendChild(formCard);
-    body.appendChild(listCard);
+    // RESTYLE Closed Slot (PERMINTAAN Owner, tampilan saja): kartu besar berisi
+    // header + dua kartu (form & daftar) berdampingan.
+    const kepala = (ikon, judul, sub, extra) => MugenUI.el("div", { class: "oh-head" }, [
+      MugenUI.el("span", { class: "bm-head-ikon", html: ikon }),
+      MugenUI.el("div", { style: "flex:1;min-width:0;" }, [MugenUI.el("h2", {}, judul), MugenUI.el("div", { class: "subtitle" }, sub)]),
+      ...(extra ? [extra] : []),
+    ]);
+    const formCard = MugenUI.el("div", { class: "card oh-card" });
+    const listCard = MugenUI.el("div", { class: "card oh-card" });
+    const csWrap = MugenUI.el("div", { class: "card bh-wrap" });
+    body.appendChild(csWrap);
+    csWrap.appendChild(MugenUI.el("div", { class: "oh-head bh-head" }, [
+      MugenUI.el("span", { class: "bm-head-ikon", html: MugenIcons.larang }),
+      MugenUI.el("div", {}, [
+        MugenUI.el("h2", {}, "Closed Slot"),
+        MugenUI.el("div", { class: "subtitle" },
+          "Tutup sementara slot waktu tertentu agar tidak bisa dibooking oleh customer -- untuk meeting, training, reservasi offline, istirahat, atau keperluan lain, walau barber sedang masuk kerja."),
+      ]),
+    ]));
+    csWrap.appendChild(MugenUI.el("div", { class: "oh-grid cs-grid" }, [formCard, listCard]));
 
-    formCard.appendChild(MugenUI.el("h2", {}, "Tutup Slot"));
-    formCard.appendChild(MugenUI.el("div", { class: "subtitle" },
-      "Untuk meeting, training, reservasi offline, istirahat, atau keperluan pribadi lain -- jam ini tidak bisa dibooking walau barber sedang masuk kerja."));
+    formCard.appendChild(kepala(MugenIcons.calendarTambah, "Tambah Closed Slot", "Tutup slot booking pada tanggal dan waktu tertentu."));
     const selBarber = MugenUI.el("select");
     for (const b of barbers) selBarber.appendChild(MugenUI.el("option", { value: String(b.id) }, b.nama));
     const inputTanggal = MugenUI.el("input", { type: "date", value: isoHariIniWib() });
     const inputJamMulai = MugenUI.el("input", { type: "time" });
     const inputJamSelesai = MugenUI.el("input", { type: "time" });
     const inputKeterangan = MugenUI.el("input", { type: "text", placeholder: "mis. Meeting, Training, Istirahat" });
-    const btnSimpan = MugenUI.el("button", { class: "btn-primary" }, "Tutup Slot");
+    inputKeterangan.placeholder = "Contoh: Maintenance, Meeting, dll.";
+    const btnSimpan = MugenUI.el("button", { class: "btn-primary oh-btn oh-btn--penuh", type: "button" }, [
+      MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.plus }), "Tambah Closed Slot",
+    ]);
     const errorBox = MugenUI.el("div", { class: "login-error" });
+    const lblCs = (t, ket) => MugenUI.el("label", { class: "bm-label" }, ket ? [t + " ", MugenUI.el("span", { class: "bm-ket" }, ket)] : t);
 
-    formCard.appendChild(MugenUI.el("label", {}, "Barber"));
+    formCard.appendChild(lblCs("Tanggal"));
+    formCard.appendChild(MugenUI.selectIcon(MugenIcons.calendar, inputTanggal));
+    formCard.appendChild(lblCs("Barber"));
     formCard.appendChild(MugenUI.selectIcon(MugenIcons.karyawan, selBarber));
-    formCard.appendChild(MugenUI.el("label", {}, "Tanggal"));
-    formCard.appendChild(inputTanggal);
-    formCard.appendChild(MugenUI.el("label", {}, "Jam Mulai"));
-    formCard.appendChild(inputJamMulai);
-    formCard.appendChild(MugenUI.el("label", {}, "Jam Selesai"));
-    formCard.appendChild(inputJamSelesai);
-    formCard.appendChild(MugenUI.el("label", {}, "Keterangan (opsional)"));
+    formCard.appendChild(lblCs("Waktu"));
+    formCard.appendChild(MugenUI.el("div", { class: "cs-waktu" }, [
+      MugenUI.selectIcon(MugenIcons.clock, inputJamMulai),
+      MugenUI.el("span", { class: "cs-sampai" }, "sampai"),
+      MugenUI.selectIcon(MugenIcons.clock, inputJamSelesai),
+    ]));
+    formCard.appendChild(lblCs("Keterangan", "(opsional)"));
     formCard.appendChild(inputKeterangan);
     formCard.appendChild(errorBox);
-    formCard.appendChild(MugenUI.el("div", { style: "margin-top:12px;" }, btnSimpan));
+    formCard.appendChild(MugenUI.el("div", { style: "margin-top:14px;" }, btnSimpan));
 
-    const listHeaderRow = MugenUI.el("div", { style: "display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;" });
-    listHeaderRow.appendChild(MugenUI.el("h2", { style: "margin:0;" }, "Daftar Slot Ditutup Bulan Ini"));
-    const btnHapusSemua = MugenUI.el("button", { class: "btn-danger" }, "Hapus Semua");
-    listHeaderRow.appendChild(btnHapusSemua);
-    listCard.appendChild(listHeaderRow);
+    const btnHapusSemua = MugenUI.el("button", { class: "btn-danger oh-hapus", type: "button" }, [
+      MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.tempatSampah }), "Hapus Semua",
+    ]);
+    listCard.appendChild(kepala(MugenIcons.calendarTambah, "Daftar Closed Slot", "Daftar slot waktu yang telah ditutup bulan ini.", btnHapusSemua));
     const listBody = MugenUI.el("div");
     listCard.appendChild(listBody);
     btnHapusSemua.style.display = "none";
@@ -2704,13 +2771,24 @@ const PageBooking = (() => {
           btnHapusSemua.style.display = Array.isArray(data) && data.length ? "" : "none";
           const tabel = MugenUI.buildTable(
             [
-              { key: "tanggal", label: "Tanggal", format: MugenUI.formatTanggal },
-              { key: "nama_barber", label: "Barber" },
-              { key: "jam_mulai", label: "Jam", format: (_, r) => `${r.jam_mulai}-${r.jam_selesai}` },
+              {
+                key: "tanggal", label: "Tanggal",
+                format: (v) => MugenUI.el("span", { class: "oh-tgl" }, [MugenUI.el("span", { class: "oh-tgl-ikon", html: MugenIcons.calendar }), tanggalLiburPanjang(v)]),
+              },
+              {
+                key: "nama_barber", label: "Barber",
+                format: (v) => MugenUI.el("span", { class: "oh-tgl" }, [MugenUI.el("span", { class: "oh-tgl-ikon", html: MugenIcons.karyawan }), v || "-"]),
+              },
+              {
+                key: "jam_mulai", label: "Waktu",
+                format: (_, r) => MugenUI.el("span", { class: "oh-tgl" }, [MugenUI.el("span", { class: "oh-tgl-ikon", html: MugenIcons.clock }), `${r.jam_mulai} – ${r.jam_selesai}`]),
+              },
               { key: "keterangan", label: "Keterangan", format: (v) => v || "-" },
               {
                 key: "aksi", label: "Aksi", format: (_, r) => {
-                  const btn = MugenUI.el("button", { class: "btn-danger" }, "Hapus");
+                  const btn = MugenUI.el("button", { class: "btn-danger oh-hapus", type: "button" }, [
+                    MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.tempatSampah }), "Hapus",
+                  ]);
                   btn.addEventListener("click", async () => {
                     if (!(await MugenUI.confirmModal({ message: `Hapus tutup slot ${r.tanggal} ${r.jam_mulai}-${r.jam_selesai}?`, danger: true }))) return;
                     try {
@@ -2726,6 +2804,7 @@ const PageBooking = (() => {
             Array.isArray(data) ? data : [],
             { emptyText: "Belum ada slot yang ditutup bulan ini." },
           );
+          tabel.classList.add("bk-tabel");
           return data.__offline
             ? MugenUI.el("div", {}, [MugenUI.offlineBanner(data.__cachedAt), tabel])
             : tabel;
