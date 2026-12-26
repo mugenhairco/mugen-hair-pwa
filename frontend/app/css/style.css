@@ -5788,3 +5788,155 @@ button.pos-draft-item.selected { border-color: var(--pos-ungu); }
 /* Daftar service di wizard "Lanjutkan Transaksi" (tab Draft): checklist yang
    sama dengan tab Kasir, tinggi dibatasi dan scroll di dalam kotaknya. */
 .pos-svc-list--draft { max-height: 240px; overflow-y: auto; border: 1px solid var(--border); border-radius: 12px; padding: 2px 6px; }
+
+/* ---- Layar Pembayaran (REDESAIN, PERMINTAAN Owner, foto referensi): panah
+   kembali + judul, kotak total ungu, kartu pilihan metode, ringkasan, tombol
+   "Buat Pembayaran". Dipakai tab Kasir DAN pembayaran draft. ---- */
+.pos-pay-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.pos-pay-head h2 { margin: 0; font-size: 20px; font-weight: 800; color: var(--text); }
+.pos-pay-box { margin-bottom: 8px; }
+.pos-total-banner {
+  display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px;
+  background: linear-gradient(90deg, var(--pos-ungu-muda), color-mix(in srgb, var(--pos-ungu-muda) 40%, transparent));
+}
+.pos-total-banner-ikon {
+  width: 42px; height: 42px; flex-shrink: 0; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center;
+  background: color-mix(in srgb, var(--pos-ungu) 16%, transparent); color: var(--pos-ungu);
+}
+.pos-total-banner-ikon svg { width: 22px; height: 22px; }
+.pos-total-banner-label { font-size: 14px; font-weight: 600; color: var(--text); }
+.pos-total-banner-nilai { font-size: 26px; font-weight: 800; color: var(--pos-ungu); line-height: 1.15; }
+.pos-metode-judul { font-size: 15px; font-weight: 800; color: var(--text); margin: 10px 0 6px; }
+.pos-metode-list { display: flex; flex-direction: column; gap: 6px; }
+button.pos-metode-kartu {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 0; padding: 7px 10px; text-align: left;
+  background: var(--bg-card); border: 1.5px solid var(--border); border-radius: 12px; box-shadow: none; color: var(--text);
+}
+button.pos-metode-kartu:hover:not(:disabled) { border-color: var(--border); }
+button.pos-metode-kartu.selected { border-color: var(--pos-ungu); background: var(--pos-ungu-muda); }
+.pos-metode-ikon {
+  width: 34px; height: 34px; flex-shrink: 0; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center;
+  background: var(--bg-input); color: var(--text);
+}
+button.pos-metode-kartu.selected .pos-metode-ikon { background: color-mix(in srgb, var(--pos-ungu) 14%, transparent); color: var(--pos-ungu); }
+.pos-metode-ikon svg { width: 20px; height: 20px; }
+.pos-metode-nama { flex: 1; font-size: 14.5px; font-weight: 700; }
+.pos-metode-radio { width: 22px; height: 22px; flex-shrink: 0; border-radius: 50%; border: 2px solid var(--text-dim); background: var(--bg-card); position: relative; }
+button.pos-metode-kartu.selected .pos-metode-radio { border-color: var(--pos-ungu); background: var(--pos-ungu); }
+button.pos-metode-kartu.selected .pos-metode-radio::after {
+  content: ""; position: absolute; inset: 5px; border-radius: 50%; background: #fff;
+}
+.pos-ringkasan-bayar { margin-bottom: 8px; }
+button.pos-btn-draft-buat { flex: 1; padding: 9px 14px; font-size: 14px; }
+
+/* ---- Layar lanjutan pembayaran (Tunai, QRIS Manual, Payment Gateway) --
+   REDESAIN foto referensi; kartu/kotak ungu memakai token --pos-ungu*. ---- */
+.pos-metode-banner { padding: 8px 12px; flex-wrap: wrap; row-gap: 6px; }
+.pos-metode-banner .pos-chip-metode { margin-left: auto; }
+.pos-metode-banner .pos-total-banner-label { white-space: nowrap; }
+.pos-metode-banner-teks { flex: 1 0 auto; }
+.pos-metode-banner-nama { font-size: 19px; white-space: nowrap; font-weight: 800; color: var(--pos-ungu); line-height: 1.2; }
+.pos-chip-metode {
+  display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; padding: 5px 10px; border-radius: 999px;
+  background: var(--bg-card); color: var(--pos-ungu); font-size: 12.5px; font-weight: 700; box-shadow: var(--shadow-card);
+}
+.pos-chip-metode .pos-btn-ikon svg { width: 15px; height: 15px; }
+.pos-ring-judul--garis { margin: 10px 0 4px; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
+.pos-kartu-judul { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.pos-kartu-judul-ikon {
+  width: 36px; height: 36px; flex-shrink: 0; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center;
+  background: var(--pos-ungu-muda); color: var(--pos-ungu);
+}
+.pos-kartu-judul-ikon svg { width: 20px; height: 20px; }
+.pos-kartu-judul-teks { font-size: 15.5px; font-weight: 800; color: var(--text); }
+.pos-kartu-judul-sub { font-size: 12.5px; color: var(--text-dim); }
+.pos-aksi-kolom { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+button.pos-btn-penuh { width: 100%; padding: 10px 14px; font-size: 14.5px; }
+button.pos-btn-netral {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: 1; min-height: 0; padding: 9px 10px;
+  border-radius: 12px; background: var(--bg-card); border: 1px solid var(--border); color: var(--text); font-size: 13px; font-weight: 700; box-shadow: none;
+}
+.pos-aksi-ganda { display: flex; gap: 8px; margin-top: 10px; }
+.pos-aksi-ganda button { white-space: nowrap; font-size: 12.5px; padding: 9px 6px; }
+.pos-aksi-ganda button.pos-btn-hapus { flex: 1; border-radius: 12px; }
+.pos-aksi-ganda .pos-btn-ikon svg { width: 14px; height: 14px; }
+button.pos-btn-hapus:disabled { opacity: 0.55; cursor: not-allowed; }
+
+/* Tunai */
+.pos-uang-label { font-size: 14px; font-weight: 700; margin: 6px 0 4px; color: var(--text); }
+.pos-uang-wrap { position: relative; }
+input.pos-uang-input { border-radius: 12px; padding: 10px 40px 10px 14px; font-size: 20px; font-weight: 800; }
+button.pos-uang-hapus {
+  position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 26px; height: 26px; min-height: 0; padding: 0;
+  border: none; background: none; box-shadow: none; color: var(--text-dim); display: inline-flex; align-items: center; justify-content: center;
+}
+button.pos-uang-hapus svg { width: 20px; height: 20px; }
+.pos-uang-chip-baris { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 8px 0; }
+button.pos-uang-chip {
+  min-height: 0; padding: 8px 2px; border-radius: 12px; font-size: 12.5px; font-weight: 700; box-shadow: none;
+  background: var(--bg-card); border: 1.5px solid var(--border); color: var(--text); white-space: nowrap;
+}
+button.pos-uang-chip.selected { border-color: var(--pos-ungu); color: var(--pos-ungu); background: var(--pos-ungu-muda); }
+.pos-kembalian {
+  display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 12px; background: var(--pos-ungu-muda);
+}
+.pos-kembalian-ikon { display: inline-flex; color: var(--pos-ungu); }
+.pos-kembalian-ikon svg { width: 24px; height: 24px; }
+.pos-kembalian-label { flex: 1; font-size: 15px; font-weight: 800; color: var(--text); }
+.pos-kembalian-nilai { font-size: 22px; font-weight: 800; color: var(--pos-ungu); }
+.pos-kembalian.kurang { background: rgba(220, 38, 38, 0.10); }
+.pos-kembalian.kurang .pos-kembalian-nilai, .pos-kembalian.kurang .pos-kembalian-ikon { color: var(--danger); }
+
+/* QRIS manual & kotak konfirmasi */
+.pos-qris-isi { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-bottom: 8px; }
+.pos-qris-isi .book-qris-wrap { max-width: 220px; }
+.pos-qris-merchant { font-size: 13px; font-weight: 700; color: var(--text); text-align: center; }
+.pos-konfirmasi-box {
+  display: flex; align-items: flex-start; gap: 10px; padding: 9px 12px; border-radius: 12px; background: var(--pos-ungu-muda); margin-top: 8px;
+}
+.pos-konfirmasi-ikon { display: inline-flex; color: var(--pos-ungu); flex-shrink: 0; margin-top: 1px; }
+.pos-konfirmasi-ikon svg { width: 24px; height: 24px; }
+.pos-konfirmasi-judul { font-size: 14.5px; font-weight: 800; color: var(--text); }
+.pos-konfirmasi-sub { font-size: 12.5px; color: var(--text-dim); line-height: 1.35; }
+
+/* Payment Gateway */
+.pos-qris-gateway { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.pos-qris-logo {
+  position: relative; padding: 2px 10px; font-size: 26px; font-weight: 900; letter-spacing: 1px; color: var(--text); line-height: 1.1;
+}
+.pos-qris-logo::before, .pos-qris-logo::after { content: ""; position: absolute; width: 8px; height: 8px; border: 2.5px solid var(--text); }
+.pos-qris-logo::before { top: 0; left: 0; border-right: none; border-bottom: none; }
+.pos-qris-logo::after { bottom: 0; right: 0; border-left: none; border-top: none; }
+.pos-qris-gateway-qr { background: #fff; padding: 6px; border-radius: 10px; border: 1px solid var(--border); }
+.pos-qris-gateway-qr img { display: block; width: 100%; max-width: 230px; height: auto; }
+.pos-aman-baris {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; padding: 8px 12px;
+  border-radius: 12px; background: var(--bg-input); font-size: 12.5px; color: var(--text-dim);
+}
+.pos-aman-baris b { color: var(--text); }
+.pos-aman-kanan { display: inline-flex; align-items: center; gap: 6px; }
+.pos-aman-kanan small { display: block; font-size: 11px; color: var(--text-dim); }
+.pos-aman-kanan b, .pos-aman-kiri { white-space: nowrap; }
+.pos-menunggu-box { align-items: center; }
+.pos-menunggu-teks { flex: 1; min-width: 0; }
+.pos-sisa-kotak { flex-shrink: 0; text-align: center; padding: 4px 12px; border-radius: 10px; background: var(--bg-card); box-shadow: var(--shadow-card); }
+.pos-sisa-label { font-size: 11px; color: var(--text-dim); }
+.pos-sisa-nilai { font-size: 20px; font-weight: 800; color: var(--pos-ungu); font-variant-numeric: tabular-nums; }
+
+/* Virtual Account */
+.pos-va-bank { display: flex; align-items: center; gap: 10px; }
+.pos-va-nomor-baris { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
+.pos-va-nomor-label { font-size: 12.5px; color: var(--text-dim); }
+.pos-va-nomor { font-size: 19px; font-weight: 800; letter-spacing: 0; color: var(--text); overflow-wrap: anywhere; }
+button.pos-btn-salin { flex-shrink: 0; }
+.pos-cara-box { margin-top: 10px; }
+.pos-cara-list { margin: 4px 0 0; padding-left: 0; list-style: none; counter-reset: langkah; font-size: 13px; color: var(--text); }
+.pos-cara-list li { counter-increment: langkah; position: relative; padding-left: 26px; margin: 3px 0; line-height: 1.35; }
+.pos-cara-list li::before {
+  content: counter(langkah); position: absolute; left: 0; top: 0; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--pos-ungu); color: #fff; font-size: 11px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center;
+}
+:root[data-theme="dark"] .pos-cara-list li::before { color: #1E1B4B; }
+
+/* ruang di bawah kartu terakhir supaya tombol tidak tertutup tombol Live Chat melayang */
+.pos-pay-box:last-child { margin-bottom: 72px; }
