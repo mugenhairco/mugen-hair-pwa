@@ -160,6 +160,14 @@ const MugenNav = (() => {
     { hash: "#/pengaturan", label: "Setting", roles: ["admin", "staff"], icon: MugenIcons.setting },
   ];
   const MENU_SEGERA = [];
+  // Pengelompokan sidebar (RESTYLE): label -> [bagian, urutan dalam bagian].
+  const JUDUL_BAGIAN = ["MENU UTAMA", "OPERASIONAL", "KEUANGAN", "INTEGRASI & AKUN"];
+  const BAGIAN_MENU = {
+    "Dashboard": [0, 0], "Point of Sale": [0, 1], "Booking": [0, 2], "Rekap": [0, 3], "Input Data": [0, 4],
+    "Karyawan": [1, 0], "Absensi": [1, 1], "Operasional Kru": [1, 2], "Produk": [1, 3],
+    "Keuangan": [2, 0],
+    "WhatsApp": [3, 0], "Billing": [3, 1], "Setting": [3, 2],
+  };
 
   // RESTRUKTURISASI TOTAL UI/UX Super Admin (PERMINTAAN Owner): 8 kelompok
   // sekarang jadi link NYATA di sidebar app-shell ini (menggantikan satu
@@ -300,7 +308,7 @@ const MugenNav = (() => {
     toggleChildren.push(
       MugenUI.el("span", { class: "nav-initial" }, _inisialLabel(item.label)),
       MugenUI.el("span", {}, item.label),
-      MugenUI.el("span", { class: "nav-group-chevron" }, "›"),
+      MugenUI.el("span", { class: "nav-group-chevron", html: MugenIcons.chevronBawah }),
     );
     const toggle = MugenUI.el("button", {
       type: "button", class: "nav-group-toggle", "data-tooltip": item.label, "aria-label": item.label,
@@ -395,8 +403,15 @@ const MugenNav = (() => {
     // dipakai halaman lain (Login/Register/dst, lihat brand.js::
     // applyToDom()) -- TIDAK disentuh, cuma elemen di SIDEBAR ini yang
     // dihapus.
+    // RESTYLE sidebar (PERMINTAAN Owner, tampilan saja): logo dalam kotak
+    // putih + "Rivoir / POS · Point of Sale", tombol collapse bulat di kanan.
+    const brandTeks = MugenUI.el("div", { class: "brand-teks" }, [
+      MugenUI.el("div", { class: "brand-judul" }, "Rivoir"),
+      MugenUI.el("div", { class: "brand-sub" }, "POS · Point of Sale"),
+    ]);
     const brandBox = MugenUI.el("div", { class: "brand" }, [
       MugenUI.el("img", { class: "brand-logo", style: "display:none;", alt: "Logo" }),
+      brandTeks,
     ]);
     sidebar.appendChild(brandBox);
     sidebar.appendChild(sidebarScroll);
@@ -427,9 +442,9 @@ const MugenNav = (() => {
         const peringatan = MugenUI.el("a", {
           href: "#/perpanjangan",
           class: "brand-peringatan-kadaluarsa",
-          style: "display:block;color:#ef4444;font-size:12px;font-weight:600;margin-top:2px;cursor:pointer;",
+          style: "display:block;color:#FCA5A5;font-size:12px;font-weight:600;margin-top:2px;cursor:pointer;",
         }, teks);
-        brandBox.appendChild(peringatan);
+        brandTeks.appendChild(peringatan);
       }
     }
 
@@ -440,13 +455,14 @@ const MugenNav = (() => {
     // berguna) -- dicek di bawah sebelum ditambahkan.
     if (user.role !== "superadmin" && user.role !== "sales") {
       const btnCollapse = MugenUI.el("button", {
-        type: "button", class: "sidebar-collapse-btn", title: "Collapse/Expand Menu",
-      }, "‹");
+        type: "button", class: "sidebar-collapse-btn", title: "Collapse/Expand Menu", "aria-label": "Collapse/Expand Menu",
+        html: MugenIcons.chevronKiri,
+      });
       btnCollapse.addEventListener("click", () => {
         const collapsed = sidebar.classList.toggle("collapsed");
         localStorage.setItem(COLLAPSE_KEY, collapsed ? "1" : "0");
       });
-      sidebarScroll.appendChild(btnCollapse);
+      brandBox.appendChild(btnCollapse);
     }
 
     // BUGFIX (laporan Owner: sidebar sempat menampilkan SEMUA menu --
@@ -474,9 +490,21 @@ const MugenNav = (() => {
         // atas -- satu-satunya halaman milik akun ini (Portal Sales).
         navEl.appendChild(_elLink("#/dashboard", "Portal Sales", activeHash, user, null));
       } else {
-        for (const item of MENU) {
+        // RESTYLE: menu dikelompokkan ke 4 bagian berjudul (MENU UTAMA /
+        // OPERASIONAL / KEUANGAN / INTEGRASI & AKUN). Isi, hak akses, dan
+        // tujuan tiap menu TIDAK berubah -- hanya urutan/pengelompokannya.
+        const urutan = MENU
+          .map((item, idx) => ({ item, idx, bag: BAGIAN_MENU[item.label] || [0, 99] }))
+          .sort((a, b) => (a.bag[0] - b.bag[0]) || (a.bag[1] - b.bag[1]) || (a.idx - b.idx));
+        let bagianTerakhir = null;
+        for (const { item, bag } of urutan) {
           const el = _bangunItemNav(item, user, activeHash);
-          if (el) navEl.appendChild(el);
+          if (!el) continue;
+          if (bag[0] !== bagianTerakhir) {
+            bagianTerakhir = bag[0];
+            navEl.appendChild(MugenUI.el("div", { class: "nav-bagian" + (navEl.children.length ? " nav-bagian--sekat" : "") }, JUDUL_BAGIAN[bag[0]] || ""));
+          }
+          navEl.appendChild(el);
         }
         for (const label of MENU_SEGERA) {
           navEl.appendChild(MugenUI.el("a", { href: "#", class: "disabled",

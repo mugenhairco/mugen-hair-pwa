@@ -259,7 +259,7 @@ const PageDashboardOwner = (() => {
         const W = 640, H = 250, padL = 96, padR = 12, padT = 18, padB = 30;
         const innerW = W - padL - padR, innerH = H - padT - padB;
         const rawMax = Math.max(...data.map((d) => d.nilai), 0);
-        const stepGp = niceRoundUpGp(rawMax / 6);
+        const stepGp = niceRoundUpGp(Math.max(rawMax / 6, 100000)); // minimal skala Rp 600.000 supaya data kosong tidak berlabel "Rp 1..Rp 6"
         const maxVal = stepGp * 6;
 
         const points = data.map((d, i) => ({

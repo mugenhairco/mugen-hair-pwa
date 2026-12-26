@@ -6679,3 +6679,63 @@ button.rfc-k-menu svg { width: 18px; height: 18px; }
 .dof-ringkasan h2.dof-kartu-judul { margin: 0 0 8px; font-size: 22px; font-weight: 800; color: var(--text); }
 .dof-grafik .gp-y-label { font-size: 13px; opacity: 0.8; }
 .dof-grafik .gp-axis-label { font-size: 13px; }
+
+/* ============================================================
+   SIDEBAR -- restyle ungu (PERMINTAAN Owner, tampilan saja).
+   Menimpa warna navy lama; struktur/mekanisme (overlay brand & user-box,
+   collapse, mobile drawer) TIDAK berubah.
+   ============================================================ */
+.sidebar { background: linear-gradient(180deg, #4C1D95 0%, #43178C 55%, #3B1280 100%); border-right: 0; }
+.sidebar .brand {
+  background: #4C1D95; border-bottom: 0; padding: 18px 16px 12px; justify-content: flex-start; gap: 10px; letter-spacing: 0;
+}
+.sidebar .brand-logo {
+  width: 44px; height: 44px; max-width: 44px; max-height: 44px; object-fit: contain; flex: none;
+  background: #fff; border-radius: 12px; padding: 5px; box-sizing: border-box;
+}
+.brand-teks { flex: 1; min-width: 0; line-height: 1.15; }
+.brand-judul { font-size: 22px; font-weight: 800; color: #fff; letter-spacing: -0.01em; }
+.brand-sub { font-size: 12px; font-weight: 500; color: #DDD0FF; margin-top: 1px; }
+.sidebar-collapse-btn {
+  flex: none; width: 30px; height: 30px; margin: 0; padding: 0; border-radius: 50%; align-self: center;
+  background: rgba(255, 255, 255, 0.2); color: #fff; box-shadow: none;
+}
+.sidebar-collapse-btn:hover { background: rgba(255, 255, 255, 0.32); color: #fff; }
+.sidebar-collapse-btn svg { width: 18px; height: 18px; }
+.sidebar.collapsed .brand { flex-direction: column; padding: 14px 0 10px; gap: 8px; }
+.sidebar.collapsed .brand-teks { display: none; }
+
+/* Judul bagian */
+.nav-bagian { margin: 14px 18px 4px; font-size: 12px; font-weight: 800; letter-spacing: 0.06em; color: #E4DBFF; }
+.nav-bagian--sekat { margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(255, 255, 255, 0.16); }
+.sidebar.collapsed .nav-bagian { font-size: 0; margin: 6px 14px; padding: 0; border-top: 1px solid rgba(255, 255, 255, 0.16); height: 0; }
+.sidebar.collapsed .nav-bagian:first-child { border-top: 0; margin: 0; }
+
+/* Item menu */
+.sidebar nav a, .nav-group-toggle, .nav-group-chevron { color: #EDE7FF; }
+.sidebar nav a, .nav-group-toggle { font-size: 15px; font-weight: 500; padding: 10px 14px; gap: 12px; border-radius: 12px; margin-top: 1px; margin-bottom: 1px; }
+.sidebar nav a:hover, .nav-group-toggle:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
+.sidebar nav a.active {
+  background: linear-gradient(90deg, #8B5CF6 0%, #7C3AED 100%); color: #fff; font-weight: 700; box-shadow: 0 4px 14px rgba(124, 58, 237, 0.45);
+}
+.sidebar .nav-icon { width: 24px; height: 24px; background: none; }
+.sidebar .nav-icon svg { width: 22px; height: 22px; }
+.sidebar .nav-badge { background: #8B5CF6; color: #fff; min-width: 24px; height: 24px; font-size: 13px; font-weight: 800; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.25); }
+.sidebar nav a.active .nav-badge { background: #fff; color: #6D28D9; box-shadow: none; }
+.nav-group.open > .nav-group-toggle { background: linear-gradient(90deg, #7C3AED 0%, #6D28D9 100%); color: #fff; font-weight: 700; }
+.nav-group-chevron { display: inline-flex; width: 20px; height: 20px; align-items: center; justify-content: center; }
+.nav-group-chevron svg { width: 20px; height: 20px; }
+.nav-group.open .nav-group-chevron { transform: rotate(180deg); color: #fff; }
+.nav-group.open .nav-submenu { max-height: 360px; }
+/* Submenu: titik bullet, item aktif berpil ungu */
+.sidebar nav .nav-submenu a { margin-left: 18px; padding: 8px 14px; font-size: 14px; opacity: 0.92; gap: 12px; }
+.sidebar nav .nav-submenu a::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: 0.9; }
+.sidebar nav .nav-submenu a.active { background: linear-gradient(90deg, #7C3AED 0%, #6D28D9 100%); box-shadow: none; opacity: 1; }
+.sidebar.collapsed nav .nav-submenu { display: none; }
+/* Footer pengguna */
+.sidebar .user-box { background: #3B1280; border-top: 1px solid rgba(255, 255, 255, 0.16); color: #EDE7FF; }
+.sidebar .btn-logout { color: #E4DBFF; }
+.sidebar .btn-logout:hover:not(:disabled) { background: rgba(255, 255, 255, 0.12); color: #FCA5A5; }
+.sidebar .brand { padding: 16px 12px 10px 14px; gap: 9px; }
+.brand-sub { white-space: nowrap; font-size: 11.5px; }
+.brand-judul { font-size: 21px; }
