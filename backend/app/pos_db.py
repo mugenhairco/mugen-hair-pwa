@@ -325,10 +325,32 @@ def _lengkapi(row: dict) -> dict:
     return row
 
 
+def sisa_detik_gateway(pos: dict, sekarang: datetime = None) -> int | None:
+    """Sisa detik sebelum transaksi Payment Gateway yang masih 'menunggu'
+    otomatis dibatalkan (batas GATEWAY_EXPIRE_MENIT, lihat
+    batalkan_pos_gateway_kedaluwarsa()) -- dipakai layar "Menunggu
+    Pembayaran" Kasir untuk hitung mundur "Sisa Waktu". Dihitung dengan jam
+    SERVER yang sama dengan pembatalan otomatis (bukan jam browser), None
+    kalau bukan transaksi gateway yang sedang menunggu."""
+    if pos.get("status") != "menunggu" or pos.get("metode_pembayaran") != "gateway":
+        return None
+    try:
+        dibuat = datetime.fromisoformat(str(pos.get("created_at")))
+    except (TypeError, ValueError):
+        return None
+    now = sekarang or (datetime.now(dibuat.tzinfo) if dibuat.tzinfo else datetime.now())
+    sisa = GATEWAY_EXPIRE_MENIT * 60 - (now - dibuat).total_seconds()
+    return max(0, int(sisa))
+
+
 def get_pos_transaksi(pos_id: int) -> dict | None:
     with get_conn() as conn:
         row = conn.execute("SELECT * FROM pos_transaksi WHERE id = ?", (pos_id,)).fetchone()
-        return _lengkapi(dict(row)) if row else None
+        if not row:
+            return None
+        pos = _lengkapi(dict(row))
+        pos["sisa_detik"] = sisa_detik_gateway(pos)
+        return pos
 
 
 def buat_transaksi(tenant_id: int, jasa_items: list = None, produk_items: list = None,
