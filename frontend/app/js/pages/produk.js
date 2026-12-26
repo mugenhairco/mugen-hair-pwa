@@ -28,6 +28,14 @@ const PageProduk = (() => {
     _cacheTerakhir[bagian] = { userId, url, data };
   }
 
+  // "2026-12-26" -> "26 Des 2026" (restyle Riwayat Mutasi)
+  function tanggalMutasiPendek(iso) {
+    if (!iso) return "-";
+    const [y, m, d] = iso.split("-");
+    const bln = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+    return `${d} ${bln[Number(m) - 1]} ${y}`;
+  }
+
   function todayIso() {
     // BUGFIX (audit): lihat catatan lengkap di MugenUI.isoHariIniWib().
     return MugenUI.isoHariIniWib();
@@ -62,7 +70,7 @@ const PageProduk = (() => {
   // sama dipakai rekap.js (duplikasi kecil per-modul, konsisten dengan
   // gaya codebase). `computeOptions` dipanggil ULANG tiap klik supaya
   // filter yang aktif SAAT diklik yang dipakai.
-  function tombolCetakPdf(computeOptions, { iconOnly = false } = {}) {
+  function tombolCetakPdf(computeOptions, { iconOnly = false, ikonTeks = false } = {}) {
     // Feature Gating "export_pdf": lihat catatan sama di pages/rekap.js.
     if (typeof MugenFeature !== "undefined" && !MugenFeature.has("export_pdf")) {
       return MugenFeature.upgradeBlock("Export PDF");
@@ -70,9 +78,11 @@ const PageProduk = (() => {
     // PERMINTAAN Owner ("tombol Cetak PDF ganti ikon juga", konsisten
     // dengan Rekap): ikon print polos (.aksi-btn/MugenIcons.print)
     // alih-alih tombol teks.
-    const btn = iconOnly
-      ? MugenUI.el("button", { type: "button", class: "aksi-btn", title: "Cetak PDF", "aria-label": "Cetak PDF", html: MugenIcons.print })
-      : MugenUI.el("button", {}, "Cetak PDF");
+    const btn = ikonTeks
+      ? MugenUI.el("button", { type: "button", class: "pr-cetak" }, [MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.print }), "Cetak PDF"])
+      : iconOnly
+        ? MugenUI.el("button", { type: "button", class: "aksi-btn", title: "Cetak PDF", "aria-label": "Cetak PDF", html: MugenIcons.print })
+        : MugenUI.el("button", {}, "Cetak PDF");
     btn.addEventListener("click", () => {
       const { generate, filename } = computeOptions();
       MugenPdfPreview.open({ generate, filename });
@@ -130,8 +140,24 @@ const PageProduk = (() => {
     let produkList = [];
 
     const produkPendingBanner = MugenUI.el("div", { style: "display:none;" });
-    const produkListCard = MugenUI.el("div", { class: "card" });
-    const riwayatCard = MugenUI.el("div", { class: "card" });
+    const produkListCard = MugenUI.el("div", { class: "card pr-kartu" });
+    const riwayatCard = MugenUI.el("div", { class: "card pr-kartu" });
+    const UKURAN_HALAMAN_PRODUK = 10;
+    // Kepala kartu bergaya baru (ikon + judul + subjudul + aksi opsional di kanan).
+    const kepalaPr = (judul, sub, aksiEl) => MugenUI.el("div", { class: "pr-kepala" }, [
+      MugenUI.el("span", { class: "bm-head-ikon", html: MugenIcons.produk }),
+      MugenUI.el("div", { class: "pr-kepala-teks" }, [MugenUI.el("h2", {}, judul), MugenUI.el("div", { class: "subtitle" }, sub)]),
+      ...(aksiEl ? [aksiEl] : []),
+    ]);
+    // Footer "Menampilkan X – Y dari N <satuan>" + tombol halaman.
+    const footerPr = (total, mulai, jumlahBaris, satuan, halaman, jumlahHalaman, onUbah) => {
+      const f = MugenUI.el("div", { class: "bk-footer" }, [
+        MugenUI.el("span", { class: "bk-footer-teks" }, `Menampilkan ${mulai + 1} – ${mulai + jumlahBaris} dari ${total} ${satuan}`),
+      ]);
+      if (jumlahHalaman > 1) f.appendChild(MugenUI.buatPaginasi({ halaman, jumlah: jumlahHalaman, onUbah }));
+      return f;
+    };
+    const ikonProduk = () => MugenUI.el("span", { class: "pr-ikon-chip", html: MugenIcons.produk });
     // Hak Akses: Tambah Produk (izin_produk_kelola) & aksi Mutasi (izin_
     // produk_mutasi) masing-masing punya saklar sendiri; daftar produk &
     // riwayat tetap tampil. PERMINTAAN Owner ("aksi per-baris jadi menu
@@ -238,23 +264,43 @@ const PageProduk = (() => {
     //    dengan bukaModalUbahProduk()/bukaModalMutasi() di bawah -- TIDAK
     //    ADA LAGI form besar yang selalu terbuka di atas halaman).
     // ---------------------------------------------------------------
-    function bukaModalTambahProduk() {
-      const inpNama = MugenUI.el("input", { type: "text", placeholder: "Nama produk" });
-      const inpModal = MugenUI.el("input", { type: "number", min: "0", placeholder: "—" });
-      const inpJual = MugenUI.el("input", { type: "number", min: "0", placeholder: "—" });
-      const err = MugenUI.el("div", { class: "login-error" });
-      const btnSimpan = MugenUI.el("button", { class: "btn-primary" }, "Simpan");
+    // RESTYLE modal Tambah/Ubah Produk (PERMINTAAN Owner, tampilan saja): kepala
+    // ikon + judul + subjudul, label bertanda *, kolom harga berikon label,
+    // tombol Batal + Simpan Produk.
+    function badanFormProduk({ judul, sub, inpNama, inpModal, inpJual, err, btnSimpan, tutup }) {
+      const lbl = (t) => MugenUI.el("label", { class: "bm-label" }, [t, MugenUI.el("span", { class: "bm-wajib" }, " *")]);
+      const btnBatal = MugenUI.el("button", { type: "button", class: "pr-btn-batal" }, "Batal");
+      btnBatal.addEventListener("click", () => tutup());
+      return [
+        MugenUI.el("div", { class: "pr-modal-kepala" }, [
+          MugenUI.el("span", { class: "bm-head-ikon", html: MugenIcons.produk }),
+          MugenUI.el("div", {}, [MugenUI.el("h3", {}, judul), MugenUI.el("div", { class: "subtitle" }, sub)]),
+        ]),
+        MugenUI.el("div", { class: "pr-sekat" }),
+        lbl("Nama Produk"), inpNama,
+        lbl("Harga Modal (Rp)"), MugenUI.selectIcon(MugenIcons.tag, inpModal),
+        lbl("Harga Jual (Rp)"), MugenUI.selectIcon(MugenIcons.tag, inpJual),
+        err,
+        MugenUI.el("div", { class: "pr-sekat" }),
+        MugenUI.el("div", { class: "pr-modal-aksi" }, [btnBatal, btnSimpan]),
+      ];
+    }
+    const tombolSimpanProduk = (teks) => MugenUI.el("button", { class: "btn-primary pr-btn-simpan", type: "button" }, [
+      MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.simpan }), teks,
+    ]);
 
-      const modal = MugenUI.infoModal({
-        title: "Tambah Produk",
-        body: [
-          MugenUI.el("label", {}, "Nama Produk"), inpNama,
-          MugenUI.el("label", {}, "Harga Modal (Rp)"), inpModal,
-          MugenUI.el("label", {}, "Harga Jual (Rp)"), inpJual,
-          err,
-          MugenUI.el("div", { style: "margin-top:12px;" }, btnSimpan),
-        ],
+    function bukaModalTambahProduk() {
+      const inpNama = MugenUI.el("input", { type: "text", placeholder: "Contoh: Pomade Matte" });
+      const inpModal = MugenUI.el("input", { type: "number", min: "0", placeholder: "0" });
+      const inpJual = MugenUI.el("input", { type: "number", min: "0", placeholder: "0" });
+      const err = MugenUI.el("div", { class: "login-error" });
+      const btnSimpan = tombolSimpanProduk("Simpan Produk");
+      let modal;
+      const modalBody = badanFormProduk({
+        judul: "Tambah Produk", sub: "Tambahkan produk baru ke daftar produk.",
+        inpNama, inpModal, inpJual, err, btnSimpan, tutup: () => modal.close(),
       });
+      modal = MugenUI.infoModal({ body: modalBody });
 
       btnSimpan.addEventListener("click", () => {
         err.textContent = "";
@@ -296,20 +342,18 @@ const PageProduk = (() => {
     // ---------------------------------------------------------------
     // 2. DAFTAR PRODUK
     // ---------------------------------------------------------------
-    const produkListHeader = MugenUI.el("div", { class: "card-header-row" }, [
-      MugenUI.el("h2", { style: "margin:0;" }, "Daftar Produk"),
-    ]);
+    let btnTambahProduk = null;
     if (bolehKelolaProduk) {
-      const btnTambahProduk = MugenUI.el("button", {
-        type: "button", class: "btn-primary", style: "display:inline-flex;align-items:center;gap:8px;",
+      btnTambahProduk = MugenUI.el("button", {
+        type: "button", class: "btn-primary oh-btn pr-tambah",
       }, [
-        MugenUI.el("span", { class: "btn-icon-inline", html: MugenIcons.plus }),
+        MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.plus }),
         "Tambah Produk",
       ]);
       btnTambahProduk.addEventListener("click", () => bukaModalTambahProduk());
-      produkListHeader.appendChild(btnTambahProduk);
     }
-    produkListCard.appendChild(produkListHeader);
+    produkListCard.appendChild(kepalaPr("Daftar Produk", "Kelola data produk, harga, dan stok persediaan.", btnTambahProduk));
+    produkListCard.appendChild(MugenUI.el("div", { class: "pr-sekat" }));
 
     // PERMINTAAN Owner ("pencarian untuk produk, tampilannya pakai ikon"):
     // cari NAMA produk, client-side saja (daftar produk sudah penuh di
@@ -317,11 +361,13 @@ const PageProduk = (() => {
     // kaca pembesar lewat MugenUI.selectIcon() (fungsinya generik, bukan
     // cuma untuk <select>, lihat catatan di style.css::.select-icon-wrap).
     let produkSearchQuery = "";
-    const inputCariProduk = MugenUI.el("input", { type: "text", placeholder: "Cari produk..." });
-    produkListCard.appendChild(MugenUI.el("div", { style: "max-width:320px;margin-bottom:14px;" },
+    let halamanProduk = 1;
+    const inputCariProduk = MugenUI.el("input", { type: "text", placeholder: "Cari nama produk..." });
+    produkListCard.appendChild(MugenUI.el("div", { class: "pr-cari" },
       [MugenUI.selectIcon(MugenIcons.search, inputCariProduk)]));
     inputCariProduk.addEventListener("input", () => {
       produkSearchQuery = inputCariProduk.value;
+      halamanProduk = 1;
       renderTabelProduk();
     });
 
@@ -331,10 +377,21 @@ const PageProduk = (() => {
 
     function kolomProduk() {
       return [
-        { key: "nama", label: "Nama Produk" },
-        { key: "harga_modal", label: "Harga Modal", format: MugenUI.formatRupiah },
-        { key: "harga_jual", label: "Harga Jual", format: MugenUI.formatRupiah },
-        { key: "stok", label: "Sisa Stok" },
+        {
+          key: "nama", label: "Nama Produk",
+          format: (v) => MugenUI.el("span", { class: "pr-nama" }, [ikonProduk(), MugenUI.el("span", { class: "bk-tebal" }, v)]),
+        },
+        { key: "harga_modal", label: "Harga Modal", format: (v) => MugenUI.el("span", { class: "bk-tebal" }, MugenUI.formatRupiah(v)) },
+        { key: "harga_jual", label: "Harga Jual", format: (v) => MugenUI.el("span", { class: "bk-tebal" }, MugenUI.formatRupiah(v)) },
+        {
+          // Pil stok: 0 merah, 1-5 kuning, >5 hijau (tampilan saja).
+          key: "stok", label: "Stok",
+          format: (v) => {
+            const n = Number(v);
+            const kelas = n <= 0 ? "bk-pil--merah" : n <= 5 ? "bk-pil--kuning" : "bk-pil--hijau";
+            return MugenUI.el("span", { class: "bk-pil pr-pil-stok " + kelas }, `${v} pcs`);
+          },
+        },
         {
           // PERMINTAAN Owner ("daftar produk banyak, aksi jadi titik
           // tiga saja -- klik langsung modal di tengah, tidak perlu
@@ -375,9 +432,19 @@ const PageProduk = (() => {
       produkTableBox.innerHTML = "";
       const q = produkSearchQuery.trim().toLowerCase();
       const rows = q ? produkList.filter((p) => p.nama.toLowerCase().includes(q)) : produkList;
-      produkTableBox.appendChild(MugenUI.buildTable(kolomProduk(), rows, {
+      const jumlahHalaman = Math.max(1, Math.ceil(rows.length / UKURAN_HALAMAN_PRODUK));
+      halamanProduk = Math.min(Math.max(1, halamanProduk), jumlahHalaman);
+      const mulai = (halamanProduk - 1) * UKURAN_HALAMAN_PRODUK;
+      const rowsHalaman = rows.slice(mulai, mulai + UKURAN_HALAMAN_PRODUK);
+      const tabel = MugenUI.buildTable(kolomProduk(), rowsHalaman, {
         emptyText: q ? "Tidak ada produk yang cocok." : "Belum ada produk.",
-      }));
+      });
+      tabel.classList.add("bk-tabel");
+      produkTableBox.appendChild(tabel);
+      if (rows.length) {
+        produkTableBox.appendChild(footerPr(rows.length, mulai, rowsHalaman.length, "produk", halamanProduk, jumlahHalaman,
+          (h) => { halamanProduk = h; renderTabelProduk(); }));
+      }
     }
 
     function renderDenganDataProduk(data) {
@@ -499,18 +566,13 @@ const PageProduk = (() => {
       const inpModal = MugenUI.el("input", { type: "number", min: "0", placeholder: "—", value: MugenUI.nilaiTampilAngka(produk.harga_modal) });
       const inpJual = MugenUI.el("input", { type: "number", min: "0", placeholder: "—", value: MugenUI.nilaiTampilAngka(produk.harga_jual) });
       const err = MugenUI.el("div", { class: "login-error" });
-      const btnSimpan = MugenUI.el("button", { class: "btn-primary" }, "Simpan Perubahan");
-
-      const modal = MugenUI.infoModal({
-        title: `Ubah Produk — ${produk.nama}`,
-        body: [
-          MugenUI.el("label", {}, "Nama Produk"), inpNama,
-          MugenUI.el("label", {}, "Harga Modal (Rp)"), inpModal,
-          MugenUI.el("label", {}, "Harga Jual (Rp)"), inpJual,
-          err,
-          MugenUI.el("div", { style: "margin-top:12px;" }, btnSimpan),
-        ],
+      const btnSimpan = tombolSimpanProduk("Simpan Perubahan");
+      let modal;
+      const modalBody = badanFormProduk({
+        judul: "Ubah Produk", sub: produk.nama,
+        inpNama, inpModal, inpJual, err, btnSimpan, tutup: () => modal.close(),
       });
+      modal = MugenUI.infoModal({ body: modalBody });
 
       btnSimpan.addEventListener("click", () => {
         err.textContent = "";
@@ -609,7 +671,10 @@ const PageProduk = (() => {
     // ---------------------------------------------------------------
     // 4. RIWAYAT MUTASI (dengan filter + koreksi/hapus)
     // ---------------------------------------------------------------
-    riwayatCard.appendChild(MugenUI.el("h2", {}, "Riwayat Mutasi"));
+    riwayatCard.appendChild(kepalaPr("Riwayat Mutasi", "Pantau restock, penjualan, dan pemakaian tester produk."));
+    riwayatCard.appendChild(MugenUI.el("div", { class: "pr-sekat" }));
+    let halamanRiwayat = 1;
+    let dataRiwayatTerakhir = null;
 
     const selProdukFilter = MugenUI.el("select");
     const selTipeFilter = MugenUI.el("select");
@@ -630,9 +695,9 @@ const PageProduk = (() => {
     // dengan tabel di bawah supaya isi PDF selalu identik dengan tabel.
     // PERMINTAAN Owner ("tombol Cetak PDF ganti ikon juga"): disisipkan
     // langsung di baris filter yang sama (bukan baris sendiri lagi).
-    riwayatCard.appendChild(MugenUI.el("div", { class: "row", style: "flex:none;margin-bottom:14px;align-items:center;" }, [
-      MugenUI.selectIcon(MugenIcons.produk, selProdukFilter), MugenUI.selectIcon(MugenIcons.filter, selTipeFilter),
+    riwayatCard.appendChild(MugenUI.el("div", { class: "row pr-filter", style: "flex:none;margin-bottom:14px;align-items:center;" }, [
       MugenUI.selectIcon(MugenIcons.calendar, selBulanFilter), MugenUI.selectIcon(MugenIcons.calendar, selTahunFilter),
+      MugenUI.selectIcon(MugenIcons.produk, selProdukFilter), MugenUI.selectIcon(MugenIcons.layers, selTipeFilter),
       tombolCetakPdf(() => {
         const qs = new URLSearchParams({ tahun: selTahunFilter.value, bulan: selBulanFilter.value });
         if (selProdukFilter.value) qs.set("produk_id", selProdukFilter.value);
@@ -644,7 +709,7 @@ const PageProduk = (() => {
           generate: () => MugenApi.fetchBlob(`/api/produk/mutasi/pdf?${qs}`),
           filename: MugenUI.namaFileAman(`Riwayat Mutasi Produk ${namaProduk} ${MugenUI.namaBulan(Number(selBulanFilter.value))} ${selTahunFilter.value}.pdf`),
         };
-      }, { iconOnly: true }),
+      }, { ikonTeks: true }),
     ]));
 
     const riwayatBody = MugenUI.el("div");
@@ -696,20 +761,38 @@ const PageProduk = (() => {
     function renderDenganDataRiwayat(data) {
       const wrap = MugenUI.el("div");
       if (data.__offline) wrap.appendChild(MugenUI.offlineBanner(data.__cachedAt));
+      dataRiwayatTerakhir = data;
       const rows = Array.isArray(data) ? data : [];
-      wrap.appendChild(MugenUI.buildTable(
+      const jumlahHalaman = Math.max(1, Math.ceil(rows.length / UKURAN_HALAMAN_PRODUK));
+      halamanRiwayat = Math.min(Math.max(1, halamanRiwayat), jumlahHalaman);
+      const mulaiRw = (halamanRiwayat - 1) * UKURAN_HALAMAN_PRODUK;
+      const rowsHalamanRw = rows.slice(mulaiRw, mulaiRw + UKURAN_HALAMAN_PRODUK);
+      const tabelRw = MugenUI.buildTable(
           [
-            { key: "tanggal", label: "Tanggal", format: MugenUI.formatTanggal },
-            { key: "nama_produk", label: "Produk" },
+            {
+              key: "tanggal", label: "Tanggal",
+              format: (v) => MugenUI.el("span", { class: "oh-tgl" }, [MugenUI.el("span", { class: "oh-tgl-ikon", html: MugenIcons.calendar }), tanggalMutasiPendek(v)]),
+            },
+            {
+              key: "nama_produk", label: "Produk",
+              format: (v) => MugenUI.el("span", { class: "pr-nama" }, [ikonProduk(), MugenUI.el("span", { class: "bk-tebal" }, v)]),
+            },
             {
               key: "tipe", label: "Tipe",
-              format: (v) => MugenUI.el("span", {
-                class: "badge" + (v === "restock" ? "" : v === "tester" ? " badge-tester" : " badge-libur"),
-              }, MUTASI_TIPE_LABEL[v] || v),
+              format: (v) => {
+                const g = { restock: ["bk-pil--hijau", MugenIcons.produk], jual: ["bk-pil--kuning", MugenIcons.keranjang], tester: ["bk-pil--ungu", MugenIcons.tester] }[v];
+                if (!g) return MugenUI.el("span", { class: "bk-pil" }, MUTASI_TIPE_LABEL[v] || v);
+                return MugenUI.el("span", { class: "bk-pil pr-pil-tipe " + g[0] }, [
+                  MugenUI.el("span", { class: "pr-pil-ikon", html: g[1] }), MUTASI_TIPE_LABEL[v] || v,
+                ]);
+              },
             },
-            { key: "jumlah", label: "Jumlah" },
-            { key: "sisa_stok", label: "Sisa Stok" },
-            { key: "catatan", label: "Catatan" },
+            {
+              key: "jumlah", label: "Jumlah",
+              format: (v, m) => MugenUI.el("span", { class: "bk-tebal" }, `${["restock", "saldo_awal"].includes(m.tipe) ? "+" : "-"}${v}`),
+            },
+            { key: "sisa_stok", label: "Sisa Stok", format: (v) => MugenUI.el("span", { class: "bk-tebal" }, String(v)) },
+            { key: "catatan", label: "Catatan", format: (v) => v || "-" },
             {
               // REVISI Hak Akses (sub-item terpisah): Koreksi (izin_produk_
               // mutasi) dan Hapus (izin_produk_hapus) punya gerbang sendiri.
@@ -751,9 +834,17 @@ const PageProduk = (() => {
               },
             },
           ],
-          rows,
+          rowsHalamanRw,
           { emptyText: "Belum ada riwayat mutasi." },
-        ));
+        );
+      tabelRw.classList.add("bk-tabel");
+      wrap.appendChild(tabelRw);
+      if (rows.length) {
+        wrap.appendChild(footerPr(rows.length, mulaiRw, rowsHalamanRw.length, "mutasi", halamanRiwayat, jumlahHalaman, (h) => {
+          halamanRiwayat = h;
+          riwayatBody.replaceChildren(renderDenganDataRiwayat(dataRiwayatTerakhir));
+        }));
+      }
       return wrap;
     }
 
@@ -796,10 +887,10 @@ const PageProduk = (() => {
 
     // REVISI UI/UX Premium (Contextual Loading): tanpa overlay layar penuh
     // -- skeleton di riwayatBody sendiri (di atas) sudah cukup.
-    selProdukFilter.addEventListener("change", () => loadRiwayat());
-    selTipeFilter.addEventListener("change", () => loadRiwayat());
-    selBulanFilter.addEventListener("change", () => loadRiwayat());
-    selTahunFilter.addEventListener("change", loadRiwayat);
+    selProdukFilter.addEventListener("change", () => { halamanRiwayat = 1; loadRiwayat(); });
+    selTipeFilter.addEventListener("change", () => { halamanRiwayat = 1; loadRiwayat(); });
+    selBulanFilter.addEventListener("change", () => { halamanRiwayat = 1; loadRiwayat(); });
+    selTahunFilter.addEventListener("change", () => { halamanRiwayat = 1; loadRiwayat(); });
 
     if (bolehKelolaProduk || bolehMutasi) renderProdukPendingBanner();
     await loadProdukList({ bisaDariCache: true });
