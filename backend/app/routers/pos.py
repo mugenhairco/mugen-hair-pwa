@@ -139,6 +139,22 @@ def buat_draft(body: BuatDraftBody, user: dict = Depends(require_permission("izi
     return pos_draft_db.buat_draft(user["tenant_id"], body.barber_id, nama, user["username"])
 
 
+class UbahDraftBody(BaseModel):
+    customer_nama: str
+
+
+@router.put("/draft/{draft_id}")
+def ubah_draft(draft_id: int, body: UbahDraftBody, user: dict = Depends(require_permission("izin_pos_kelola"))):
+    """Ganti nama customer draft (tombol pensil di rincian draft, tab Draft)."""
+    nama = body.customer_nama.strip()
+    if not nama:
+        raise HTTPException(status_code=422, detail="Nama Customer tidak boleh kosong.")
+    draft = pos_draft_db.ubah_nama_customer(user["tenant_id"], draft_id, nama)
+    if draft is None:
+        raise HTTPException(status_code=404, detail="Draft tidak ditemukan.")
+    return draft
+
+
 @router.delete("/draft/{draft_id}")
 def hapus_draft(draft_id: int, user: dict = Depends(require_permission("izin_pos_kelola"))):
     ok = pos_draft_db.hapus_draft(user["tenant_id"], draft_id)

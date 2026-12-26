@@ -82,6 +82,22 @@ def buat_draft(tenant_id: int, barber_id: int, customer_nama: str, dibuat_oleh: 
     return draft
 
 
+def ubah_nama_customer(tenant_id: int, draft_id: int, customer_nama: str) -> dict | None:
+    """Ganti nama customer pada draft yang sudah ada (tombol pensil di rincian
+    draft, tab Draft POS). Hanya draft milik tenant ini yang bisa diubah --
+    None kalau draft tidak ditemukan. Barber/isi lain TIDAK berubah."""
+    with get_conn() as conn:
+        cur = conn.execute(
+            "UPDATE pos_draft SET customer_nama = ? WHERE tenant_id = ? AND id = ?",
+            (customer_nama, tenant_id, draft_id),
+        )
+    if cur.rowcount <= 0:
+        return None
+    draft = _ambil_draft(tenant_id, draft_id)
+    _jalankan_di_belakang(_kirim_notifikasi_push_draft_berubah, tenant_id)
+    return draft
+
+
 def hapus_draft(tenant_id: int, draft_id: int) -> bool:
     with get_conn() as conn:
         cur = conn.execute(
