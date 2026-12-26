@@ -4740,29 +4740,6 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
    app ini (padding/border/shadow konsisten), expand inline (Tips/
    Service/Metode Bayar) ditambahkan langsung di dalam kartu yang sama
    saat diklik -- TIDAK ada modal/halaman terpisah. */
-.pos-draft-section { margin-bottom: 18px; }
-.pos-draft-baru-link { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
-.pos-draft-baru-icon { display: inline-flex; width: 15px; height: 15px; flex-shrink: 0; }
-.pos-draft-baru-icon svg { width: 100%; height: 100%; }
-.pos-draft-list { margin-top: 10px; display: flex; flex-direction: column; gap: 10px; }
-.pos-draft-card {
-  background: var(--bg-card); border: 1px solid var(--border);
-  border-radius: var(--radius-card); box-shadow: var(--shadow-card);
-  padding: 7px 10px; cursor: pointer;
-}
-.pos-draft-card.expanded { cursor: default; border-color: var(--accent); }
-.pos-draft-card-header {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
-}
-.pos-draft-card .pos-draft-card-header + div:not(:empty) {
-  margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border);
-  /* REVISI UI/UX Premium (PERMINTAAN Owner -- "Animasi Morphing Form"):
-     sebelumnya cuma fade+slide via CSS @keyframes (animation), SEKARANG
-     accordion morph sungguhan (max-height 0 -> tinggi asli, diukur via
-     scrollHeight) dipasang pos.js::_animasiAccordionMasuk() lewat JS --
-     CSS tidak bisa animasikan ke/dari height:auto langsung, jadi murni
-     JS yang mengatur transition+max-height/opacity inline di sini. */
-}
 
 /* REDESIGN Booking > Barber Holiday (permintaan Owner): "Compact Barber
    Cards" + accordion -- satu kartu kecil per barber (BUKAN lagi satu kartu
@@ -5595,3 +5572,219 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
    wrapper ini HANYA menambah pemisah garis + jarak dari Keterangan/nilai
    di atasnya. */
 .rk-tx-aksi-footer { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
+
+/* =========================================================================
+   REDESAIN POS (PERMINTAAN Owner, foto referensi): tab Kasir MUAT 1 LAYAR +
+   tab Draft sendiri + judul logo/nama toko. Warna ungu mengikuti foto
+   referensi (bukan aksen toko) dan HANYA dipakai di halaman POS (prefix
+   .pos-*). Tinggi layar Kasir diatur JS (pos.js::renderPilih::fitScreen);
+   daftar Service/Keranjang/Produk scroll di dalam kotaknya sendiri.
+   ========================================================================= */
+:root {
+  --pos-ungu: #6D28D9;
+  --pos-ungu-gelap: #5B21B6;
+  --pos-ungu-terang: #7C3AED;
+  --pos-ungu-muda: #EDE4FF;
+}
+:root[data-theme="dark"] {
+  --pos-ungu: #C4B5FD;
+  --pos-ungu-muda: rgba(124, 58, 237, 0.24);
+}
+
+/* Judul bar atas: logo + nama toko + subjudul */
+.pos-title { display: flex; align-items: center; gap: 10px; }
+.page-topbar-title .pos-title-logo, .pos-title-logo {
+  width: 36px; height: 36px; padding: 0; border-radius: 10px; background: var(--pos-ungu-muda);
+  display: inline-flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0;
+}
+.pos-title-logo img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.pos-title-text { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; text-align: left; }
+.pos-title-name { font-size: 17px; font-weight: 800; color: var(--text); overflow: hidden; text-overflow: ellipsis; }
+.pos-title-sub { font-size: 12px; font-weight: 500; color: var(--text-dim); }
+
+/* Tab Kasir | Draft | Transaksi Hari Ini */
+.pos-tabs-wrap { margin-bottom: 8px; padding: 3px; }
+.pos-tabs-wrap .mugen-tabs { display: flex; }
+.pos-tabs-wrap .mugen-tabs button {
+  flex: 1 1 auto; min-width: 0; min-height: 0; padding: 6px 8px; font-size: 12.5px;
+  border: 1.5px solid transparent; white-space: nowrap; gap: 5px;
+}
+.pos-tabs-wrap .mugen-tabs button.active {
+  color: var(--pos-ungu); background: var(--pos-ungu-muda); border-color: var(--pos-ungu);
+}
+
+/* Tombol bergaya foto referensi */
+button.pos-btn-ungu {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 0; padding: 7px 14px; border: none; border-radius: 999px;
+  background: linear-gradient(90deg, var(--pos-ungu-terang), var(--pos-ungu-gelap)); color: #fff;
+  font-size: 13px; font-weight: 700; white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(91, 33, 182, 0.28);
+}
+button.pos-btn-ungu:hover:not(:disabled) { border: none; filter: brightness(1.08); }
+button.pos-btn-lembut {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  min-height: 0; padding: 5px 10px; border: none; border-radius: 999px; box-shadow: none;
+  background: var(--pos-ungu-muda); color: var(--pos-ungu); font-size: 12.5px; font-weight: 700; white-space: nowrap;
+}
+button.pos-btn-lembut:hover:not(:disabled) { border: none; filter: brightness(0.97); }
+button.pos-btn-hapus {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 0; padding: 7px 14px; border-radius: 999px; box-shadow: none;
+  background: var(--bg-card); color: var(--danger); border: 1.5px solid var(--danger); font-size: 13px; font-weight: 700;
+}
+button.pos-btn-hapus:hover:not(:disabled) { border-color: var(--danger); background: rgba(220, 38, 38, 0.06); }
+button.pos-btn-kecil { padding: 4px 10px; font-size: 12px; }
+.pos-btn-ikon { display: inline-flex; flex-shrink: 0; }
+.pos-btn-ikon svg { width: 16px; height: 16px; }
+button.pos-icon-btn {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: 30px; height: 30px; min-height: 0; padding: 0; border-radius: 9px; box-shadow: none;
+  background: var(--bg-card); border: 1px solid var(--border); color: var(--text-dim);
+}
+button.pos-icon-btn svg { width: 15px; height: 15px; }
+button.pos-icon-btn--hapus { background: rgba(220, 38, 38, 0.10); border-color: transparent; color: var(--danger); }
+button.pos-icon-btn--hapus:hover:not(:disabled) { border-color: var(--danger); }
+
+/* Kotak/kartu POS */
+.pos-box {
+  background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px;
+  padding: 8px 10px; box-shadow: var(--shadow-card); min-width: 0;
+}
+.pos-box-title { font-size: 15px; font-weight: 800; color: var(--text); }
+.pos-box-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; min-width: 0; }
+.pos-scroll { overflow-y: auto; min-height: 0; }
+.pos-kosong { padding: 10px 4px; text-align: center; font-size: 13px; color: var(--text-dim); }
+.pos-kosong--kiri { text-align: left; padding: 2px 0 4px; }
+.pos-error:empty { display: none; }
+.pos-error { margin-top: 0; }
+
+/* Layar Kasir 1 layar: kolom tunggal di HP, dua kolom di layar lebar */
+.pos-kasir { display: flex; flex-direction: column; gap: 8px; min-height: 590px; }
+.pos-col { display: contents; }
+@media (min-width: 900px) {
+  .pos-kasir { flex-direction: row; min-height: 480px; }
+  .pos-col { display: flex; flex-direction: column; gap: 8px; flex: 1 1 0; min-width: 0; min-height: 0; }
+}
+
+/* Barber */
+.pos-barber-box { display: flex; align-items: center; gap: 10px; flex: 0 0 auto; }
+.pos-barber-box .mugen-dropdown { flex: 1; min-width: 0; }
+
+/* Service */
+.pos-service-box { display: flex; flex-direction: column; flex: 1 1 0; min-height: 150px; }
+.pos-search { position: relative; flex: 1 1 auto; max-width: 190px; min-width: 0; }
+.pos-search--penuh { max-width: none; margin-bottom: 8px; }
+.pos-search-ikon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--text-dim); display: flex; pointer-events: none; }
+.pos-search-ikon svg { width: 14px; height: 14px; }
+.pos-search .pos-search-input, input.pos-search-input { border-radius: 999px; padding: 6px 10px 6px 30px; font-size: 13px; }
+.pos-svc-list { flex: 1 1 auto; }
+button.pos-svc-row {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 0; padding: 4px 6px;
+  text-align: left; border: none; border-bottom: 1px solid var(--border); border-radius: 0;
+  background: none; box-shadow: none; font-size: 13.5px; font-weight: 700; color: var(--text);
+}
+button.pos-svc-row:hover:not(:disabled) { border-color: var(--border); }
+button.pos-svc-row.selected { background: var(--pos-ungu-muda); border-radius: 8px; border-bottom-color: transparent; }
+.pos-svc-check {
+  width: 19px; height: 19px; flex-shrink: 0; border-radius: 6px; border: 1.5px solid var(--text-dim);
+  display: inline-flex; align-items: center; justify-content: center; color: transparent; background: var(--bg-card);
+}
+.pos-svc-check svg { width: 12px; height: 12px; }
+button.pos-svc-row.selected .pos-svc-check { background: var(--pos-ungu); border-color: var(--pos-ungu); color: #fff; }
+:root[data-theme="dark"] button.pos-svc-row.selected .pos-svc-check { color: #1E1B4B; }
+.pos-svc-nama { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pos-svc-harga { font-weight: 600; white-space: nowrap; }
+.pos-tips-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border); }
+.pos-tips-label { font-size: 13px; white-space: nowrap; color: var(--text); }
+.pos-tips-label b { font-weight: 800; }
+input.pos-tips-input { flex: 1 1 80px; min-width: 60px; border-radius: 999px; padding: 6px 12px; font-size: 13px; }
+button.pos-btn-tambah { flex: 0 0 auto; padding: 7px 12px; }
+
+/* Keranjang + Produk */
+.pos-keranjang-box, .pos-produk-box { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; }
+.pos-keranjang-box { min-height: 92px; }
+.pos-item-list { flex: 1 1 auto; }
+.pos-item-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-top: 1px solid var(--border); }
+.pos-item-row:first-child { border-top: none; }
+.pos-avatar {
+  width: 32px; height: 32px; flex-shrink: 0; border-radius: 10px; background: var(--pos-ungu-muda); color: var(--pos-ungu);
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.pos-avatar svg { width: 18px; height: 18px; }
+.pos-item-info { flex: 1; min-width: 0; }
+.pos-item-nama { font-size: 14px; font-weight: 800; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pos-item-sub { font-size: 12px; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pos-tips-badge {
+  display: inline-block; margin-top: 2px; padding: 1px 8px; border-radius: 999px;
+  background: var(--pos-ungu-muda); color: var(--pos-ungu); font-size: 11px; font-weight: 700;
+}
+.pos-item-total { font-size: 14px; font-weight: 800; white-space: nowrap; }
+.pos-produk-box .pos-qty-stepper { gap: 4px; }
+.pos-produk-box .pos-qty-btn { width: 24px; height: 24px; font-size: 14px; }
+
+/* Ringkasan + total */
+.pos-ringkasan-box { flex: 0 0 auto; }
+.pos-ring-judul { display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 800; margin-bottom: 4px; }
+.pos-ring-ikon { display: inline-flex; color: var(--pos-ungu); }
+.pos-ring-ikon svg { width: 16px; height: 16px; }
+.pos-ring-row { display: flex; justify-content: space-between; gap: 8px; font-size: 13.5px; color: var(--text-dim); padding: 1px 0; }
+.pos-ring-nilai { color: var(--text); font-weight: 600; }
+.pos-total-bar {
+  display: flex; justify-content: space-between; align-items: center; margin-top: 6px; padding: 6px 10px;
+  border-radius: 10px; background: var(--pos-ungu-muda); font-size: 14px; font-weight: 800; color: var(--text);
+}
+.pos-total-nilai { font-size: 18px; color: var(--pos-ungu); }
+button.pos-btn-lanjut {
+  display: grid; grid-template-columns: 24px 1fr 24px; align-items: center; width: 100%;
+  flex: 0 0 auto; padding: 10px 14px; font-size: 15px; text-align: center;
+  width: calc(100% - 64px); margin-right: 64px; /* ruang untuk tombol Live Chat melayang di kanan bawah */
+}
+button.pos-btn-lanjut .pos-btn-ikon svg { width: 20px; height: 20px; }
+
+/* Tab Draft */
+.pos-draft-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.pos-draft-head h2 { margin: 0; font-size: 20px; font-weight: 800; color: var(--text); }
+.pos-draft-form { margin-bottom: 8px; }
+.pos-draft-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+button.pos-draft-item {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 0; padding: 8px 10px; text-align: left;
+  background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow-card);
+}
+button.pos-draft-item.selected { border-color: var(--pos-ungu); }
+.pos-draft-item-ikon {
+  width: 38px; height: 38px; flex-shrink: 0; border-radius: 11px; background: var(--pos-ungu-muda); color: var(--pos-ungu);
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.pos-draft-item-ikon svg { width: 20px; height: 20px; }
+.pos-draft-item-info { flex: 1; min-width: 0; }
+.pos-draft-item-id { font-size: 14px; font-weight: 800; color: var(--text); }
+.pos-draft-item-meta { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pos-draft-meta-ikon { display: inline-flex; flex-shrink: 0; }
+.pos-draft-meta-ikon svg { width: 12px; height: 12px; }
+.pos-draft-item-total { font-size: 14px; font-weight: 800; white-space: nowrap; color: var(--text); }
+.pos-draft-chevron { display: inline-flex; color: var(--text-dim); }
+.pos-draft-chevron svg { width: 16px; height: 16px; }
+.pos-draft-detail-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.pos-draft-detail-judul { flex: 1; font-size: 16px; font-weight: 800; color: var(--text); }
+.pos-draft-pill { padding: 2px 12px; border-radius: 999px; background: rgba(234, 179, 8, 0.18); color: #A16207; font-size: 12px; font-weight: 700; }
+:root[data-theme="dark"] .pos-draft-pill { color: #FDE047; }
+.pos-draft-rows { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.pos-draft-row { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-top: 1px solid var(--border); font-size: 13.5px; }
+.pos-draft-row:first-child { border-top: none; }
+.pos-draft-row-ikon { display: inline-flex; color: var(--text); flex-shrink: 0; }
+.pos-draft-row-ikon svg { width: 16px; height: 16px; }
+.pos-draft-row-label { width: 74px; flex-shrink: 0; color: var(--text-dim); }
+.pos-draft-row-nilai { flex: 1; min-width: 0; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.pos-draft-row-nilai--tebal { font-weight: 800; }
+.pos-draft-edit-input { flex: 1; min-width: 0; padding: 4px 10px; border-radius: 999px; font-size: 13px; }
+.pos-draft-edit-aksi { display: inline-flex; gap: 4px; }
+.pos-draft-row--total { background: var(--pos-ungu-muda); }
+.pos-draft-total-nilai { flex: 1; font-size: 17px; font-weight: 800; color: var(--pos-ungu); }
+.pos-draft-aksi { display: flex; gap: 8px; margin-top: 8px; }
+.pos-draft-aksi button { flex: 1; }
+.pos-draft-bayar { margin-top: 6px; }
+
+/* Daftar service di wizard "Lanjutkan Transaksi" (tab Draft): checklist yang
+   sama dengan tab Kasir, tinggi dibatasi dan scroll di dalam kotaknya. */
+.pos-svc-list--draft { max-height: 240px; overflow-y: auto; border: 1px solid var(--border); border-radius: 12px; padding: 2px 6px; }

@@ -70,6 +70,14 @@ const MugenIcons = (() => {
     // "PDF" literal (SVG outline, bukan font ikon), judul kartu di
     // sebelahnya sudah cukup jelas konteksnya.
     pdf: `<svg ${S}><path d="M7 2h7l4 4v15a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z"/><path d="M14 2v4a1 1 0 0 0 1 1h4"/><path d="M9 13h6M9 17h4"/></svg>`,
+    // Redesain POS (PERMINTAAN Owner, foto referensi): ikon aksi baris
+    // Keranjang/Draft + tombol Lanjut ke Pembayaran.
+    pensil: `<svg ${S}><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>`,
+    tempatSampah: `<svg ${S}><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>`,
+    chevronKanan: `<svg ${S}><path d="m9 6 6 6-6 6"/></svg>`,
+    chevronKiri: `<svg ${S}><path d="m15 6-6 6 6 6"/></svg>`,
+    kartuBayar: `<svg ${S}><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19"/><path d="M6 15h4"/></svg>`,
+    daftar: `<svg ${S}><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>`,
     // Sheet "Cetak Laporan PDF" (PERMINTAAN Owner, foto referensi): ikon
     // dokumen dengan huruf "PDF" di dalamnya (beda dari `pdf` di atas yang
     // polos) -- dipakai badge besar di header bottom-sheet cetak PDF Rekap.
