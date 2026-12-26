@@ -29,6 +29,7 @@ Migrasi PostgreSQL untuk daftar lengkap lokasinya).
 import os
 import re
 import sqlite3
+import threading
 from contextlib import contextmanager
 
 DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
@@ -175,19 +176,31 @@ class _PGCursor:
         return getattr(self._cur, name)
 
 
+_READ_RE = re.compile(r"^\s*SELECT\b", re.IGNORECASE)
+
+
 class _PGConn:
-    __slots__ = ("_conn",)
+    # `dirty`: True kalau SEJAK commit/rollback terakhir ada statement yang
+    # BUKAN SELECT murni (atau cursor mentah diminta, yang tidak bisa
+    # dipantau) -- dipakai get_conn() mode reuse_conn() di bawah untuk
+    # memutuskan apakah blok bersarang perlu COMMIT atau cukup dilewati.
+    __slots__ = ("_conn", "dirty")
 
     def __init__(self, conn):
         self._conn = conn
+        self.dirty = False
 
     def execute(self, query, params=()):
+        if not _READ_RE.match(query):
+            self.dirty = True
         return _PGCursor(self._conn.cursor()).execute(query, params)
 
     def executemany(self, query, seq_of_params):
+        self.dirty = True
         return _PGCursor(self._conn.cursor()).executemany(query, seq_of_params)
 
     def cursor(self):
+        self.dirty = True
         return _PGCursor(self._conn.cursor())
 
     def __getattr__(self, name):
@@ -233,8 +246,37 @@ def _ambil_koneksi_valid(pool):
     return raw
 
 
+# BUGFIX PERFORMA (Dashboard Barber terasa lambat, 7-8 detik walau server
+# hangat -- diukur dari log Render): SETIAP get_conn() = ambil koneksi dari
+# pool + `SELECT 1` validasi (lihat _ambil_koneksi_valid) + query asli +
+# COMMIT = 3 round-trip ke Neon bahkan untuk satu SELECT sederhana.
+# get_ringkasan_barber_bulan() memanggil get_conn() PULUHAN kali (tiap
+# helper/setting buka koneksi sendiri) -> ratusan round-trip per request.
+# reuse_conn() di bawah membuat SEMUA get_conn() di dalam bloknya (pada
+# thread yang sama) memakai SATU koneksi yang sama: validasi `SELECT 1` &
+# checkout pool hanya SEKALI, dan blok bersarang yang cuma membaca TIDAK
+# lagi mengirim COMMIT. Semantik commit/rollback per blok TETAP sama dengan
+# sebelumnya: blok bersarang yang menulis (dirty) langsung COMMIT di
+# akhirnya, blok yang melempar exception langsung ROLLBACK -- jadi tidak
+# ada perubahan perilaku data, hanya jumlah round-trip yang turun.
+_reuse = threading.local()
+
+
 @contextmanager
 def get_conn():
+    kept = getattr(_reuse, "conn", None)
+    if kept is not None:
+        # Di dalam reuse_conn() pada thread ini: pakai koneksi yang sama.
+        try:
+            yield kept
+        except Exception:
+            kept._conn.rollback()
+            kept.dirty = False
+            raise
+        if kept.dirty:
+            kept._conn.commit()
+            kept.dirty = False
+        return
     pool = _get_pool()
     raw = _ambil_koneksi_valid(pool)
     raw.cursor_factory = psycopg2.extras.RealDictCursor
@@ -245,4 +287,27 @@ def get_conn():
         raw.rollback()
         raise
     finally:
+        pool.putconn(raw)
+
+
+@contextmanager
+def reuse_conn():
+    """Semua get_conn() di dalam blok ini (thread yang sama) berbagi SATU
+    koneksi. No-op di SQLite (tidak ada biaya round-trip di sana) dan kalau
+    sudah berada di dalam reuse_conn() lain (bersarang)."""
+    if not IS_POSTGRES or getattr(_reuse, "conn", None) is not None:
+        yield
+        return
+    pool = _get_pool()
+    raw = _ambil_koneksi_valid(pool)
+    raw.cursor_factory = psycopg2.extras.RealDictCursor
+    _reuse.conn = _PGConn(raw)
+    try:
+        yield
+        raw.commit()
+    except Exception:
+        raw.rollback()
+        raise
+    finally:
+        _reuse.conn = None
         pool.putconn(raw)

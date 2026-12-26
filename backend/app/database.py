@@ -703,7 +703,7 @@ def hapus_service(service_id: int):
 # PERHITUNGAN KOMISI (per transaksi)
 # ---------------------------------------------------------------------------
 
-def hitung_komisi_service(harga: int, modal: int = 0, tenant_id=None, conn=None) -> float:
+def hitung_komisi_service(harga: int, modal: int = 0, tenant_id=None, conn=None, persentase=None) -> float:
     """
     REVISI Struktur Setting: Komisi = (Harga - Harga Modal) x Persentase Komisi.
     `modal` datang dari Harga Modal per-service (Setting > Layanan, kolom
@@ -721,8 +721,15 @@ def hitung_komisi_service(harga: int, modal: int = 0, tenant_id=None, conn=None)
     BUG Phase 1 yang diperbaiki di sini: komisi tenant lain sebelumnya
     memakai persentase komisi tenant default, bukan persentase tenant itu
     sendiri, begitu Owner tenant lain mengubah persentase_komisi miliknya.
+
+    OPTIMASI PERFORMA (N+1): `persentase` opsional (pecahan, mis. 0.4 untuk
+    40%) -- kalau pemanggil SUDAH membacanya sekali (lihat
+    _lengkapi_transaksi_batch(): sebelumnya setting yang SAMA dibaca ulang
+    untuk SETIAP item service, 36x dalam satu request Dashboard Barber),
+    dipakai langsung tanpa query lagi. Default None = perilaku lama persis.
     """
-    persentase = _setting_float("persentase_komisi", tenant_id=tenant_id, conn=conn) / 100.0
+    if persentase is None:
+        persentase = _setting_float("persentase_komisi", tenant_id=tenant_id, conn=conn) / 100.0
     dasar = max(0, harga - modal)
     return round(dasar * persentase)
 
@@ -1050,6 +1057,16 @@ def _lengkapi_transaksi_batch(conn, headers: list) -> list:
 
     modal_map = _peta_modal_service(conn)  # SATU query untuk seluruh batch (bukan per transaksi)
     tenant_map = _peta_tenant_barber(conn, (h.get("barber_id") for h in headers))
+    # OPTIMASI PERFORMA (N+1): persentase_komisi cukup dibaca SEKALI per
+    # tenant untuk seluruh batch (bukan sekali per item service -- 36 query
+    # identik untuk 20 transaksi). Nilai & rumus komisi TIDAK berubah.
+    persentase_per_tenant = {}
+
+    def _persentase_komisi(tid):
+        if tid not in persentase_per_tenant:
+            persentase_per_tenant[tid] = _setting_float("persentase_komisi", tenant_id=tid, conn=conn) / 100.0
+        return persentase_per_tenant[tid]
+
     for header in headers:
         items = detail_per_transaksi.get(header["id"], [])
         tenant_id = tenant_map.get(header.get("barber_id"))
@@ -1057,7 +1074,8 @@ def _lengkapi_transaksi_batch(conn, headers: list) -> list:
         header["jumlah_item"] = sum(it["jumlah"] for it in items)
         header["total_harga"] = sum(it["harga"] * it["jumlah"] for it in items)
         header["total_komisi"] = sum(
-            hitung_komisi_service(it["harga"], _modal_snapshot_atau_live(it, modal_map), tenant_id=tenant_id, conn=conn) * it["jumlah"]
+            hitung_komisi_service(it["harga"], _modal_snapshot_atau_live(it, modal_map), tenant_id=tenant_id, conn=conn,
+                                  persentase=_persentase_komisi(tenant_id)) * it["jumlah"]
             for it in items
         )
         header["daftar_service"] = ", ".join(f"{it['nama_service']} x{it['jumlah']}" for it in items)
@@ -1906,7 +1924,20 @@ def get_ringkasan_barber_bulan(barber_id: int, tahun: int, bulan: int) -> dict:
     Total Pendapatan = Komisi + Tips + Uang Harian + Bonus Customer
     REVISI: Bonus Kehadiran dihapus total dari perhitungan/tampilan (lihat
     catatan revisi di README) -- tidak lagi ikut dijumlahkan di sini.
-    """
+
+    OPTIMASI PERFORMA (Dashboard Barber): seluruh perhitungan di bawah
+    memanggil get_conn() PULUHAN kali (tiap helper/setting buka koneksi
+    sendiri), dan di Postgres/Neon setiap get_conn() = 3 round-trip (SELECT 1
+    validasi + query + COMMIT) -- diukur dari log Render, itulah penyebab
+    /api/dashboard/barber 7-8 detik. reuse_conn() membuat semuanya berbagi
+    SATU koneksi (validasi sekali, blok baca-saja tanpa COMMIT) -- RUMUS di
+    _hitung_ringkasan_barber_bulan() TIDAK diubah sama sekali. No-op di
+    SQLite. Lihat db_compat.reuse_conn()."""
+    with db_compat.reuse_conn():
+        return _hitung_ringkasan_barber_bulan(barber_id, tahun, bulan)
+
+
+def _hitung_ringkasan_barber_bulan(barber_id: int, tahun: int, bulan: int) -> dict:
     barber = get_barber(barber_id)
     if barber is None:
         raise ValueError("Barber tidak ditemukan")
