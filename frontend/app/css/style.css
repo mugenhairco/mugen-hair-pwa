@@ -83,20 +83,20 @@
      supaya SATU tempat mengatur seluruh app. Halaman publik (Web Booking
      .book-public & kartu login .login-card) SENGAJA memakai nilai klasik
      (lihat override di bawah :root) -- tidak ikut redesain ini. */
-  --btn-min-h: 36px;
-  --btn-pad: 6px 12px;
-  --btn-primary-min-h: 38px;
+  --btn-min-h: 32px;
+  --btn-pad: 4px 10px;
+  --btn-primary-min-h: 34px;
   --btn-font: 13.5px;
-  --input-pad: 7px 10px;
-  --select-pad: 7px 12px;
+  --input-pad: 6px 9px;
+  --select-pad: 6px 10px;
   --input-font: 13.5px;
-  --label-margin: 9px 0 3px;
-  --card-pad: 12px;
-  --card-mb: 10px;
-  --modal-pad: 14px;
-  --cell-pad: 6px 8px;
-  --content-pad: 16px;
-  --content-pad-tablet: 14px;
+  --label-margin: 7px 0 2px;
+  --card-pad: 9px 10px;
+  --card-mb: 8px;
+  --modal-pad: 12px;
+  --cell-pad: 5px 7px;
+  --content-pad: 12px;
+  --content-pad-tablet: 10px;
 }
 .book-public, .login-card {
   --btn-min-h: 46px;
@@ -1297,7 +1297,7 @@ table.data-table tr.pos-baris-sudah-bayar td { color: #dc2626; }
    di dalam .rekap-filter-grid/.rekap-pdf-grid, input/select/tombol di
    halaman lain TIDAK terpengaruh sama sekali (selector di bawah semua
    di-scope ke dua kelas grid itu). */
-.card.rekap-card { padding: 10px 12px; }
+.card.rekap-card { padding: 8px 10px; }
 .card.rekap-card h2 { margin: 0 0 10px; font-size: 13px; }
 /* PERMINTAAN Owner (tab Bulanan/Pengeluaran: "tidak perlu kartu Laporan
    PDF, ganti ikon print saja"): header kartu Filter jadi satu baris (h2
@@ -1534,9 +1534,9 @@ select {
    "Cari Produk" -- lihat produk.js) -- selector di bawah SENGAJA
    mencakup kedua tag. */
 .select-icon-wrap { position: relative; display: inline-flex; align-items: center; width: 100%; }
-.select-icon-wrap select, .select-icon-wrap input { flex: 1; min-width: 0; padding-left: 32px; }
+.select-icon-wrap select, .select-icon-wrap input { flex: 1; min-width: 0; padding-left: 30px; }
 .select-icon {
-  position: absolute; left: 11px; top: 50%; transform: translateY(-50%);
+  position: absolute; left: 9px; top: 50%; transform: translateY(-50%);
   color: var(--accent); pointer-events: none; display: flex; z-index: 1;
 }
 .select-icon svg { width: 16px; height: 16px; }
@@ -2482,14 +2482,14 @@ button:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
     transition: opacity 0ms linear 0ms, visibility 0ms linear 0ms;
   }
   .content {
-    padding: 12px;
+    padding: 8px;
     /* 80px = tinggi ".page-topbar" (env(safe-area-inset-top)+4px sampai
        +48px) + tinggi zona blur "body::after" (32px) -- konten harus
        mulai TEPAT di bawah kedua elemen fixed itu, supaya tidak ada
        konten yang diam-diam tumpang tindih di belakangnya saat halaman
        baru dimuat (sebelum sempat discroll). */
     padding-top: calc(var(--safe-top, env(safe-area-inset-top)) + 80px);
-    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+    padding-bottom: calc(8px + env(safe-area-inset-bottom));
     /* BUGFIX: .content TIDAK PERNAH punya background sendiri (transparan,
        selama ini warna "abu-abu terang" yang terlihat sebenarnya tembus
        dari <body>, lihat "body { background: var(--bg); }") -- begitu
@@ -3113,7 +3113,7 @@ body.book-public-active {
   background: var(--bg-input);
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
-  padding: 10px 12px;
+  padding: 8px 10px;
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -4262,7 +4262,7 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
 .mugen-dropdown-trigger {
   width: 100%;
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  padding: 8px 12px;
+  padding: 6px 10px;
   background: var(--bg-input);
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -4639,8 +4639,8 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
 .pos-sticky-bar {
   position: sticky; bottom: 0; z-index: 5;
   display: flex; align-items: center; justify-content: space-between; gap: 14px;
-  margin: 12px calc(-1 * var(--content-pad)) calc(-1 * var(--content-pad) - env(safe-area-inset-bottom));
-  padding: 10px var(--content-pad) calc(10px + env(safe-area-inset-bottom));
+  margin: 8px calc(-1 * var(--content-pad)) calc(-1 * var(--content-pad) - env(safe-area-inset-bottom));
+  padding: 8px var(--content-pad) calc(8px + env(safe-area-inset-bottom));
   background: var(--bg); border-top: 1px solid var(--border);
   box-shadow: 0 -8px 20px rgba(15,23,42,0.07);
 }
@@ -4649,7 +4649,7 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
   .pos-sticky-bar { margin: 12px calc(-1 * var(--content-pad-tablet)) calc(-1 * var(--content-pad-tablet) - env(safe-area-inset-bottom)); padding: 10px var(--content-pad-tablet) calc(10px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 820px) {
-  .pos-sticky-bar { margin: 12px -12px calc(-12px - env(safe-area-inset-bottom)); padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
+  .pos-sticky-bar { margin: 8px -8px calc(-8px - env(safe-area-inset-bottom)); padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); }
 }
 
 /* ---- Rincian Pesanan (nota Payment): tiap baris dapat ikon chip warna
@@ -4683,7 +4683,7 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
    Rincian Pesanan, Total Payment, Service/Produk di tab Transaksi Hari
    Ini) -- spesifisitas 2 class (".card.pos-card-tight") menang atas
    ".card" (1 class) apa pun urutannya di file ini. */
-.card.pos-card-tight { padding: 10px 12px; }
+.card.pos-card-tight { padding: 8px 10px; }
 
 /* Warna latar kartu "Total Payment" (layar Payment) diukur LANGSUNG dari
    piksel foto referensi (rgb(236,233,253) / #ECE9FD) -- BEDA dari token
@@ -4748,7 +4748,7 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
 .pos-draft-card {
   background: var(--bg-card); border: 1px solid var(--border);
   border-radius: var(--radius-card); box-shadow: var(--shadow-card);
-  padding: 9px 12px; cursor: pointer;
+  padding: 7px 10px; cursor: pointer;
 }
 .pos-draft-card.expanded { cursor: default; border-color: var(--accent); }
 .pos-draft-card-header {
@@ -4780,7 +4780,7 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
 }
 .bh-card-header {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  padding: 9px 12px; cursor: pointer; user-select: none;
+  padding: 7px 10px; cursor: pointer; user-select: none;
 }
 .bh-card-headtext { min-width: 0; }
 .bh-card-nama { font-weight: 700; font-size: 14.5px; color: var(--text); }
@@ -4829,7 +4829,7 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
 }
 .jk-acc-header {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  padding: 9px 12px; cursor: pointer; user-select: none;
+  padding: 7px 10px; cursor: pointer; user-select: none;
 }
 .jk-acc-headcontent { min-width: 0; flex: 1; }
 .jk-acc-chevron {
@@ -4838,7 +4838,7 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
 }
 .jk-acc--open .jk-acc-chevron { transform: rotate(180deg); }
 .jk-acc-body { overflow: hidden; max-height: 0; transition: max-height 260ms var(--ease-press); }
-.jk-acc-body-inner { padding: 0 12px 10px; }
+.jk-acc-body-inner { padding: 0 10px 8px; }
 
 /* Ikon kecil inline (pola sama seperti .card-collapse-icon svg yang sudah
    ada -- ukuran diatur lewat descendant selector ke <svg>, bukan atribut
@@ -4935,7 +4935,7 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
 }
 .live-chat-kontak-list { flex: 1; overflow-y: auto; }
 .live-chat-kontak-item {
-  padding: 9px 12px; border-bottom: 1px solid var(--border); cursor: pointer; position: relative;
+  padding: 7px 10px; border-bottom: 1px solid var(--border); cursor: pointer; position: relative;
   transition: background-color var(--dur-base) var(--ease-standard);
 }
 .live-chat-kontak-item:hover { background: var(--bg-input); }
@@ -5252,7 +5252,7 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
    TIDAK disentuh) jadi lebih padat KHUSUS 3 kartu tab Absensi (hero/
    Ajukan Koreksi/Sisa Limit) supaya seluruh tab muat satu layar tanpa
    scroll, tanpa mengubah padding kartu di halaman lain mana pun. */
-.absensi-card-tight { padding: 12px; }
+.absensi-card-tight { padding: 9px 10px; }
 /* KOREKSI Owner: badge status ("Sedang Bekerja", dst) HARUS tetap SEBARIS
    dengan judul+tanggal (pojok kanan-atas), TIDAK boleh turun ke baris baru
    walau teksnya panjang (mis. "Sedang Bekerja (Terlambat)") -- flex-wrap
@@ -5391,7 +5391,7 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
    yang menentukan; letakkan referensi eksplisit di sini supaya jelas. */
 
 /* ---- Riwayat Koreksi Saya: kartu per pengajuan (ganti dari tabel) ---- */
-.absensi-koreksi-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--shadow-card); padding: 10px 12px; margin-bottom: 10px; }
+.absensi-koreksi-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--shadow-card); padding: 8px 10px; margin-bottom: 10px; }
 .absensi-koreksi-card:last-child { margin-bottom: 0; }
 .absensi-koreksi-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 8px; }
 .absensi-koreksi-tanggal { font-weight: 700; font-size: 14px; }
@@ -5401,7 +5401,7 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
 .absensi-koreksi-footer { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; }
 
 /* ---- Riwayat Absensi Saya: kartu per hari (ganti dari tabel) ---- */
-.absensi-riwayat-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--shadow-card); padding: 10px 12px; margin-bottom: 10px; display: flex; gap: 12px; }
+.absensi-riwayat-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--shadow-card); padding: 8px 10px; margin-bottom: 10px; display: flex; gap: 12px; }
 .absensi-riwayat-card:last-child { margin-bottom: 0; }
 .absensi-riwayat-tgl-chip { flex-shrink: 0; width: 56px; text-align: center; background: var(--bg-input); border-radius: 12px; padding: 8px 4px; height: fit-content; }
 .absensi-riwayat-tgl-hari { font-size: 11px; color: var(--text-dim); font-weight: 600; }
@@ -5455,7 +5455,7 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
    subjudul singkat), reuse ".card"/".card-danger"/".absensi-kuota-card"
    yang SUDAH ADA untuk warna latar -- HANYA padding/line-height yang
    dipadatkan di sini. */
-.absensi-kuota-tile { padding: 10px 12px; }
+.absensi-kuota-tile { padding: 8px 10px; }
 .absensi-kuota-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .absensi-kuota-label { font-weight: 700; font-size: 13px; color: var(--text); }
 .absensi-kuota-tile .big-number { font-size: 22px; }
@@ -5481,7 +5481,7 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
 .db-stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
 .db-stat-card {
   display: flex; align-items: center; gap: 10px;
-  border-radius: 14px; padding: 10px 12px; margin-bottom: 0;
+  border-radius: 14px; padding: 8px 10px; margin-bottom: 0;
 }
 .db-stat-icon { width: 38px; height: 38px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
 .db-stat-icon svg { width: 18px; height: 18px; }
