@@ -1707,10 +1707,12 @@ const PageBooking = (() => {
     // loading ring kecil (lihat _pindahkanRingBookingJikaPerlu() di
     // bawah) -- SEBELUMNYA cuma wrapper polos kolom pencarian, sekarang
     // sengaja flex row supaya ring bisa muncul rapi di sebelahnya.
-    const cariWrapBaris = MugenUI.el("div", { style: "display:flex;align-items:center;gap:10px;margin-bottom:14px;" }, [
-      MugenUI.el("div", { style: "max-width:320px;flex:1;" }, [MugenUI.selectIcon(MugenIcons.search, inputCariBooking)]),
-    ]);
-    body.appendChild(cariWrapBaris);
+    // PERMINTAAN Owner: Bulan, Tahun, Barber, dan pencarian dalam SATU baris
+    // (di layar sempit tetap membungkus). Kolom pencarian dipindah ke dalam
+    // baris filter `row`; baris itu juga jadi tujuan loading ring kecil.
+    const cariWrapBaris = row;
+    row.classList.add("bk-filter-baris");
+    row.appendChild(MugenUI.el("div", { class: "bk-cari" }, [MugenUI.selectIcon(MugenIcons.search, inputCariBooking)]));
     inputCariBooking.addEventListener("input", () => {
       _searchQueryBookingList = inputCariBooking.value.trim();
       _halamanBooking = 1;

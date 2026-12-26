@@ -6071,3 +6071,12 @@ button.bk-hal-btn:disabled { opacity: 0.4; cursor: default; }
 button.bk-hal-btn.bk-hal-btn--aktif { background: var(--pos-ungu); border-color: var(--pos-ungu); color: #fff; }
 :root[data-theme="dark"] button.bk-hal-btn.bk-hal-btn--aktif { color: #1e1b4b; }
 .bk-hal-titik { padding: 0 2px; color: var(--text-dim); }
+
+/* Booking List -- filter (Bulan/Tahun/Barber) + pencarian satu baris */
+.bk-filter-baris { align-items: center; }
+.bk-filter-baris > .bk-cari { flex: 1.4; min-width: 200px; }
+.bk-filter-baris > .mugen-loading-ring { flex: none; min-width: 0; }
+@media (min-width: 900px) {
+  .bk-filter-baris { flex-wrap: nowrap; }
+  .bk-filter-baris > * { min-width: 0; }
+}
