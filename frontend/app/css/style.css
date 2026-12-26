@@ -6433,3 +6433,8 @@ button.wc-hero-btn svg { width: 16px; height: 16px; }
 .wc-syarat .bm-label { margin-top: 0; }
 .wc-syarat-simpan { display: flex; justify-content: flex-end; align-self: center; }
 .wc-wrap .bm-label { color: var(--text); }
+.wc-syarat > * { min-width: 0; }
+@media (max-width: 899px) {
+  .wc-syarat-simpan { justify-content: stretch; }
+  .wc-syarat-simpan button, .wc-hero-simpan button { width: 100%; }
+}
