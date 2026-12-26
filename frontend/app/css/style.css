@@ -6391,3 +6391,45 @@ button.bs-btn-bahaya {
   background: #dc2626; border: 1px solid #dc2626; color: #fff; font-weight: 700; cursor: pointer; white-space: nowrap;
 }
 button.bs-btn-bahaya:hover:not(:disabled) { background: #b91c1c; border-color: #b91c1c; }
+
+/* ============================================================
+   Website Content -- restyle (PERMINTAAN Owner, tampilan saja).
+   ============================================================ */
+.wc-wrap .wc-kartu { border: 1px solid var(--border); box-shadow: none; margin-bottom: 12px; padding: 12px 14px; }
+.wc-wrap > .wc-kartu:last-child, .wc-grid > .wc-kartu { margin-bottom: 0; }
+.wc-wrap .oh-head.wc-head { margin-bottom: 8px; }
+.wc-wrap .oh-head.wc-head h2 { font-size: 17px; }
+.wc-wrap .oh-head.wc-head .bm-head-ikon { width: 38px; height: 38px; border-radius: 10px; }
+.wc-wrap .oh-head.wc-head .bm-head-ikon svg { width: 20px; height: 20px; }
+.wc-grid { display: grid; grid-template-columns: 1fr; gap: 12px; margin-bottom: 12px; align-items: start; }
+@media (min-width: 900px) { .wc-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.wc-baris { display: grid; grid-template-columns: 1fr; gap: 3px; margin-bottom: 8px; align-items: start; }
+@media (min-width: 560px) { .wc-baris { grid-template-columns: minmax(110px, 160px) minmax(0, 1fr); gap: 10px; align-items: center; } }
+.wc-baris .bm-label { margin: 0; display: flex; align-items: center; gap: 8px; color: var(--text); }
+.wc-baris textarea { min-height: 62px; }
+.wc-ikon-label { display: inline-flex; width: 18px; height: 18px; color: var(--text); }
+.wc-ikon-label svg { width: 18px; height: 18px; }
+.wc-simpan-baris { display: flex; justify-content: flex-end; margin-top: 6px; }
+button.wc-simpan { white-space: nowrap; }
+.wc-hero { display: grid; grid-template-columns: 1fr; gap: 12px; align-items: center; }
+@media (min-width: 900px) { .wc-hero { grid-template-columns: 260px minmax(0, 1fr) minmax(0, 240px) auto; } }
+.wc-hero-box { position: relative; border-radius: 10px; overflow: hidden; background: #111; aspect-ratio: 16 / 9; max-width: 340px; }
+.wc-hero-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.wc-hero-kosong { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #cbd5e1; font-size: 13px; }
+.wc-hero-aksi { position: absolute; top: 8px; right: 8px; display: flex; flex-direction: column; gap: 6px; }
+button.wc-hero-btn {
+  width: 32px; height: 32px; min-height: 32px; padding: 0; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center;
+  background: #fff; border: 0; color: var(--pos-ungu); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3); cursor: pointer;
+}
+button.wc-hero-btn--hapus { color: #dc2626; }
+button.wc-hero-btn svg { width: 16px; height: 16px; }
+.wc-hero-tengah .bm-label { margin-top: 0; }
+.wc-hero-info { margin: 0; }
+.wc-hero-simpan { display: flex; justify-content: flex-end; }
+.wc-syarat { display: grid; grid-template-columns: 1fr; gap: 10px 18px; align-items: start; }
+@media (min-width: 900px) { .wc-syarat { grid-template-columns: minmax(220px, 4fr) minmax(0, 8fr) auto; } }
+.wc-syarat .oh-head { margin-bottom: 0; }
+.wc-syarat textarea { min-height: 120px; }
+.wc-syarat .bm-label { margin-top: 0; }
+.wc-syarat-simpan { display: flex; justify-content: flex-end; align-self: center; }
+.wc-wrap .bm-label { color: var(--text); }
