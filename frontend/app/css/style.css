@@ -6003,3 +6003,57 @@ button.pos-btn-upload:disabled { opacity: 0.6; }
 .pos-selesai-ikon svg { width: 16px; height: 16px; }
 .pos-selesai-label { flex: 1; color: var(--text-dim); }
 .pos-selesai-nilai { font-weight: 800; color: var(--text); text-align: right; }
+
+/* ============================================================
+   Booking List -- restyle tabel (PERMINTAAN Owner, tampilan saja).
+   Selector semua berprefix .bk-* / dibatasi .bk-tabel supaya tabel
+   lain tidak terpengaruh.
+   ============================================================ */
+.table-wrap.bk-tabel { border: 1px solid var(--border); border-radius: 12px; overflow-x: auto; }
+.bk-tabel table.data-table th {
+  background: var(--pos-ungu-muda); color: var(--pos-ungu); border-bottom: 1px solid var(--border);
+  text-transform: none; font-size: 12.5px; font-weight: 700; letter-spacing: 0; white-space: nowrap;
+}
+.bk-tabel table.data-table td { vertical-align: middle; font-size: 12.5px; padding: 7px 6px; }
+.bk-tabel table.data-table th { padding: 7px 6px; font-size: 12px; }
+.bk-tabel table.data-table tr:last-child td { border-bottom: 0; }
+
+.bk-no-pill {
+  display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 700;
+  background: var(--pos-ungu-muda); color: var(--pos-ungu); white-space: nowrap;
+}
+.bk-no-pill.bk-no-pill--advance { background: #fff3b0; color: #7a5b00; }
+
+.bk-tgl { display: flex; flex-direction: column; gap: 2px; white-space: nowrap; }
+.bk-tgl-atas { font-weight: 600; }
+.bk-tgl-bawah { display: flex; align-items: center; gap: 6px; color: var(--text-dim); font-size: 12px; }
+.bk-baru {
+  padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 700;
+  background: var(--pos-ungu-muda); color: var(--pos-ungu);
+}
+
+.bk-tebal { font-weight: 700; }
+/* Nama customer terlalu panjang -> dipotong "…" supaya lebar kolom tetap */
+.bk-potong { display: block; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bk-service { display: block; min-width: 90px; max-width: 140px; white-space: normal; line-height: 1.3; }
+.bk-tabel table.data-table td:has(.bk-service) { white-space: normal; }
+
+.bk-metode {
+  display: inline-flex; align-items: center; gap: 4px; padding: 3px 7px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--bg-card); font-size: 12px; font-weight: 600; white-space: nowrap;
+}
+.bk-metode-ikon { display: inline-flex; width: 14px; height: 14px; color: var(--pos-ungu); }
+.bk-metode-ikon svg { width: 14px; height: 14px; }
+
+.bk-pil {
+  display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  text-align: center; line-height: 1.25; max-width: 84px; white-space: normal;
+}
+.bk-pil--hijau { background: rgba(22, 163, 74, 0.12); color: var(--success); }
+.bk-pil--merah { background: rgba(220, 38, 38, 0.10); color: var(--danger); }
+.bk-pil--biru { background: rgba(37, 99, 235, 0.12); color: var(--info); }
+.bk-pil--kuning { background: rgba(234, 179, 8, 0.18); color: #a16207; }
+:root[data-theme="dark"] .bk-pil--kuning { color: #facc15; }
+.bk-tabel table.data-table td:has(.bk-pil) { white-space: normal; }
+
+.bk-footer { margin-top: 8px; font-size: 12.5px; color: var(--text-dim); }
