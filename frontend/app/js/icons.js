@@ -120,6 +120,8 @@ const MugenIcons = (() => {
     // -- form pindah jadi modal): plus polos, dipakai jadi ikon prefix
     // tombol tambah/buat baru.
     plus: `<svg ${S}><path d="M12 5v14M5 12h14"/></svg>`,
+    simpan: `<svg ${S}><path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M7 3v5h8V3M7 21v-7h10v7"/></svg>`,
+    calendarTambah: `<svg ${S}><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M12 13v6M9 16h6"/></svg>`,
 
     // PERMINTAAN Owner (pencarian produk di Daftar Produk, pakai ikon):
     // kaca pembesar -- dipakai MugenUI.selectIcon() sebagai prefix input
