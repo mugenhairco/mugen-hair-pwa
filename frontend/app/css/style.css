@@ -6181,3 +6181,59 @@ button.btn-primary.bm-submit:hover:not(:disabled) { background: var(--pos-ungu-g
 .bm-sukses-kolom small { color: var(--text-dim); font-weight: 500; font-size: 12px; }
 .bm-sukses-kolom .bk-no-pill { align-self: flex-start; }
 .bm-head h2 { color: var(--text); font-weight: 800; }
+
+/* ============================================================
+   Calendar Booking (tab Calendar) -- restyle (PERMINTAAN Owner,
+   tampilan saja). Prefix .cal-* (BUKAN .book-calendar milik Web
+   Booking publik).
+   ============================================================ */
+.cal-admin { padding: 14px; }
+.cal-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.cal-head-teks { flex: 1; min-width: 180px; }
+.cal-head h2 { margin: 0; font-size: 20px; font-weight: 800; color: var(--text); }
+.cal-head .subtitle { margin: 2px 0 0; }
+.cal-head-filter { flex: none; width: 210px; max-width: 100%; }
+@media (max-width: 560px) { .cal-head-filter { width: 100%; } }
+.cal-box { border: 1px solid var(--border); border-radius: 14px; padding: 10px; background: var(--bg-card); }
+.cal-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+button.cal-nav-btn {
+  width: 34px; height: 34px; min-height: 34px; padding: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  background: var(--pos-ungu-muda); border: 1px solid var(--border); color: var(--text); box-shadow: none; cursor: pointer;
+}
+button.cal-nav-btn:hover { border-color: var(--pos-ungu); color: var(--pos-ungu); }
+button.cal-nav-btn svg { width: 18px; height: 18px; }
+.cal-bulan { display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 800; }
+.cal-bulan-ikon { display: inline-flex; width: 20px; height: 20px; color: var(--pos-ungu); }
+.cal-bulan-ikon svg { width: 20px; height: 20px; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-left: 1px solid var(--border); border-top: 1px solid var(--border); }
+.cal-dow {
+  text-align: center; padding: 8px 2px; font-size: 13px; font-weight: 700; color: var(--pos-ungu); background: var(--pos-ungu-muda);
+  border-right: 1px solid var(--border); border-bottom: 1px solid var(--border);
+}
+.cal-cell {
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 3px;
+  min-height: 58px; padding: 6px 2px; background: var(--bg-card); color: var(--text); font: inherit; font-size: 14px; font-weight: 600;
+  border: 0; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); border-radius: 0; box-shadow: none; cursor: pointer;
+}
+button.cal-cell { min-height: 58px; }
+.cal-cell--luar { color: var(--text-dim); opacity: 0.55; cursor: default; font-weight: 500; }
+button.cal-cell:hover:not(.selected) { background: var(--pos-ungu-muda); }
+.cal-jumlah {
+  min-width: 22px; padding: 0 7px; border-radius: 999px; font-size: 12px; font-weight: 700; line-height: 18px;
+  background: var(--pos-ungu-muda); color: var(--pos-ungu);
+}
+button.cal-cell.selected { background: var(--pos-ungu); color: #fff; border-radius: 8px; }
+button.cal-cell.selected .cal-jumlah { background: #fff; color: var(--pos-ungu); }
+:root[data-theme="dark"] button.cal-cell.selected { color: #1e1b4b; }
+@media (max-width: 480px) { .cal-cell, button.cal-cell { min-height: 50px; font-size: 13px; } }
+
+.cal-detail { padding: 14px; }
+.cal-detail-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+.cal-detail-head h2 { margin: 0; font-size: 18px; font-weight: 800; flex: 1; min-width: 0; }
+.cal-detail-ikon { display: inline-flex; width: 22px; height: 22px; color: var(--pos-ungu); }
+.cal-detail-ikon svg { width: 22px; height: 22px; }
+.cal-detail-jumlah { font-size: 13px; padding: 4px 12px; }
+.cal-cust { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.cal-cust small { font-size: 12px; color: var(--text-dim); }
+.cal-cust small a { color: inherit; text-decoration: none; }
+.cal-detail-head h2 { color: var(--text); }

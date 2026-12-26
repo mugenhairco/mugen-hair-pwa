@@ -1324,7 +1324,7 @@ const PageBooking = (() => {
   function bookingTable(rows, {
     withBarber = true, withWhatsapp = true, onVerifikasi = null, onBatalkan = null,
     onReschedule = null, onHapus = null, onTandaiDilihat = null, onMatikanNotifikasi = null,
-    withFooter = false, paging = null,
+    withFooter = false, paging = null, modeKalender = false,
   } = {}) {
     // Format Baru Nomor Transaksi Booking: booking BARU sudah punya
     // r.nomor_transaksi tersimpan dari server (booking_db.py::
@@ -1546,7 +1546,27 @@ const PageBooking = (() => {
     // (tidak punya tombol Verifikasi sama sekali, lihat kondisi di atas).
     // classList dilepas OPTIMISTIK di sini (tanpa menunggu respons server)
     // supaya highlight hilang seketika saat diklik.
-    const tabelEl = MugenUI.buildTable(columns, rows, {
+    // RESTYLE tab Calendar (PERMINTAAN Owner, tampilan saja): tabel detail
+    // per tanggal = Jam | No. Transaksi | Customer(+WA) | Barber | Service |
+    // Total | Status Bayar | Status Booking, TANPA Aksi. Kolom dipakai ulang
+    // dari daftar `columns` di atas (formatter sama persis).
+    let kolomTabel = columns;
+    if (modeKalender) {
+      const per = Object.fromEntries(columns.map((c) => [c.key, c]));
+      kolomTabel = [
+        { key: "jam_mulai", label: "Jam", format: (v) => MugenUI.el("span", { class: "bk-no-pill" }, v || "-") },
+        per.no_transaksi,
+        {
+          key: "customer_nama", label: "Customer",
+          format: (v, r) => MugenUI.el("div", { class: "cal-cust" }, [
+            MugenUI.el("span", { class: "bk-tebal bk-potong", title: v || "" }, v || "-"),
+            MugenUI.el("small", {}, waLinkCell(r.customer_whatsapp)),
+          ]),
+        },
+        per.nama_barber, per.daftar_service, per.total_harga, per.status_pembayaran, per.status_booking,
+      ].filter(Boolean);
+    }
+    const tabelEl = MugenUI.buildTable(kolomTabel, rows, {
       emptyText: "Belum ada booking.",
       rowClass: (r) => {
         const belumDilihat = !!onTandaiDilihat && !r.dilihat && r.sumber !== "kasir_mandiri";
@@ -2258,27 +2278,31 @@ const PageBooking = (() => {
     const selBarber = MugenUI.el("select");
     selBarber.appendChild(MugenUI.el("option", { value: "" }, "Semua Barber"));
     for (const b of barbers) selBarber.appendChild(MugenUI.el("option", { value: String(b.id) }, b.nama));
-    body.appendChild(MugenUI.el("div", { class: "row", style: "flex:none;margin-bottom:14px;" }, [MugenUI.selectIcon(MugenIcons.karyawan, selBarber)]));
 
     const calOfflineBox = MugenUI.el("div"); // AUDIT SINKRONISASI: lihat komentar renderBarberList()
-    // BUGFIX (laporan Owner: "tanggal yang dipilih jadi hilang"): lihat
-    // komentar lengkap di style.css::.book-calendar--admin -- .book-
-    // calendar-cell.selected SENGAJA pakai var(--book-grad-primary)/
-    // --book-shadow-glow yang HANYA didefinisikan di scope .book-public
-    // (Web Booking publik), class ini dipakai di SINI (sidebar admin,
-    // TANPA wrapper .book-public) jadi variabelnya undefined -- background
-    // jadi transparan + teks putih (#fff) di atasnya, tanggal yang dipilih
-    // kelihatan "hilang". `book-calendar--admin` memberi override warna
-    // solid yang aman (tidak bergantung variabel ber-scope itu).
-    const calBox = MugenUI.el("div", { class: "book-calendar book-calendar--admin", style: "max-width:520px;" });
-    const detailBox = MugenUI.el("div", { style: "margin-top:16px;" });
-    body.appendChild(calOfflineBox);
-    body.appendChild(calBox);
+    // RESTYLE (PERMINTAAN Owner, tampilan saja): kartu kalender + kartu detail
+    // memakai class .cal-* (BUKAN .book-calendar yang juga dipakai Web
+    // Booking publik, supaya halaman publik tidak terpengaruh).
+    const calBox = MugenUI.el("div", { class: "cal-box" });
+    const detailBox = MugenUI.el("div", { class: "card cal-detail" });
+    body.appendChild(MugenUI.el("div", { class: "card cal-admin" }, [
+      MugenUI.el("div", { class: "cal-head" }, [
+        MugenUI.el("span", { class: "bm-head-ikon", html: MugenIcons.calendar }),
+        MugenUI.el("div", { class: "cal-head-teks" }, [
+          MugenUI.el("h2", {}, "Calendar Booking"),
+          MugenUI.el("div", { class: "subtitle" }, "Lihat dan kelola jadwal booking dalam tampilan kalender."),
+        ]),
+        MugenUI.el("div", { class: "cal-head-filter" }, [MugenUI.selectIcon(MugenIcons.karyawan, selBarber)]),
+      ]),
+      calOfflineBox,
+      calBox,
+    ]));
     body.appendChild(detailBox);
 
     const HARI = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
+    const isoLokal = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     let bookingPerTanggal = {};
-    let selectedTanggal = null;
+    let selectedTanggal = isoLokal(today); // default: hari ini
 
     // REVISI UI/UX Premium: skeleton menggantikan teks "Memuat...".
     // BUGFIX (posisi scroll berpindah ke atas saat ganti filter Barber):
@@ -2312,40 +2336,59 @@ const PageBooking = (() => {
     function renderGrid() {
       calBox.innerHTML = "";
       const y = shown.getFullYear(), m = shown.getMonth();
-      const nav = MugenUI.el("div", { class: "book-calendar-nav" });
-      const btnPrev = MugenUI.el("button", { type: "button" }, "‹");
-      const btnNext = MugenUI.el("button", { type: "button" }, "›");
+      const nav = MugenUI.el("div", { class: "cal-nav" });
+      const btnPrev = MugenUI.el("button", { type: "button", class: "cal-nav-btn", "aria-label": "Bulan sebelumnya", html: MugenIcons.chevronKiri });
+      const btnNext = MugenUI.el("button", { type: "button", class: "cal-nav-btn", "aria-label": "Bulan berikutnya", html: MugenIcons.chevronKanan });
       btnPrev.addEventListener("click", () => { shown = new Date(y, m - 1, 1); load(); });
       btnNext.addEventListener("click", () => { shown = new Date(y, m + 1, 1); load(); });
       nav.appendChild(btnPrev);
-      nav.appendChild(MugenUI.el("div", {}, `${MugenUI.namaBulan(m + 1)} ${y}`));
+      nav.appendChild(MugenUI.el("div", { class: "cal-bulan" }, [
+        MugenUI.el("span", { class: "cal-bulan-ikon", html: MugenIcons.calendar }), `${MugenUI.namaBulan(m + 1)} ${y}`,
+      ]));
       nav.appendChild(btnNext);
       calBox.appendChild(nav);
 
-      const grid = MugenUI.el("div", { class: "book-calendar-grid" });
-      for (const h of HARI) grid.appendChild(MugenUI.el("div", { class: "book-calendar-dow" }, h));
+      const grid = MugenUI.el("div", { class: "cal-grid" });
+      for (const h of HARI) grid.appendChild(MugenUI.el("div", { class: "cal-dow" }, h));
       const firstDay = new Date(y, m, 1);
       const jumlahHari = new Date(y, m + 1, 0).getDate();
-      for (let i = 0; i < firstDay.getDay(); i++) grid.appendChild(MugenUI.el("div", { class: "book-calendar-cell empty" }));
+      const awal = firstDay.getDay();
+      const hariBulanLalu = new Date(y, m, 0).getDate();
+      // Hari bulan sebelumnya/berikutnya hanya pengisi (samar, tidak bisa diklik).
+      for (let i = awal - 1; i >= 0; i--) grid.appendChild(MugenUI.el("div", { class: "cal-cell cal-cell--luar" }, String(hariBulanLalu - i)));
       for (let d = 1; d <= jumlahHari; d++) {
         const iso = `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
         const jumlah = (bookingPerTanggal[iso] || []).length;
         const cell = MugenUI.el("button", {
           type: "button",
-          class: "book-calendar-cell" + (iso === selectedTanggal ? " selected" : ""),
-        }, [String(d), jumlah ? MugenUI.el("div", { style: "font-size:9px;" }, `${jumlah}`) : null]);
-        cell.addEventListener("click", () => { selectedTanggal = iso; renderGrid(); renderDetail(); });
+          class: "cal-cell" + (iso === selectedTanggal ? " selected" : ""),
+        }, [MugenUI.el("span", { class: "cal-angka" }, String(d)), ...(jumlah ? [MugenUI.el("span", { class: "cal-jumlah" }, String(jumlah))] : [])]);
+        cell.addEventListener("click", () => { selectedTanggal = iso; renderGrid(); });
         grid.appendChild(cell);
       }
+      const sisa = (7 - ((awal + jumlahHari) % 7)) % 7;
+      for (let d = 1; d <= sisa; d++) grid.appendChild(MugenUI.el("div", { class: "cal-cell cal-cell--luar" }, String(d)));
       calBox.appendChild(grid);
       renderDetail();
     }
 
     function renderDetail() {
       detailBox.innerHTML = "";
-      if (!selectedTanggal) return;
-      detailBox.appendChild(MugenUI.el("h2", {}, MugenUI.formatTanggal(selectedTanggal)));
-      detailBox.appendChild(bookingTable(bookingPerTanggal[selectedTanggal] || [], { withBarber: true }));
+      const y = shown.getFullYear(), m = shown.getMonth();
+      // Detail hanya untuk tanggal pada bulan yang sedang ditampilkan.
+      if (!selectedTanggal || selectedTanggal.slice(0, 7) !== `${y}-${String(m + 1).padStart(2, "0")}`) {
+        detailBox.style.display = "none";
+        return;
+      }
+      detailBox.style.display = "";
+      const rows = bookingPerTanggal[selectedTanggal] || [];
+      const [, , dd] = selectedTanggal.split("-");
+      detailBox.appendChild(MugenUI.el("div", { class: "cal-detail-head" }, [
+        MugenUI.el("span", { class: "cal-detail-ikon", html: MugenIcons.calendar }),
+        MugenUI.el("h2", {}, `Booking: ${Number(dd)} ${MugenUI.namaBulan(m + 1)} ${y}`),
+        MugenUI.el("span", { class: "bk-no-pill cal-detail-jumlah" }, `${rows.length} Booking`),
+      ]));
+      detailBox.appendChild(bookingTable(rows, { withBarber: true, modeKalender: true }));
     }
 
     selBarber.addEventListener("change", load);
