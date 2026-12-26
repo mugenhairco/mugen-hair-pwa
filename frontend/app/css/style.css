@@ -1287,121 +1287,101 @@ table.data-table tr.pos-baris-sudah-bayar td { color: #dc2626; }
   .rekap-filter-grid { grid-template-columns: 1fr; }
 }
 
-/* REDESAIN Rekap Transaksi (PERMINTAAN Owner, foto referensi): kartu
-   Filter Bulan/Tahun DIHAPUS total untuk SEMUA role (lihat rekap.js::
-   renderTransaksi()). Kartu "Pengaturan Laporan PDF" (`.rekap-pdf-card`)
-   punya header sama (ikon badge + judul, `.rekap-pdf-head`); isinya beda:
-   - BARBER: Periode + Jenis Laporan + Cetak PDF SATU baris pill
-     (`.rekap-pdf-pill-row`, flex nowrap). Jenis Laporan pakai
-     MugenUI.dropdownSelect() -- BUKAN <select> native (native <select>
-     SELALU melebar mengikuti opsi TERPANJANG "Rekap Periode (Ringkasan)",
-     bukan label terpilih, jadi terpotong di baris sempit). Pada lebar HP
-     nyata tiga teks penuh tidak muat sekaligus -- prioritas Cetak PDF &
-     Jenis Laporan utuh, Periode (tanggal) yang menyusut/ellipsis.
-   - OWNER/ADMIN/STAFF: grid 2 kolom (`.rekap-pdf-grid-owner`) berisi
-     Karyawan + Periode + Jenis Laporan + Cetak PDF (ruang lebih lega, jadi
-     Jenis Laporan boleh tetap <select> native tanpa terpotong).
-   Class di-scope ke selector BARU (`.rekap-pdf-card`/`.rekap-pdf-head`/
-   `.rekap-pdf-pill-row`/`.rekap-pdf-grid-owner`) -- `.rekap-pdf-grid`/
-   `.rekap-filter-grid` lama TIDAK diedit. */
-.rekap-pdf-card { padding: 18px 20px; }
-.rekap-pdf-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
-.rekap-pdf-head h2 { margin: 0; font-size: 15px; }
-/* OWNER/ADMIN/STAFF (PERMINTAAN Owner): kartu Pengaturan Laporan PDF isi
-   4 kontrol (Karyawan, Periode, Jenis Laporan, Cetak PDF) -- grid 2 kolom
-   jadi 2 BARIS (2x2): baris 1 = Karyawan | Periode, baris 2 = Jenis
-   Laporan | Cetak PDF. TETAP 2 kolom di SEMUA ukuran layar (TIDAK runtuh
-   jadi 1 kolom/4 baris di HP) sesuai permintaan Owner "harusnya 2 baris
-   jangan 4 baris". align-items:end supaya tombol Cetak PDF sejajar bawah
-   dengan field di sebelahnya. min-width:0 pada kolom + field full-width
-   supaya konten yang kepanjangan menyusut/ellipsis rapi di kolom sempit
-   (HP ~150px/kolom), bukan meluber. */
-.rekap-pdf-grid-owner { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: end; }
-.rekap-pdf-grid-owner > * { min-width: 0; }
-.rekap-pdf-grid-owner select, .rekap-pdf-grid-owner .drp-trigger {
-  padding-top: 10px; padding-bottom: 10px; font-size: 13px; min-width: 0;
+/* REDESAIN Cetak PDF tab Transaksi (PERMINTAAN Owner, foto referensi):
+   kartu "Pengaturan Laporan PDF" DIHAPUS; diganti tombol "Cetak PDF" (pill)
+   di header "Daftar Transaksi" (menggantikan badge "X Data") + bottom sheet
+   "Cetak Laporan PDF" yang naik dari bawah (lihat rekap.js::
+   bukaSheetCetakPdf()). Warna tombol/ikon TETAP dari var(--accent) (brand
+   tiap tenant) lewat .btn-primary -- bukan di-hardcode. */
+button.btn-primary.rekap-cetak-trigger {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  border-radius: 999px; min-height: 0; padding: 6px 14px; font-size: 13px; font-weight: 700;
+  line-height: 1.3; flex-shrink: 0; white-space: nowrap;
 }
-.rekap-pdf-grid-owner .select-icon-wrap { width: auto; }
-/* "Semua Karyawan" JANGAN terpotong di kolom sempit (HP ~150px): kecilkan
-   padding kiri ikon (ruang ikon lebih rapat) + padding kanan, supaya teks
-   select Karyawan punya ruang lebih lebar. Ikon select juga digeser lebih
-   ke kiri. */
-.rekap-pdf-grid-owner .select-icon { left: 10px; }
-.rekap-pdf-grid-owner .select-icon svg { width: 14px; height: 14px; }
-.rekap-pdf-grid-owner .select-icon-wrap select { padding-left: 28px; padding-right: 6px; }
-/* Tombol Cetak PDF TINGGI-nya SAMA dengan select/dropdown di sebelahnya:
-   btn-primary bawaan punya min-height: 48px (lebih tinggi dari select yang
-   ~40px) -- di-nol-kan di sini, lalu padding vertikal & font disamakan
-   dengan aturan select/drp-trigger di atas (10px + 13px) jadi tingginya
-   identik. */
-.rekap-pdf-grid-owner .btn-primary {
-  width: 100%; min-height: 0; padding: 10px 10px; font-size: 13px;
+.rekap-cetak-trigger .rekap-cetak-pdf-ikon svg { width: 15px; height: 15px; }
+
+.rekap-sheet-overlay {
+  position: fixed; inset: 0; z-index: 9500;
+  background: rgba(15, 23, 42, 0.45);
+  display: flex; align-items: flex-end; justify-content: center;
+  animation: mugen-overlay-in 280ms var(--ease-standard) both;
 }
-.rekap-pdf-grid-owner .rekap-cetak-pdf-ikon svg { width: 15px; height: 15px; }
-/* Proporsi lebar 3 elemen ditakar dari foto referensi Owner sendiri
-   (diukur piksel: pill tanggal ~37% baris, pill Jenis Laporan ~31%,
-   tombol Cetak PDF ~27%, sisanya gap) -- flex-grow 11:9 untuk
-   tanggal:Jenis Laporan (tombol flex tetap/auto, tidak ikut berebut
-   sisa ruang) mendekati rasio itu. min-width:60/56px pada tanggal/Jenis
-   Laporan MENCEGAH BUG yang sempat terjadi: tanpa batas bawah, elemen
-   elastis bisa menyusut sampai 0 (teksnya hilang total, cuma ikonnya
-   tersisa) begitu dua elemen lain kebetulan butuh ruang lebih -- dengan
-   min-width, paling buruk teksnya terpotong ellipsis (bukan hilang total). */
-/* PERMINTAAN Owner dicoba berkali-kali supaya ketiganya muat satu baris
-   tanpa terpotong sama sekali seperti foto -- tapi pada lebar layar HP
-   nyata (~320-350px ruang konten setelah padding kartu), dengan font
-   yang masih wajar dibaca (>=12px), matematis TIDAK CUKUP RUANG untuk
-   "1 Des - 31 Des 2026" + "Rekap Detail" + "Cetak PDF" ketiganya utuh
-   sekaligus (sudah diverifikasi lewat pengukuran langsung) -- salah satu
-   HARUS mengalah terpotong. Prioritas dipilih: "Cetak PDF" (tombol aksi
-   utama) & "Rekap Detail" (indikator MODE laporan yang sedang aktif)
-   SELALU utuh; Periode (tanggal) yang mengalah menyusut/terpotong --
-   penggunanya tetap bisa tap pill ini untuk lihat/ganti rentang penuh
-   lewat popover kalender, jadi dipotong di sini risikonya paling kecil. */
-.rekap-pdf-pill-row { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
-.rekap-pdf-pill-row .drp-trigger {
-  width: auto; flex: 1 1 50px; min-width: 50px; border-radius: 999px; padding: 10px 10px; font-size: 12.5px; gap: 5px;
+.rekap-sheet {
+  --drag: 0px;
+  position: relative; width: 100%; max-width: 560px;
+  max-height: 92vh; max-height: 92dvh; overflow-y: auto; overflow-x: hidden;
+  background: var(--bg-card);
+  border-radius: 26px 26px 0 0;
+  box-shadow: 0 -8px 30px rgba(15, 23, 42, 0.18);
+  padding: 0 20px calc(22px + env(safe-area-inset-bottom, 0px));
+  transform: translateY(var(--drag));
+  transition: transform 200ms var(--ease-emphasized);
+  animation: rekap-sheet-in 380ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
-.rekap-pdf-pill-row .drp-trigger-icon svg { width: 13px; height: 13px; }
-/* Jenis Laporan Barber: native <select> diganti MugenUI.dropdownSelect()
-   (lihat rekap.js) supaya trigger-nya hanya seukuran LABEL TERPILIH
-   ("Rekap Detail"), bukan ikut melebar/terpotong mengikuti opsi
-   TERPANJANG seperti <select> native -- dibungkus MugenUI.selectIcon()
-   yang sama (generik, tidak cuma untuk select/input), jadi perlu
-   padding-left manual di sini untuk ruang ikonnya (base CSS
-   .select-icon-wrap hanya otomatis memberi padding ke tag <select>/
-   <input>, bukan ke `.mugen-dropdown-trigger`). */
-.rekap-pdf-pill-row .select-icon-wrap { flex: 0 0 auto; width: auto; }
-/* BUGFIX: `.mugen-dropdown` (div pembungkus trigger+panel dari
-   MugenUI.dropdownSelect(), satu-satunya flex child non-absolute di
-   dalam .select-icon-wrap) punya `min-width: auto` bawaan browser untuk
-   flex item -- artinya walau wrap-nya sendiri sudah dipersempit lewat
-   flex-basis di atas, `.mugen-dropdown` menolak menyusut di bawah lebar
-   konten aslinya ("Rekap Detail" tanpa dipotong) dan malah meluber keluar
-   wrap, menimpa tombol Cetak PDF di sebelahnya (gotcha CSS flexbox klasik
-   -- flex item defaultnya min-width:auto, bukan 0) -- min-width:0 di sini
-   mematikan perilaku itu, baru label di dalamnya (sudah ada
-   overflow:hidden+ellipsis bawaan .mugen-dropdown-trigger-label) yang
-   menyusut/terpotong dengan rapi. */
-.rekap-pdf-pill-row .select-icon-wrap .mugen-dropdown { min-width: 0; flex-shrink: 1; }
-/* `.mugen-dropdown-trigger` TETAP width:100% (bawaan, TIDAK dioverride
-   ke auto) -- trigger BUKAN flex item (parent `.mugen-dropdown` bukan
-   display:flex), jadi width:auto di situ berarti shrink-to-fit ke lebar
-   KONTEN aslinya (sama persis gotcha di atas, tapi versi non-flex) --
-   trigger akan meluber keluar parent-nya yang sudah dipersempit di atas.
-   width:100% membuatnya mengikuti lebar parent (yang SUDAH benar
-   menyusut), baru label di dalamnya yang terpotong ellipsis. */
-.rekap-pdf-pill-row .select-icon-wrap .mugen-dropdown-trigger {
-  border-radius: 999px; padding: 10px 10px 10px 26px; font-size: 12.5px; gap: 4px; white-space: nowrap;
+.rekap-sheet.dragging { transition: none; }
+@keyframes rekap-sheet-in { from { transform: translateY(100%); } to { transform: translateY(0); } }
+@keyframes rekap-sheet-out { from { transform: translateY(var(--drag)); } to { transform: translateY(100%); } }
+.rekap-sheet-overlay.closing { animation: mugen-overlay-out 240ms var(--ease-standard) both; pointer-events: none; }
+.rekap-sheet-overlay.closing .rekap-sheet { animation: rekap-sheet-out 240ms cubic-bezier(0.4, 0, 1, 1) both; }
+
+/* zona tarik (handle + header) -- touch-action:none supaya geser ke bawah
+   dibaca sebagai drag sheet, bukan scroll halaman. */
+.rekap-sheet-drag { touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+.rekap-sheet-handle { width: 44px; height: 5px; border-radius: 999px; background: var(--border); margin: 10px auto 16px; }
+.rekap-sheet-head { display: flex; align-items: center; gap: 12px; padding-right: 44px; margin-bottom: 18px; }
+.rekap-sheet-head-icon {
+  width: 48px; height: 48px; flex-shrink: 0; border-radius: 14px;
+  display: flex; align-items: center; justify-content: center;
 }
-.rekap-pdf-pill-row .select-icon { left: 9px; }
-.rekap-pdf-pill-row .select-icon svg { width: 13px; height: 13px; }
-/* Tombol Cetak PDF Barber: tinggi SAMA dengan pill tanggal & dropdown di
-   baris yang sama (sebelumnya lebih tinggi karena min-height:48px bawaan
-   btn-primary) -- di-nol-kan + padding/font vertikal disamakan dengan
-   .drp-trigger/.mugen-dropdown-trigger di atas (10px, 12.5px). */
-.rekap-pdf-pill-row .btn-primary {
-  border-radius: 999px; flex: 0 0 auto; min-height: 0; padding: 10px 14px; font-size: 12.5px; white-space: nowrap;
+.rekap-sheet-head-icon svg { width: 30px; height: 30px; }
+.rekap-sheet-title { font-size: 19px; font-weight: 800; color: var(--text); line-height: 1.25; }
+.rekap-sheet-sub { font-size: 13px; color: var(--text-dim); margin-top: 2px; line-height: 1.35; }
+.rekap-sheet-close {
+  all: unset; box-sizing: border-box;
+  position: absolute; top: 20px; right: 18px; width: 38px; height: 38px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--bg-input); color: var(--text-dim); cursor: pointer;
+  transition: transform 120ms ease, background 150ms ease, color 150ms ease;
+}
+.rekap-sheet-close svg { width: 18px; height: 18px; }
+.rekap-sheet-close:hover { background: var(--border); color: var(--text); }
+.rekap-sheet-close:active { transform: scale(0.85); }
+
+.rekap-sheet-field { margin-bottom: 14px; }
+.rekap-sheet-label { font-size: 14px; font-weight: 700; color: var(--text); margin-bottom: 7px; }
+/* kontrol penuh lebar, bentuk pill, ikon di kiri + panah di kanan */
+.rekap-sheet-field .select-icon-wrap { display: flex; width: 100%; }
+.rekap-sheet-field select, .rekap-sheet-field .drp-trigger {
+  width: 100%; min-height: 50px; border-radius: 999px; font-size: 15px; color: var(--text);
+  padding-top: 12px; padding-bottom: 12px;
+}
+.rekap-sheet-field select { padding-left: 46px; padding-right: 44px; }
+.rekap-sheet-field .select-icon { left: 18px; }
+.rekap-sheet-field .select-icon svg, .rekap-sheet-field .drp-trigger-icon svg { width: 18px; height: 18px; }
+.rekap-sheet-field .select-icon, .rekap-sheet-field .drp-trigger-icon { color: var(--text); }
+.rekap-sheet-field .drp-trigger { padding-left: 18px; padding-right: 44px; gap: 12px; position: relative; }
+.rekap-sheet-field .drp-trigger .drp-trigger-label { color: var(--text); font-weight: 500; }
+.rekap-sheet-field .drp-trigger::after,
+.rekap-sheet-select::after {
+  content: ""; position: absolute; right: 20px; top: 50%; width: 8px; height: 8px;
+  border-right: 2px solid var(--text-dim); border-bottom: 2px solid var(--text-dim);
+  transform: translateY(-70%) rotate(45deg); pointer-events: none;
+}
+/* Tombol Cetak PDF di dalam sheet: pas selebar ikon + teks (BUKAN selebar
+   layar), pipih, di tengah -- baik di HP maupun laptop/desktop. Selector
+   dinaikkan (button.btn-primary.xxx) supaya min-height 48px bawaan
+   button.btn-primary tidak menang. */
+.rekap-sheet-actions { display: flex; justify-content: center; margin-top: 22px; }
+button.btn-primary.rekap-sheet-submit {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  width: auto; min-height: 0; padding: 6px 20px; border-radius: 999px;
+  font-size: 14px; font-weight: 700; line-height: 1.3; white-space: nowrap;
+}
+.rekap-sheet-submit-ikon { display: inline-flex; }
+.rekap-sheet-submit-ikon svg { width: 16px; height: 16px; }
+@media (prefers-reduced-motion: reduce) {
+  .rekap-sheet-overlay, .rekap-sheet, .rekap-sheet-overlay.closing,
+  .rekap-sheet-overlay.closing .rekap-sheet { animation: none !important; transition: none; }
 }
 
 /* Tombol "Cetak PDF" tab Transaksi (Barber & Owner) -- sesuai foto
@@ -4508,7 +4488,7 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
 .drp-trigger-icon svg { width: 16px; height: 16px; }
 .drp-trigger-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .drp-popover {
-  position: fixed; z-index: 70; width: 260px; background: var(--bg-card);
+  position: fixed; z-index: 9550; width: 260px; background: var(--bg-card);
   border: 1px solid var(--border); border-radius: var(--radius-card);
   box-shadow: var(--shadow-elevated); padding: 10px;
   animation: mugen-fade-slide-in 140ms ease-out both;

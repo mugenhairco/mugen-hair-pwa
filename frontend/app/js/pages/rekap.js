@@ -385,6 +385,118 @@ const PageRekap = (() => {
     return btn;
   }
 
+  // REDESAIN Cetak PDF tab Transaksi (PERMINTAAN Owner, foto referensi):
+  // kartu "Pengaturan Laporan PDF" DIHAPUS -- diganti SATU tombol "Cetak PDF"
+  // (pill, ikon print + teks) di header "Daftar Transaksi" (menggantikan
+  // badge "X Data"). Ditekan -> bottom sheet "Cetak Laporan PDF" naik dari
+  // bawah (Rentang Tanggal, Jenis Laporan, + Karyawan khusus Owner/Admin/
+  // Staff) dengan tombol besar "Cetak PDF" di dasarnya. Kontrol-kontrolnya
+  // (rangePicker/selJenis/selKaryawan) dibuat SEKALI oleh pemanggil dan
+  // dipindah-pasang ke sheet tiap kali dibuka, jadi pilihan user tetap
+  // tersimpan antar pembukaan sheet. Alur PDF-nya sendiri TIDAK berubah:
+  // computeOptions() -> MugenPdfPreview.open() seperti tombolCetakPdf().
+  function bukaSheetCetakPdf({ computeOptions, rangePicker, selJenis, selKaryawan }) {
+    const overlay = MugenUI.el("div", { class: "rekap-sheet-overlay" });
+    const sheet = MugenUI.el("div", { class: "rekap-sheet", role: "dialog", "aria-modal": "true", "aria-label": "Cetak Laporan PDF" });
+
+    const btnTutup = MugenUI.el("button", { type: "button", class: "rekap-sheet-close", "aria-label": "Tutup", html: MugenIcons.close });
+    const zonaTarik = MugenUI.el("div", { class: "rekap-sheet-drag" }, [
+      MugenUI.el("div", { class: "rekap-sheet-handle" }),
+      MugenUI.el("div", { class: "rekap-sheet-head" }, [
+        MugenUI.el("span", { class: "rekap-sheet-head-icon icon-chip--rivoir", html: MugenIcons.pdfBadge }),
+        MugenUI.el("div", { class: "rekap-sheet-head-text" }, [
+          MugenUI.el("div", { class: "rekap-sheet-title" }, "Cetak Laporan PDF"),
+          MugenUI.el("div", { class: "rekap-sheet-sub" }, selKaryawan
+            ? "Atur periode, jenis laporan, dan karyawan yang akan dicetak."
+            : "Atur periode dan jenis laporan yang akan dicetak."),
+        ]),
+      ]),
+    ]);
+    sheet.appendChild(zonaTarik);
+    sheet.appendChild(btnTutup);
+
+    const field = (label, kontrol) => MugenUI.el("div", { class: "rekap-sheet-field" }, [
+      MugenUI.el("div", { class: "rekap-sheet-label" }, label),
+      kontrol,
+    ]);
+    const pilihan = (ikon, selectEl) => {
+      const w = MugenUI.selectIcon(ikon, selectEl);
+      w.classList.add("rekap-sheet-select");
+      return w;
+    };
+    sheet.appendChild(field("Rentang Tanggal", rangePicker.el));
+    sheet.appendChild(field("Jenis Laporan", pilihan(MugenIcons.filter, selJenis)));
+    if (selKaryawan) sheet.appendChild(field("Karyawan", pilihan(MugenIcons.karyawan, selKaryawan)));
+
+    const btnCetak = MugenUI.el("button", { type: "button", class: "btn-primary rekap-sheet-submit" }, [
+      MugenUI.el("span", { class: "rekap-sheet-submit-ikon", html: MugenIcons.print }),
+      MugenUI.el("span", {}, "Cetak PDF"),
+    ]);
+    sheet.appendChild(MugenUI.el("div", { class: "rekap-sheet-actions" }, [btnCetak]));
+    overlay.appendChild(sheet);
+    document.body.appendChild(overlay);
+
+    let tertutup = false;
+    function tutup() {
+      if (tertutup) return;
+      tertutup = true;
+      document.removeEventListener("keydown", onKey);
+      // popover kalender portal ke <body> -- jangan sampai tertinggal.
+      document.querySelectorAll(".drp-popover").forEach((pop) => pop.remove());
+      overlay.classList.add("closing");
+      setTimeout(() => overlay.remove(), 260);
+    }
+    function onKey(e) { if (e.key === "Escape") tutup(); }
+    document.addEventListener("keydown", onKey);
+    btnTutup.addEventListener("click", tutup);
+    overlay.addEventListener("click", (e) => { if (e.target === overlay) tutup(); });
+    btnCetak.addEventListener("click", () => {
+      const { generate, filename } = computeOptions();
+      tutup();
+      MugenPdfPreview.open({ generate, filename });
+    });
+
+    // Tarik ke bawah (pada handle/header) untuk menutup -- sheet mengikuti
+    // jari lewat variabel CSS --drag, lewat ambang 90px = tutup, kurang dari
+    // itu = kembali ke posisi semula.
+    let mulaiY = null;
+    zonaTarik.addEventListener("pointerdown", (e) => {
+      if (e.target.closest(".rekap-sheet-close")) return;
+      mulaiY = e.clientY;
+      sheet.classList.add("dragging");
+      try { zonaTarik.setPointerCapture(e.pointerId); } catch (_) { /* abaikan */ }
+    });
+    zonaTarik.addEventListener("pointermove", (e) => {
+      if (mulaiY === null) return;
+      sheet.style.setProperty("--drag", `${Math.max(0, e.clientY - mulaiY)}px`);
+    });
+    function lepas(e) {
+      if (mulaiY === null) return;
+      const dy = Math.max(0, e.clientY - mulaiY);
+      mulaiY = null;
+      sheet.classList.remove("dragging");
+      if (dy > 90) tutup();
+      else sheet.style.setProperty("--drag", "0px");
+    }
+    zonaTarik.addEventListener("pointerup", lepas);
+    zonaTarik.addEventListener("pointercancel", lepas);
+    return { close: tutup };
+  }
+
+  function tombolBukaSheetCetakPdf(opsi) {
+    // Feature Gating "export_pdf": sama seperti tombolCetakPdf() -- tanpa
+    // fitur di paket, tombol diganti blok upgrade.
+    if (typeof MugenFeature !== "undefined" && !MugenFeature.has("export_pdf")) {
+      return MugenFeature.upgradeBlock("Export PDF");
+    }
+    const btn = MugenUI.el("button", { type: "button", class: "btn-primary rekap-cetak-trigger" }, [
+      MugenUI.el("span", { class: "rekap-cetak-pdf-ikon", html: MugenIcons.print }),
+      MugenUI.el("span", {}, "Cetak PDF"),
+    ]);
+    btn.addEventListener("click", () => bukaSheetCetakPdf(opsi));
+    return btn;
+  }
+
   // Tombol aksi generik dipakai kolom "Aksi" Rekap Transaksi (Owner) --
   // satu pola untuk hapus transaksi/reimburse/Keterangan Libur dan
   // batalkan pembayaran kasbon, supaya konfirmasi/loading/toast/refresh-nya
@@ -938,7 +1050,12 @@ const PageRekap = (() => {
     }
 
     async function renderTransaksi() {
-      const { filterCard, selBulan, selTahun, selBarber } = filterBar({ ambilDaftarDari: (hasil) => hasil.karyawanAll, labelSemua: "Semua Karyawan" });
+      // REDESAIN Cetak PDF (PERMINTAAN Owner, pilihan "A"): dropdown Karyawan
+      // SEKARANG HANYA untuk PDF (dipindah ke dalam bottom sheet Cetak PDF),
+      // TIDAK lagi memfilter daftar transaksi di layar -- daftar selalu
+      // menampilkan semua karyawan. Karena itu variabelnya diganti nama
+      // jadi `selBarberPdf` dan TIDAK dipakai load()/Koreksi di bawah.
+      const { filterCard, selBulan, selTahun, selBarber: selBarberPdf } = filterBar({ ambilDaftarDari: (hasil) => hasil.karyawanAll, labelSemua: "Semua Karyawan" });
 
       // Periode tanggal TAMBAHAN khusus untuk cetak PDF (filter Bulan+Tahun
       // di atas untuk tampilan layar TIDAK berubah) -- kalau diisi,
@@ -959,27 +1076,6 @@ const PageRekap = (() => {
         MugenUI.el("option", { value: "detail" }, "Rekap Detail"),
         MugenUI.el("option", { value: "ringkasan" }, "Rekap Periode (Ringkasan)"),
       ]);
-      // REDESAIN khusus akun Barber (foto referensi Owner): native <select>
-      // di atas TETAP jadi satu-satunya "sumber kebenaran" nilai Jenis
-      // Laporan (dibaca di namaFilePdf()/qs di bawah, TIDAK diubah sama
-      // sekali) -- TAPI untuk Barber, select itu sendiri TIDAK ditampilkan
-      // (lihat pdfCard di bawah), diganti MugenUI.dropdownSelect() yang
-      // trigger-nya hanya seukuran LABEL TERPILIH ("Rekap Detail"), bukan
-      // ikut melebar mengikuti opsi TERPANJANG ("Rekap Periode
-      // (Ringkasan)") seperti <select> native -- itu sebabnya native
-      // <select> tadi selalu terpotong ("Rekap Deta...") walau sudah
-      // dipersempit, sedangkan foto referensi Owner tidak terpotong sama
-      // sekali. onChange cukup menyinkronkan balik ke selJenisLaporan.value
-      // supaya SELURUH logika pembuatan PDF di bawah (qs/namaFilePdf) tidak
-      // perlu diubah sama sekali.
-      const dropdownJenisLaporanBarber = MugenUI.dropdownSelect(
-        [
-          { value: "detail", label: "Rekap Detail" },
-          { value: "ringkasan", label: "Rekap Periode (Ringkasan)" },
-        ],
-        { value: selJenisLaporan.value, onChange: (v) => { selJenisLaporan.value = v; } },
-      );
-
       // Periode efektif yang dipakai NAMA FILE (murni tampilan nama file --
       // parameter yang DIKIRIM ke server tetap lewat qs di bawah, TIDAK
       // berubah): kalau Periode PDF custom diisi, pakai apa adanya; kalau
@@ -999,8 +1095,8 @@ const PageRekap = (() => {
 
       function namaFilePdf() {
         const jenisLabel = selJenisLaporan.value === "ringkasan" ? "Rekap Periode" : "Rekap Harian";
-        const karyawan = selBarber && selBarber.value
-          ? (karyawanAll.find((k) => String(k.id) === selBarber.value) || {}).nama || "Karyawan"
+        const karyawan = selBarberPdf && selBarberPdf.value
+          ? (karyawanAll.find((k) => String(k.id) === selBarberPdf.value) || {}).nama || "Karyawan"
           : "Semua Karyawan";
         const { mulai, selesai } = periodeUntukNamaFile();
         const tanggalLabel = mulai === selesai
@@ -1009,81 +1105,41 @@ const PageRekap = (() => {
         return MugenUI.namaFileAman(`${jenisLabel} ${karyawan} ${tanggalLabel}.pdf`);
       }
 
-      // REDESAIN (foto referensi Owner, berlaku untuk SEMUA role di tab
-      // Transaksi -- Barber & Owner/Admin/Staff): tombol Cetak PDF sekarang
-      // tombol TEKS penuh dengan ikon print (bukan ikon polos) -- iconOnly
-      // false untuk keduanya, sesuai permintaan Owner "tombol cetak pdf
-      // samakan seperti contoh foto, beserta warna dan icon". (Tab Bulanan/
-      // Pengeluaran TETAP ikon polos lewat panggilan tombolCetakPdf-nya
-      // sendiri -- tidak disentuh.)
-      const btnCetakPdf = tombolCetakPdf(() => {
-        const qs = new URLSearchParams();
-        const { mulai: m, selesai: s } = rangePdf.getValue();
-        if (m && s) {
-          qs.set("tanggal_mulai", m);
-          qs.set("tanggal_selesai", s);
-        } else {
-          qs.set("tahun", selTahun.value);
-          qs.set("bulan", selBulan.value);
-        }
-        if (selBarber && selBarber.value) qs.set("barber_id", selBarber.value);
-        qs.set("jenis", selJenisLaporan.value);
-        return {
-          generate: () => MugenApi.fetchBlob(`/api/rekap/transaksi/pdf?${qs}`),
-          filename: namaFilePdf(),
-        };
-      }, { iconOnly: false });
-
-      // REDESAIN (foto referensi Owner, SEMUA role di tab Transaksi):
-      // kartu Filter Bulan/Tahun DIHAPUS total (lihat body.appendChild di
-      // bawah -- Barber MAUPUN Owner/Admin/Staff tidak lagi menampilkannya)
-      // -- kartu Pengaturan Laporan PDF jadi SATU-SATUNYA kontrol periode
-      // yang tersisa, jadi defaultnya langsung diisi periode bulan berjalan
-      // (bukan kosong "Pilih periode") supaya trigger langsung tampil "1 Des
-      // - 31 Des 2026" seperti foto. periodeUntukNamaFile() (di atas,
-      // function declaration ter-hoist) otomatis fallback ke selBulan/
-      // selTahun karena rangePdf masih kosong di titik ini.
+      // REDESAIN Cetak PDF (PERMINTAAN Owner, foto referensi): kartu
+      // "Pengaturan Laporan PDF" DIHAPUS total (semua role). Periode default
+      // = bulan berjalan (langsung terisi "1 Des - 31 Des 2026" di sheet).
+      // periodeUntukNamaFile() (function declaration, ter-hoist) otomatis
+      // fallback ke selBulan/selTahun karena rangePdf masih kosong di sini.
       {
         const { mulai: dm, selesai: ds } = periodeUntukNamaFile();
         rangePdf.setValue(dm, ds);
       }
 
-      // REDESAIN kartu "Pengaturan Laporan PDF" -- header SAMA untuk semua
-      // role: ikon badge PDF + judul di baris atas (.rekap-pdf-head). Isi
-      // kartunya beda per role:
-      //  - BARBER: Periode + Jenis Laporan + tombol Cetak PDF sejajar SATU
-      //    baris pill (.rekap-pdf-pill-row), Jenis Laporan pakai
-      //    MugenUI.dropdownSelect() yang ringkas (lihat catatan di atas).
-      //  - OWNER/ADMIN/STAFF (PERMINTAAN Owner "pengaturan pdf samakan,
-      //    hilangkan filter bulan/tahun, tapi pertahankan Karyawan, gabung
-      //    ke kartu pengaturan PDF"): kartu Filter Bulan/Tahun DIHAPUS dari
-      //    tampilan, dropdown Karyawan (selBarber, satu-satunya filter yang
-      //    dipertahankan) DIPINDAH ke kartu ini, jadi grid 2 kolom berisi 4
-      //    kontrol: Karyawan, Periode, Jenis Laporan, tombol Cetak PDF.
-      //    Jenis Laporan untuk Owner TETAP <select> native (sel cell grid
-      //    cukup lebar, tidak terpotong seperti kasus 1-baris Barber).
-      const pdfHeader = () => MugenUI.el("div", { class: "rekap-pdf-head" }, [
-        MugenUI.el("span", { class: "card-collapse-icon icon-chip--rivoir", html: MugenIcons.pdf }),
-        MugenUI.el("h2", {}, "Pengaturan Laporan PDF"),
-      ]);
-      const pdfCard = isAdmin
-        ? MugenUI.el("div", { class: "card rekap-card rekap-pdf-card" }, [
-            pdfHeader(),
-            MugenUI.el("div", { class: "rekap-pdf-grid-owner" }, [
-              ...(selBarber ? [MugenUI.selectIcon(MugenIcons.karyawan, selBarber)] : []),
-              rangePdf.el,
-              MugenUI.selectIcon(MugenIcons.filter, selJenisLaporan),
-              btnCetakPdf,
-            ]),
-          ])
-        : MugenUI.el("div", { class: "card rekap-card rekap-pdf-card" }, [
-            pdfHeader(),
-            MugenUI.el("div", { class: "rekap-pdf-pill-row" }, [
-              rangePdf.el,
-              MugenUI.selectIcon(MugenIcons.filter, dropdownJenisLaporanBarber.el),
-              btnCetakPdf,
-            ]),
-          ]);
+      // Tombol "Cetak PDF" di header "Daftar Transaksi" -> bottom sheet.
+      // computeOptions dipanggil SAAT tombol di dalam sheet ditekan, supaya
+      // nilai kontrol terkini yang dipakai (sama seperti pola sebelumnya).
+      const btnCetakPdf = tombolBukaSheetCetakPdf({
+        rangePicker: rangePdf,
+        selJenis: selJenisLaporan,
+        selKaryawan: selBarberPdf, // null untuk Barber (tidak ada filter karyawan)
+        computeOptions: () => {
+          const qs = new URLSearchParams();
+          const { mulai: m, selesai: s } = rangePdf.getValue();
+          if (m && s) {
+            qs.set("tanggal_mulai", m);
+            qs.set("tanggal_selesai", s);
+          } else {
+            qs.set("tahun", selTahun.value);
+            qs.set("bulan", selBulan.value);
+          }
+          if (selBarberPdf && selBarberPdf.value) qs.set("barber_id", selBarberPdf.value);
+          qs.set("jenis", selJenisLaporan.value);
+          return {
+            generate: () => MugenApi.fetchBlob(`/api/rekap/transaksi/pdf?${qs}`),
+            filename: namaFilePdf(),
+          };
+        },
+      });
 
       const tableWrap = MugenUI.el("div");
       // PERMINTAAN Owner ("hilangkan kartu filter pada rekap", "hilangkan
@@ -1095,7 +1151,6 @@ const PageRekap = (() => {
       // (Karyawan) -- SATU-SATUNYA filter yang dipertahankan Owner -- sudah
       // DIPINDAH ke kartu Pengaturan Laporan PDF (lihat pdfCard di atas),
       // jadi dropdown-nya tetap tampil & berfungsi, hanya wadahnya pindah.
-      body.appendChild(pdfCard);
       body.appendChild(tableWrap);
 
       // REVISI UI/UX (PERMINTAAN Owner, Pola B): loading ring besar di
@@ -1427,9 +1482,6 @@ const PageRekap = (() => {
                               selTahun.value = String(tahunBaris);
                             }
                             if (bulanBaris) selBulan.value = String(bulanBaris);
-                            if (selBarber && selBarber.value && Number(selBarber.value) !== barisRekap.barber_id) {
-                              selBarber.value = "";
-                            }
                           }
                           load();
                         },
@@ -1570,6 +1622,15 @@ const PageRekap = (() => {
           }
 
           if (!isAdmin) {
+            // REDESAIN Cetak PDF (PERMINTAAN Owner): Barber juga mendapat
+            // header "Daftar Transaksi" + tombol Cetak PDF (sheet) -- tanpa
+            // filter Karyawan di sheet-nya (barber hanya melihat datanya
+            // sendiri). Pola header SAMA dengan cabang Owner/Admin di bawah.
+            const judulKiriBarber = MugenUI.el("div", { style: "display:flex;align-items:center;gap:10px;" }, [
+              MugenUI.el("h2", { style: "margin:0;" }, "Daftar Transaksi"),
+            ]);
+            elemenBaru.push(MugenUI.el("div", { class: "card-header-row" }, [judulKiriBarber, btnCetakPdf]));
+            _taruhRingTransaksiDiHeader(judulKiriBarber);
             elemenBaru.push(MugenUI.el("div", {}, rows.length === 0
               ? [MugenUI.emptyState("Belum ada data.")]
               : rows.map(kartuTransaksiBarber)));
@@ -1622,7 +1683,8 @@ const PageRekap = (() => {
           ]);
           const cardHeader = MugenUI.el("div", { class: "card-header-row" }, [
             judulKiri,
-            MugenUI.el("span", { class: "badge badge-period" }, `${rows.length} Data`),
+            // PERMINTAAN Owner: badge "X Data" DIGANTI tombol Cetak PDF (sheet).
+            btnCetakPdf,
           ]);
           _taruhRingTransaksiDiHeader(judulKiri);
           const navRow = MugenUI.el("div", { class: "rekap-slide-nav" });
@@ -1797,7 +1859,6 @@ const PageRekap = (() => {
 
       async function load(opts = {}) {
         const qs = new URLSearchParams({ tahun: selTahun.value, bulan: selBulan.value });
-        if (selBarber && selBarber.value) qs.set("barber_id", selBarber.value);
         const url = `/api/rekap/transaksi?${qs}`;
 
         // PERMINTAAN OWNER: pola SAMA seperti Dashboard (lihat
@@ -1863,7 +1924,7 @@ const PageRekap = (() => {
         // ke cache -- probe satu-satu TIDAK pernah disimpan ke cache).
         const tokenMuat = (_tokenMuatTransaksiTerakhir = Symbol());
         const tahunF = Number(selTahun.value), bulanF = Number(selBulan.value);
-        const barberIdF = selBarber && selBarber.value ? selBarber.value : null;
+        const barberIdF = null; // daftar selalu semua karyawan (filter Karyawan hanya untuk PDF)
         let dataAkumulasi = [];
         let dataCepatTampil = false;
 
@@ -1960,7 +2021,6 @@ const PageRekap = (() => {
       // -- skeleton di dalam tableWrap sendiri (di atas) sudah jadi feedback yang cukup.
       selBulan.addEventListener("change", () => { _tanggalDipilihUser = null; load(); });
       selTahun.addEventListener("change", () => { _tanggalDipilihUser = null; load(); });
-      if (selBarber) selBarber.addEventListener("change", () => load());
       load({ bisaDariCache: true });
     }
 
