@@ -865,6 +865,34 @@ const MugenUI = (() => {
   // sendiri (struktur detail beda-beda per fitur, tidak bisa digeneralisasi
   // di sini). Pola overlay/box SAMA PERSIS confirmModal() di atas supaya
   // konsisten secara visual, HANYA tombolnya beda (satu tombol Tutup).
+  // Tombol halaman « ‹ 1 … 4 5 6 … 9 › » (gaya .bk-halaman/.bk-hal-btn, lihat
+  // style.css). `onUbah(halamanBaru)` dipanggil saat tombol diklik.
+  function buatPaginasi({ halaman, jumlah, onUbah }) {
+    const nav = el("div", { class: "bk-halaman", role: "navigation", "aria-label": "Halaman" });
+    const tombol = (label, tujuan, { aktif = false, mati = false, aria } = {}) => {
+      const b = el("button", {
+        type: "button", class: "bk-hal-btn" + (aktif ? " bk-hal-btn--aktif" : ""), "aria-label": aria || `Halaman ${label}`,
+        ...(aktif ? { "aria-current": "page" } : {}),
+      }, label);
+      if (mati) b.disabled = true;
+      else b.addEventListener("click", () => onUbah(tujuan));
+      return b;
+    };
+    nav.appendChild(tombol("«", 1, { mati: halaman === 1, aria: "Halaman pertama" }));
+    nav.appendChild(tombol("‹", halaman - 1, { mati: halaman === 1, aria: "Halaman sebelumnya" }));
+    const nomor = new Set([1, jumlah]);
+    for (let i = halaman - 1; i <= halaman + 1; i++) if (i >= 1 && i <= jumlah) nomor.add(i);
+    let sebelumnya = 0;
+    for (const n of [...nomor].sort((x, y) => x - y)) {
+      if (n - sebelumnya > 1) nav.appendChild(el("span", { class: "bk-hal-titik" }, "…"));
+      nav.appendChild(tombol(String(n), n, { aktif: n === halaman }));
+      sebelumnya = n;
+    }
+    nav.appendChild(tombol("›", halaman + 1, { mati: halaman === jumlah, aria: "Halaman berikutnya" }));
+    nav.appendChild(tombol("»", jumlah, { mati: halaman === jumlah, aria: "Halaman terakhir" }));
+    return nav;
+  }
+
   function infoModal({ title, body, onClose } = {}) {
     const asalEl = document.activeElement;
     const overlay = el("div", { class: "modal-overlay" });
@@ -1706,7 +1734,7 @@ const MugenUI = (() => {
     formatRupiah, formatRupiahAtauStrip, parseAngka, nilaiTampilAngka, bacaAngkaWajib, bacaRupiahWajib, formatTanggal, namaBulan, namaTanggalIndo, namaFileAman, toast, el, buildTable,
     serviceCell, keteranganCell, offlineBanner, progressRing, showLoading, hideLoading, withLoading,
     themeSwitch, confirmModal, infoModal, bukaMenuAksi, buatNomorTransaksi,
-    skeleton, refreshInto, withButtonLoading, tabs, emptyState, errorState, pageTitle, ambilQueryHash,
+    skeleton, refreshInto, withButtonLoading, tabs, emptyState, errorState, pageTitle, ambilQueryHash, buatPaginasi,
     loadingRing, pindahkanLoadingKeSamping,
     isoHariIniWib, tambahHariWib, awalBulanWib, bankLogoBadge, bankNamaLengkap, qrisGatewayFrame,
     attachNumericKeypad, dropdownSelect, selectIcon, dateRangePicker, morphDariTombol, accordionCard,

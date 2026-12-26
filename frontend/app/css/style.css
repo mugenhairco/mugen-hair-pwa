@@ -6438,3 +6438,128 @@ button.wc-hero-btn svg { width: 16px; height: 16px; }
   .wc-syarat-simpan { justify-content: stretch; }
   .wc-syarat-simpan button, .wc-hero-simpan button { width: 100%; }
 }
+
+/* ============================================================
+   Produk (Daftar Produk, form Tambah/Ubah, Riwayat Mutasi) --
+   restyle (PERMINTAAN Owner, tampilan saja).
+   ============================================================ */
+.pr-kartu { padding: 14px; }
+.pr-kepala { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.pr-kepala-teks { flex: 1; min-width: 180px; }
+.pr-kepala h2 { margin: 0; font-size: 20px; font-weight: 800; color: var(--text); }
+.pr-kepala .subtitle { margin: 2px 0 0; }
+.pr-sekat { height: 1px; background: var(--border); margin: 8px 0 12px; }
+button.pr-tambah { flex: none; }
+.pr-cari { margin-bottom: 12px; }
+.pr-nama { display: inline-flex; align-items: center; gap: 10px; }
+.pr-ikon-chip { flex: none; width: 30px; height: 30px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; background: var(--pos-ungu-muda); color: var(--pos-ungu); }
+.pr-ikon-chip svg { width: 17px; height: 17px; }
+.bk-pil--ungu { background: var(--pos-ungu-muda); color: var(--pos-ungu); }
+.bk-pil.pr-pil-stok { min-width: 58px; }
+.bk-pil.pr-pil-tipe { display: inline-flex; align-items: center; gap: 5px; max-width: none; white-space: nowrap; }
+.pr-pil-ikon { display: inline-flex; width: 14px; height: 14px; }
+.pr-pil-ikon svg { width: 14px; height: 14px; }
+.pr-filter > .select-icon-wrap { min-width: 130px; }
+button.pr-cetak {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: 0 0 auto; min-height: 36px; padding: 6px 14px; border-radius: 10px;
+  background: transparent; border: 1.5px solid var(--pos-ungu); color: var(--pos-ungu); font-weight: 700; cursor: pointer; box-shadow: none; white-space: nowrap;
+}
+button.pr-cetak:hover { background: var(--pos-ungu-muda); }
+/* Modal Tambah/Ubah Produk */
+.pr-modal-kepala { display: flex; align-items: center; gap: 12px; padding-right: 28px; }
+.pr-modal-kepala h3 { margin: 0; font-size: 20px; font-weight: 800; }
+.pr-modal-kepala .subtitle { margin: 2px 0 0; }
+.modal-box .bm-label { display: block; margin: 12px 0 4px; font-weight: 700; font-size: 13.5px; color: var(--text); }
+.modal-box .bm-wajib { color: #dc2626; }
+.pr-modal-aksi { display: grid; grid-template-columns: 1fr 1.3fr; gap: 10px; }
+button.pr-btn-batal {
+  min-height: 40px; border-radius: 10px; background: var(--bg); border: 1px solid var(--border); color: var(--text); font-weight: 700; box-shadow: none; cursor: pointer;
+}
+button.btn-primary.pr-btn-simpan {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; border-radius: 10px;
+  background: var(--pos-ungu); border-color: var(--pos-ungu); color: #fff; font-weight: 700;
+}
+button.btn-primary.pr-btn-simpan:hover:not(:disabled) { background: var(--pos-ungu-gelap); border-color: var(--pos-ungu-gelap); }
+:root[data-theme="dark"] button.btn-primary.pr-btn-simpan { color: #1e1b4b; }
+button.bk-hal-btn.bk-hal-btn--aktif:hover:not(:disabled) { color: #fff; }
+:root[data-theme="dark"] button.bk-hal-btn.bk-hal-btn--aktif:hover:not(:disabled) { color: #1e1b4b; }
+
+/* ============================================================
+   Live Chat widget -- restyle (PERMINTAAN Owner, tampilan saja).
+   SEMUA selector dibatasi .rfc-panel / .rfc-* supaya halaman Live Chat
+   penuh (pages/live_chat.js) TIDAK terpengaruh.
+   ============================================================ */
+.rfc-panel { border-radius: 18px; }
+.rfc-panel .rfc-header {
+  background: linear-gradient(135deg, #5B21B6 0%, #7C3AED 100%); padding: 14px 14px; gap: 10px; align-items: center;
+}
+.rfc-header-ikon { flex: none; display: inline-flex; width: 38px; height: 38px; }
+.rfc-header-ikon[hidden] { display: none; }
+.rfc-header-ikon svg { width: 38px; height: 38px; }
+.rfc-header-teks { flex: 1; min-width: 0; }
+.rfc-panel .rfc-header-title { font-size: 18px; font-weight: 800; line-height: 1.15; }
+.rfc-header-sub { font-size: 12.5px; opacity: 0.92; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rfc-header-star.aktif { color: #FBBF24; }
+.rfc-header-star svg { width: 20px; height: 20px; }
+.rfc-icon-btn[hidden] { display: none; }
+/* Filter: pencarian + chip */
+.rfc-filter { flex: none; padding: 12px 12px 6px; }
+.rfc-cari .select-icon-wrap input { border-radius: 999px; background: var(--bg-card); border: 1.5px solid var(--border); min-height: 40px; }
+.rfc-chips { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+button.rfc-chip {
+  min-height: 0; padding: 6px 14px; border-radius: 999px; font-size: 13px; font-weight: 700; cursor: pointer; box-shadow: none;
+  background: var(--bg-card); border: 1.5px solid var(--border); color: var(--text);
+}
+button.rfc-chip.aktif { background: var(--pos-ungu); border-color: var(--pos-ungu); color: #fff; }
+:root[data-theme="dark"] button.rfc-chip.aktif { color: #1e1b4b; }
+/* Daftar kontak */
+.rfc-k-item {
+  display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); cursor: pointer;
+  border-left: 4px solid transparent; transition: background-color 120ms ease;
+}
+.rfc-k-item:hover { background: var(--bg-input); }
+.rfc-k-item--baru { background: var(--pos-ungu-muda); border-left-color: var(--pos-ungu); }
+.rfc-k-teks { flex: 1; min-width: 0; }
+.rfc-k-nama { font-weight: 800; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rfc-k-preview { font-size: 13px; color: var(--text-dim); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rfc-k-meta { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
+.rfc-k-waktu { font-size: 12px; color: var(--text-dim); }
+.rfc-k-badge { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: var(--pos-ungu); color: #fff; font-size: 12px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
+:root[data-theme="dark"] .rfc-k-badge { color: #1e1b4b; }
+.rfc-k-aksi { flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+button.rfc-k-star, button.rfc-k-menu {
+  all: unset; box-sizing: border-box; width: 28px; height: 28px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center;
+  color: var(--text-dim); cursor: pointer;
+}
+button.rfc-k-star:hover, button.rfc-k-menu:hover { background: var(--bg-input); color: var(--text); }
+button.rfc-k-star.aktif { color: #F59E0B; }
+button.rfc-k-star svg { width: 20px; height: 20px; }
+button.rfc-k-menu svg { width: 18px; height: 18px; }
+/* Percakapan */
+.rfc-panel .rfc-thread { background: var(--pos-ungu-muda); padding: 14px; gap: 12px; }
+.rfc-hari { display: flex; justify-content: center; }
+.rfc-hari span { padding: 4px 14px; border-radius: 999px; background: var(--bg-card); font-size: 12.5px; font-weight: 700; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
+.rfc-panel .live-chat-bubble { max-width: 82%; border-radius: 16px; font-size: 14px; padding: 10px 14px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1); }
+.rfc-panel .live-chat-bubble--masuk { background: var(--bg-card); border-bottom-left-radius: 4px; }
+.rfc-panel .live-chat-bubble--keluar { background: #E4D7FF; color: #1f1537; border-bottom-right-radius: 4px; }
+:root[data-theme="dark"] .rfc-panel .live-chat-bubble--keluar { background: rgba(124, 58, 237, 0.45); color: var(--text); }
+.rfc-panel .live-chat-bubble--keluar .live-chat-bubble-quote { background: rgba(255, 255, 255, 0.55); border-left-color: var(--pos-ungu); }
+.rfc-panel .live-chat-bubble-waktu { text-align: right; opacity: 0.65; }
+.rfc-panel .live-chat-bubble-reply-btn {
+  position: static; width: auto; height: auto; min-width: 0; margin: 6px 0 0 auto; padding: 4px 12px; border-radius: 999px; opacity: 1;
+  background: var(--pos-ungu-muda); color: var(--pos-ungu); box-shadow: none; gap: 5px; font: inherit; font-size: 13px; font-weight: 700;
+}
+.rfc-panel .live-chat-bubble-reply-btn svg { width: 14px; height: 14px; }
+.rfc-balas-ikon { display: inline-flex; }
+/* Bar membalas + kotak ketik */
+.rfc-panel .rfc-reply-preview { margin: 8px 12px 0; border: 0; border-radius: 12px; background: var(--pos-ungu-muda); padding: 8px 10px; gap: 10px; }
+.rfc-reply-preview-ikon { flex: none; display: inline-flex; width: 22px; height: 22px; color: var(--pos-ungu); }
+.rfc-reply-preview-ikon svg { width: 22px; height: 22px; }
+.rfc-panel .rfc-reply-preview-teks { border-left: 0; padding-left: 0; white-space: normal; }
+.rfc-reply-preview-label { font-weight: 800; font-size: 13px; opacity: 1; }
+.rfc-reply-preview-isi { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rfc-panel .rfc-input-bar { border-top: 0; padding: 10px 12px; align-items: center; }
+.rfc-panel .rfc-input-bar textarea { border-radius: 999px; padding: 10px 16px; border: 1.5px solid var(--border); background: var(--bg-card); min-height: 42px; }
+.rfc-panel .rfc-send-btn { width: 44px; height: 44px; background: var(--pos-ungu); border-color: var(--pos-ungu); color: #fff; }
+.rfc-panel .rfc-send-btn:hover:not(:disabled) { background: var(--pos-ungu-gelap); border-color: var(--pos-ungu-gelap); }
+:root[data-theme="dark"] .rfc-panel .rfc-send-btn { color: #1e1b4b; }
