@@ -7,27 +7,31 @@ const PageDashboardBarber = (() => {
   // PERMINTAAN OWNER: lihat catatan lengkap pola yang sama persis di
   // pages/dashboard_owner.js (_cacheTerakhir/_ambilDariCache) -- in-memory,
   // modul-level supaya bertahan lintas navigasi menu, direset tiap reload app.
-  let _cacheTerakhir = null; // { userId, urlA, urlB, urlC, data: [r, rekapRows, rSebelum] } | null
+  let _cacheTerakhir = null; // { userId, urlA, urlC, data: { r, rSebelum } } | null
 
-  function _ambilDariCache(userId, urlA, urlB, urlC) {
+  function _ambilDariCache(userId, urlA, urlC) {
     if (!_cacheTerakhir) return null;
     if (_cacheTerakhir.userId !== userId || _cacheTerakhir.urlA !== urlA
-      || _cacheTerakhir.urlB !== urlB || _cacheTerakhir.urlC !== urlC) return null;
+      || _cacheTerakhir.urlC !== urlC) return null;
     return _cacheTerakhir.data;
   }
 
   // FITUR "Dashboard tidak perlu refresh semua, cukup data yang berubah
   // saja" (PERMINTAAN Owner) -- lihat catatan lengkap pola yang sama persis
-  // di dashboard_owner.js::refreshDiamDiam(). Tiga url (dashboard bulan ini +
-  // rekap transaksi + dashboard bulan lalu, untuk badge tren "Jumlah
-  // Service") disegarkan bersamaan, sama seperti load() di bawah.
+  // di dashboard_owner.js::refreshDiamDiam(). Dua url (dashboard bulan ini +
+  // jumlah service bulan lalu, untuk badge tren "Jumlah Service") disegarkan
+  // bersamaan, sama seperti load() di bawah. (Kasbon/Reimburse SUDAH
+  // DIHAPUS dari Dashboard Barber -- tidak ada lagi fetch /api/rekap/transaksi.)
   async function refreshDiamDiam() {
     if (!_cacheTerakhir) return;
-    const { userId, urlA, urlB, urlC } = _cacheTerakhir;
+    const { userId, urlA, urlC } = _cacheTerakhir;
     try {
-      const [r, rekapRows, rSebelum] = await Promise.all([MugenApi.get(urlA), MugenApi.get(urlB), MugenApi.get(urlC)]);
-      if (r.__offline || rekapRows.__offline) return;
-      _cacheTerakhir = { userId, urlA, urlB, urlC, data: [r, rekapRows, rSebelum] };
+      const [r, rSebelum] = await Promise.all([
+        MugenApi.get(urlA),
+        MugenApi.get(urlC).catch(() => ({ __error: true })),
+      ]);
+      if (r.__offline) return;
+      _cacheTerakhir = { userId, urlA, urlC, data: { r, rSebelum } };
       MugenState.tandaiDashboardBersih();
     } catch (e) {
       // best-effort -- diam saja, Dashboard tetap benar begitu dibuka manual.
@@ -58,8 +62,10 @@ const PageDashboardBarber = (() => {
   // tidak ada endpoint/skema baru. Kalau data bulan lalu gagal dimuat atau
   // totalnya 0 (tidak ada pembanding yang masuk akal), badge disembunyikan
   // sama sekali -- tidak menampilkan persentase yang menyesatkan.
-  function cardJumlahServiceTrend(rincian, rSebelum, warna) {
-    const total = (rincian || []).reduce((jumlah, item) => jumlah + item.jumlah, 0);
+  // `total` = angka jumlah service bulan ini (bukan lagi daftar rincian) --
+  // supaya kartu ini bisa tampil DULUAN begitu endpoint ringan
+  // /barber/jumlah-service selesai, tanpa menunggu ringkasan penuh.
+  function cardJumlahServiceTrend(total, rSebelum, warna) {
     let persen = null;
     if (rSebelum && !rSebelum.__error && !rSebelum.__offline) {
       const totalSebelum = rSebelum.jumlah_service_bulan || 0;
@@ -179,41 +185,6 @@ const PageDashboardBarber = (() => {
     return MugenUI.el("div", { class: "card" }, children);
   }
 
-  // Kartu ringkasan Kasbon/Reimburse (PERMINTAAN Owner, contoh foto baru):
-  // SEBELUMNYA tabel penuh per baris -- SEKARANG kartu ringkas (jumlah
-  // baris + total) yang mengarahkan ke halaman Kasbon/Reimburse (menu
-  // "Karyawan", sudah ada & bisa diakses akun Barber) untuk rinciannya,
-  // sama seperti baris menu lain yang bertanda "›". Data (jumlah & total)
-  // TETAP dari rows yang SAMA (/api/rekap/transaksi bulan ini) -- hanya
-  // ditampilkan sebagai ringkasan, tidak ada sumber data baru.
-  function kartuRingkasanLink(title, icon, rowsTipe, hash) {
-    const total = rowsTipe.reduce((jumlah, r) => jumlah + Math.abs(r.pendapatan), 0);
-    const card = MugenUI.el("div", {
-      class: "card db-link-card", role: "button", tabindex: "0",
-    }, [
-      MugenUI.el("div", { class: "db-link-card-head" }, [
-        MugenUI.el("div", { class: "db-link-card-title" }, [
-          MugenUI.el("span", { class: "db-icon-sm icon-chip--purple2", html: icon }),
-          MugenUI.el("span", {}, title),
-        ]),
-        MugenUI.el("div", {}, [
-          MugenUI.el("span", { class: "db-link-count" }, String(rowsTipe.length)),
-          MugenUI.el("span", { class: "db-link-chevron" }, "›"),
-        ]),
-      ]),
-      MugenUI.el("div", {}, [
-        MugenUI.el("div", { class: "db-link-total-label" }, "Total"),
-        MugenUI.el("div", { class: "db-link-total-value" }, MugenUI.formatRupiah(total)),
-      ]),
-    ]);
-    const buka = () => { location.hash = hash; };
-    card.addEventListener("click", buka);
-    card.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); buka(); }
-    });
-    return card;
-  }
-
   // BUGFIX (audit, race condition): lihat catatan lengkap di
   // pages/dashboard_owner.js (pola sama persis) -- membalik bulan/tahun
   // dengan cepat bisa membuat dua fetch tumpang tindih selesai TIDAK
@@ -247,15 +218,91 @@ const PageDashboardBarber = (() => {
     const body = MugenUI.el("div");
     root.appendChild(body);
 
+    // RENDER BERTAHAP (PERMINTAAN Owner: "data yang sudah siap tampilkan
+    // duluan, dari atas ke bawah muncul satu-satu, tidak perlu menunggu
+    // semua selesai"). Body dibagi jadi "slot" berurutan tetap; tiap slot
+    // diisi begitu datanya siap. Satu loadingRing() tunggal di dasar body
+    // (bukan banyak skeleton) hilang begitu ringkasan penuh selesai.
+    function buatSlot() {
+      const slot = {
+        banner: MugenUI.el("div"),
+        stat: MugenUI.el("div"),
+        trend: MugenUI.el("div"),
+        progress: MugenUI.el("div"),
+        service: MugenUI.el("div"),
+        ring: MugenUI.el("div"),
+      };
+      body.innerHTML = "";
+      [slot.banner, slot.stat, slot.trend, slot.progress, slot.service, slot.ring].forEach((el) => body.appendChild(el));
+      return slot;
+    }
+
+    function ringDi(slot) {
+      slot.ring.innerHTML = "";
+      slot.ring.appendChild(MugenUI.el("div", { style: "display:flex;justify-content:center;padding:32px 0;" },
+        MugenUI.loadingRing(64).el));
+    }
+
+    function isiTrend(slot, total, rSebelum) {
+      slot.trend.innerHTML = "";
+      slot.trend.appendChild(cardJumlahServiceTrend(total, rSebelum, "blue"));
+    }
+
+    // Isi slot yang bergantung pada ringkasan penuh `r` (/api/dashboard/barber).
+    function isiDariRingkasan(slot, r, rSebelum) {
+      slot.ring.innerHTML = "";
+      slot.banner.innerHTML = "";
+      if (r.__offline) slot.banner.appendChild(MugenUI.offlineBanner(r.__cachedAt));
+
+      // REVISI: kartu "Bonus Kehadiran" dihapus total (fitur dihapus).
+      slot.stat.innerHTML = "";
+      slot.stat.appendChild(MugenUI.el("div", { class: "db-stat-grid" }, [
+        statCard("Total Pendapatan", r.total_pendapatan, MugenIcons.labaKotor, "blue"),
+        statCard("Komisi", r.komisi, MugenIcons.komisi, "green"),
+        statCard("Tips", r.tips, MugenIcons.tips, "orange"),
+        statCard("Uang Harian", r.uang_harian, MugenIcons.uangHarian, "purple"),
+      ]));
+
+      const rincian = r.rincian_service || [];
+      const totalServiceBulan = rincian.reduce((j, it) => j + it.jumlah, 0);
+      isiTrend(slot, totalServiceBulan, rSebelum);
+
+      slot.progress.innerHTML = "";
+      slot.progress.appendChild(progressTargetCard(r));
+
+      // REVISI (PERMINTAAN Owner): "Rekap Transaksi Bulanan" dan kartu
+      // Kasbon/Reimburse DIHAPUS dari Dashboard -- cukup ringkasan "satu
+      // layar"; rincian transaksi lengkap ada di menu "Rekap".
+      slot.service.innerHTML = "";
+      slot.service.appendChild(MugenUI.accordionCard({
+        header: MugenUI.el("div", { class: "db-acc-head" }, [
+          MugenUI.el("span", { class: "db-icon-sm icon-chip--purple2", html: MugenIcons.rekap }),
+          MugenUI.el("div", {}, [
+            MugenUI.el("div", { class: "db-acc-head-title" }, "Service Bulan Ini"),
+            MugenUI.el("div", { class: "db-acc-head-sub" }, `${totalServiceBulan} service tercatat`),
+          ]),
+        ]),
+        body: MugenUI.el("div", { class: "jk-acc-body-inner" }, [
+          MugenUI.buildTable(
+            [
+              { key: "nama_service", label: "Service" },
+              { key: "jumlah", label: "Jumlah" },
+            ],
+            rincian,
+          ),
+        ]),
+      }));
+    }
+
     async function load(opts = {}) {
       const urlA = `/api/dashboard/barber?tahun=${tahun}&bulan=${bulan}`;
-      const urlB = `/api/rekap/transaksi?tahun=${tahun}&bulan=${bulan}`;
+      // Jumlah service bulan INI lewat endpoint ringan (1 query) -- hanya
+      // supaya kartu tren bisa tampil duluan sebelum ringkasan penuh selesai.
+      const urlD = `/api/dashboard/barber/jumlah-service?tahun=${tahun}&bulan=${bulan}`;
       // Bulan SEBELUMNYA -- murni untuk badge tren "Jumlah Service" (lihat
-      // cardJumlahServiceTrend() di atas). OPTIMASI BEBAN SERVER: dulu badge
-      // ini memanggil /api/dashboard/barber PENUH untuk bulan lalu (ikut
-      // menghitung komisi/tips/uang harian/bonus = ~belasan query) hanya demi
-      // SATU angka total service. Sekarang pakai endpoint RINGAN khusus
-      // (/barber/jumlah-service = 1 query) -- lihat routers/dashboard.py.
+      // cardJumlahServiceTrend() di atas). OPTIMASI BEBAN SERVER: pakai
+      // endpoint RINGAN khusus (/barber/jumlah-service = 1 query), bukan
+      // dashboard penuh -- lihat routers/dashboard.py.
       // Respons: { tahun, bulan, jumlah_service_bulan }.
       let bulanSebelum = bulan - 1, tahunSebelum = tahun;
       if (bulanSebelum < 1) { bulanSebelum = 12; tahunSebelum = tahun - 1; }
@@ -264,100 +311,51 @@ const PageDashboardBarber = (() => {
       // PERMINTAAN OWNER: lihat catatan lengkap di dashboard_owner.js --
       // Dashboard dibuka lagi tanpa ada simpan/edit/hapus apa pun sejak
       // terakhir kali berhasil dimuat = tampilkan ulang hasil terakhir
-      // instan, tanpa fetch/skeleton. Hanya untuk pemuatan AWAL.
+      // instan, tanpa fetch/loading. Hanya untuk pemuatan AWAL.
       if (opts.bisaDariCache && !MugenState.dashboardPerluRefresh()) {
-        const cached = _ambilDariCache(MugenState.getUser().id, urlA, urlB, urlC);
+        const cached = _ambilDariCache(MugenState.getUser().id, urlA, urlC);
         if (cached) {
-          renderDenganData(cached[0], cached[1], cached[2]);
+          isiDariRingkasan(buatSlot(), cached.r, cached.rSebelum);
           return;
         }
       }
 
       const urutanSaya = ++urutanTerkini;
-      // REVISI UI/UX (PERMINTAAN Owner, "kalau banyak kartu yang perlu
-      // loading, cukup tampilkan 1 saja"): SEMULA 3 skeleton kartu
-      // terpisah -- SEKARANG satu loadingRing() tunggal di tengah body,
-      // mewakili fetch Promise.all() di bawah (satu putaran loading,
-      // bukan N ring independen).
-      body.innerHTML = "";
-      body.appendChild(MugenUI.el("div", { style: "display:flex;justify-content:center;padding:48px 0;" },
-        MugenUI.loadingRing(80).el));
+      const slot = buatSlot();
+      ringDi(slot);
+
+      // rSebelum (bulan lalu, murni utk badge tren) SENGAJA tidak boleh
+      // membuat seluruh Dashboard gagal kalau dia error -- ditangkap
+      // sendiri, ditandai __error supaya cardJumlahServiceTrend() tahu
+      // harus menyembunyikan badge.
+      const pSebelum = MugenApi.get(urlC, { useCache: true }).catch(() => ({ __error: true }));
+      const pRingan = MugenApi.get(urlD, { useCache: true }).catch(() => null);
+      const pPenuh = MugenApi.get(urlA, { useCache: true });
+
+      // Kartu tren tampil duluan begitu angka bulan ini + bulan lalu siap
+      // (dua endpoint ringan), tanpa menunggu ringkasan penuh.
+      Promise.all([pRingan, pSebelum]).then(([ringan, rSebelum]) => {
+        if (urutanSaya !== urutanTerkini) return;
+        if (!ringan || ringan.__offline || typeof ringan.jumlah_service_bulan !== "number") return;
+        if (slot.stat.firstChild) return; // ringkasan penuh sudah tampil lebih dulu -- sudah memuat kartu tren-nya
+        isiTrend(slot, ringan.jumlah_service_bulan, rSebelum);
+      });
+
       try {
-        // rSebelum (bulan lalu, murni utk badge tren) SENGAJA tidak boleh
-        // membuat seluruh Dashboard gagal kalau dia error (mis. belum ada
-        // data sama sekali di bulan sebelumnya) -- ditangkap sendiri,
-        // ditandai __error supaya cardJumlahServiceTrend() tahu harus
-        // menyembunyikan badge, bukan ikut melempar ke catch luar.
-        const [r, rekapRows, rSebelum] = await Promise.all([
-          MugenApi.get(urlA, { useCache: true }),
-          MugenApi.get(urlB, { useCache: true }),
-          MugenApi.get(urlC, { useCache: true }).catch(() => ({ __error: true })),
-        ]);
+        const r = await pPenuh;
+        const rSebelum = await pSebelum;
         if (urutanSaya !== urutanTerkini) return; // respons basi, biarkan panggilan terbaru yang merender
-        if (!r.__offline && !rekapRows.__offline) {
-          _cacheTerakhir = { userId: MugenState.getUser().id, urlA, urlB, urlC, data: [r, rekapRows, rSebelum] };
+        if (!r.__offline) {
+          _cacheTerakhir = { userId: MugenState.getUser().id, urlA, urlC, data: { r, rSebelum } };
           MugenState.tandaiDashboardBersih();
         }
-        renderDenganData(r, rekapRows, rSebelum);
+        isiDariRingkasan(slot, r, rSebelum);
       } catch (e) {
         if (urutanSaya !== urutanTerkini) return; // respons basi, jangan timpa hasil yang lebih baru
-        body.innerHTML = "";
-        body.appendChild(MugenUI.el("div", { class: "card" }, MugenUI.errorState(e.message)));
+        slot.ring.innerHTML = "";
+        slot.stat.innerHTML = "";
+        slot.stat.appendChild(MugenUI.el("div", { class: "card" }, MugenUI.errorState(e.message)));
       }
-    }
-
-    function renderDenganData(r, rekapRows, rSebelum) {
-        body.innerHTML = "";
-        if (r.__offline) body.appendChild(MugenUI.offlineBanner(r.__cachedAt));
-
-        // REVISI: kartu "Bonus Kehadiran" dihapus total (fitur dihapus).
-        body.appendChild(MugenUI.el("div", { class: "db-stat-grid" }, [
-          statCard("Total Pendapatan", r.total_pendapatan, MugenIcons.labaKotor, "blue"),
-          statCard("Komisi", r.komisi, MugenIcons.komisi, "green"),
-          statCard("Tips", r.tips, MugenIcons.tips, "orange"),
-          statCard("Uang Harian", r.uang_harian, MugenIcons.uangHarian, "purple"),
-        ]));
-        body.appendChild(cardJumlahServiceTrend(r.rincian_service, rSebelum, "blue"));
-
-        body.appendChild(progressTargetCard(r));
-
-        const totalServiceBulan = (r.rincian_service || []).reduce((j, it) => j + it.jumlah, 0);
-        body.appendChild(MugenUI.accordionCard({
-          header: MugenUI.el("div", { class: "db-acc-head" }, [
-            MugenUI.el("span", { class: "db-icon-sm icon-chip--purple2", html: MugenIcons.rekap }),
-            MugenUI.el("div", {}, [
-              MugenUI.el("div", { class: "db-acc-head-title" }, "Service Bulan Ini"),
-              MugenUI.el("div", { class: "db-acc-head-sub" }, `${totalServiceBulan} service tercatat`),
-            ]),
-          ]),
-          body: MugenUI.el("div", { class: "jk-acc-body-inner" }, [
-            MugenUI.buildTable(
-              [
-                { key: "nama_service", label: "Service" },
-                { key: "jumlah", label: "Jumlah" },
-              ],
-              r.rincian_service,
-            ),
-          ]),
-        }));
-
-        // REVISI (PERMINTAAN Owner): "Rekap Transaksi Bulanan" (daftar
-        // transaksi per baris) DIHAPUS dari Dashboard -- Dashboard cukup
-        // ringkasan ("satu layar"), rincian transaksi lengkap sudah ada di
-        // menu "Rekap" sendiri (pages/rekap.js). `rows` dari endpoint yang
-        // SAMA tetap dipakai di sini HANYA untuk kartu ringkasan Kasbon/
-        // Reimburse di bawah (data itu TIDAK ditampilkan di menu Rekap).
-        const rows = Array.isArray(rekapRows) ? rekapRows : [];
-        if (rekapRows.__offline) body.appendChild(MugenUI.offlineBanner(rekapRows.__cachedAt));
-
-        const kasbonRows = rows.filter((r2) => r2.tipe === "kasbon");
-        const reimburseRows = rows.filter((r2) => r2.tipe === "reimburse");
-        if (kasbonRows.length > 0 || reimburseRows.length > 0) {
-          const grid = MugenUI.el("div", { class: "db-link-grid", style: "margin-top:14px;" });
-          if (kasbonRows.length > 0) grid.appendChild(kartuRingkasanLink("Kasbon", MugenIcons.wallet, kasbonRows, "#/karyawan/kasbon"));
-          if (reimburseRows.length > 0) grid.appendChild(kartuRingkasanLink("Reimburse", MugenIcons.billing, reimburseRows, "#/karyawan/reimburse"));
-          body.appendChild(grid);
-        }
     }
 
     // REVISI UI/UX Premium (Contextual Loading): tanpa overlay layar penuh

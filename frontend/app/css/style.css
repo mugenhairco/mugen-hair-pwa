@@ -5507,24 +5507,8 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
 .db-acc-head { display: flex; align-items: center; gap: 10px; }
 .db-acc-head-title { font-size: 14.5px; font-weight: 700; color: var(--text); }
 .db-acc-head-sub { font-size: 12px; color: var(--text-dim); font-weight: 400; margin-top: 1px; }
-
-.db-link-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.db-link-card {
-  display: flex; flex-direction: column; gap: 10px;
-  cursor: pointer; text-align: left;
-}
-.db-link-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.db-link-card-title { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13.5px; font-weight: 700; color: var(--text); }
-.db-link-count {
-  flex-shrink: 0; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px;
-  background: var(--db-purple); color: #fff; font-size: 11px; font-weight: 700;
-  display: inline-flex; align-items: center; justify-content: center;
-}
-.db-link-chevron { flex-shrink: 0; font-size: 18px; color: var(--text-dim); line-height: 1; }
-.db-link-total-label { font-size: 11.5px; color: var(--text-dim); }
-.db-link-total-value { font-size: 16px; font-weight: 800; color: var(--text-number); margin-top: 2px; }
 @media (max-width: 420px) {
-  .db-stat-grid, .db-link-grid { grid-template-columns: 1fr; }
+  .db-stat-grid { grid-template-columns: 1fr; }
 }
 
 /* ---- Redesain baris "Rekap Transaksi" KHUSUS akun Barber (PERMINTAAN
