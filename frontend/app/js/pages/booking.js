@@ -2598,19 +2598,28 @@ const PageBooking = (() => {
     const header = MugenUI.el("div", {
       class: "bh-card-header", role: "button", tabindex: "0", "aria-expanded": "false",
     });
-    const ringkasanEl = MugenUI.el("div", { class: "bh-card-ringkasan" }, _ringkasanLiburBarber(hariPilihan));
+    // RESTYLE (PERMINTAAN Owner, tampilan saja): nama | pil ringkasan ungu | chevron.
+    const ringkasanEl = MugenUI.el("span", { class: "bh-pil" }, _ringkasanLiburBarber(hariPilihan));
+    const setRingkasan = () => {
+      ringkasanEl.textContent = _ringkasanLiburBarber(hariPilihan);
+      ringkasanEl.classList.toggle("bh-pil--kosong", !hariPilihan.size);
+    };
+    ringkasanEl.classList.toggle("bh-pil--kosong", !hariPilihan.size);
     header.appendChild(MugenUI.el("div", { class: "bh-card-headtext" }, [
-      MugenUI.el("div", { class: "bh-card-nama" }, b.nama),
+      MugenUI.el("span", { class: "bh-card-nama" }, b.nama),
+      MugenUI.el("span", { class: "bh-sekat-v" }),
       ringkasanEl,
     ]));
-    header.appendChild(MugenUI.el("div", { class: "bh-card-chevron" }, "⌄"));
+    header.appendChild(MugenUI.el("div", { class: "bh-card-chevron", html: MugenIcons.chevronBawah }));
     card.appendChild(header);
 
     const bodyWrap = MugenUI.el("div", { class: "bh-card-body" });
     const chipGrid = MugenUI.el("div", { class: "bh-chip-grid" });
     const errorBox = MugenUI.el("div", { class: "login-error" });
-    const btnSimpan = MugenUI.el("button", { class: "btn-primary bh-save-btn" }, "Simpan");
-    btnSimpan.style.display = "none";
+    const btnSimpan = MugenUI.el("button", { class: "btn-primary bh-save-btn", type: "button" }, [
+      MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.simpan }), "Simpan",
+    ]);
+    btnSimpan.disabled = true; // aktif hanya kalau ada perubahan
 
     function adaPerubahan() {
       if (hariPilihan.size !== hariTersimpan.size) return true;
@@ -2618,23 +2627,26 @@ const PageBooking = (() => {
       return false;
     }
     function perbaruiTombolSimpan() {
-      btnSimpan.style.display = adaPerubahan() ? "" : "none";
+      btnSimpan.disabled = !adaPerubahan();
     }
 
     for (const h of HARI_LIBUR_MINGGUAN) {
       const chip = MugenUI.el("button", {
         type: "button", class: "bh-chip" + (hariPilihan.has(h.value) ? " bh-chip--active" : ""),
-      }, h.pendek);
+      }, [MugenUI.el("span", { class: "bh-cek" }), h.pendek]);
       chip.addEventListener("click", () => {
         if (hariPilihan.has(h.value)) hariPilihan.delete(h.value); else hariPilihan.add(h.value);
         chip.classList.toggle("bh-chip--active", hariPilihan.has(h.value));
-        ringkasanEl.textContent = _ringkasanLiburBarber(hariPilihan);
+        setRingkasan();
         perbaruiTombolSimpan();
       });
       chipGrid.appendChild(chip);
     }
-    bodyWrap.appendChild(chipGrid);
-    bodyWrap.appendChild(MugenUI.el("div", { class: "bh-card-actions" }, [errorBox, btnSimpan]));
+    bodyWrap.appendChild(MugenUI.el("div", { class: "bh-body-isi" }, [
+      MugenUI.el("div", { class: "bm-label bh-label" }, "Pilih Hari Libur Mingguan"),
+      MugenUI.el("div", { class: "bh-baris" }, [chipGrid, MugenUI.el("span", { class: "bh-sekat-v bh-sekat-baris" }), btnSimpan]),
+      errorBox,
+    ]));
     card.appendChild(bodyWrap);
 
     function bukaTutup() {
@@ -2662,18 +2674,28 @@ const PageBooking = (() => {
   }
 
   async function renderBarberHoliday(body, barbers) {
-    body.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-bottom:14px;" },
-      "Pilih hari yang rutin libur untuk tiap barber -- otomatis berlaku setiap minggu, barber tidak bisa dibooking pada hari itu. " +
-      "Kalau barber ternyata Check In di hari libur rutinnya sendiri (shift tukar dadakan), hari itu otomatis dianggap tidak libur lagi."));
+    // RESTYLE (PERMINTAAN Owner, tampilan saja): satu kartu besar berisi header
+    // + daftar kartu barber (accordion).
+    const wrap = MugenUI.el("div", { class: "card bh-wrap" });
+    body.appendChild(wrap);
+    wrap.appendChild(MugenUI.el("div", { class: "oh-head bh-head" }, [
+      MugenUI.el("span", { class: "bm-head-ikon", html: MugenIcons.gunting }),
+      MugenUI.el("div", {}, [
+        MugenUI.el("h2", {}, "Barber Holiday"),
+        MugenUI.el("div", { class: "subtitle" },
+          "Atur hari libur rutin mingguan untuk setiap barber. Hari libur akan berlaku otomatis setiap minggu, barber tidak bisa dibooking pada hari itu. " +
+          "Kalau barber ternyata Check In di hari libur rutinnya sendiri (shift tukar dadakan), hari itu otomatis dianggap tidak libur lagi."),
+      ]),
+    ]));
 
     if (!barbers.length) {
-      body.appendChild(MugenUI.emptyState("Belum ada barber."));
+      wrap.appendChild(MugenUI.emptyState("Belum ada barber."));
       return;
     }
 
     const list = MugenUI.el("div", { class: "bh-list" });
     for (const b of barbers) list.appendChild(_buatKartuBarberHoliday(b));
-    body.appendChild(list);
+    wrap.appendChild(list);
   }
 
   // ================= TAB: CLOSED SLOT =================

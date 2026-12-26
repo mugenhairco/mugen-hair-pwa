@@ -6292,3 +6292,50 @@ button.btn-danger.oh-hapus {
   display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 3px 12px; border-radius: 8px;
   background: rgba(220, 38, 38, 0.10); border-color: transparent; color: var(--danger); font-weight: 700;
 }
+
+/* ============================================================
+   Barber Holiday -- restyle (PERMINTAAN Owner, tampilan saja).
+   ============================================================ */
+.bh-wrap { padding: 14px; }
+.bh-head { padding-bottom: 12px; border-bottom: 1px solid var(--border); margin-bottom: 12px; }
+.bh-card { border-radius: 12px; box-shadow: none; }
+.bh-card--open { border: 1.5px solid var(--pos-ungu); }
+.bh-card-header { padding: 11px 14px; }
+.bh-card--open .bh-card-header { background: var(--pos-ungu-muda); }
+.bh-card-headtext { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.bh-card-nama { font-size: 17px; font-weight: 800; }
+.bh-sekat-v { align-self: stretch; width: 1px; min-height: 20px; background: var(--border); }
+.bh-pil { padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; background: var(--pos-ungu-muda); color: var(--pos-ungu); }
+.bh-card--open .bh-pil { background: #fff; }
+:root[data-theme="dark"] .bh-card--open .bh-pil { background: rgba(124, 58, 237, 0.35); }
+.bh-pil--kosong { background: var(--bg); color: var(--text-dim); font-weight: 600; }
+.bh-card-chevron { display: inline-flex; width: 22px; height: 22px; color: var(--text); }
+.bh-card-chevron svg { width: 22px; height: 22px; }
+.bh-card--open .bh-card-body { max-height: 320px; }
+.bh-body-isi { padding: 6px 14px 14px; }
+.bh-label { margin: 6px 0 8px; font-weight: 700; font-size: 13.5px; }
+.bh-baris { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.bh-baris .bh-chip-grid { flex: 1 1 360px; min-width: 0; padding: 0; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+.bh-chip { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 4px; border-radius: 10px; }
+.bh-chip:hover { border-color: var(--pos-ungu); }
+.bh-chip--active, .bh-chip--active:hover { background: var(--pos-ungu); border-color: var(--pos-ungu); color: #fff; }
+:root[data-theme="dark"] .bh-chip--active, :root[data-theme="dark"] .bh-chip--active:hover { color: #1e1b4b; }
+.bh-cek {
+  flex: none; width: 16px; height: 16px; border-radius: 4px; border: 1.5px solid var(--border); background: var(--bg-card); position: relative; box-sizing: border-box;
+}
+.bh-chip--active .bh-cek { background: #fff; border-color: #fff; }
+.bh-chip--active .bh-cek::after {
+  content: ""; position: absolute; left: 4px; top: 0.5px; width: 4px; height: 8px; border: solid var(--pos-ungu); border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+button.btn-primary.bh-save-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex: none; min-height: 36px; padding: 6px 22px;
+  background: var(--pos-ungu); border-color: var(--pos-ungu); color: #fff; font-weight: 700; border-radius: 10px;
+}
+button.btn-primary.bh-save-btn:disabled { opacity: 0.45; cursor: default; }
+:root[data-theme="dark"] button.btn-primary.bh-save-btn { color: #1e1b4b; }
+.bh-body-isi .login-error:empty { display: none; }
+@media (max-width: 620px) {
+  .bh-baris .bh-chip-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); flex-basis: 100%; }
+  .bh-sekat-baris { display: none; }
+  button.btn-primary.bh-save-btn { width: 100%; }
+}
