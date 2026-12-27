@@ -3218,7 +3218,7 @@ body.book-public-active {
 }
 .book-service-row {
   display: flex; align-items: center; gap: 12px; background: none; border: 0; border-bottom: 1px solid var(--border);
-  border-radius: 0; padding: 11px 4px; cursor: pointer;
+  border-radius: 0; padding: 12px 4px 11px; margin: 0; /* margin:0 -- label global punya margin bawah yang membuat garis tidak di tengah */ cursor: pointer;
   transition: transform var(--dur-fast) var(--ease-standard), box-shadow var(--dur-base) var(--ease-standard),
     border-color var(--dur-fast) var(--ease-standard);
 }
