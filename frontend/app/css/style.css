@@ -7006,3 +7006,28 @@ button.pa-btn-simpan { align-self: flex-start; padding: 0 28px; }
   button.pa-btn-simpan { align-self: stretch; }
 }
 .pa-kolom input, .pa-kolom select { font-weight: 600; min-height: 44px; }
+
+/* ===== Absensi: tab Kuota Cuti & Libur (restyle) ===== */
+.kc-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
+@media (min-width: 1000px) { .kc-grid { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.3fr); } }
+.kc-kolom { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.kc-kartu { padding: 16px 20px; margin: 0; }
+.kc-kepala-kartu { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+.kc-kepala-kartu h3 { margin: 0 0 2px; font-size: 20px; font-weight: 800; }
+.kc-kepala-kartu .subtitle { font-size: 14px; }
+.kc-tombol { display: flex; gap: 12px; margin-top: 16px; flex-wrap: wrap; }
+.kc-tombol > button { flex: 1 1 140px; }
+button.kc-btn-utama { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; border-radius: 12px; font-weight: 800; background: linear-gradient(135deg, var(--pos-ungu-terang), var(--pos-ungu-gelap)); color: #fff; border: 0; }
+.kc-aturan { margin: 0; padding: 14px 18px 14px 34px; background: var(--pos-ungu-muda); border-radius: 12px; display: flex; flex-direction: column; gap: 8px; font-size: 14.5px; line-height: 1.4; }
+.kc-bagian-wadah { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 14px; padding: 4px 16px; margin-bottom: 14px; }
+.kc-bagian { padding: 14px 0; border-bottom: 1px solid var(--border); }
+.kc-bagian:last-child { border-bottom: 0; }
+.kc-bagian-judul { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; font-size: 18px; font-weight: 800; }
+.kc-bagian-judul > span { display: inline-flex; width: 24px; height: 24px; color: var(--pos-ungu); }
+.kc-bagian-judul svg { width: 24px; height: 24px; }
+.kc-cek { display: flex; align-items: center; gap: 10px; margin: 12px 0 0; font-weight: 600; }
+.kc-cek input { width: 20px; height: 20px; min-height: 0; margin: 0; accent-color: var(--pos-ungu); }
+.kc-catatan { margin-top: 10px; font-size: 13px; color: var(--text-dim); line-height: 1.45; }
+button.kc-btn-simpan { width: 100%; }
+@media (max-width: 560px) { .kc-bagian-wadah { padding: 2px 12px; } }
+.kc-bagian .pa-dua, .kc-bagian .pa-split { align-items: end; }

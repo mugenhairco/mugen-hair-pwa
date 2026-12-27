@@ -1497,12 +1497,17 @@ const PageAbsensi = (() => {
   // /api/input-data/libur, dikelola kuota_libur_db.py) TIDAK berubah sama
   // sekali -- hanya lokasi form-nya yang pindah.
   async function renderTandaiLiburManual(root) {
-    const card = MugenUI.el("div", { class: "card" });
+    // RESTYLE (PERMINTAAN Owner, tampilan saja): kartu "Tandai Libur Manual"
+    // di kolom kiri tab Kuota Cuti & Libur. Endpoint/logika TIDAK berubah.
+    const card = MugenUI.el("div", { class: "card kc-kartu" });
     root.appendChild(card);
-    card.appendChild(MugenUI.el("h2", {}, "Tandai Libur Manual"));
-    card.appendChild(MugenUI.el("div", { class: "subtitle" },
-      "Tandai satu barber libur pada tanggal tertentu -- otomatis dicatat sebagai Cuti kalau Kuota Libur " +
-      "bulan itu sudah habis (lihat Kuota Libur per Bulan di bawah)."));
+    card.appendChild(MugenUI.el("div", { class: "kc-kepala-kartu" }, [
+      MugenUI.el("span", { class: "lk-ikon", html: MugenIcons.calendarTambah }),
+      MugenUI.el("div", {}, [
+        MugenUI.el("h3", {}, "Tandai Libur Manual"),
+        MugenUI.el("div", { class: "subtitle" }, "Menandai tanggal libur untuk karyawan tertentu."),
+      ]),
+    ]));
 
     let barbers = [];
     try {
@@ -1514,16 +1519,17 @@ const PageAbsensi = (() => {
 
     const liburTanggal = MugenUI.el("input", { type: "date", value: MugenUI.isoHariIniWib() });
     const liburBarberSel = MugenUI.el("select");
-    liburBarberSel.appendChild(MugenUI.el("option", { value: "" }, "-- pilih barber --"));
+    liburBarberSel.appendChild(MugenUI.el("option", { value: "" }, "Pilih barber / karyawan"));
     for (const b of barbers) liburBarberSel.appendChild(MugenUI.el("option", { value: String(b.id) }, b.nama));
-    const btnTandaiLibur = MugenUI.el("button", { class: "btn-primary" }, "Tandai Libur");
-    const btnBatalkanLibur = MugenUI.el("button", {}, "Batalkan Libur");
+    const btnTandaiLibur = MugenUI.el("button", { type: "button", class: "btn-primary kc-btn-utama" }, [
+      MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.calendarTambah }), "Tandai Libur"]);
+    const btnBatalkanLibur = MugenUI.el("button", { type: "button", class: "pa-btn-lokasi" }, [
+      MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.close }), "Batalkan Libur"]);
 
-    card.appendChild(MugenUI.el("label", {}, "Tanggal"));
-    card.appendChild(liburTanggal);
-    card.appendChild(MugenUI.el("label", {}, "Barber"));
-    card.appendChild(MugenUI.selectIcon(MugenIcons.karyawan, liburBarberSel));
-    card.appendChild(MugenUI.el("div", { class: "row", style: "flex:none;margin-top:12px;" }, [btnTandaiLibur, btnBatalkanLibur]));
+    const lbl = (t) => MugenUI.el("label", { class: "bm-label" }, t);
+    card.appendChild(MugenUI.el("div", { class: "pa-kolom" }, [lbl("Tanggal"), MugenUI.selectIcon(MugenIcons.calendar, liburTanggal)]));
+    card.appendChild(MugenUI.el("div", { class: "pa-kolom", style: "margin-top:12px;" }, [lbl("Barber / Karyawan"), MugenUI.selectIcon(MugenIcons.karyawan, liburBarberSel)]));
+    card.appendChild(MugenUI.el("div", { class: "kc-tombol" }, [btnTandaiLibur, btnBatalkanLibur]));
 
     function liburBody() {
       return { barber_id: Number(liburBarberSel.value) || null, tanggal: liburTanggal.value };
@@ -1555,17 +1561,50 @@ const PageAbsensi = (() => {
   }
 
   async function renderKuotaCuti(root) {
-    await renderTandaiLiburManual(root);
-    const card = MugenUI.el("div", { class: "card" });
-    root.appendChild(card);
-    card.appendChild(MugenUI.el("h2", {}, "Pengaturan Izin & Cuti"));
-    card.appendChild(MugenUI.el("div", { class: "subtitle" },
-      "Opsional -- kalau Periode Kuota dikosongkan/0, pengajuan Izin & Cuti tidak dibatasi kuota sama " +
-      "sekali (perilaku lama). Izin dan Cuti berbagi SATU saldo kuota bersama (bukan jatah terpisah) -- " +
-      "pengajuan Izin maupun Cuti sama-sama mengurangi saldo yang sama. Aturan PENGAJUAN tetap berbeda: " +
-      "Izin boleh diajukan mendadak (maksimal 2 hari berturut-turut per pengajuan, lebih dari itu wajib " +
-      "pakai Cuti), Cuti mengikuti Minimal H- di bawah. Kebijakan ini HANYA mengikat pengajuan dari akun " +
-      "karyawan sendiri -- Owner/Admin/Staff tetap bebas membuat pengajuan atas nama karyawan kapan pun."));
+    // RESTYLE (PERMINTAAN Owner, tampilan saja): header halaman, kolom kiri
+    // (Tandai Libur Manual + Informasi Aturan), kolom kanan (Pengaturan Izin
+    // & Cuti dalam empat bagian). Field, payload, endpoint TIDAK berubah.
+    //
+    // FITUR Kebijakan Cuti Dinamis: opsional per tenant -- default 0/off
+    // (kuota TIDAK dipakai, H-min TIDAK ada, bersamaan TIDAK dibatasi),
+    // HANYA berlaku jenis='cuti' (izin TIDAK PERNAH tersentuh). Owner/
+    // Admin/Staff (yang membuat pengajuan ATAS NAMA barber lewat menu
+    // Izin & Cuti) SELALU melewati kebijakan ini -- HANYA barber sendiri
+    // (self-service) yang tunduk penuh, lihat izin_cuti_db.py::
+    // _validasi_kebijakan_cuti().
+    root.appendChild(MugenUI.el("div", { class: "lk-halaman-kepala" }, [
+      MugenUI.el("span", { class: "lk-halaman-ikon", html: MugenIcons.calendar }),
+      MugenUI.el("div", {}, [
+        MugenUI.el("h2", {}, "Kuota Cuti & Libur"),
+        MugenUI.el("div", { class: "subtitle" }, "Kelola kuota izin, cuti, dan libur karyawan serta tandai libur manual."),
+      ]),
+    ]));
+    const grid = MugenUI.el("div", { class: "kc-grid" });
+    root.appendChild(grid);
+    const kiri = MugenUI.el("div", { class: "kc-kolom" });
+    const kanan = MugenUI.el("div", { class: "kc-kolom" });
+    grid.appendChild(kiri);
+    grid.appendChild(kanan);
+
+    await renderTandaiLiburManual(kiri);
+
+    const poin = (t) => MugenUI.el("li", {}, t);
+    kiri.appendChild(MugenUI.el("div", { class: "card kc-kartu" }, [
+      MugenUI.el("h3", { class: "pa-judul" }, [MugenUI.el("span", { class: "pa-judul-ikon", html: MugenIcons.infoCircle }), "Informasi Aturan"]),
+      MugenUI.el("ul", { class: "kc-aturan" }, [
+        poin("Izin dan Cuti menggunakan satu saldo gabungan (bukan jatah terpisah)."),
+        poin("Izin boleh diajukan mendadak, maksimal 2 hari berturut-turut per pengajuan; lebih dari itu wajib memakai Cuti."),
+        poin("Kuota Libur dihitung per bulan kalender."),
+        poin("Jika kuota libur habis, libur berikutnya otomatis dicatat sebagai Cuti dan mengurangi saldo Izin & Cuti."),
+        poin("Jika seluruh kuota habis, tanggal tetap dicatat sebagai Libur, namun ditandai merah pada Rekap Bulanan."),
+        poin("Kebijakan hanya mengikat pengajuan dari akun karyawan sendiri; Owner/Admin tetap bebas membuat pengajuan atas nama karyawan."),
+      ]),
+    ]));
+
+    const card = MugenUI.el("div", { class: "card kc-kartu" });
+    kanan.appendChild(card);
+    card.appendChild(MugenUI.el("h3", { class: "pa-judul" }, [
+      MugenUI.el("span", { class: "pa-judul-ikon", html: MugenIcons.setting }), "Pengaturan Izin & Cuti"]));
 
     let settings;
     try {
@@ -1575,84 +1614,64 @@ const PageAbsensi = (() => {
       return;
     }
 
-    function checkboxBaris(input, teks) {
-      input.setAttribute("style", "width:auto;");
-      return MugenUI.el("label", { style: "display:flex;align-items:center;gap:8px;margin:8px 0;" },
-        [input, document.createTextNode(teks)]);
-    }
+    const lbl = (t) => MugenUI.el("label", { class: "bm-label" }, t);
+    const kolom = (label, isi) => MugenUI.el("div", { class: "pa-kolom" }, [lbl(label), isi]);
+    const info = (teks) => MugenUI.el("div", { class: "bs-info pa-info" }, [
+      MugenUI.el("span", { class: "bs-info-ikon", html: MugenIcons.infoCircle }), MugenUI.el("span", {}, teks)]);
+    const bagian = (ikon, judul, ...isi) => MugenUI.el("div", { class: "kc-bagian" }, [
+      MugenUI.el("h4", { class: "kc-bagian-judul" }, [MugenUI.el("span", { html: ikon }), judul]), ...isi]);
+    const angka = (nilai) => MugenUI.el("input", { type: "number", min: "0", placeholder: "—", value: MugenUI.nilaiTampilAngka(nilai) });
 
-    const isian = MugenUI.el("div", { style: "margin-top:12px;" });
-    card.appendChild(isian);
-    function baris(labelTeks, ...anak) {
-      isian.appendChild(MugenUI.el("label", {}, labelTeks));
-      anak.forEach((n) => isian.appendChild(n));
-    }
-
-    isian.appendChild(MugenUI.el("h3", {}, "Periode Kuota"));
-    isian.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-bottom:10px;" },
-      "Durasi satu periode (mis. 3 bulan atau 12 bulan) dan tanggal mulai periode PERTAMA -- periode " +
-      "berikutnya otomatis lanjut dari situ (mis. mulai 1 September, 3 bulan -> Sep-Nov, lalu Des-Feb, " +
-      "dst). Sisa kuota TIDAK PERNAH terbawa ke periode berikutnya -- periode baru selalu kuota penuh " +
-      "sesuai pengaturan di bawah. Kosongkan/0 Periode Kuota untuk mematikan kuota sama sekali."));
-    const inputKuotaPeriode = MugenUI.el("input", { type: "number", min: "0", placeholder: "—",
-      value: MugenUI.nilaiTampilAngka(settings.kuota_periode_bulan) });
-    baris("Durasi Periode (bulan, mis. 3 atau 12) -- 0 = mati", inputKuotaPeriode);
-    const inputPeriodeMulaiDasar = MugenUI.el("input", { type: "date",
-      value: settings.periode_mulai_dasar || "" });
-    baris("Tanggal Mulai Periode Pertama", inputPeriodeMulaiDasar);
+    // Periode Kuota: durasi (0/kosong = kuota mati) + tanggal mulai periode pertama.
+    const inputKuotaPeriode = angka(settings.kuota_periode_bulan);
+    const inputPeriodeMulaiDasar = MugenUI.el("input", { type: "date", value: settings.periode_mulai_dasar || "" });
     const inputKuotaDipecah = MugenUI.el("input", { type: "checkbox" });
     inputKuotaDipecah.checked = settings.kuota_boleh_dipecah !== false;
-    isian.appendChild(checkboxBaris(inputKuotaDipecah, "Boleh Dipecah (dicicil beberapa kali dalam periode)"));
+    const cekDipecah = MugenUI.el("label", { class: "kc-cek" }, [inputKuotaDipecah, document.createTextNode("Boleh Dipecah (dicicil beberapa kali dalam periode)")]);
+    const bagianPeriode = bagian(MugenIcons.calendar, "Periode Kuota",
+      MugenUI.el("div", { class: "pa-dua" }, [
+        kolom("Durasi Periode (bulan) — 0 = kuota mati", inputKuotaPeriode),
+        kolom("Mulai Periode Pertama", MugenUI.selectIcon(MugenIcons.calendar, inputPeriodeMulaiDasar)),
+      ]),
+      cekDipecah,
+      MugenUI.el("div", { class: "kc-catatan" },
+        "Periode berikutnya otomatis lanjut dari tanggal mulai (mis. mulai 1 September, 3 bulan -> Sep-Nov, lalu Des-Feb). Sisa kuota tidak terbawa ke periode berikutnya. Kosongkan/0 untuk mematikan kuota."));
 
-    isian.appendChild(MugenUI.el("h3", { style: "margin-top:20px;" }, "Kuota Izin & Cuti (Gabungan)"));
-    isian.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-bottom:10px;" },
-      "SATU saldo bersama untuk Izin + Cuti -- pengajuan Izin maupun Cuti sama-sama mengurangi saldo " +
-      "yang sama (bukan jatah terpisah per jenis)."));
-    const inputKuotaGabungan = MugenUI.el("input", { type: "number", min: "0", placeholder: "—",
-      value: MugenUI.nilaiTampilAngka(settings.kuota_gabungan_hari) });
-    baris("Maksimal Izin + Cuti per Periode (hari)", inputKuotaGabungan);
+    const inputKuotaGabungan = angka(settings.kuota_gabungan_hari);
+    const bagianGabungan = bagian(MugenIcons.layers, "Kuota Izin & Cuti (Gabungan)",
+      MugenUI.el("div", { class: "pa-split" }, [
+        kolom("Maksimal Izin + Cuti per Periode (hari)", inputKuotaGabungan),
+        MugenUI.el("span", { class: "pa-sekat" }),
+        info("Satu saldo bersama, bukan jatah terpisah."),
+      ]));
 
-    isian.appendChild(MugenUI.el("h3", { style: "margin-top:20px;" }, "Aturan Pengajuan Izin"));
-    isian.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-bottom:10px;" },
-      "Izin boleh diajukan kapan saja/mendadak (tidak ada batas H-minimal) TAPI maksimal 2 hari " +
-      "berturut-turut per pengajuan -- lebih dari itu karyawan wajib mengajukan Cuti. Aturan ini tetap, " +
-      "tidak diatur di sini."));
-
-    isian.appendChild(MugenUI.el("h3", { style: "margin-top:20px;" }, "Minimal H- Pengajuan Cuti"));
-    isian.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-bottom:10px;" },
-      "Karyawan wajib mengajukan Cuti minimal sekian hari sebelum tanggal mulai. Kosongkan/0 = boleh " +
-      "mengajukan Cuti mendadak (tanpa batas hari sebelumnya). TIDAK berlaku untuk Izin (lihat di atas)."));
-    const inputHMin = MugenUI.el("input", { type: "number", min: "0", placeholder: "—",
-      value: MugenUI.nilaiTampilAngka(settings.h_min_pengajuan) });
-    baris("Minimal H- Cuti (hari) -- 0 = tidak ada batas", inputHMin);
-
-    isian.appendChild(MugenUI.el("h3", { style: "margin-top:20px;" }, "Maksimal Cuti Bersamaan"));
-    isian.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-bottom:10px;" },
-      "Jumlah maksimal karyawan yang boleh Cuti pada tanggal yang sama. Kosongkan/0 = tidak dibatasi. " +
-      "HANYA berlaku untuk Cuti (bukan Izin)."));
-    const inputMaksimalBersamaan = MugenUI.el("input", { type: "number", min: "0", placeholder: "—",
-      value: MugenUI.nilaiTampilAngka(settings.maksimal_bersamaan) });
-    baris("Maksimal Karyawan Cuti Bersamaan (orang) -- 0 = tidak dibatasi", inputMaksimalBersamaan);
+    const inputHMin = angka(settings.h_min_pengajuan);
+    const inputMaksimalBersamaan = angka(settings.maksimal_bersamaan);
+    const bagianAturan = bagian(MugenIcons.calendar, "Aturan Pengajuan Cuti",
+      MugenUI.el("div", { class: "pa-dua" }, [
+        kolom("Minimal H- Cuti (hari) — 0 = tanpa batas", inputHMin),
+        kolom("Maksimal Cuti Bersamaan (orang) — 0 = tanpa batas", inputMaksimalBersamaan),
+      ]),
+      MugenUI.el("div", { class: "kc-catatan" }, "Hanya berlaku untuk Cuti, tidak untuk Izin."));
 
     // PERMINTAAN OWNER: jatah "Kuota Libur/bulan" untuk Tandai Libur
-    // MANUAL (Input Data) -- 0 = tidak dibatasi (perilaku lama, tidak ada
-    // cascade apa pun). Begitu kuota ini habis, Tandai Libur berikutnya
-    // bulan itu OTOMATIS dicatat sebagai Cuti (mengurangi Kuota Izin &
-    // Cuti di atas) -- lihat kuota_libur_db.py.
-    isian.appendChild(MugenUI.el("h3", { style: "margin-top:20px;" }, "Kuota Libur per Bulan"));
-    isian.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-bottom:10px;" },
-      "Jatah hari Libur (Input Data > Tandai Libur) per barber per bulan kalender. Begitu habis, Tandai " +
-      "Libur selanjutnya di bulan itu otomatis dicatat sebagai Cuti (mengurangi Kuota Izin & Cuti di atas). " +
-      "Kalau KEDUA kuota itu sama-sama habis, tanggal tetap dicatat Libur tapi baris Hari Libur bulan itu " +
-      "di Rekap Bulanan distabilo merah. Kosongkan/0 = tidak dibatasi, tidak ada cascade sama sekali."));
-    const inputKuotaLibur = MugenUI.el("input", { type: "number", min: "0", placeholder: "—",
-      value: MugenUI.nilaiTampilAngka(settings.kuota_libur_bulanan) });
-    baris("Kuota Libur per Bulan (hari) -- 0 = tidak dibatasi", inputKuotaLibur);
+    // MANUAL -- 0 = tidak dibatasi (perilaku lama, tidak ada cascade apa
+    // pun). Begitu kuota ini habis, Tandai Libur berikutnya bulan itu
+    // OTOMATIS dicatat sebagai Cuti -- lihat kuota_libur_db.py.
+    const inputKuotaLibur = angka(settings.kuota_libur_bulanan);
+    const bagianLibur = bagian(MugenIcons.calendar, "Kuota Libur per Bulan",
+      MugenUI.el("div", { class: "pa-split" }, [
+        kolom("Kuota Libur per Barber (hari) — 0 = tidak dibatasi", inputKuotaLibur),
+        MugenUI.el("span", { class: "pa-sekat" }),
+        info("Jumlah hari libur yang dapat diberikan kepada setiap barber dalam 1 bulan kalender."),
+      ]));
 
     const errorBox = MugenUI.el("div", { class: "login-error" });
-    const btnSimpan = MugenUI.el("button", { class: "btn-primary" }, "Simpan Pengaturan Izin & Cuti");
+    const btnSimpan = MugenUI.el("button", { type: "button", class: "btn-primary pr-btn-simpan kc-btn-simpan" }, [
+      MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.simpan }), "Simpan Pengaturan Izin & Cuti"]);
+    card.appendChild(MugenUI.el("div", { class: "kc-bagian-wadah" }, [bagianPeriode, bagianGabungan, bagianAturan, bagianLibur]));
     card.appendChild(errorBox);
-    card.appendChild(MugenUI.el("div", { style: "margin-top:16px;" }, btnSimpan));
+    card.appendChild(btnSimpan);
 
     btnSimpan.addEventListener("click", async () => {
       errorBox.textContent = "";
