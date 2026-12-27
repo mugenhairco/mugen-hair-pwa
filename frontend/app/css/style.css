@@ -7549,3 +7549,18 @@ button.wa-btn-kecil:disabled { opacity: 0.45; cursor: not-allowed; }
   .wa-hasil { flex-wrap: wrap; }
   .wa-tes-baris button { width: 100%; justify-content: center; }
 }
+
+/* ===== WhatsApp > Reminder Absensi (restyle tampilan) ===== */
+.wa-centang { display: inline-flex; align-items: center; gap: 10px; margin: 0 0 0 56px; font-weight: 800; font-size: 15px; cursor: pointer; }
+.wa-banner { margin: 0 0 14px; padding: 10px 14px; font-size: 13.5px; align-items: center; }
+.wa-daftar--polos { gap: 0; }
+.wa-rem { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 2fr); gap: 20px; padding: 16px 4px; border-top: 1px solid var(--border); align-items: start; }
+.wa-rem:first-child { border-top: 0; }
+.wa-rem-kiri { display: flex; gap: 14px; align-items: flex-start; }
+.wa-rem-kiri .wa-pesan-ikon { width: 48px; height: 48px; }
+.wa-rem-kanan { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
+.wa-rem-kanan textarea { width: 100%; margin: 0; min-height: 76px; }
+@media (max-width: 860px) {
+  .wa-rem { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .wa-centang { margin-left: 0; }
+}
