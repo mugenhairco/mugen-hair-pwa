@@ -92,7 +92,8 @@ def test_pdf_mutasi_produk_kolom_dan_data_sama_dengan_tabel(single_tenant):
     assert r.headers["content-type"] == "application/pdf"
     teks = _teks_pdf(r.content)
 
-    assert "Riwayat Mutasi Produk" in teks
+    # Judul kop PDF dicetak HURUF BESAR (redesign tampilan PDF).
+    assert "RIWAYAT MUTASI PRODUK" in teks
     assert "Tanggal" in teks and "Produk" in teks and "Tipe" in teks
     assert "Jumlah" in teks and "Sisa Stok" in teks and "Catatan" in teks
 
