@@ -2456,29 +2456,47 @@ const PagePengaturan = (() => {
         return hasil;
       }
 
+      // RESTYLE (tampilan): tiap baris = [panah buka/tutup][checkbox + label].
+      // Aturan IZIN TIDAK berubah: induk tak tercentang -> anaknya tidak
+      // tampil; melepas centang induk membuang centang seluruh keturunan.
+      // Panah hanya melipat/membuka anak secara visual (induk tercentang).
       function buildNode(node, target) {
-        const row = MugenUI.el("label", { class: "perm-tree-row" });
+        const anakList = childrenOf[node.key] || [];
+        const adaAnak = anakList.length > 0;
+        const row = MugenUI.el("div", { class: "perm-tree-row perm-tree-row--v2" + (adaAnak ? " perm-tree-row--induk" : "") });
         const cb = MugenUI.el("input", { type: "checkbox" });
         cb.checked = !!izinData[node.key];
         checkboxes[node.key] = cb;
-        row.appendChild(cb);
-        row.appendChild(MugenUI.el("span", {}, node.label));
+        const chevron = adaAnak
+          ? MugenUI.el("button", { type: "button", class: "perm-chevron", "aria-label": "Buka/tutup", html: MugenIcons.chevronBawah })
+          : MugenUI.el("span", { class: "perm-chevron perm-chevron--kosong" });
+        const label = MugenUI.el("label", { class: "perm-tree-label" }, [cb, MugenUI.el("span", {}, node.label)]);
+        row.appendChild(chevron);
+        row.appendChild(label);
         target.appendChild(row);
+        if (!adaAnak) return;
 
-        const anakList = childrenOf[node.key] || [];
-        if (!anakList.length) return;
-        const anakBox = MugenUI.el("div", { class: "perm-tree-children",
-          style: `margin-left:22px;${cb.checked ? "" : "display:none;"}` });
+        const anakBox = MugenUI.el("div", { class: "perm-tree-children perm-tree-children--v2" });
         target.appendChild(anakBox);
         for (const anak of anakList) buildNode(anak, anakBox);
+        let terbuka = true;
+        const terapkan = () => {
+          anakBox.style.display = cb.checked && terbuka ? "" : "none";
+          chevron.style.visibility = cb.checked ? "visible" : "hidden";
+          chevron.classList.toggle("perm-chevron--tutup", !terbuka);
+        };
+        chevron.addEventListener("click", () => { terbuka = !terbuka; terapkan(); });
         cb.addEventListener("change", () => {
-          anakBox.style.display = cb.checked ? "" : "none";
-          if (!cb.checked) {
+          if (cb.checked) {
+            terbuka = true;
+          } else {
             for (const keyKeturunan of semuaKeturunan(node.key)) {
               if (checkboxes[keyKeturunan]) checkboxes[keyKeturunan].checked = false;
             }
           }
+          terapkan();
         });
+        terapkan();
       }
 
       const roots = (childrenOf[null] || []).filter((n) => !crossCutting.has(n.key));

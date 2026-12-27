@@ -7379,3 +7379,15 @@ button.uh-btn-tambah { display: inline-flex; align-items: center; gap: 8px; min-
   .uh-form-grid { grid-template-columns: minmax(0, 1fr); }
   .uh-cari { flex: 1 1 100%; }
 }
+
+/* Pohon izin (Setting > User & Hak Akses): panah buka/tutup + induk tebal */
+.perm-tree-row--v2 { cursor: default; padding: 6px 0; gap: 6px; }
+.perm-tree-label { display: flex; align-items: center; gap: 10px; margin: 0; cursor: pointer; flex: 1; min-width: 0; }
+.perm-tree-row--induk .perm-tree-label span { font-weight: 800; }
+button.perm-chevron, .perm-chevron--kosong { flex: none; width: 24px; height: 24px; padding: 0; border: 0; background: transparent; color: var(--text-dim); display: inline-flex; align-items: center; justify-content: center; min-height: 0; box-shadow: none; }
+button.perm-chevron { cursor: pointer; border-radius: 6px; }
+button.perm-chevron:hover { background: var(--pos-ungu-muda); color: var(--pos-ungu); }
+.perm-chevron svg { width: 18px; height: 18px; transition: transform 150ms ease; }
+.perm-chevron--tutup svg { transform: rotate(-90deg); }
+.perm-tree-children--v2 { margin-left: 11px; padding-left: 22px; border-left: 2px solid var(--pos-ungu-muda); }
+.perm-tree-children--v2 .perm-tree-row--v2 { padding: 4px 0; }
