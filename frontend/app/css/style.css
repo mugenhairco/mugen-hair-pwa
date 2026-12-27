@@ -7373,3 +7373,22 @@ button.perm-chevron:hover { background: var(--pos-ungu-muda); color: var(--pos-u
 .perm-chevron--tutup svg { transform: rotate(-90deg); }
 .perm-tree-children--v2 { margin-left: 11px; padding-left: 22px; border-left: 2px solid var(--pos-ungu-muda); }
 .perm-tree-children--v2 .perm-tree-row--v2 { padding: 4px 0; }
+
+/* ===== Absensi > Daftar Absensi (restyle tampilan; data & endpoint tetap) ===== */
+.ab-aksi-ekspor { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-left: auto; }
+button.ab-btn-excel { display: inline-flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 18px; border-radius: 12px; font-weight: 800; }
+.ab-filter-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 16px; max-width: 980px; }
+.ab-nama { display: flex; align-items: center; gap: 10px; font-weight: 800; }
+.ab-avatar { flex: none; width: 36px; height: 36px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--pos-ungu-muda); color: var(--pos-ungu); font-weight: 800; }
+.ab-pil { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 800; white-space: nowrap; }
+.ab-pil-ikon { display: inline-flex; width: 18px; height: 18px; }
+.ab-pil-ikon svg { width: 18px; height: 18px; }
+.ab-pil--hijau { background: #DCFCE7; color: #15803D; }
+.ab-pil--merah { background: #FEE2E2; color: #B91C1C; }
+.ab-pil--abu { background: rgba(100, 116, 139, 0.14); color: var(--text-dim); }
+button.ab-btn-detail { min-height: 36px; padding: 0 12px; font-size: 13px; }
+.ab-tabel td, .ab-tabel th { vertical-align: middle; }
+@media (max-width: 760px) {
+  .ab-filter-grid { grid-template-columns: minmax(0, 1fr); }
+  .ab-aksi-ekspor { margin-left: 0; width: 100%; }
+}
