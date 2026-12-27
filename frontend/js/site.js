@@ -621,11 +621,11 @@
       ? el("button", { type: "button", class: "rv-btn rv-btn-outline rv-btn-sm" }, "Tutup")
       : el("a", { class: "rv-btn rv-btn-outline rv-btn-sm", href: "/bantuan/#" + d.kat }, "Panduan Lainnya");
     if (diBantuan) tombolKedua.addEventListener("click", tutupTutorial);
-    const box = el("div", { class: "rv-modal", role: "dialog", "aria-modal": "true", "aria-label": "Tutorial " + judul }, [
+    const box = el("div", { class: "rv-modal", role: "dialog", "aria-modal": "true", "aria-label": judul }, [
       x,
       el("div", { class: "rv-modal-head" }, [
         el("span", { class: "rv-ico-tile", html: icon(d.ikon) }),
-        el("div", {}, [el("small", {}, "Tutorial"), el("h2", {}, judul)]),
+        el("div", {}, [el("h2", {}, judul)]),
       ]),
       el("p", { class: "rv-modal-intro" }, d.intro),
       el("div", { class: "rv-modal-art" }, el("img", { src: `/img/${d.art}.svg`, alt: "" })),
