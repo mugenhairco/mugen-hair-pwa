@@ -1310,89 +1310,117 @@ const PageAbsensi = (() => {
   // /api/attendance/settings -- pemanggil hanya menyembunyikan/menampilkan
   // kartu ini, BUKAN satu-satunya lapis perlindungan).
   async function renderPengaturanAbsensi(root) {
-    const card = MugenUI.el("div", { class: "card" });
-    root.appendChild(card);
-    card.appendChild(MugenUI.el("h2", {}, "Pengaturan Absensi"));
-    card.appendChild(MugenUI.el("div", { class: "subtitle" },
-      "Atur jam kerja & radius geofencing untuk Check In/Check Out Barber."));
+    // RESTYLE (PERMINTAAN Owner, tampilan saja): header halaman + empat kartu
+    // (Jam Kerja & Geofencing / Toleransi Absen Lebih Awal / Limit &
+    // Toleransi Pulang / Lokasi Toko) + tombol Simpan. Field, payload, dan
+    // endpoint TIDAK berubah.
+    root.appendChild(MugenUI.el("div", { class: "lk-halaman-kepala" }, [
+      MugenUI.el("span", { class: "lk-halaman-ikon", html: MugenIcons.setting }),
+      MugenUI.el("div", {}, [
+        MugenUI.el("h2", {}, "Pengaturan Absensi"),
+        MugenUI.el("div", { class: "subtitle" }, "Atur jam kerja, toleransi, limit, dan lokasi absensi karyawan."),
+      ]),
+    ]));
+    const wadah = MugenUI.el("div", { class: "pa-wadah" });
+    root.appendChild(wadah);
 
     let settings;
     try {
       settings = await MugenApi.get("/api/attendance/settings");
     } catch (e) {
-      card.appendChild(MugenUI.errorState(e.detail && e.detail.detail ? e.detail.detail : e.message));
+      wadah.appendChild(MugenUI.el("div", { class: "card" }, MugenUI.errorState(e.detail && e.detail.detail ? e.detail.detail : e.message)));
       return;
     }
 
+    const lbl = (t) => MugenUI.el("label", { class: "bm-label" }, t);
+    const kolom = (label, isi) => MugenUI.el("div", { class: "pa-kolom" }, [lbl(label), isi]);
+    const info = (teks) => MugenUI.el("div", { class: "bs-info pa-info" }, [
+      MugenUI.el("span", { class: "bs-info-ikon", html: MugenIcons.infoCircle }),
+      MugenUI.el("span", {}, teks),
+    ]);
+    const judulKartu = (ikon, teks) => MugenUI.el("h3", { class: "pa-judul" }, [
+      MugenUI.el("span", { class: "pa-judul-ikon", html: ikon }), teks]);
+
+    // ---- Kartu 1: Jam Kerja & Geofencing ----
     const inputJamMasuk = MugenUI.el("input", { type: "time", value: settings.jam_masuk || "09:00" });
     const inputToleransi = MugenUI.el("input", { type: "number", min: "0", placeholder: "—", value: MugenUI.nilaiTampilAngka(settings.toleransi_menit) });
     const inputJamPulang = MugenUI.el("input", { type: "time", value: settings.jam_pulang || "20:00" });
     const selRadius = MugenUI.el("select", {}, [100, 250, 500, 750, 1000].map((r) =>
       MugenUI.el("option", { value: String(r) }, `${r} meter`)));
     selRadius.value = String(settings.radius_meter || 500);
-
-    card.appendChild(MugenUI.el("label", {}, "Jam Masuk"));
-    card.appendChild(inputJamMasuk);
-    card.appendChild(MugenUI.el("label", {}, "Toleransi Masuk (menit)"));
-    card.appendChild(inputToleransi);
-    card.appendChild(MugenUI.el("label", {}, "Jam Pulang"));
-    card.appendChild(inputJamPulang);
-    card.appendChild(MugenUI.el("label", {}, "Radius Absensi"));
-    card.appendChild(MugenUI.selectIcon(MugenIcons.filter, selRadius));
+    wadah.appendChild(MugenUI.el("div", { class: "card pa-kartu" }, [
+      judulKartu(MugenIcons.clock, "Jam Kerja & Geofencing"),
+      MugenUI.el("div", { class: "pa-grid4" }, [
+        kolom("Jam Masuk", MugenUI.selectIcon(MugenIcons.clock, inputJamMasuk)),
+        kolom("Toleransi Masuk (menit)", inputToleransi),
+        kolom("Jam Pulang", MugenUI.selectIcon(MugenIcons.clock, inputJamPulang)),
+        kolom("Radius Absensi", MugenUI.selectIcon(MugenIcons.mapPin, selRadius)),
+      ]),
+    ]));
 
     // FITUR Toleransi Absen Lebih Awal (feedback Owner): SEBELUMNYA Check In
     // SELALU ditolak keras sebelum Jam Masuk PERSIS -- field ini menggeser
     // BATAS AWAL yang diizinkan Check In (Jam Masuk dikurangi nilai ini),
     // TIDAK mengubah Jam Masuk/status tepat waktu itu sendiri. Default 0 =
     // perilaku lama (harus tepat Jam Masuk atau lebih).
-    card.appendChild(MugenUI.el("h3", { style: "margin-top:20px;" }, "Toleransi Absen Lebih Awal"));
-    card.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-bottom:10px;" },
-      "Izinkan Barber Check In beberapa menit SEBELUM Jam Masuk (mis. untuk bersiap-siap sebelum toko buka) " +
-      "-- tidak mengubah Jam Masuk atau status tepat waktu/terlambat, hanya menggeser batas paling awal Check In " +
-      "diizinkan. Kosongkan/0 kalau tidak ingin mengizinkan Check In lebih awal sama sekali."));
     const inputToleransiAbsenAwal = MugenUI.el("input", { type: "number", min: "0", placeholder: "—",
       value: MugenUI.nilaiTampilAngka(settings.toleransi_absen_awal_menit) });
-    card.appendChild(MugenUI.el("label", {}, "Toleransi Absen Lebih Awal (menit)"));
-    card.appendChild(inputToleransiAbsenAwal);
+    wadah.appendChild(MugenUI.el("div", { class: "card pa-kartu" }, [
+      judulKartu(MugenIcons.chevronGanda, "Toleransi Absen Lebih Awal"),
+      MugenUI.el("div", { class: "pa-split" }, [
+        kolom("Toleransi Absen Lebih Awal (menit)", inputToleransiAbsenAwal),
+        MugenUI.el("span", { class: "pa-sekat" }),
+        info("Mengizinkan karyawan melakukan Check In sebelum jam masuk sesuai toleransi yang ditentukan. Tidak mengubah status ketepatan waktu (tetap dianggap masuk tepat waktu). Kosongkan/0 kalau tidak ingin mengizinkan Check In lebih awal."),
+      ]),
+    ]));
 
-    card.appendChild(MugenUI.el("h3", { style: "margin-top:20px;" }, "Limit Keterlambatan & Pulang Lebih Awal"));
-    card.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-bottom:10px;" },
-      "Setiap barber punya anggaran menit/bulan (otomatis reset tiap tanggal 1) untuk keterlambatan Check In dan untuk pulang lebih awal saat Check Out -- dua anggaran ini TERPISAH. Limit habis TIDAK memblokir Check In/Check Out, hanya dicatat di Keterangan (dengan tanda merah)."));
+    // ---- Kartu 3: Limit + Toleransi Pulang Lebih Awal ----
     const inputBatasTerlambat = MugenUI.el("input", { type: "number", min: "0", placeholder: "—", value: MugenUI.nilaiTampilAngka(settings.batas_menit_terlambat) });
     const inputBatasPulangAwal = MugenUI.el("input", { type: "number", min: "0", placeholder: "—", value: MugenUI.nilaiTampilAngka(settings.batas_menit_pulang_awal) });
-    card.appendChild(MugenUI.el("label", {}, "Limit Keterlambatan (menit/bulan)"));
-    card.appendChild(inputBatasTerlambat);
-    card.appendChild(MugenUI.el("label", {}, "Limit Pulang Lebih Awal (menit/bulan)"));
-    card.appendChild(inputBatasPulangAwal);
-
     // FITUR Uang Harian Dinamis: field BARU, KHUSUS dipakai mesin kalkulasi
     // Uang Harian Dinamis (menu Pengaturan > Uang Harian) -- TIDAK memengaruhi
     // status/badge/keterangan Absensi di atas sama sekali (pulang lebih awal
     // di Absensi tetap dihitung tanpa toleransi seperti sebelumnya).
-    card.appendChild(MugenUI.el("h3", { style: "margin-top:20px;" }, "Toleransi Pulang Lebih Awal"));
-    card.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-bottom:10px;" },
-      "KHUSUS dipakai fitur Uang Harian Dinamis (menu Pengaturan > Uang Harian) sebagai pasangan Toleransi " +
-      "Masuk di atas -- TIDAK mengubah status/catatan Absensi di halaman ini sama sekali."));
     const inputToleransiPulangAwal = MugenUI.el("input", { type: "number", min: "0", placeholder: "—",
       value: MugenUI.nilaiTampilAngka(settings.toleransi_pulang_awal_menit) });
-    card.appendChild(MugenUI.el("label", {}, "Toleransi Pulang Awal (menit)"));
-    card.appendChild(inputToleransiPulangAwal);
+    wadah.appendChild(MugenUI.el("div", { class: "card pa-kartu" }, [
+      judulKartu(MugenIcons.filter, "Limit Keterlambatan & Pulang Lebih Awal"),
+      MugenUI.el("div", { class: "pa-split pa-split--dua" }, [
+        MugenUI.el("div", { class: "pa-dua" }, [
+          kolom("Limit Keterlambatan per Bulan (menit)", inputBatasTerlambat),
+          kolom("Limit Pulang Lebih Awal per Bulan (menit)", inputBatasPulangAwal),
+        ]),
+        MugenUI.el("span", { class: "pa-sekat" }),
+        info("Batas akumulasi keterlambatan dan pulang lebih awal per bulan, per barber (dua anggaran terpisah). Limit akan direset setiap tanggal 1 di bulan berikutnya. Pengaturan ini tidak memblokir Check In / Check Out, hanya dicatat di Keterangan (dengan tanda merah)."),
+      ]),
+      MugenUI.el("hr", { class: "pa-garis" }),
+      judulKartu(MugenIcons.logout, "Toleransi Pulang Lebih Awal"),
+      MugenUI.el("div", { class: "pa-split" }, [
+        kolom("Toleransi Pulang Lebih Awal (menit)", inputToleransiPulangAwal),
+        MugenUI.el("span", { class: "pa-sekat" }),
+        info("Digunakan hanya untuk perhitungan Uang Harian Dinamis (menu Pengaturan > Uang Harian). Tidak mengubah status absensi (tetap dianggap pulang sesuai aturan)."),
+      ]),
+    ]));
 
-    card.appendChild(MugenUI.el("h3", { style: "margin-top:20px;" }, "Lokasi Toko"));
+    // ---- Kartu 4: Lokasi Toko ----
     const inputLokasiNama = MugenUI.el("input", { type: "text", value: settings.lokasi_nama || "", placeholder: "Contoh: Rivoir Barbershop Pusat" });
     const inputLat = MugenUI.el("input", { type: "text", value: settings.lokasi_latitude != null ? String(settings.lokasi_latitude) : "", placeholder: "Latitude", readonly: "" });
     const inputLng = MugenUI.el("input", { type: "text", value: settings.lokasi_longitude != null ? String(settings.lokasi_longitude) : "", placeholder: "Longitude", readonly: "" });
-    const btnLokasiSaatIni = MugenUI.el("button", {}, "Gunakan Lokasi Saat Ini");
+    const NAMA_TOMBOL_LOKASI = "Gunakan Lokasi Saat Ini";
+    const btnLokasiSaatIni = MugenUI.el("button", { type: "button", class: "pa-btn-lokasi" }, [
+      MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.target }), NAMA_TOMBOL_LOKASI]);
+    const teksTombolLokasi = (t) => { btnLokasiSaatIni.lastChild.textContent = t; };
     const lokasiError = MugenUI.el("div", { class: "login-error" });
-
-    card.appendChild(MugenUI.el("label", {}, "Nama Lokasi"));
-    card.appendChild(inputLokasiNama);
-    card.appendChild(MugenUI.el("label", {}, "Latitude"));
-    card.appendChild(inputLat);
-    card.appendChild(MugenUI.el("label", {}, "Longitude"));
-    card.appendChild(inputLng);
-    card.appendChild(lokasiError);
-    card.appendChild(MugenUI.el("div", { style: "margin-top:8px;" }, btnLokasiSaatIni));
+    wadah.appendChild(MugenUI.el("div", { class: "card pa-kartu" }, [
+      judulKartu(MugenIcons.mapPin, "Lokasi Toko"),
+      MugenUI.el("div", { class: "pa-lokasi" }, [
+        kolom("Nama Lokasi", inputLokasiNama),
+        kolom("Latitude", inputLat),
+        kolom("Longitude", inputLng),
+        MugenUI.el("div", { class: "pa-kolom pa-kolom--tombol" }, [btnLokasiSaatIni]),
+      ]),
+      lokasiError,
+    ]));
 
     btnLokasiSaatIni.addEventListener("click", () => {
       lokasiError.textContent = "";
@@ -1401,27 +1429,28 @@ const PageAbsensi = (() => {
         return;
       }
       btnLokasiSaatIni.disabled = true;
-      btnLokasiSaatIni.textContent = "Mengambil lokasi…";
+      teksTombolLokasi("Mengambil lokasi…");
       navigator.geolocation.getCurrentPosition(
         (pos) => {
           inputLat.value = String(pos.coords.latitude);
           inputLng.value = String(pos.coords.longitude);
           btnLokasiSaatIni.disabled = false;
-          btnLokasiSaatIni.textContent = "Gunakan Lokasi Saat Ini";
+          teksTombolLokasi(NAMA_TOMBOL_LOKASI);
         },
         (err) => {
           lokasiError.textContent = "Gagal mengambil lokasi: " + (err.message || "izin lokasi ditolak.");
           btnLokasiSaatIni.disabled = false;
-          btnLokasiSaatIni.textContent = "Gunakan Lokasi Saat Ini";
+          teksTombolLokasi(NAMA_TOMBOL_LOKASI);
         },
         { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
       );
     });
 
     const errorBox = MugenUI.el("div", { class: "login-error" });
-    const btnSimpan = MugenUI.el("button", { class: "btn-primary" }, "Simpan Pengaturan Absensi");
-    card.appendChild(errorBox);
-    card.appendChild(MugenUI.el("div", { style: "margin-top:16px;" }, btnSimpan));
+    const btnSimpan = MugenUI.el("button", { type: "button", class: "btn-primary pr-btn-simpan pa-btn-simpan" }, [
+      MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.simpan }), "Simpan Pengaturan Absensi"]);
+    wadah.appendChild(errorBox);
+    wadah.appendChild(btnSimpan);
 
     btnSimpan.addEventListener("click", async () => {
       errorBox.textContent = "";
@@ -1443,7 +1472,6 @@ const PageAbsensi = (() => {
         errorBox.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message;
       }
     });
-
   }
 
   // ---- Kuota Cuti & Libur (PERMINTAAN OWNER: dipindahkan dari Setting >
