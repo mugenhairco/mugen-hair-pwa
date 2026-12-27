@@ -18,6 +18,15 @@ const MugenPushNotif = (() => {
     return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
   }
 
+  // Aplikasi desktop Rivoir (Electron, folder desktop-app/): Electron TIDAK
+  // punya layanan Web Push (FCM) sehingga pushManager.subscribe() selalu
+  // gagal ("push service not available"). Di sana kartu ini hanya memberi
+  // penjelasan; pemberitahuan booking baru memakai Notification API lokal
+  // saat aplikasi terbuka (lihat booking_notif.js).
+  function isDesktopApp() {
+    return /Electron\//.test(navigator.userAgent || "");
+  }
+
   // Web Push API butuh applicationServerKey dalam bentuk Uint8Array (bukan
   // string base64 polos dari backend) -- konversi standar base64url ->
   // Uint8Array, lihat dokumentasi MDN Push API.
@@ -111,6 +120,9 @@ const MugenPushNotif = (() => {
   }
 
   async function aktifkan() {
+    if (isDesktopApp()) {
+      throw new Error("Aplikasi desktop tidak memakai notifikasi push. Pemberitahuan tampil otomatis saat aplikasi terbuka.");
+    }
     if (!isSupported()) {
       throw new Error(
         "Perangkat/browser ini tidak mendukung Notifikasi Push. Khusus iPhone: harus lewat aplikasi " +
@@ -188,7 +200,9 @@ const MugenPushNotif = (() => {
     container.appendChild(card);
     isi.appendChild(MugenUI.el("h3", {}, "Notifikasi Push"));
     isi.appendChild(MugenUI.el("div", { class: "subtitle" },
-      "Dapatkan notifikasi penting (booking, pembayaran, dll) langsung di perangkat Anda, meskipun aplikasi tidak sedang dibuka."));
+      isDesktopApp()
+        ? "Pemberitahuan penting (booking, pembayaran, dll) di aplikasi komputer."
+        : "Dapatkan notifikasi penting (booking, pembayaran, dll) langsung di perangkat Anda, meskipun aplikasi tidak sedang dibuka."));
 
     const catatan = MugenUI.el("div", { class: "bs-info pa-info" }, [
       MugenUI.el("span", { class: "bs-info-ikon", html: MugenIcons.infoCircle }),
@@ -198,6 +212,16 @@ const MugenPushNotif = (() => {
       ]),
     ]);
 
+    if (isDesktopApp()) {
+      isi.appendChild(MugenUI.el("div", { class: "bs-info pa-info" }, [
+        MugenUI.el("span", { class: "bs-info-ikon", html: MugenIcons.infoCircle }),
+        MugenUI.el("span", {}, [
+          MugenUI.el("b", {}, "Aplikasi desktop: "),
+          "notifikasi push tidak tersedia di aplikasi komputer. Selama aplikasi terbuka, booking baru ditandai dengan badge dan suara, serta muncul pemberitahuan di komputer. Untuk notifikasi saat aplikasi ditutup, gunakan Rivoir di HP.",
+        ]),
+      ]));
+      return;
+    }
     if (!isSupported()) {
       isi.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-top:10px;" },
         "Perangkat/browser ini belum mendukung Notifikasi Push."));
@@ -251,5 +275,5 @@ const MugenPushNotif = (() => {
     await segarkanTombol();
   }
 
-  return { isSupported, getStatusBackend, subscriptionAktif, aktifkan, nonaktifkan, renderCard };
+  return { isSupported, isDesktopApp, getStatusBackend, subscriptionAktif, aktifkan, nonaktifkan, renderCard };
 })();
