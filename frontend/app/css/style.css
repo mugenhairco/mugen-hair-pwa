@@ -6739,3 +6739,58 @@ button.rfc-k-menu svg { width: 18px; height: 18px; }
 .sidebar .brand { padding: 16px 12px 10px 14px; gap: 9px; }
 .brand-sub { white-space: nowrap; font-size: 11.5px; }
 .brand-judul { font-size: 21px; }
+
+/* ============================================================
+   TAB MENU -- restyle global (PERMINTAAN Owner, SEMUA tab): kartu berisi
+   tab berbentuk pil + ikon, geser horizontal, tombol ">>", bilah progres.
+   Spesifisitas dinaikkan supaya menang atas gaya lama (.mugen-tabs button,
+   .pos-tabs-wrap, .absensi-tabs-wrap, .live-chat-tabs-bar).
+   ============================================================ */
+.mugen-tabs.mugen-tabs--pil {
+  display: block; position: relative; overflow: visible; touch-action: auto; gap: 0;
+  background: var(--bg-card); border: 1px solid var(--border); border-bottom: 1px solid var(--border);
+  border-radius: 18px; box-shadow: var(--shadow-card); padding: 10px 10px 8px; margin: 0 0 12px;
+}
+.mugen-tabs--pil .mt-baris { display: flex; align-items: center; gap: 8px; }
+.mugen-tabs--pil .mt-scroll {
+  flex: 1; min-width: 0; display: flex; gap: 8px; overflow-x: auto; overscroll-behavior-x: contain; scroll-behavior: smooth;
+  scrollbar-width: none; -ms-overflow-style: none; padding: 3px 2px 6px;
+}
+.mugen-tabs--pil .mt-scroll::-webkit-scrollbar { display: none; }
+.mugen-tabs.mugen-tabs--pil .mt-scroll button.mt-tab {
+  flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 16px; border-radius: 12px;
+  background: var(--bg-card); border: 1px solid var(--border); border-bottom: 1px solid var(--border);
+  color: var(--text); font-size: 14px; font-weight: 700; white-space: nowrap; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+  transition: background-color 150ms ease, color 150ms ease, transform 150ms ease;
+}
+.mugen-tabs.mugen-tabs--pil .mt-scroll button.mt-tab:hover { border-color: var(--pos-ungu); }
+.mugen-tabs.mugen-tabs--pil .mt-scroll button.mt-tab.active {
+  background: linear-gradient(135deg, #7C3AED 0%, #6D28D9 100%); border-color: transparent; color: #fff;
+  box-shadow: 0 6px 16px rgba(109, 40, 217, 0.35);
+}
+:root[data-theme="dark"] .mugen-tabs.mugen-tabs--pil .mt-scroll button.mt-tab.active { color: #fff; }
+.mugen-tabs--pil .mt-ikon { display: inline-flex; width: 20px; height: 20px; flex: none; }
+.mugen-tabs--pil .mt-ikon svg { width: 20px; height: 20px; }
+/* Tombol geser ">>" -- hanya tampil kalau tab melebihi lebar */
+.mugen-tabs.mugen-tabs--pil button.mt-next {
+  display: none; flex: none; width: 38px; height: 38px; min-height: 38px; padding: 0; border-radius: 50%; margin-bottom: 4px;
+  align-items: center; justify-content: center; background: var(--bg-card); border: 1px solid var(--border); color: var(--text);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.1); cursor: pointer;
+}
+.mugen-tabs--pil.mt-bisa-gulir button.mt-next { display: inline-flex; }
+.mugen-tabs--pil button.mt-next svg { width: 18px; height: 18px; }
+.mugen-tabs--pil button.mt-next.mt-balik svg { transform: rotate(180deg); }
+.mugen-tabs.mugen-tabs--pil button.mt-next:hover { border-color: var(--pos-ungu); color: var(--pos-ungu); }
+/* Bilah progres posisi geser */
+.mugen-tabs--pil .mt-progres { display: none; position: relative; height: 4px; border-radius: 999px; background: var(--pos-ungu-muda); margin: 0 4px; overflow: hidden; }
+.mugen-tabs--pil.mt-bisa-gulir .mt-progres { display: block; }
+.mugen-tabs--pil .mt-progres-isi { position: absolute; top: 0; bottom: 0; border-radius: 999px; background: var(--pos-ungu); transition: left 120ms ease; }
+.mugen-tabs--pil .mugen-tabs-indicator { display: none; }
+/* Pembungkus lama tidak lagi memberi kapsul abu-abu sendiri */
+.pos-tabs-wrap, .absensi-tabs-wrap { background: none; border-radius: 0; padding: 0; }
+.live-chat-tabs-bar.mugen-tabs--pil { border-radius: 0; box-shadow: none; border-width: 0 0 1px 0; margin: 0; padding: 8px 10px 6px; }
+.live-chat-tabs-bar.mugen-tabs--pil .mt-scroll button.mt-tab { padding: 6px 12px; min-height: 34px; font-size: 13px; }
+@media (max-width: 480px) {
+  .mugen-tabs.mugen-tabs--pil { padding: 8px 8px 6px; border-radius: 16px; }
+  .mugen-tabs.mugen-tabs--pil .mt-scroll button.mt-tab { padding: 7px 13px; min-height: 38px; font-size: 13.5px; }
+}
