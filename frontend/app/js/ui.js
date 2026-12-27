@@ -416,24 +416,21 @@ const MugenUI = (() => {
   // Transaksi: spinner pindah ke samping lewat pindahkanLoadingKeSamping()
   // lalu selesaikan() melepasnya begitu data bertahap lengkap).
   function loadingRing(ukuran = 72, { hitam = false } = {}) {
-    // `hitam`: spinner HITAM (dipakai khusus Web Booking publik, tanpa kartu).
-    const wrap = el("div", { class: "mugen-loading-ring" + (hitam ? " mugen-loading-ring--hitam mugen-loading-ring--titik" : ""), role: "status", "aria-label": "Memuat" });
-    if (hitam) {
-      // Varian Web Booking (PERMINTAAN Owner, "seperti loading Claude"): TIGA
-      // BOLA hitam yang bergantian naik-turun & membesar-mengecil (CSS
-      // animation murni, lihat .mugen-titik di style.css).
-      wrap.innerHTML = '<span class="mugen-titik"></span><span class="mugen-titik"></span><span class="mugen-titik"></span>';
-    }
+    // PERMINTAAN Owner: loading SELURUH aplikasi = TIGA BOLA yang bergantian
+    // naik-turun & membesar-mengecil (sebelumnya khusus Web Booking; spinner
+    // di dalam TOMBOL tetap spinner, lihat withButtonLoading()). `hitam`
+    // memaksa bola hitam pekat (Web Booking, latar putih); tanpa itu bola
+    // mengikuti warna teks tema (gelap di mode terang, terang di mode gelap).
+    const wrap = el("div", {
+      class: "mugen-loading-ring mugen-loading-ring--titik" + (hitam ? " mugen-loading-ring--hitam" : ""),
+      role: "status", "aria-label": "Memuat",
+    });
+    wrap.innerHTML = '<span class="mugen-titik"></span><span class="mugen-titik"></span><span class="mugen-titik"></span>';
     function aturUkuran(u) {
+      // lebar kelompok = u, diameter bola ~ u/5, tinggi sedikit lebih besar agar ada ruang lompat
       wrap.style.width = `${u}px`;
-      if (hitam) {
-        // tiga bola: lebar kelompok = u, diameter bola ~ u/5, tinggi sedikit lebih besar agar ada ruang lompat
-        wrap.style.height = `${Math.round(u * 0.5)}px`;
-        wrap.style.setProperty("--d", `${Math.max(6, Math.round(u * 0.2))}px`);
-      } else {
-        wrap.style.height = `${u}px`;
-        wrap.style.borderWidth = `${Math.max(2.5, Math.round(u * 0.085))}px`;
-      }
+      wrap.style.height = `${Math.round(u * 0.5)}px`;
+      wrap.style.setProperty("--d", `${Math.max(6, Math.round(u * 0.2))}px`);
     }
     aturUkuran(ukuran);
     return {
@@ -1138,7 +1135,7 @@ const MugenUI = (() => {
       return;
     }
     _loadingMsgEl = el("div", { class: "loading-message" }, message || "");
-    _loadingEl = el("div", { class: "loading-overlay" }, [el("div", { class: "loading-spinner" }), _loadingMsgEl]);
+    _loadingEl = el("div", { class: "loading-overlay" }, [loadingRing(56).el, _loadingMsgEl]);
     document.body.appendChild(_loadingEl);
   }
 
