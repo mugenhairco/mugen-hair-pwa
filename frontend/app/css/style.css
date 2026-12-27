@@ -6794,3 +6794,82 @@ button.rfc-k-menu svg { width: 18px; height: 18px; }
   .mugen-tabs.mugen-tabs--pil { padding: 8px 8px 6px; border-radius: 16px; }
   .mugen-tabs.mugen-tabs--pil .mt-scroll button.mt-tab { padding: 7px 13px; min-height: 38px; font-size: 13.5px; }
 }
+
+/* ============================================================
+   Uang Kas -- restyle (PERMINTAAN Owner, tampilan saja; gradasi &
+   siluet gelombang ungu mengikuti desain).
+   ============================================================ */
+.uk-sub { margin: 0 0 12px 2px; }
+.uk-grid { display: grid; grid-template-columns: 1fr; gap: 14px; align-items: start; }
+.uk-grid > * { min-width: 0; }
+@media (min-width: 960px) { .uk-grid { grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr); } }
+.uk-kiri { display: flex; flex-direction: column; gap: 14px; }
+.uk-grid .card { margin: 0; }
+.uk-kartu-saldo { padding: 12px; }
+.uk-hero {
+  position: relative; overflow: hidden; border-radius: 18px; color: #fff; padding: 18px 20px 0;
+  background:
+    radial-gradient(circle at 92% 8%, rgba(255, 255, 255, 0.16), transparent 42%),
+    linear-gradient(160deg, #4C1D95 0%, #5B21B6 45%, #6D28D9 100%);
+}
+.uk-hero::before {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 70px; height: 130px; pointer-events: none;
+  background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 130' preserveAspectRatio='none'><defs><linearGradient id='g' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='%238B5CF6' stop-opacity='0.75'/><stop offset='1' stop-color='%237C3AED' stop-opacity='0.95'/></linearGradient></defs><path d='M0 70 C60 40 120 50 190 78 C260 106 330 100 400 60 L400 130 L0 130 Z' fill='url(%23g)'/></svg>") center bottom / 100% 100% no-repeat;
+}
+.uk-hero > * { position: relative; }
+.uk-hero-atas { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.uk-hero-atas h2 { margin: 0; font-size: 20px; font-weight: 800; color: #fff; }
+.uk-badge-saldo { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; background: #10B981; color: #fff; font-size: 13px; font-weight: 700; }
+.uk-badge-saldo--minus { background: #DC2626; }
+.uk-badge-ikon { display: inline-flex; width: 16px; height: 16px; }
+.uk-badge-ikon svg { width: 16px; height: 16px; }
+.uk-hero-angka { margin: 14px 0 52px; font-size: clamp(32px, 6vw, 52px); font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; word-break: break-word; }
+.uk-ringkas {
+  display: flex; align-items: center; gap: 14px; margin: 0 -20px; padding: 16px 20px; background: var(--bg-card); color: var(--text);
+  border-radius: 22px 22px 0 0; box-shadow: 0 -6px 18px rgba(30, 10, 80, 0.12);
+}
+.uk-ringkas-item { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; }
+.uk-ringkas-ikon { flex: none; width: 44px; height: 44px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; background: var(--pos-ungu-muda); color: var(--pos-ungu); }
+.uk-ringkas-ikon svg { width: 24px; height: 24px; }
+.uk-ringkas-label { font-size: 14px; font-weight: 500; }
+.uk-ringkas-nilai { font-size: 19px; font-weight: 800; color: var(--text); }
+.uk-ringkas-sekat { align-self: stretch; width: 1px; background: var(--border); }
+.uk-positif { color: #15803D !important; }
+.uk-negatif { color: #B91C1C !important; }
+.uk-aksi { display: flex; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
+.uk-aksi > button { flex: 1 1 150px; }
+button.uk-btn-utama {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; border-radius: 12px; font-weight: 700; font-size: 15px;
+  background: linear-gradient(135deg, #7C3AED 0%, #5B21B6 100%); border-color: transparent; color: #fff; box-shadow: 0 6px 16px rgba(109, 40, 217, 0.35);
+}
+:root[data-theme="dark"] button.uk-btn-utama { color: #fff; }
+button.uk-btn-garis {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; border-radius: 12px; font-weight: 700; font-size: 15px;
+  background: var(--bg-card); border: 1.5px solid var(--border); color: var(--text); box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+}
+.uk-diubah { margin-top: 8px; font-size: 12px; color: var(--text-dim); }
+.uk-kartu-saldo .bs-info { margin-top: 12px; padding: 12px 14px; font-size: 14px; }
+.uk-tentang { padding: 16px 18px; }
+.uk-tentang h3 { margin: 0 0 10px; display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 800; }
+.uk-tentang-ikon { display: inline-flex; width: 26px; height: 26px; color: var(--pos-ungu); }
+.uk-tentang-ikon svg { width: 26px; height: 26px; }
+.uk-tentang ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 9px; }
+.uk-tentang li { display: flex; gap: 10px; align-items: flex-start; font-size: 14.5px; }
+.uk-cek { flex: none; display: inline-flex; width: 20px; height: 20px; color: var(--pos-ungu); margin-top: 1px; }
+.uk-cek svg { width: 20px; height: 20px; }
+/* Riwayat */
+.uk-riwayat { padding: 16px 18px; }
+.uk-filter { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+.uk-filter .bm-label { margin: 0 0 4px; font-weight: 700; font-size: 14px; color: var(--text); display: block; }
+.uk-daftar { display: flex; flex-direction: column; }
+.uk-baris { display: flex; align-items: center; gap: 12px; padding: 11px 6px; border-bottom: 1px solid var(--border); }
+.uk-baris:last-of-type { border-bottom: 0; }
+.uk-baris-ikon { flex: none; width: 42px; height: 42px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; }
+.uk-baris-ikon svg { width: 22px; height: 22px; }
+.uk-baris-ikon.uk-tambah { background: rgba(22, 163, 74, 0.14); color: #15803D; }
+.uk-baris-ikon.uk-kurang { background: rgba(220, 38, 38, 0.12); color: #B91C1C; }
+.uk-baris-teks { flex: 1; min-width: 0; }
+.uk-baris-judul { font-weight: 800; font-size: 15px; }
+.uk-baris-sub { font-size: 13px; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.uk-baris-nilai { flex: none; font-weight: 800; font-size: 16px; white-space: nowrap; }
+@media (max-width: 480px) { .uk-baris-nilai { font-size: 14.5px; } .uk-baris-ikon { width: 36px; height: 36px; } }
