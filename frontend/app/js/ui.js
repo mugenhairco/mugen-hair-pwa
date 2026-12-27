@@ -415,12 +415,25 @@ const MugenUI = (() => {
   // ditimpa data asli) MAUPUN dikontrol manual (Booking List/Rekap Daftar
   // Transaksi: spinner pindah ke samping lewat pindahkanLoadingKeSamping()
   // lalu selesaikan() melepasnya begitu data bertahap lengkap).
-  function loadingRing(ukuran = 72) {
-    const wrap = el("div", { class: "mugen-loading-ring", role: "status", "aria-label": "Memuat" });
+  function loadingRing(ukuran = 72, { hitam = false } = {}) {
+    // `hitam`: spinner HITAM (dipakai khusus Web Booking publik, tanpa kartu).
+    const wrap = el("div", { class: "mugen-loading-ring" + (hitam ? " mugen-loading-ring--hitam mugen-loading-ring--titik" : ""), role: "status", "aria-label": "Memuat" });
+    if (hitam) {
+      // Varian Web Booking (PERMINTAAN Owner, "seperti loading Claude"): TIGA
+      // BOLA hitam yang bergantian naik-turun & membesar-mengecil (CSS
+      // animation murni, lihat .mugen-titik di style.css).
+      wrap.innerHTML = '<span class="mugen-titik"></span><span class="mugen-titik"></span><span class="mugen-titik"></span>';
+    }
     function aturUkuran(u) {
       wrap.style.width = `${u}px`;
-      wrap.style.height = `${u}px`;
-      wrap.style.borderWidth = `${Math.max(2.5, Math.round(u * 0.085))}px`;
+      if (hitam) {
+        // tiga bola: lebar kelompok = u, diameter bola ~ u/5, tinggi sedikit lebih besar agar ada ruang lompat
+        wrap.style.height = `${Math.round(u * 0.5)}px`;
+        wrap.style.setProperty("--d", `${Math.max(6, Math.round(u * 0.2))}px`);
+      } else {
+        wrap.style.height = `${u}px`;
+        wrap.style.borderWidth = `${Math.max(2.5, Math.round(u * 0.085))}px`;
+      }
     }
     aturUkuran(ukuran);
     return {
