@@ -85,6 +85,8 @@ const MugenIcons = (() => {
     tag: `<svg ${S}><path d="M12.4 3h6.1A1.5 1.5 0 0 1 20 4.5v6.1a1.5 1.5 0 0 1-.44 1.06l-8 8a1.5 1.5 0 0 1-2.12 0l-6-6a1.5 1.5 0 0 1 0-2.12l8-8A1.5 1.5 0 0 1 12.4 3Z"/><circle cx="16" cy="7" r="1.3"/></svg>`,
     statusCheck: `<svg ${S}><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>`,
     centang: `<svg ${S}><path d="m5 12.5 4.5 4.5L19 7"/></svg>`,
+    lonceng: `<svg ${S}><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg>`,
+    layarBulan: `<svg ${S}><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="M13.5 7a3.2 3.2 0 1 0 3.5 4.3A3 3 0 0 1 13.5 7Z"/></svg>`,
     toko: `<svg ${S}><path d="M4 9V7l2-4h12l2 4v2"/><path d="M4 9a2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 6 0 2.5 2.5 0 0 0 5 0"/><path d="M5 12v9h14v-9"/><path d="M10 21v-5h4v5"/></svg>`,
     surat: `<svg ${S}><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>`,
 

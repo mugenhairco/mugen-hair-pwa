@@ -176,29 +176,59 @@ const MugenPushNotif = (() => {
     const status = await getStatusBackend();
     if (!status.enabled) return;
 
-    const card = MugenUI.el("div", { class: "card" });
+    // RESTYLE (PERMINTAAN Owner, tampilan saja): kartu bergaya "kotak ikon |
+    // isi" (kelas .tp-*, lihat style.css) -- logika aktifkan/nonaktifkan
+    // TIDAK berubah.
+    const isi = MugenUI.el("div", { class: "tp-isi" });
+    const card = MugenUI.el("div", { class: "card tp-kartu" }, [
+      MugenUI.el("span", { class: "tp-ikon", html: MugenIcons.lonceng }),
+      MugenUI.el("span", { class: "tp-sekat" }),
+      isi,
+    ]);
     container.appendChild(card);
-    card.appendChild(MugenUI.el("h2", {}, "Notifikasi Push"));
-    card.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-bottom:10px;" },
-      "Dapat notifikasi langsung di HP walau aplikasi sedang tertutup. Khusus iPhone: WAJIB \"Add to Home " +
-      "Screen\" dulu (buka lewat Safari > tombol Share > Add to Home Screen), lalu buka aplikasinya dari " +
-      "ikon di layar utama -- notifikasi TIDAK bisa diaktifkan lewat tab Safari biasa."));
+    isi.appendChild(MugenUI.el("h3", {}, "Notifikasi Push"));
+    isi.appendChild(MugenUI.el("div", { class: "subtitle" },
+      "Dapatkan notifikasi penting (booking, pembayaran, dll) langsung di perangkat Anda, meskipun aplikasi tidak sedang dibuka."));
+
+    const catatan = MugenUI.el("div", { class: "bs-info pa-info" }, [
+      MugenUI.el("span", { class: "bs-info-ikon", html: MugenIcons.infoCircle }),
+      MugenUI.el("span", {}, [
+        MugenUI.el("b", {}, "Catatan: "),
+        "Di iPhone, pastikan Rivoir sudah ditambahkan ke Home Screen (PWA) agar notifikasi dapat berfungsi dengan baik: buka lewat Safari > tombol Share > Add to Home Screen, lalu buka aplikasinya dari ikon di layar utama. Notifikasi tidak bisa diaktifkan lewat tab Safari biasa.",
+      ]),
+    ]);
 
     if (!isSupported()) {
-      card.appendChild(MugenUI.el("div", { class: "subtitle" },
+      isi.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-top:10px;" },
         "Perangkat/browser ini belum mendukung Notifikasi Push."));
+      isi.appendChild(catatan);
       return;
     }
 
     const errorBox = MugenUI.el("div", { class: "login-error" });
-    const btnToggle = MugenUI.el("button", { class: "btn-primary" }, "Memeriksa…");
-    card.appendChild(errorBox);
-    card.appendChild(MugenUI.el("div", { style: "margin-top:8px;" }, btnToggle));
+    const btnToggle = MugenUI.el("button", { type: "button", class: "btn-primary tp-btn-notif" }, "Memeriksa…");
+    const statusJudul = MugenUI.el("div", { class: "tp-notif-judul" }, "Memeriksa…");
+    const statusSub = MugenUI.el("div", { class: "tp-notif-sub" }, "");
+    const statusIkon = MugenUI.el("span", { class: "tp-notif-ikon", html: MugenIcons.checkCircle });
+    isi.appendChild(MugenUI.el("div", { class: "tp-notif" }, [
+      MugenUI.el("div", { class: "tp-notif-status" }, [statusIkon, MugenUI.el("div", {}, [statusJudul, statusSub])]),
+      btnToggle,
+    ]));
+    isi.appendChild(errorBox);
+    isi.appendChild(catatan);
 
     async function segarkanTombol() {
       const aktif = await subscriptionAktif();
-      btnToggle.textContent = aktif ? "Nonaktifkan Notifikasi" : "Aktifkan Notifikasi";
       btnToggle.dataset.aktif = aktif ? "1" : "0";
+      btnToggle.innerHTML = "";
+      btnToggle.appendChild(MugenUI.el("span", { class: "oh-btn-ikon", html: aktif ? MugenIcons.bellOff : MugenIcons.lonceng }));
+      btnToggle.appendChild(document.createTextNode(aktif ? "Nonaktifkan Notifikasi" : "Aktifkan Notifikasi"));
+      btnToggle.classList.toggle("tp-btn-notif--garis", aktif);
+      statusJudul.textContent = aktif ? "Notifikasi Aktif" : "Notifikasi Nonaktif";
+      statusSub.textContent = aktif
+        ? "Perangkat ini sudah terdaftar untuk menerima notifikasi push."
+        : "Aktifkan untuk menerima notifikasi push di perangkat ini.";
+      statusIkon.classList.toggle("tp-notif-ikon--mati", !aktif);
     }
 
     btnToggle.addEventListener("click", async () => {

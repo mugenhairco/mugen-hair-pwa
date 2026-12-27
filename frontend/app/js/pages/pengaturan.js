@@ -114,8 +114,19 @@ const PagePengaturan = (() => {
     // di atas tabs[] soal ini), hanya bagian "Tampilan" (Dark Mode) di
     // tab gabungan ini yang digerbangi izin_setting_tampilan untuk staff.
     async function renderTampilanProfil(opts = {}) {
-      if (isOwner || izinAdmin.izin_setting_tampilan) await renderTampilan();
-      await renderProfil(opts);
+      // RESTYLE (PERMINTAAN Owner, tampilan saja): header + tiga kartu
+      // bergaya sama (kotak ikon | isi): Tampilan, Profil Saya, Notifikasi Push.
+      const wadah = MugenUI.el("div", { class: "tp-wadah" });
+      body.appendChild(wadah);
+      wadah.appendChild(MugenUI.el("div", { class: "br-kepala" }, [
+        MugenUI.el("span", { class: "br-kepala-ikon", html: MugenIcons.layarBulan }),
+        MugenUI.el("div", {}, [
+          MugenUI.el("h2", {}, "Tampilan & Profil"),
+          MugenUI.el("div", { class: "subtitle" }, "Atur tampilan aplikasi, kelola email akun, dan notifikasi push."),
+        ]),
+      ]));
+      if (isOwner || izinAdmin.izin_setting_tampilan) await renderTampilan(wadah);
+      await renderProfil(opts, wadah);
     }
 
     // PERMINTAAN OWNER: tab "User" + "Hak Akses User" digabung jadi satu
@@ -396,15 +407,35 @@ const PagePengaturan = (() => {
     // tema-nya sendiri lewat switch di sidebar (di atas tombol Keluar,
     // lihat nav.js), bukan lewat menu Setting ini (Barber tidak punya
     // akses ke Setting sama sekali).
-    async function renderTampilan() {
-      const card = MugenUI.el("div", { class: "card" });
-      body.appendChild(card);
-      card.appendChild(MugenUI.el("h2", {}, "Tampilan"));
-      card.appendChild(MugenUI.el("div", { class: "subtitle" },
-        "Preferensi ini tersimpan untuk akun Anda sendiri (bukan pengaturan toko) -- tetap sama walau login dari perangkat lain. Tidak berlaku untuk halaman Web Booking (/book), yang selalu memakai tampilan terang."));
-      card.appendChild(MugenUI.el("div", { class: "theme-switch-row", style: "margin-top:14px;" }, [
-        MugenUI.el("span", {}, "Dark Mode"),
-        MugenUI.themeSwitch(),
+    async function renderTampilan(wadah = body) {
+      // Preferensi tersimpan untuk akun sendiri (bukan pengaturan toko),
+      // tidak berlaku untuk halaman Web Booking (/book) yang selalu terang.
+      const saklar = MugenUI.themeSwitch();
+      const inputSaklar = saklar.querySelector("input");
+      const pil = MugenUI.el("span", { class: "tp-pil" }, "");
+      const segarkanPil = () => {
+        const aktif = inputSaklar.checked;
+        pil.textContent = aktif ? "Aktif" : "Nonaktif";
+        pil.classList.toggle("tp-pil--mati", !aktif);
+      };
+      segarkanPil();
+      inputSaklar.addEventListener("change", segarkanPil);
+      wadah.appendChild(MugenUI.el("div", { class: "card tp-kartu" }, [
+        MugenUI.el("span", { class: "tp-ikon", html: MugenIcons.layarBulan }),
+        MugenUI.el("span", { class: "tp-sekat" }),
+        MugenUI.el("div", { class: "tp-isi" }, [
+          MugenUI.el("h3", {}, "Tampilan"),
+          MugenUI.el("div", { class: "subtitle" }, "Atur preferensi tampilan aplikasi."),
+          MugenUI.el("div", { class: "tp-baris" }, [
+            MugenUI.el("div", {}, [
+              MugenUI.el("div", { class: "tp-baris-judul" }, "Dark Mode"),
+              MugenUI.el("div", { class: "tp-baris-sub" }, "Mengubah tampilan aplikasi menjadi gelap."),
+            ]),
+            MugenUI.el("div", { class: "tp-baris-kanan" }, [saklar, pil]),
+          ]),
+          MugenUI.el("div", { class: "tp-catatan" },
+            "Preferensi ini tersimpan untuk akun Anda sendiri (bukan pengaturan toko) dan tidak berlaku untuk halaman Web Booking (/book), yang selalu memakai tampilan terang."),
+        ]),
       ]));
     }
 
@@ -2258,23 +2289,32 @@ const PagePengaturan = (() => {
     // email di sini, TIDAK PERNAH memblokir login Owner-nya sendiri
     // (routers/pengaturan.py::ubah_email_profil() TIDAK PERNAH menyetel
     // blokir_sampai_verifikasi -- itu murni milik alur Registrasi mandiri).
-    async function renderProfil(opts = {}) {
-      const card = MugenUI.el("div", { class: "card" });
-      body.appendChild(card);
-      card.appendChild(MugenUI.el("h2", {}, "Profil Saya"));
-      card.appendChild(MugenUI.el("p", { class: "subtitle" },
-        "Email di sini dipakai untuk fitur Lupa Kata Sandi -- Owner tanpa email tersimpan tidak bisa memakai fitur itu."));
-
-      const infoBox = MugenUI.el("div", { style: "margin:12px 0;" });
-      card.appendChild(infoBox);
-
+    async function renderProfil(opts = {}, wadah = body) {
+      const statusBox = MugenUI.el("div", { class: "tp-status" });
       const inputEmail = MugenUI.el("input", { type: "email", placeholder: "Email" });
       const errorBox = MugenUI.el("div", { class: "login-error" });
-      const btnSimpan = MugenUI.el("button", { class: "btn-primary" }, "Simpan Email");
-      card.appendChild(MugenUI.el("label", {}, "Email"));
-      card.appendChild(inputEmail);
-      card.appendChild(errorBox);
-      card.appendChild(MugenUI.el("div", { style: "margin-top:10px;" }, btnSimpan));
+      const btnSimpan = MugenUI.el("button", { type: "button", class: "br-btn-garis" }, [
+        MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.pensil }), "Ubah Email"]);
+      wadah.appendChild(MugenUI.el("div", { class: "card tp-kartu" }, [
+        MugenUI.el("span", { class: "tp-ikon", html: MugenIcons.user }),
+        MugenUI.el("span", { class: "tp-sekat" }),
+        MugenUI.el("div", { class: "tp-isi" }, [
+          MugenUI.el("h3", {}, "Profil Saya"),
+          MugenUI.el("div", { class: "subtitle" }, "Kelola email akun untuk kebutuhan verifikasi dan lupa kata sandi."),
+          MugenUI.el("label", { class: "bm-label", style: "margin-top:10px;" }, "Email Akun"),
+          MugenUI.el("div", { class: "tp-email" }, [
+            MugenUI.el("div", { class: "tp-email-input" }, MugenUI.selectIcon(MugenIcons.surat, inputEmail)),
+            statusBox,
+            MugenUI.el("span", { class: "tp-sekat tp-sekat--tipis" }),
+            btnSimpan,
+          ]),
+          errorBox,
+          MugenUI.el("div", { class: "bs-info pa-info" }, [
+            MugenUI.el("span", { class: "bs-info-ikon", html: MugenIcons.infoCircle }),
+            MugenUI.el("span", {}, "Email digunakan untuk verifikasi akun dan proses lupa kata sandi. Akun tanpa email tersimpan tidak bisa memakai fitur Lupa Kata Sandi."),
+          ]),
+        ]),
+      ]));
 
       async function muatUlang(loadOpts = {}) {
         let akun;
@@ -2289,22 +2329,23 @@ const PagePengaturan = (() => {
             _simpanKeCache("profil", MugenState.getUser().id, akun);
             MugenState.tandaiHalamanBersih("pengaturan");
           } catch (e) {
-            infoBox.innerHTML = "";
-            infoBox.appendChild(MugenUI.errorState(e.message));
+            statusBox.innerHTML = "";
+            statusBox.appendChild(MugenUI.errorState(e.message));
             return;
           }
         }
-        infoBox.innerHTML = "";
+        statusBox.innerHTML = "";
         inputEmail.value = akun.email || "";
         if (!akun.email) {
-          infoBox.appendChild(MugenUI.el("span", { class: "subtitle" }, "Belum ada email tersimpan."));
+          statusBox.appendChild(MugenUI.el("span", { class: "tp-pil tp-pil--mati" }, "Belum ada email"));
           return;
         }
-        infoBox.appendChild(MugenUI.el("span", {
-          class: "badge" + (akun.email_verified ? "" : " badge-libur"),
-        }, akun.email_verified ? "Terverifikasi" : "Belum Terverifikasi"));
+        statusBox.appendChild(MugenUI.el("span", { class: "tp-pil" + (akun.email_verified ? "" : " tp-pil--kuning") }, [
+          MugenUI.el("span", { class: "tp-pil-ikon", html: akun.email_verified ? MugenIcons.checkCircle : MugenIcons.infoCircle }),
+          akun.email_verified ? "Terverifikasi" : "Belum Terverifikasi",
+        ]));
         if (!akun.email_verified) {
-          const btnKirimUlang = MugenUI.el("button", { type: "button", style: "margin-left:10px;" }, "Kirim Ulang Verifikasi");
+          const btnKirimUlang = MugenUI.el("button", { type: "button", class: "br-btn-abu" }, "Kirim Ulang Verifikasi");
           btnKirimUlang.addEventListener("click", async () => {
             try {
               const res = await MugenUI.withButtonLoading(btnKirimUlang,
@@ -2314,7 +2355,7 @@ const PagePengaturan = (() => {
               MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
             }
           });
-          infoBox.appendChild(btnKirimUlang);
+          statusBox.appendChild(btnKirimUlang);
         }
       }
 
@@ -2340,7 +2381,7 @@ const PagePengaturan = (() => {
       // ditampilkan sama sekali kalau backend belum enabled (VAPID_*
       // belum diisi Owner) atau browser tidak mendukung -- lihat
       // push_notif.js::renderCard().
-      if (typeof MugenPushNotif !== "undefined") await MugenPushNotif.renderCard(body);
+      if (typeof MugenPushNotif !== "undefined") await MugenPushNotif.renderCard(wadah);
     }
 
     renderBody({ bisaDariCache: true });
