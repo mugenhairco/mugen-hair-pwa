@@ -546,10 +546,9 @@ a:hover { color: var(--accent-secondary); }
   display: block;
 }
 
-/* Lockup "R Rivoir" di halaman Login (logo R + tulisan Rivoir). */
-.login-lockup { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 0 auto 10px; }
-.login-lockup img { width: 72px; height: 72px; object-fit: contain; flex: none; }
-.login-lockup span { font-size: 46px; font-weight: 800; letter-spacing: -1.2px; color: var(--text); line-height: 1; }
+/* Logo "Rivoir" lengkap di halaman Login. */
+.login-lockup { display: flex; align-items: center; justify-content: center; margin: 0 auto 6px; }
+.login-lockup img { width: min(250px, 80%); height: auto; display: block; }
 
 .logo-preview {
   width: 96px;

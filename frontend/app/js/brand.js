@@ -39,17 +39,16 @@ const MugenBrand = (() => {
   // app/index.html -- BUKAN lewat API/MUGEN_API_BASE, aset frontend murni).
   const LOGO_FALLBACK_RIVOIR = "../icons/icon-512.png";
 
-  // Lockup "R Rivoir" (logo R + tulisan Rivoir) -- dipakai halaman Login
-  // sebagai pengganti logo besar bawaan. Aset: "../icons/icon-192.png".
+  // Logo "Rivoir" lengkap (wordmark + huruf r pita, aset statis
+  // "../icons/logo-rivoir.png") -- dipakai halaman Login sebagai pengganti
+  // logo ikon besar bawaan.
   function buatLockupRivoir() {
     const box = document.createElement("div");
     box.className = "login-lockup";
     const img = document.createElement("img");
-    img.src = "../icons/icon-192.png";
-    img.alt = "";
-    const teks = document.createElement("span");
-    teks.textContent = "Rivoir";
-    box.append(img, teks);
+    img.src = "../icons/logo-rivoir.png";
+    img.alt = "Rivoir";
+    box.append(img);
     return box;
   }
 
