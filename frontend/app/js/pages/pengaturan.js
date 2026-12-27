@@ -51,7 +51,8 @@ const PagePengaturan = (() => {
 
   async function render(root) {
     root.innerHTML = "";
-    root.appendChild(MugenUI.pageTitle("Setting", MugenIcons.setting));
+    root.appendChild(MugenUI.pageTitle("Pengaturan", MugenIcons.setting));
+    root.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin:-4px 0 10px 2px;" }, "Kelola pengaturan sistem dan informasi toko."));
 
     const user = MugenState.getUser();
     const isOwner = user.role === "admin";
@@ -199,12 +200,22 @@ const PagePengaturan = (() => {
     // sudah DIHAPUS -- BOOKING UI/UX #1 -- semua fieldnya adalah subset dari
     // tab ini, tidak ada data yang hilang).
     async function renderBranding(opts = {}) {
-      const card = MugenUI.el("div", { class: "card" });
-      body.appendChild(card);
-      card.appendChild(MugenUI.el("h2", {}, "Branding"));
-      card.appendChild(MugenUI.el("div", { class: "subtitle" },
-        "Identitas visual toko Anda -- nama, logo, favicon, warna, dan kontak singkat. " +
-        "Tampil di halaman Login, sidebar, judul tab browser, dan laporan PDF."));
+      // RESTYLE (PERMINTAAN Owner, tampilan saja): header Branding + kartu
+      // "Identitas Visual" (Logo | Favicon) + kartu "Informasi Barbershop"
+      // (grid dua kolom, isian berikon) + tombol Simpan. Endpoint, payload,
+      // dan aturan upload TIDAK berubah; tombol Upload sekarang membuka
+      // pemilih file lalu langsung mengunggah (menggantikan pilih file +
+      // klik Upload terpisah).
+      const wadah = MugenUI.el("div", { class: "br-wadah" });
+      body.appendChild(wadah);
+      wadah.appendChild(MugenUI.el("div", { class: "br-kepala" }, [
+        MugenUI.el("span", { class: "br-kepala-ikon", html: MugenIcons.toko }),
+        MugenUI.el("div", {}, [
+          MugenUI.el("h2", {}, "Branding"),
+          MugenUI.el("div", { class: "subtitle" },
+            "Identitas visual toko Anda -- nama, logo, favicon, dan kontak singkat. Tampil di halaman Login, sidebar, judul tab browser, dan laporan PDF."),
+        ]),
+      ]));
 
       let data;
       const cached = opts.bisaDariCache && !MugenState.halamanPerluRefresh("pengaturan")
@@ -218,10 +229,18 @@ const PagePengaturan = (() => {
           _simpanKeCache("branding", MugenState.getUser().id, data);
           MugenState.tandaiHalamanBersih("pengaturan");
         } catch (e) {
-          card.appendChild(MugenUI.errorState(e.message));
+          wadah.appendChild(MugenUI.el("div", { class: "card" }, MugenUI.errorState(e.message)));
           return;
         }
       }
+
+      const lbl = (t, opsional = false, wajib = false) => MugenUI.el("label", { class: "bm-label" }, [
+        t,
+        ...(wajib ? [MugenUI.el("span", { class: "bm-wajib" }, " *")] : []),
+        ...(opsional ? [MugenUI.el("span", { class: "br-opsional" }, " (Opsional)")] : []),
+      ]);
+      const tombolUnggah = (teks, ikon = MugenIcons.upload) => MugenUI.el("button", { type: "button", class: "br-btn-garis" }, [
+        MugenUI.el("span", { class: "oh-btn-ikon", html: ikon }), teks]);
 
       // ---- Logo ----
       // PERMINTAAN Owner ("format logo harus PNG supaya tidak ada
@@ -230,53 +249,57 @@ const PagePengaturan = (() => {
       // seharusnya transparan (sidebar gelap, dst) -- HANYA PNG yang
       // diterima sekarang (lihat pengaturan_identitas.py::
       // EXT_KE_CONTENT_TYPE, backend yang benar-benar menegakkan ini).
-      const logoPreview = MugenUI.el("img", { class: "logo-preview", style: data.logo_url ? "" : "display:none;", alt: "Logo saat ini" });
+      const hurufAwal = ((data.nama_barbershop || "R").trim().charAt(0) || "R").toUpperCase();
+      const logoPreview = MugenUI.el("img", { class: "br-gambar", style: data.logo_url ? "" : "display:none;", alt: "Logo saat ini" });
       if (data.logo_url) logoPreview.src = MUGEN_API_BASE + data.logo_url;
-      const inputLogo = MugenUI.el("input", { type: "file", accept: "image/png" });
-      const btnUploadLogo = MugenUI.el("button", {}, "Upload Logo Baru");
+      const logoHuruf = MugenUI.el("span", { class: "br-huruf", style: data.logo_url ? "display:none;" : "" }, hurufAwal);
+      const inputLogo = MugenUI.el("input", { type: "file", accept: "image/png", style: "display:none;" });
+      const btnUploadLogo = tombolUnggah("Upload Logo Baru");
       const logoError = MugenUI.el("div", { class: "login-error" });
-
-      btnUploadLogo.addEventListener("click", async () => {
-        if (!inputLogo.files || !inputLogo.files[0]) { logoError.textContent = "Pilih file logo dulu (PNG)."; return; }
+      btnUploadLogo.addEventListener("click", () => inputLogo.click());
+      inputLogo.addEventListener("change", async () => {
+        if (!inputLogo.files || !inputLogo.files[0]) return;
         logoError.textContent = "";
         try {
           const hasil = await MugenUI.withButtonLoading(btnUploadLogo, () => MugenApi.uploadFile("/api/pengaturan/logo", inputLogo.files[0]));
           logoPreview.src = MUGEN_API_BASE + hasil.logo_url + "&t=" + Date.now();
           logoPreview.style.display = "";
+          logoHuruf.style.display = "none";
           MugenUI.toast("Logo berhasil diganti.", "success");
           MugenBrand.refresh();
         } catch (e) {
           logoError.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message;
+        } finally {
+          inputLogo.value = "";
         }
       });
 
-      card.appendChild(MugenUI.el("label", {}, "Logo (PNG, latar transparan)"));
-      card.appendChild(logoPreview);
-      card.appendChild(MugenUI.el("div", { class: "row", style: "flex:none;margin:8px 0;" }, [inputLogo, btnUploadLogo]));
-      card.appendChild(logoError);
-
       // ---- Favicon ----
-      const faviconPreview = MugenUI.el("img", { class: "logo-preview", style: (data.favicon_url ? "" : "display:none;") + "width:32px;height:32px;object-fit:contain;", alt: "Favicon saat ini" });
+      const faviconPreview = MugenUI.el("img", { class: "br-gambar", style: data.favicon_url ? "" : "display:none;", alt: "Favicon saat ini" });
       if (data.favicon_url) faviconPreview.src = MUGEN_API_BASE + data.favicon_url;
-      const inputFavicon = MugenUI.el("input", { type: "file", accept: "image/png,image/x-icon,.ico" });
-      const btnUploadFavicon = MugenUI.el("button", {}, "Upload Favicon Baru");
-      const btnHapusFavicon = MugenUI.el("button", {}, "Pakai Favicon Platform");
+      const faviconHuruf = MugenUI.el("span", { class: "br-huruf br-huruf--kecil", style: data.favicon_url ? "display:none;" : "" }, hurufAwal);
+      const inputFavicon = MugenUI.el("input", { type: "file", accept: "image/png,image/x-icon,.ico", style: "display:none;" });
+      const btnUploadFavicon = tombolUnggah("Upload Favicon Baru");
+      const btnHapusFavicon = MugenUI.el("button", { type: "button", class: "br-btn-abu" }, [
+        MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.refreshCcw }), "Pakai Favicon Platform"]);
       const faviconError = MugenUI.el("div", { class: "login-error" });
-
-      btnUploadFavicon.addEventListener("click", async () => {
-        if (!inputFavicon.files || !inputFavicon.files[0]) { faviconError.textContent = "Pilih file favicon dulu (ICO/PNG, maks. 1MB)."; return; }
+      btnUploadFavicon.addEventListener("click", () => inputFavicon.click());
+      inputFavicon.addEventListener("change", async () => {
+        if (!inputFavicon.files || !inputFavicon.files[0]) return;
         faviconError.textContent = "";
         try {
           const hasil = await MugenUI.withButtonLoading(btnUploadFavicon, () => MugenApi.uploadFile("/api/pengaturan/favicon", inputFavicon.files[0]));
           faviconPreview.src = MUGEN_API_BASE + hasil.favicon_url + "&t=" + Date.now();
           faviconPreview.style.display = "";
+          faviconHuruf.style.display = "none";
           MugenUI.toast("Favicon berhasil diganti.", "success");
           MugenBrand.refresh();
         } catch (e) {
           faviconError.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message;
+        } finally {
+          inputFavicon.value = "";
         }
       });
-
       btnHapusFavicon.addEventListener("click", async () => {
         if (!(await MugenUI.confirmModal({ message: "Kembalikan ke favicon platform (hapus favicon toko ini)?", danger: true }))) return;
         faviconError.textContent = "";
@@ -284,6 +307,7 @@ const PagePengaturan = (() => {
           await MugenUI.withButtonLoading(btnHapusFavicon, () => MugenApi.del("/api/pengaturan/favicon"));
           faviconPreview.removeAttribute("src");
           faviconPreview.style.display = "none";
+          faviconHuruf.style.display = "";
           MugenUI.toast("Favicon dikembalikan ke platform.", "success");
           MugenBrand.refresh();
         } catch (e) {
@@ -291,10 +315,35 @@ const PagePengaturan = (() => {
         }
       });
 
-      card.appendChild(MugenUI.el("label", {}, "Favicon (ICO/PNG, maks. 1MB) -- ikon tab browser"));
-      card.appendChild(faviconPreview);
-      card.appendChild(MugenUI.el("div", { class: "row", style: "flex:none;margin:8px 0;" }, [inputFavicon, btnUploadFavicon, btnHapusFavicon]));
-      card.appendChild(faviconError);
+      wadah.appendChild(MugenUI.el("div", { class: "card br-kartu" }, [
+        MugenUI.el("h3", { class: "br-judul" }, "Identitas Visual"),
+        MugenUI.el("div", { class: "br-visual" }, [
+          MugenUI.el("div", { class: "br-blok" }, [
+            lbl("Logo Barbershop"),
+            MugenUI.el("div", { class: "br-blok-isi" }, [
+              MugenUI.el("div", { class: "br-kotak br-kotak--besar" }, [logoPreview, logoHuruf]),
+              MugenUI.el("div", { class: "br-aksi" }, [
+                btnUploadLogo, inputLogo,
+                MugenUI.el("div", { class: "br-format" }, "Format: PNG (transparan)"),
+              ]),
+            ]),
+            logoError,
+          ]),
+          MugenUI.el("span", { class: "br-sekat" }),
+          MugenUI.el("div", { class: "br-blok" }, [
+            lbl("Favicon (Ikon Tab Browser)"),
+            MugenUI.el("div", { class: "br-blok-isi" }, [
+              MugenUI.el("div", { class: "br-kotak br-kotak--kecil" }, [faviconPreview, faviconHuruf]),
+              MugenUI.el("div", { class: "br-aksi" }, [
+                btnUploadFavicon, inputFavicon,
+                MugenUI.el("div", { class: "br-format" }, ["Format: ICO atau PNG", MugenUI.el("br"), "Maksimal: 1 MB"]),
+              ]),
+              MugenUI.el("div", { class: "br-aksi br-aksi--abu" }, [btnHapusFavicon]),
+            ]),
+            faviconError,
+          ]),
+        ]),
+      ]));
 
       // ---- Form utama: nama, tagline, kontak ----
       const inputNama = MugenUI.el("input", { type: "text", value: data.nama_barbershop || "" });
@@ -303,23 +352,24 @@ const PagePengaturan = (() => {
       const inputWhatsapp = MugenUI.el("input", { type: "text", value: data.whatsapp || "" });
       const inputEmail = MugenUI.el("input", { type: "text", value: data.email || "" });
       const inputWebsite = MugenUI.el("input", { type: "text", value: data.website_url || "", placeholder: "Opsional -- https://..." });
-      const btnSimpan = MugenUI.el("button", { class: "btn-primary" }, "Simpan Branding");
+      const btnSimpan = MugenUI.el("button", { type: "button", class: "btn-primary pr-btn-simpan br-btn-simpan" }, [
+        MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.simpan }), "Simpan Branding"]);
       const formError = MugenUI.el("div", { class: "login-error" });
 
-      card.appendChild(MugenUI.el("label", {}, "Nama Barbershop"));
-      card.appendChild(inputNama);
-      card.appendChild(MugenUI.el("label", {}, "Tagline"));
-      card.appendChild(inputTagline);
-      card.appendChild(MugenUI.el("label", {}, "Alamat"));
-      card.appendChild(inputAlamat);
-      card.appendChild(MugenUI.el("label", {}, "Nomor WhatsApp"));
-      card.appendChild(inputWhatsapp);
-      card.appendChild(MugenUI.el("label", {}, "Email"));
-      card.appendChild(inputEmail);
-      card.appendChild(MugenUI.el("label", {}, "Website"));
-      card.appendChild(inputWebsite);
-      card.appendChild(formError);
-      card.appendChild(MugenUI.el("div", { style: "margin-top:12px;" }, btnSimpan));
+      const kolom = (label, ikon, input) => MugenUI.el("div", { class: "br-kolom" }, [label, MugenUI.selectIcon(ikon, input)]);
+      wadah.appendChild(MugenUI.el("div", { class: "card br-kartu" }, [
+        MugenUI.el("h3", { class: "br-judul" }, "Informasi Barbershop"),
+        MugenUI.el("div", { class: "br-form" }, [
+          kolom(lbl("Nama Barbershop", false, true), MugenIcons.toko, inputNama),
+          kolom(lbl("Tagline", true), MugenIcons.pensil, inputTagline),
+          kolom(lbl("Alamat"), MugenIcons.mapPin, inputAlamat),
+          kolom(lbl("Nomor WhatsApp"), MugenIcons.whatsapp, inputWhatsapp),
+          kolom(lbl("Email"), MugenIcons.surat, inputEmail),
+          kolom(lbl("Website", true), MugenIcons.tautan, inputWebsite),
+        ]),
+        formError,
+      ]));
+      wadah.appendChild(btnSimpan);
 
       btnSimpan.addEventListener("click", async () => {
         formError.textContent = "";
