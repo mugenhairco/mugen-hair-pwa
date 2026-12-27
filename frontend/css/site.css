@@ -479,3 +479,23 @@ body.rv-dark .rv-brand img { background: #fff; border-radius: 10px; padding: 3px
 .rv-price .rv-btn { margin-top: auto; }
 .rv-price .rv-checks li.rv-inherit { font-weight: 700; }
 .rv-price:not(.hot) .rv-checks li.rv-inherit { color: var(--p-dark); }
+
+/* ---------- Tablet & HP: tidak ada geser ke samping ---------- */
+@supports (overflow: clip) { html, body { overflow-x: clip; } }
+@media (max-width: 920px) {
+  .rv-tabs { flex-wrap: wrap; justify-content: center; max-width: 100%; overflow: visible; gap: 4px; padding: 6px; border-radius: 22px; }
+  .rv-tab { padding: 0 16px; min-height: 46px; font-size: 15px; flex: 0 1 auto; }
+  .rv-tab:not(.on):not(:first-child)::before { display: none; }
+  .rv-tabbar { display: flex; justify-content: center; }
+}
+@media (max-width: 480px) {
+  .rv-tabs { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; }
+  .rv-tab { padding: 0 6px; gap: 6px; font-size: 13.5px; justify-content: center; min-height: 44px; }
+  .rv-tab .rv-i { font-size: 18px; }
+  .rv-tab:nth-child(4), .rv-tab:nth-child(5) { grid-column: span 1; }
+}
+@media (max-width: 380px) { .rv-tab { padding: 0 3px; font-size: 12.5px; gap: 4px; } .rv-tab .rv-i { font-size: 16px; } }
+@media (max-width: 1280px) { .rv-laptop-wrap { margin-right: 0; padding-right: 14px; } .rv-laptop { width: 96%; } }
+.rv-art-row img { flex: 0 1 190px; width: 190px; }
+.rv-art-row .rv-art-pole { flex: 0 0 44px; width: 44px; }
+@media (max-width: 640px) { .rv-art-row img { flex-basis: 140px; width: 140px; } }
