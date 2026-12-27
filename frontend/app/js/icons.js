@@ -120,6 +120,10 @@ const MugenIcons = (() => {
     // -- form pindah jadi modal): plus polos, dipakai jadi ikon prefix
     // tombol tambah/buat baru.
     plus: `<svg ${S}><path d="M12 5v14M5 12h14"/></svg>`,
+    koin: `<svg ${S}><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/></svg>`,
+    panahNaik: `<svg ${S}><path d="M12 19V5M6 11l6-6 6 6"/></svg>`,
+    panahTurun: `<svg ${S}><path d="M12 5v14M6 13l6 6 6-6"/></svg>`,
+    panahBolakBalik: `<svg ${S}><path d="M8 4v16M4 16l4 4 4-4M16 20V4M12 8l4-4 4 4"/></svg>`,
     chevronGanda: `<svg ${S}><path d="m6 6 6 6-6 6M13 6l6 6-6 6"/></svg>`,
     hadiah: `<svg ${S}><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M5 12v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8"/><path d="M12 8c-1.5-3-5.5-3.5-5.5-1S9 8 12 8Zm0 0c1.5-3 5.5-3.5 5.5-1S15 8 12 8Z"/></svg>`,
     minusLingkaran: `<svg ${S}><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg>`,

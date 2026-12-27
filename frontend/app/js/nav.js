@@ -102,8 +102,11 @@ const MugenNav = (() => {
     // fitur.
     { label: "Keuangan", roles: ["admin", "staff"], icon: MugenIcons.keuangan, children: [
       { hash: "#/keuangan/pemasukan", label: "Pemasukan", roles: ["admin", "staff"], izin: "izin_pemasukan_lihat" },
-      { hash: "#/pengeluaran", label: "Pengeluaran", roles: ["admin", "staff"], izin: "izin_pengeluaran_lihat" },
-      { hash: "#/keuangan/uang-kas", label: "Uang Kas", roles: ["admin", "staff"], izin: "izin_uang_kas_lihat" },
+      // Menu GABUNGAN (permintaan Owner): Uang Kas + Pengeluaran menampilkan
+      // riwayat hampir sama -> satu halaman. `izinAlt` = izin KEDUA: menu
+      // tampil kalau salah satu dari `izin`/`izinAlt` dimiliki.
+      { hash: "#/keuangan/kas-pengeluaran", label: "Kas & Pengeluaran", roles: ["admin", "staff"],
+        izin: "izin_uang_kas_lihat", izinAlt: "izin_pengeluaran_lihat" },
       // Implementasi Payment Gateway & Riwayat Transaksi Multi-Tenant:
       // riwayat transaksi Payment Gateway booking milik toko ini sendiri
       // (lihat pages/riwayat_transaksi.js). Label diperjelas (PERMINTAAN
@@ -263,7 +266,8 @@ const MugenNav = (() => {
   function _terkunciPaket(item) {
     const key = item.izinPaket || item.izin;
     if (!key) return false;
-    return !(typeof MugenFeature !== "undefined" && MugenFeature.hasIzin(key));
+    if (typeof MugenFeature === "undefined") return true;
+    return !(MugenFeature.hasIzin(key) || (!!item.izinAlt && MugenFeature.hasIzin(item.izinAlt)));
   }
 
   // REVISI Hak Akses: gerbang KEDUA khusus 'staff' -- item TANPA field
@@ -273,7 +277,7 @@ const MugenNav = (() => {
   // backend TETAP lapis pertahanan sebenarnya.
   function _lolosIzin(item) {
     if (!item.izin) return true;
-    return MugenMenuAccess.hasSync(item.izin);
+    return MugenMenuAccess.hasSync(item.izin) || (!!item.izinAlt && MugenMenuAccess.hasSync(item.izinAlt));
   }
 
   // Bangun satu entri MENU (item flat ATAU grup) jadi elemen nav, atau null
@@ -341,7 +345,7 @@ const MugenNav = (() => {
       if (item.children) {
         for (const child of item.children) {
           const key = child.izinPaket || child.izin;
-          if (key && hash.startsWith(child.hash)) return { izin: key, label: child.label };
+          if (key && hash.startsWith(child.hash)) return { izin: key, izinAlt: child.izinAlt, label: child.label };
         }
         continue;
       }
