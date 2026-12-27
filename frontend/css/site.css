@@ -499,3 +499,6 @@ body.rv-dark .rv-brand img { background: #fff; border-radius: 10px; padding: 3px
 .rv-art-row img { flex: 0 1 190px; width: 190px; }
 .rv-art-row .rv-art-pole { flex: 0 0 44px; width: 44px; }
 @media (max-width: 640px) { .rv-art-row img { flex-basis: 140px; width: 140px; } }
+
+.rv-modal { --ink: #1E1B4B; --ink-dim: #4B4B6B; --line: #E7DEFB; --card: #FFFFFF; color: var(--ink); }
+.rv-dban-txt .rv-btn { margin-top: 4px; }

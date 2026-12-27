@@ -583,6 +583,18 @@
       ],
       tips: "Pilihan tema tersimpan pada akun Anda.",
     },
+    "aplikasi-barber": {
+      judul: "Aplikasi Sendiri untuk Setiap Barber", ikon: "phone", art: "performa", kat: "tim",
+      intro: "Setiap barber punya akses sendiri untuk mengelola pekerjaannya, tanpa harus bertanya ke Owner atau Admin.",
+      langkah: [
+        ["Owner membuatkan akun", "Tambahkan barber di menu Karyawan, lalu buat akun login dan role-nya di Setting > User & Hak Akses."],
+        ["Barber masuk dengan akunnya", "Barber login dari HP atau komputer dan hanya melihat menu yang diizinkan untuknya."],
+        ["Pantau jadwal dan booking pribadi", "Booking pelanggan yang memilih barber tersebut masuk ke jadwalnya."],
+        ["Absensi dan koreksi", "Barber check in/out sendiri dan bisa mengajukan koreksi bila lupa."],
+        ["Lihat komisi dan performa", "Komisi, tips, dan jumlah service pribadinya terlihat setelah transaksi diupload ke Rekap."],
+      ],
+      tips: "Barber tidak bisa melihat data barber lain, sehingga privasi tim tetap terjaga.",
+    },
   };
 
   let _ov = null, _terakhir = null;
