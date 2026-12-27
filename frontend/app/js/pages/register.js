@@ -32,7 +32,7 @@ const PageRegister = (() => {
     // sini, dengan fallback logo bawaan Rivoir (lihat
     // brand.js::LOGO_FALLBACK_RIVOIR) -- konsisten dengan platform branding
     // di atas, TIDAK PERNAH logo toko lain yang kebetulan ter-cache.
-    card.appendChild(MugenUI.el("img", { class: "brand-logo login-logo", style: "display:none;", alt: "Logo" }));
+    card.appendChild(MugenBrand.buatLockupRivoir());
     card.appendChild(MugenUI.el("div", { class: "subtitle" }, "Daftarkan barbershop Anda"));
 
     const inputNamaBarbershop = MugenUI.el("input", { type: "text", placeholder: "Nama Barbershop", autocomplete: "organization" });
@@ -95,7 +95,7 @@ const PageRegister = (() => {
       // applyToDom() biasa) -- halaman ini SELALU branding platform, TIDAK
       // BOLEH membaca `current`/cache tenant lain (lihat catatan panjang
       // di atas fungsi render()).
-      card.appendChild(MugenUI.el("img", { class: "brand-logo login-logo", style: "display:none;", alt: "Logo" }));
+      card.appendChild(MugenBrand.buatLockupRivoir());
       MugenBrand.refreshPlatformOnly();
       card.appendChild(MugenUI.el("div", { class: "subtitle" }, "Registrasi Berhasil!"));
       card.appendChild(MugenUI.el("p", { style: "font-size:14px;color:var(--text-dim);margin:12px 0;" },

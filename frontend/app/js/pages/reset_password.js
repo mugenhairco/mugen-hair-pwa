@@ -12,7 +12,7 @@ const PageResetPassword = (() => {
     // fallback logo bawaan Rivoir lewat refreshPlatformOnly() di bawah,
     // lihat brand.js::LOGO_FALLBACK_RIVOIR) jadi satu-satunya identitas
     // visual di sini.
-    card.appendChild(MugenUI.el("img", { class: "brand-logo login-logo", style: "display:none;", alt: "Logo" }));
+    card.appendChild(MugenBrand.buatLockupRivoir());
     card.appendChild(MugenUI.el("div", { class: "subtitle" }, "Atur Ulang Password"));
 
     const token = (MugenUI.ambilQueryHash().get("token") || "").trim();

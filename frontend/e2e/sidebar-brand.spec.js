@@ -41,22 +41,21 @@ test.describe("Brand (sidebar + halaman Login) — nama tenant dihapus, logo dip
     expect(src).toBeTruthy();
   });
 
-  test("Halaman Login: tidak ada nama toko, logo diperbesar, fallback Rivoir", async ({ page }) => {
+  test("Halaman Login: tidak ada nama toko, tampil logo Rivoir lengkap", async ({ page }) => {
     await page.goto("/app/#/login", { waitUntil: "networkidle" });
     await page.waitForTimeout(800);
 
     // TIDAK ada elemen teks nama toko di halaman Login sama sekali.
     await expect(page.locator(".brand-name")).toHaveCount(0);
 
-    const logo = page.locator(".brand-logo.login-logo");
-    await expect(logo).toBeVisible();
-    const lebar = await logo.evaluate((el) => parseFloat(getComputedStyle(el).width));
-    // Ukuran LAMA 56px -- harus jauh lebih besar sekarang.
-    expect(lebar).toBeGreaterThan(90);
-    // Halaman Login tanpa sesi/slug subdomain SELALU platform -- belum
-    // ada logo tenant, jadi harus jatuh ke logo bawaan Rivoir.
-    const src = await logo.evaluate((el) => el.src);
-    expect(src).toContain("icon-512.png");
+    // PERMINTAAN Owner: login platform menampilkan logo Rivoir lengkap (logo-rivoir.png),
+    // bukan logo besar bawaan. Tanpa sesi/slug subdomain halaman Login SELALU platform.
+    await expect(page.locator(".brand-logo.login-logo")).toHaveCount(0);
+    const lockup = page.locator(".login-lockup");
+    await expect(lockup).toBeVisible();
+    await expect(lockup.locator("img")).toHaveAttribute("alt", "Rivoir");
+    const src = await lockup.locator("img").evaluate((el) => el.src);
+    expect(src).toContain("logo-rivoir.png");
   });
 
   test("Sidebar: logo lebar (rasio non-persegi) ikut rasio aspek asli, tidak dipaksa masuk kotak persegi", async ({ page }) => {

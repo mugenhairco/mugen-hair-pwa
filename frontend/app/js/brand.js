@@ -39,6 +39,41 @@ const MugenBrand = (() => {
   // app/index.html -- BUKAN lewat API/MUGEN_API_BASE, aset frontend murni).
   const LOGO_FALLBACK_RIVOIR = "../icons/icon-512.png";
 
+  // Logo "Rivoir" lengkap (wordmark + huruf r pita, aset statis
+  // "../icons/logo-rivoir.png") -- dipakai halaman Login sebagai pengganti
+  // logo ikon besar bawaan.
+  function buatLockupRivoir() {
+    const box = document.createElement("div");
+    box.className = "login-lockup";
+    const img = document.createElement("img");
+    img.src = "../icons/logo-rivoir.png";
+    img.alt = "Rivoir";
+    box.append(img);
+    return box;
+  }
+
+  // Untuk <img data-lockup="1"> (login tenant): kalau tenant TIDAK punya logo
+  // (atau gagal dimuat) sembunyikan <img> dan tampilkan lockup "R Rivoir";
+  // kalau ada logo, lockup disembunyikan.
+  function _pakaiFallback(el) {
+    if (el.dataset && el.dataset.lockup) {
+      el.style.display = "none";
+      let lk = el.nextElementSibling;
+      if (!lk || !lk.classList.contains("login-lockup")) {
+        lk = buatLockupRivoir();
+        el.insertAdjacentElement("afterend", lk);
+      }
+      lk.style.display = "";
+      return;
+    }
+    el.style.display = "";
+    el.src = LOGO_FALLBACK_RIVOIR;
+  }
+  function _sembunyikanLockup(el) {
+    const lk = el.nextElementSibling;
+    if (lk && lk.classList && lk.classList.contains("login-lockup")) lk.style.display = "none";
+  }
+
   // BUGFIX KRITIS (Branding Super Admin & Sales): akun 'superadmin' MAUPUN
   // 'sales' TIDAK PERNAH terikat tenant mana pun (tenant_id selalu None,
   // lihat auth_db.tambah_user()/auth.get_current_tenant_id() yang menolak
@@ -163,8 +198,8 @@ const MugenBrand = (() => {
         // gagal/lambat dimuat yang terlihat pengguna adalah ikon gambar
         // rusak, bukan placeholder.
         el.style.display = "none";
-        el.onload = () => { el.style.display = ""; };
-        el.onerror = () => { el.onload = null; el.onerror = null; el.style.display = ""; el.src = LOGO_FALLBACK_RIVOIR; };
+        el.onload = () => { el.style.display = ""; _sembunyikanLockup(el); };
+        el.onerror = () => { el.onload = null; el.onerror = null; _pakaiFallback(el); };
         el.src = MUGEN_API_BASE + data.logo_url;
       } else {
         // PERMINTAAN Owner: tenant yang BELUM upload logo sendiri jatuh ke
@@ -174,8 +209,7 @@ const MugenBrand = (() => {
         // dibiarkan kosong lagi seperti sebelumnya.
         el.onload = null;
         el.onerror = null;
-        el.style.display = "";
-        el.src = LOGO_FALLBACK_RIVOIR;
+        _pakaiFallback(el);
       }
     });
     applyFavicon(data.favicon_url);
@@ -271,5 +305,5 @@ const MugenBrand = (() => {
     return current;
   }
 
-  return { get, refresh, applyToDom, refreshPlatformOnly };
+  return { get, refresh, applyToDom, refreshPlatformOnly, buatLockupRivoir };
 })();

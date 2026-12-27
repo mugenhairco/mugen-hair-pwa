@@ -55,7 +55,7 @@ const PageSubscriptionBlocked = (() => {
     // (diperbesar, fallback logo bawaan Rivoir lewat applyToDom() di bawah
     // kalau tenant belum upload logo sendiri, lihat brand.js::
     // LOGO_FALLBACK_RIVOIR) jadi satu-satunya identitas visual di sini.
-    card.appendChild(MugenUI.el("img", { class: "brand-logo login-logo", style: "display:none;", alt: "Logo" }));
+    card.appendChild(MugenUI.el("img", { class: "brand-logo login-logo", "data-lockup": "1", style: "display:none;", alt: "Logo" }));
     MugenBrand.applyToDom();
 
     card.appendChild(MugenUI.el("div", { class: "login-error", style: "margin-top:8px;" }, "Langganan Anda Telah Berakhir"));
