@@ -7130,3 +7130,39 @@ button.tp-btn-notif:not(.tp-btn-notif--garis) { background: linear-gradient(135d
   .kp-dalam .tp-sekat { display: none; }
   .kp-ilustrasi svg { max-width: 190px; }
 }
+
+/* ===== Setting: tab Bonus Service (restyle tiga kartu) ===== */
+.bs3-wadah { display: flex; flex-direction: column; gap: 14px; }
+.bs3-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: stretch; }
+@media (min-width: 1100px) { .bs3-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.bs3-kartu { margin: 0; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+.bs3-kepala { display: flex; align-items: flex-start; gap: 12px; }
+.bs3-ikon { flex: none; width: 40px; height: 40px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; background: var(--pos-ungu-muda); color: var(--pos-ungu); }
+.bs3-ikon svg { width: 24px; height: 24px; }
+.bs3-kepala h3 { margin: 0 0 4px; font-size: 20px; font-weight: 800; }
+.bs3-kepala .subtitle { font-size: 14px; line-height: 1.4; }
+.bs3-isi { display: flex; flex-direction: column; gap: 12px; flex: 1; }
+.bs3-isi > .bs3-btn { margin-top: auto; }
+.bs3-cari { width: 100%; }
+.bs3-daftar { display: flex; flex-direction: column; gap: 6px; max-height: 340px; overflow-y: auto; }
+.bs3-service { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 10px; background: var(--pos-ungu-muda); font-weight: 600; cursor: pointer; margin: 0; }
+.bs3-service input { width: 20px; height: 20px; min-height: 0; margin: 0; accent-color: var(--pos-ungu); flex: none; }
+button.bs3-btn { width: 100%; justify-content: center; }
+.bs3-tier-tabel { display: flex; flex-direction: column; }
+.bs3-tier { display: grid; grid-template-columns: 1.1fr 1.1fr 0.9fr; gap: 8px; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--border); font-weight: 700; }
+.bs3-tier:last-child { border-bottom: 0; }
+.bs3-tier--kepala { background: var(--pos-ungu-muda); border: 0; border-radius: 10px; padding: 10px; font-weight: 800; font-size: 14px; text-align: center; }
+.bs3-tier-target, .bs3-tier-bonus { text-align: center; font-size: 16px; font-weight: 800; }
+.bs3-tier-aksi { display: flex; justify-content: center; gap: 8px; }
+button.bs3-aksi { width: 38px; height: 38px; min-height: 0; padding: 0; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; border: 1.5px solid var(--pos-ungu); background: var(--bg-card, #fff); color: var(--pos-ungu); }
+button.bs3-aksi svg { width: 18px; height: 18px; }
+button.bs3-aksi--hapus { border-color: #DC2626; color: #DC2626; }
+.bs3-sub { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 17px; font-weight: 800; }
+.bs3-sub-ikon { display: inline-flex; width: 26px; height: 26px; border-radius: 8px; align-items: center; justify-content: center; background: var(--pos-ungu-muda); color: var(--pos-ungu); }
+.bs3-sub-ikon svg { width: 16px; height: 16px; }
+.bs3-tombol-tier { display: flex; gap: 10px; flex-wrap: wrap; }
+button.bs3-btn-tier { flex: 1 1 160px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; border-radius: 12px; border: 0; background: var(--pos-ungu-muda); color: var(--pos-ungu-gelap); font-weight: 800; }
+button.bs3-btn-tier:hover { background: #E2D4FF; }
+.bs3-kartu .pa-dua { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.bs3-kartu .pa-kolom input { min-height: 44px; font-weight: 700; }
+.bs3-kartu .pa-garis { margin: 4px 0; }

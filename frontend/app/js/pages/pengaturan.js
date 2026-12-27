@@ -533,40 +533,132 @@ const PagePengaturan = (() => {
     // (dipindah dari tab Komisi). Teks hardcoded "Dry Cut + Cut & Wash"
     // dihilangkan -- seluruh aturan sudah bisa dikonfigurasi Owner sendiri.
     async function renderBonusService(opts = {}) {
-      await renderAcuanServiceChecklist("Bonus Service", "/api/pengaturan/bonus-service-acuan",
-        "Pilih service mana saja yang jadi acuan Target Bonus Service (tier bulanan, diatur di bawah). " +
-        "Bonus HANYA menghitung service yang dicentang di sini.", "bonus_service_acuan", opts);
+      // RESTYLE (PERMINTAAN Owner, tampilan saja): header + tiga kartu
+      // berdampingan -- 1. Service Acuan Bonus, 2. Target Bonus Service
+      // (tier), 3. Potongan Bonus Akibat Libur. Endpoint, payload, cache,
+      // dan validasi TIDAK berubah (renderAcuanServiceChecklist() bersama
+      // tab Uang Harian TIDAK disentuh).
+      const wadah = MugenUI.el("div", { class: "bs3-wadah" });
+      body.appendChild(wadah);
+      wadah.appendChild(MugenUI.el("div", { class: "br-kepala" }, [
+        MugenUI.el("span", { class: "br-kepala-ikon", html: MugenIcons.hadiah }),
+        MugenUI.el("div", {}, [
+          MugenUI.el("h2", {}, "Bonus Service"),
+          MugenUI.el("div", { class: "subtitle" }, "Atur layanan acuan, target bonus bertingkat, dan potongan bonus akibat libur."),
+        ]),
+      ]));
+      const grid = MugenUI.el("div", { class: "bs3-grid" });
+      wadah.appendChild(grid);
+      const buatKartu = (ikon, judul, deskripsi) => {
+        const isi = MugenUI.el("div", { class: "bs3-isi" });
+        const kartu = MugenUI.el("div", { class: "card bs3-kartu" }, [
+          MugenUI.el("div", { class: "bs3-kepala" }, [
+            MugenUI.el("span", { class: "bs3-ikon", html: ikon }),
+            MugenUI.el("div", {}, [MugenUI.el("h3", {}, judul), MugenUI.el("div", { class: "subtitle" }, deskripsi)]),
+          ]),
+          isi,
+        ]);
+        grid.appendChild(kartu);
+        return isi;
+      };
+      const info = (teks) => MugenUI.el("div", { class: "bs-info pa-info" }, [
+        MugenUI.el("span", { class: "bs-info-ikon", html: MugenIcons.infoCircle }), MugenUI.el("span", {}, teks)]);
+      const tombolSimpan = (teks) => MugenUI.el("button", { type: "button", class: "btn-primary pr-btn-simpan bs3-btn" }, [
+        MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.simpan }), teks]);
+      const lbl = (t) => MugenUI.el("label", { class: "bm-label" }, t);
 
-      const tierCard = MugenUI.el("div", { class: "card" });
-      body.appendChild(tierCard);
-      tierCard.appendChild(MugenUI.el("h2", {}, "Target Bonus Service"));
-      tierCard.appendChild(MugenUI.el("div", { class: "subtitle" },
-        "Dihitung dari jumlah service acuan (checklist di atas) per barber per bulan. Tambah tier sebanyak yang " +
-        "dibutuhkan (mis. 100 service → Rp100.000, 115 service → Rp150.000, dst) — barber dapat bonus dari " +
-        "tier TERTINGGI yang tercapai bulan itu."));
+      // ---------- 1. Service Acuan Bonus ----------
+      const kolAcuan = buatKartu(MugenIcons.layers, "1. Service Acuan Bonus",
+        "Pilih layanan yang dihitung untuk pencapaian Target Bonus Service bulanan setiap barber.");
+      let services, acuan;
+      const cachedAcuan = opts.bisaDariCache && !MugenState.halamanPerluRefresh("pengaturan")
+        ? _ambilDariCache("bonus_service_acuan", MugenState.getUser().id)
+        : null;
+      if (cachedAcuan) {
+        [services, acuan] = cachedAcuan;
+      } else {
+        try {
+          [services, acuan] = await Promise.all([
+            MugenApi.get("/api/pengaturan/service"),
+            MugenApi.get("/api/pengaturan/bonus-service-acuan"),
+          ]);
+          _simpanKeCache("bonus_service_acuan", MugenState.getUser().id, [services, acuan]);
+          MugenState.tandaiHalamanBersih("pengaturan");
+        } catch (e) {
+          kolAcuan.appendChild(MugenUI.errorState(e.message));
+          services = null;
+        }
+      }
+      if (services) {
+        const idAktif = new Set(acuan.service_ids || []);
+        const checkboxes = {};
+        const barisService = {};
+        const cari = MugenUI.el("input", { type: "text", placeholder: "Cari layanan..." });
+        kolAcuan.appendChild(MugenUI.el("div", { class: "kr-cari bs3-cari" }, [MugenUI.el("span", { html: MugenIcons.search }), cari]));
+        const listBox = MugenUI.el("div", { class: "bs3-daftar" });
+        for (const sv of services) {
+          const cb = MugenUI.el("input", { type: "checkbox" });
+          cb.checked = idAktif.has(sv.id);
+          checkboxes[sv.id] = cb;
+          const baris = MugenUI.el("label", { class: "bs3-service" }, [cb, sv.nama + (sv.aktif ? "" : " (nonaktif)")]);
+          barisService[sv.id] = { baris, nama: sv.nama.toLowerCase() };
+          listBox.appendChild(baris);
+        }
+        cari.addEventListener("input", () => {
+          const q = cari.value.trim().toLowerCase();
+          for (const { baris, nama } of Object.values(barisService)) baris.style.display = !q || nama.includes(q) ? "" : "none";
+        });
+        kolAcuan.appendChild(listBox);
+        kolAcuan.appendChild(info("Hanya layanan yang dicentang yang dihitung dalam pencapaian target bonus."));
+        const errorAcuan = MugenUI.el("div", { class: "login-error" });
+        const btnAcuan = tombolSimpan("Simpan Layanan Acuan");
+        kolAcuan.appendChild(errorAcuan);
+        kolAcuan.appendChild(btnAcuan);
+        btnAcuan.addEventListener("click", async () => {
+          errorAcuan.textContent = "";
+          const service_ids = Object.entries(checkboxes).filter(([, cb]) => cb.checked).map(([id]) => Number(id));
+          try {
+            await MugenUI.withButtonLoading(btnAcuan, () => MugenApi.put("/api/pengaturan/bonus-service-acuan", { service_ids }));
+            MugenUI.toast("Pengaturan Bonus Service disimpan.", "success", { force: true });
+          } catch (e) {
+            errorAcuan.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message;
+          }
+        });
+      }
 
+      // ---------- 2. Target Bonus Service (tier) ----------
+      const kolTier = buatKartu(MugenIcons.target, "2. Target Bonus Service",
+        "Atur target jumlah service dan nominal bonus bertingkat. Bonus yang diperoleh adalah nominal dari tier tertinggi yang tercapai dalam 1 bulan.");
       const tierListBody = MugenUI.el("div");
-      tierCard.appendChild(tierListBody);
+      kolTier.appendChild(tierListBody);
 
       let editingTarget = null; // null = mode Tambah, angka = mode Edit (target lama)
-      const tierFormTitle = MugenUI.el("h2", { style: "margin-top:20px;" }, "Tambah Tier");
-      const inTierTarget = MugenUI.el("input", { type: "number", min: "1", placeholder: "Jumlah service" });
-      const inTierBonus = MugenUI.el("input", { type: "number", min: "0", placeholder: "Nominal bonus (Rp)" });
-      const btnTierSimpan = MugenUI.el("button", { class: "btn-primary" }, "Tambah Tier");
-      const btnTierBatal = MugenUI.el("button", { style: "display:none;" }, "Batal Edit");
+      const tierFormTitle = MugenUI.el("span", {}, "Tambah Tier Target");
+      const inTierTarget = MugenUI.el("input", { type: "number", min: "1", placeholder: "0" });
+      const inTierBonus = MugenUI.el("input", { type: "number", min: "0", placeholder: "0" });
+      const btnTierSimpan = MugenUI.el("button", { type: "button", class: "bs3-btn-tier" }, [
+        MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.plus }), MugenUI.el("span", {}, "Tambah Tier")]);
+      const btnTierBatal = MugenUI.el("button", { type: "button", class: "br-btn-abu", style: "display:none;" }, "Batal Edit");
       const tierFormError = MugenUI.el("div", { class: "login-error" });
-      tierCard.appendChild(tierFormTitle);
-      tierCard.appendChild(MugenUI.el("label", {}, "Target (jumlah service)"));
-      tierCard.appendChild(inTierTarget);
-      tierCard.appendChild(MugenUI.el("label", {}, "Nominal Bonus (Rp)"));
-      tierCard.appendChild(inTierBonus);
-      tierCard.appendChild(tierFormError);
-      tierCard.appendChild(MugenUI.el("div", { class: "row", style: "flex:none;margin-top:12px;" }, [btnTierSimpan, btnTierBatal]));
+      kolTier.appendChild(MugenUI.el("hr", { class: "pa-garis" }));
+      kolTier.appendChild(MugenUI.el("h4", { class: "bs3-sub" }, [
+        MugenUI.el("span", { class: "bs3-sub-ikon", html: MugenIcons.plus }), tierFormTitle]));
+      kolTier.appendChild(MugenUI.el("div", { class: "pa-dua" }, [
+        MugenUI.el("div", { class: "pa-kolom" }, [lbl("Target (jumlah service)"), inTierTarget]),
+        MugenUI.el("div", { class: "pa-kolom" }, [lbl("Nominal Bonus (Rp)"), inTierBonus]),
+      ]));
+      kolTier.appendChild(tierFormError);
+      kolTier.appendChild(MugenUI.el("div", { class: "bs3-tombol-tier" }, [btnTierSimpan, btnTierBatal]));
 
+      function setTombolTier(teks, ikon) {
+        btnTierSimpan.innerHTML = "";
+        btnTierSimpan.appendChild(MugenUI.el("span", { class: "oh-btn-ikon", html: ikon }));
+        btnTierSimpan.appendChild(MugenUI.el("span", {}, teks));
+      }
       function resetTierForm() {
         editingTarget = null;
-        tierFormTitle.textContent = "Tambah Tier";
-        btnTierSimpan.textContent = "Tambah Tier";
+        tierFormTitle.textContent = "Tambah Tier Target";
+        setTombolTier("Tambah Tier", MugenIcons.plus);
         btnTierBatal.style.display = "none";
         inTierTarget.value = "";
         inTierBonus.value = "";
@@ -575,44 +667,43 @@ const PagePengaturan = (() => {
       btnTierBatal.addEventListener("click", resetTierForm);
 
       function tabelTiers(tiers) {
-        return MugenUI.buildTable(
-          [
-            { key: "target", label: "Target (service)" },
-            { key: "bonus", label: "Nominal Bonus", format: MugenUI.formatRupiah },
-            {
-              key: "aksi", label: "Aksi", format: (_, tier) => {
-                const wrap = MugenUI.el("div", { class: "actions-cell" });
-                const btnEdit = MugenUI.el("button", {}, "Edit");
-                btnEdit.addEventListener("click", () => {
-                  editingTarget = tier.target;
-                  tierFormTitle.textContent = `Edit Tier — ${tier.target} service`;
-                  btnTierSimpan.textContent = "Simpan Perubahan";
-                  btnTierBatal.style.display = "";
-                  inTierTarget.value = MugenUI.nilaiTampilAngka(tier.target);
-                  inTierBonus.value = MugenUI.nilaiTampilAngka(tier.bonus);
-                  tierFormError.textContent = "";
-                  tierCard.scrollIntoView({ behavior: "smooth" });
-                });
-                const btnHapus = MugenUI.el("button", { class: "btn-danger" }, "Hapus");
-                btnHapus.addEventListener("click", async () => {
-                  if (!(await MugenUI.confirmModal({ message: `Hapus tier ${tier.target} service?`, danger: true }))) return;
-                  try {
-                    await MugenUI.withButtonLoading(btnHapus, () => MugenApi.del(`/api/pengaturan/bonus-tiers/${tier.target}`));
-                    MugenUI.toast("Tier dihapus.", "success");
-                    loadTiers();
-                  } catch (e) {
-                    MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
-                  }
-                });
-                wrap.appendChild(btnEdit);
-                wrap.appendChild(btnHapus);
-                return wrap;
-              },
-            },
-          ],
-          tiers,
-          { emptyText: "Belum ada target bonus diatur." },
-        );
+        const wrap = MugenUI.el("div", { class: "bs3-tier-tabel" });
+        wrap.appendChild(MugenUI.el("div", { class: "bs3-tier bs3-tier--kepala" }, [
+          MugenUI.el("div", {}, "Target (Service)"), MugenUI.el("div", {}, "Nominal Bonus"), MugenUI.el("div", {}, "Aksi")]));
+        if (!tiers.length) {
+          wrap.appendChild(MugenUI.el("div", { class: "lk-kosong" }, "Belum ada target bonus diatur."));
+          return wrap;
+        }
+        for (const tier of tiers) {
+          const btnEdit = MugenUI.el("button", { type: "button", class: "bs3-aksi", "aria-label": "Edit", html: MugenIcons.pensil });
+          btnEdit.addEventListener("click", () => {
+            editingTarget = tier.target;
+            tierFormTitle.textContent = `Edit Tier — ${tier.target} service`;
+            setTombolTier("Simpan Perubahan", MugenIcons.simpan);
+            btnTierBatal.style.display = "";
+            inTierTarget.value = MugenUI.nilaiTampilAngka(tier.target);
+            inTierBonus.value = MugenUI.nilaiTampilAngka(tier.bonus);
+            tierFormError.textContent = "";
+            kolTier.scrollIntoView({ behavior: "smooth" });
+          });
+          const btnHapus = MugenUI.el("button", { type: "button", class: "bs3-aksi bs3-aksi--hapus", "aria-label": "Hapus", html: MugenIcons.tempatSampah });
+          btnHapus.addEventListener("click", async () => {
+            if (!(await MugenUI.confirmModal({ message: `Hapus tier ${tier.target} service?`, danger: true }))) return;
+            try {
+              await MugenUI.withButtonLoading(btnHapus, () => MugenApi.del(`/api/pengaturan/bonus-tiers/${tier.target}`));
+              MugenUI.toast("Tier dihapus.", "success");
+              loadTiers();
+            } catch (e) {
+              MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
+            }
+          });
+          wrap.appendChild(MugenUI.el("div", { class: "bs3-tier" }, [
+            MugenUI.el("div", { class: "bs3-tier-target" }, `${tier.target} service`),
+            MugenUI.el("div", { class: "bs3-tier-bonus" }, MugenUI.formatRupiah(tier.bonus)),
+            MugenUI.el("div", { class: "bs3-tier-aksi" }, [btnEdit, btnHapus]),
+          ]));
+        }
+        return wrap;
       }
 
       async function loadTiers(loadOpts = {}) {
@@ -667,18 +758,15 @@ const PagePengaturan = (() => {
 
       loadTiers(opts);
 
+      // ---------- 3. Potongan Bonus Akibat Libur ----------
       // PERMINTAAN Owner: "Maksimal Hari Libur (utk Bonus Customer)" +
       // "Potongan Bonus jika Libur Melebihi Batas" DIPINDAH ke sini dari tab
       // Komisi -- endpoint+izinnya juga ikut pindah (izin_setting_bonus_service,
       // lihat routers/pengaturan.py::BONUS_SERVICE_LIBUR_KEYS), konsisten
       // dengan Target Bonus Service/tier di atas yang sebelumnya juga
       // dipindah dari tab Komisi ke sini.
-      const liburCard = MugenUI.el("div", { class: "card" });
-      body.appendChild(liburCard);
-      liburCard.appendChild(MugenUI.el("h2", {}, "Potongan Bonus Customer akibat Libur"));
-      liburCard.appendChild(MugenUI.el("div", { class: "subtitle" },
-        "Bonus Customer (tier di atas) dipotong kalau barber libur melebihi batas hari yang diizinkan dalam sebulan."));
-
+      const kolLibur = buatKartu(MugenIcons.calendar, "3. Potongan Bonus Akibat Libur",
+        "Atur batas hari libur dan persentase potongan bonus customer apabila barber melebihi batas tersebut.");
       let sLibur;
       const cachedLibur = opts.bisaDariCache && !MugenState.halamanPerluRefresh("pengaturan")
         ? _ambilDariCache("bonus_service_libur", MugenState.getUser().id)
@@ -690,25 +778,21 @@ const PagePengaturan = (() => {
           sLibur = await MugenApi.get("/api/pengaturan/bonus-service-libur");
           _simpanKeCache("bonus_service_libur", MugenState.getUser().id, sLibur);
         } catch (e) {
-          liburCard.appendChild(MugenUI.errorState(e.message));
+          kolLibur.appendChild(MugenUI.errorState(e.message));
           sLibur = null;
         }
       }
-
       if (sLibur) {
-        const fieldLibur = (label, key, satuan) => {
-          const input = MugenUI.el("input", { type: "number", min: "0", step: "any", placeholder: "—", value: MugenUI.nilaiTampilAngka(sLibur[key]) });
-          liburCard.appendChild(MugenUI.el("label", {}, `${label}${satuan ? ` (${satuan})` : ""}`));
-          liburCard.appendChild(input);
-          return input;
-        };
-        const inMaksLiburBonus = fieldLibur("Maksimal Hari Libur (utk Bonus Customer)", "maksimal_hari_libur_bonus_customer", "hari/bulan");
-        const inPotonganBonus = fieldLibur("Potongan Bonus jika Libur Melebihi Batas", "potongan_bonus_customer_persen", "%");
-
-        const btnSimpanLibur = MugenUI.el("button", { class: "btn-primary" }, "Simpan Pengaturan");
+        const angka = (key) => MugenUI.el("input", { type: "number", min: "0", step: "any", placeholder: "—", value: MugenUI.nilaiTampilAngka(sLibur[key]) });
+        const inMaksLiburBonus = angka("maksimal_hari_libur_bonus_customer");
+        const inPotonganBonus = angka("potongan_bonus_customer_persen");
         const formErrorLibur = MugenUI.el("div", { class: "login-error" });
-        liburCard.appendChild(formErrorLibur);
-        liburCard.appendChild(MugenUI.el("div", { style: "margin-top:12px;" }, btnSimpanLibur));
+        const btnSimpanLibur = tombolSimpan("Simpan Pengaturan");
+        kolLibur.appendChild(MugenUI.el("div", { class: "pa-kolom" }, [lbl("Maksimal Hari Libur (hari/bulan)"), inMaksLiburBonus]));
+        kolLibur.appendChild(MugenUI.el("div", { class: "pa-kolom", style: "margin-top:12px;" }, [lbl("Potongan Bonus jika Melebihi Batas (%)"), inPotonganBonus]));
+        kolLibur.appendChild(info("Jika jumlah hari libur dalam 1 bulan melebihi batas, maka bonus customer akan dikurangi sesuai persentase yang ditetapkan."));
+        kolLibur.appendChild(formErrorLibur);
+        kolLibur.appendChild(btnSimpanLibur);
 
         btnSimpanLibur.addEventListener("click", async () => {
           formErrorLibur.textContent = "";
