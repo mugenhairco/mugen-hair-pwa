@@ -3716,25 +3716,18 @@ body.book-public-active {
 }
 .content-spinner-wrap-inline { padding: 4px 0; justify-content: flex-start; }
 
-/* ---- loadingRing() (PERMINTAAN Owner, gambar referensi): ring bersegmen
-   (tick) + angka persentase di tengah -- GANTI ".content-spinner" polos
-   yang lama. Tick abu-abu (belum "dilewati" persentase) -> hitam/teks
-   (sudah dilewati), transisi warna halus tiap tick menyala. Ring+teks
-   di-resize lewat aturUkuran() (ui.js) untuk varian besar (tengah
-   konten)/kecil (pindah ke samping, lihat pindahkanLoadingKeSamping()). */
-.mugen-loading-ring { position: relative; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-.mugen-loading-ring-tick {
-  position: absolute; top: 50%; left: 50%;
-  border-radius: 2px; background: var(--border);
-  transition: background-color 180ms var(--ease-standard);
+/* ---- loadingRing() (PERMINTAAN Owner): SPINNER berputar -- busur ungu di
+   atas lingkaran tipis (sebelumnya ring bersegmen + angka persentase).
+   Ukuran/tebal garis diatur lewat aturUkuran() (ui.js). ---- */
+.mugen-loading-ring {
+  display: block; flex-shrink: 0; box-sizing: border-box; border-style: solid;
+  border-color: var(--pos-ungu-muda, rgba(109, 40, 217, 0.18)); border-top-color: var(--pos-ungu, #6D28D9);
+  border-radius: 50%; animation: mugen-spin 0.8s linear infinite;
+  transition: opacity 160ms var(--ease-standard);
 }
-.mugen-loading-ring-tick.active { background: var(--text); }
-.mugen-loading-ring-value {
-  position: relative; font-weight: 800; color: var(--text);
-  font-variant-numeric: tabular-nums; letter-spacing: -0.02em;
-}
+.mugen-loading-ring--selesai { opacity: 0; }
 @media (prefers-reduced-motion: reduce) {
-  .mugen-loading-ring-tick { transition: none; }
+  .mugen-loading-ring { animation-duration: 2.4s; }
 }
 
 /* ---- refreshInto(): crossfade isi container tanpa jeda kosong ---- */

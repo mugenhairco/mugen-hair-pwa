@@ -403,112 +403,34 @@ const MugenUI = (() => {
   // booking.js/rekap.js/pengaturan.js), emptyState()/errorState() (satu
   // pola tampilan, bukan string ad hoc per halaman). ======================
 
-  // REVISI UI/UX (PERMINTAAN Owner, lihat gambar referensi): ring
-  // bersegmen (tick) + ANGKA PERSENTASE di tengah -- GANTI ".content-
-  // spinner" polos yang dipakai skeleton() di bawah. BUKAN animasi
-  // dekoratif berulang tanpa arti -- persentasenya ESTIMASI waktu
-  // (naik pelan dengan easing, MENTOK di `cap` SELAMA data sungguhan
-  // belum siap) supaya TIDAK PERNAH "berbohong" bilang hampir selesai
-  // padahal belum. Dipakai POLOS (skeleton() di bawah, tidak pernah
-  // dipanggil selesaikan()-nya -- ring ikut terbuang begitu container
-  // ditimpa data asli, SAMA seperti .content-spinner lama) MAUPUN
-  // dikontrol manual (Booking List/Rekap Daftar Transaksi, lihat
-  // pindahkanLoadingKeSamping() di bawah -- ring itu PERSISTEN, pindah
-  // posisi lalu capai 100% betulan begitu data bertahap benar-benar
-  // lengkap, lihat pages/booking.js & pages/rekap.js).
-  const MUGEN_LOADING_RING_JUMLAH_TICK = 28;
-  function loadingRing(ukuran = 72, { cap = 92, durasiEstimasi = 1800 } = {}) {
-    const kurangiGerak = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const wrap = el("div", { class: "mugen-loading-ring" });
-    const ticks = [];
-    for (let i = 0; i < MUGEN_LOADING_RING_JUMLAH_TICK; i++) {
-      const tick = el("div", { class: "mugen-loading-ring-tick" });
-      ticks.push(tick);
-      wrap.appendChild(tick);
-    }
-    const nilaiEl = el("div", { class: "mugen-loading-ring-value" }, "1%");
-    wrap.appendChild(nilaiEl);
-
-    // Geometri tick dihitung ULANG tiap kali ukuran berubah (aturUkuran(),
-    // dipakai pindahkanLoadingKeSamping() saat ring mengecil pindah ke
-    // samping) -- SATU set 28 tick yang sama direposisi, bukan dibongkar-
-    // pasang ulang.
-    // PERMINTAAN Owner: varian KECIL (dipakai pindahkanLoadingKeSamping(),
-    // ring yang sudah pindah ke samping kolom pencarian/"Daftar
-    // Transaksi") butuh angka % lebih kecil lagi (SEBELUMNYA ikut
-    // kesentuh/tabrakan dengan tick) + warna diredupkan 40% (opacity 0.6)
-    // supaya tidak terlalu mencolok di posisi barunya yang kecil --
-    // varian BESAR (di tengah konten) TIDAK berubah. `u <= 40` dipakai
-    // sebagai ambang "ini varian kecil" (ring besar selalu >=64px, lihat
-    // pemanggil di booking.js/rekap.js/dashboard_owner.js dkk -- ring
-    // kecil selalu di-resize ke 24-28px lewat pindahkanLoadingKeSamping()).
+  // PERMINTAAN Owner ("ubah loading yang persentase menjadi spinner"):
+  // SEBELUMNYA ring bersegmen + angka persentase estimasi -- SEKARANG
+  // spinner bundar berputar polos (busur ungu di atas lingkaran tipis),
+  // tanpa angka. Nama fungsi & bentuk objek yang dikembalikan
+  // ({el, aturUkuran, selesaikan}) SENGAJA DIPERTAHANKAN supaya seluruh
+  // pemanggil (skeleton() di bawah, router.js, booking.js, rekap.js,
+  // dashboard_*.js, live_chat*.js dst) TIDAK perlu diubah. Parameter
+  // `cap`/`durasiEstimasi` lama diterima tapi diabaikan (tidak ada lagi
+  // persentase). Dipakai POLOS (skeleton(), terbuang saat container
+  // ditimpa data asli) MAUPUN dikontrol manual (Booking List/Rekap Daftar
+  // Transaksi: spinner pindah ke samping lewat pindahkanLoadingKeSamping()
+  // lalu selesaikan() melepasnya begitu data bertahap lengkap).
+  function loadingRing(ukuran = 72) {
+    const wrap = el("div", { class: "mugen-loading-ring", role: "status", "aria-label": "Memuat" });
     function aturUkuran(u) {
-      const kecil = u <= 40;
       wrap.style.width = `${u}px`;
       wrap.style.height = `${u}px`;
-      wrap.style.opacity = kecil ? "0.6" : "1";
-      const radius = u / 2 - Math.max(3, u * 0.09);
-      const panjang = Math.max(3, u * 0.11);
-      const lebar = Math.max(1.5, u * 0.032);
-      ticks.forEach((t, i) => {
-        const sudut = (360 / MUGEN_LOADING_RING_JUMLAH_TICK) * i;
-        t.style.width = `${lebar}px`;
-        t.style.height = `${panjang}px`;
-        t.style.marginTop = `${-panjang / 2}px`;
-        t.style.marginLeft = `${-lebar / 2}px`;
-        t.style.transform = `rotate(${sudut}deg) translateY(${-radius}px)`;
-      });
-      nilaiEl.style.fontSize = `${Math.max(6, Math.round(u * (kecil ? 0.15 : 0.22)))}px`;
+      wrap.style.borderWidth = `${Math.max(2.5, Math.round(u * 0.085))}px`;
     }
     aturUkuran(ukuran);
-
-    let persenSekarang = 0;
-    function terapkanPersen(p) {
-      persenSekarang = p;
-      const aktif = Math.round((p / 100) * MUGEN_LOADING_RING_JUMLAH_TICK);
-      ticks.forEach((t, i) => t.classList.toggle("active", i < aktif));
-      nilaiEl.textContent = `${Math.round(p)}%`;
-    }
-    terapkanPersen(1);
-
-    let berhenti = false;
-    const mulaiWaktu = performance.now();
-    function frameEstimasi(sekarang) {
-      if (berhenti || !wrap.isConnected) return;
-      const t = Math.min(1, (sekarang - mulaiWaktu) / durasiEstimasi);
-      const ease = 1 - Math.pow(1 - t, 3); // ease-out -- melambat mendekati cap
-      terapkanPersen(Math.max(1, cap * ease));
-      if (t < 1) requestAnimationFrame(frameEstimasi);
-    }
-    if (kurangiGerak) terapkanPersen(cap);
-    else requestAnimationFrame(frameEstimasi);
-
     return {
       el: wrap,
       aturUkuran,
-      // Dipanggil begitu data SUNGGUHAN siap -- lompat cepat ke 100%
-      // (TIDAK pernah dipanggil untuk ring polos bawaan skeleton(), hanya
-      // dipakai pemanggil yang mengontrol ring ini secara manual/persisten
-      // -- lihat catatan di atas). `onSelesai` dipanggil SETELAH lompatan
-      // selesai (user sempat melihat "100%" sesaat sebelum dilepas).
+      // Dipanggil begitu data SUNGGUHAN siap -- `onSelesai` dipanggil
+      // sesaat kemudian (spinner sempat memudar dulu, bukan hilang kasar).
       selesaikan(onSelesai) {
-        berhenti = true;
-        if (kurangiGerak || !wrap.isConnected) {
-          terapkanPersen(100);
-          if (onSelesai) onSelesai();
-          return;
-        }
-        const dari = persenSekarang;
-        const mulaiLompat = performance.now();
-        const durasiLompat = 260;
-        function frameLompat(sekarang) {
-          if (!wrap.isConnected) return;
-          const t = Math.min(1, (sekarang - mulaiLompat) / durasiLompat);
-          terapkanPersen(dari + (100 - dari) * t);
-          if (t < 1) requestAnimationFrame(frameLompat);
-          else if (onSelesai) setTimeout(onSelesai, 180);
-        }
-        requestAnimationFrame(frameLompat);
+        wrap.classList.add("mugen-loading-ring--selesai");
+        if (onSelesai) setTimeout(onSelesai, 160);
       },
     };
   }
@@ -547,8 +469,8 @@ const MugenUI = (() => {
   // Placeholder sebelum data asli datang. SEMULA shimmer bar abu-abu
   // (meniru bentuk data asli), lalu diganti spinner bundar polos per
   // laporan Owner sebelumnya ("loading seperti ini saya tidak suka") --
-  // SEKARANG diganti lagi jadi loadingRing() (ring tick + persentase,
-  // lihat komentar panjang di atas). Nama fungsi/parameter (`kind`: "table"
+  // SEKARANG diganti lagi jadi loadingRing() (spinner berputar, lihat
+  // komentar di atas). Nama fungsi/parameter (`kind`: "table"
   // {cols,rows=4}, "card" {lines=3}, "line" {width}) DIPERTAHANKAN supaya
   // ~90 titik panggilan di seluruh halaman (refreshInto's skeleton:, tab
   // switch, load awal) tidak perlu diubah satu-satu -- cukup isinya diganti
