@@ -436,3 +436,29 @@ body.rv-dark .rv-foot h4 { color: #A79BCF; }
 .rv-sol-panel-art { display: flex; justify-content: center; padding: 16px; border-radius: 22px; background: linear-gradient(160deg, var(--p-soft2), var(--p-soft)); }
 .rv-sol-panel-art img { width: 100%; max-width: 340px; filter: drop-shadow(0 14px 22px rgba(91, 33, 182, 0.16)); }
 @media (max-width: 960px) { .rv-sol-panel.on { grid-template-columns: 1fr; padding: 24px 20px; } }
+
+/* ---------- Perbaikan tampilan HP: tidak ada elemen/teks keluar dari kolom ---------- */
+.rv-art-row { max-width: 100%; }
+.rv-art-row img { width: auto; flex: 1 1 0; min-width: 0; max-width: 190px; }
+.rv-art-row .rv-art-pole { flex: 0 0 44px; max-width: 44px; }
+.rv-art-row .rv-scissor-tile { flex: none; }
+.rv-dash-side div, .rv-dash-side b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 960px) {
+  .rv-laptop-wrap { margin-right: 0; overflow: hidden; padding: 8px 0 18px; }
+  .rv-laptop { transform: rotateY(-8deg) rotateX(3deg); width: 94%; margin: 0 auto; }
+  .rv-lap-base { margin: 0 -2%; }
+}
+@media (max-width: 640px) {
+  .rv-dash { font-size: 8px; grid-template-columns: 24% 1fr; }
+  .rv-dash-side { padding: 8px 5px; }
+  .rv-dash-side b { font-size: 10px; margin-bottom: 8px; }
+  .rv-dash-side div { padding: 4px 5px; }
+  .rv-dash-main { padding: 8px 9px; gap: 7px; }
+  .rv-kpi { padding: 5px 6px; } .rv-kpi b { font-size: 13px; }
+  .rv-dash-chart .amt { font-size: 12px; }
+  .rv-art-row { gap: 10px; }
+  .rv-art-row .rv-scissor-tile { width: 72px !important; height: 72px !important; font-size: 40px !important; border-radius: 18px !important; }
+}
+.rv-wrap.rv-tabbar { padding-top: 26px; padding-bottom: 30px; }
+.rv-list-row b { white-space: nowrap; }
+@media (max-width: 640px) { .rv-list-row { gap: 10px; padding: 11px 12px; } .rv-list-row span { font-size: 14px; white-space: nowrap; } }
