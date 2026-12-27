@@ -2854,10 +2854,10 @@ body.book-public-active {
 .book-gallery-slide:hover { transform: translateY(-4px) scale(1.015); box-shadow: var(--book-shadow-float); }
 
 /* PERMINTAAN Owner: Visit Us & Opening Hours TANPA kartu -- cukup tulisan
-   (judul + isi) di atas latar halaman, dipisah GARIS tipis di atas masing-
-   masing section (tanpa kotak/bayangan). */
+   (judul + isi) di atas latar halaman, dipisah SATU garis tipis di antara keduanya
+   (garis ada di atas Opening Hours; tanpa kotak/bayangan). */
 .book-visit {
-  text-align: center; background: none; border: 0; border-top: 1px solid var(--border); box-shadow: none;
+  text-align: center; background: none; border: 0; box-shadow: none;
   padding: 28px 22px; margin: 0 20px; width: auto;
 }
 .book-maps-embed { width: 100%; height: 220px; border: 0; border-radius: var(--book-radius-md); margin: 12px 0; }
