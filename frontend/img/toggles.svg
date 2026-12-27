@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 140"><defs>
+<linearGradient id="gp" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9B72F2"/><stop offset="1" stop-color="#5B21B6"/></linearGradient>
+<linearGradient id="gp2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#A78BFA"/><stop offset="1" stop-color="#6D28D9"/></linearGradient>
+<linearGradient id="gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F3ECFF"/><stop offset="1" stop-color="#DCCBFF"/></linearGradient>
+<linearGradient id="gw" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#F1E9FF"/></linearGradient>
+<linearGradient id="gs" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#C9B2F7"/><stop offset="1" stop-color="#9B72F2"/></linearGradient>
+<filter id="sh" x="-25%" y="-25%" width="150%" height="165%"><feDropShadow dx="0" dy="10" stdDeviation="9" flood-color="#5B21B6" flood-opacity=".22"/></filter>
+<filter id="sh2" x="-25%" y="-25%" width="150%" height="165%"><feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#5B21B6" flood-opacity=".18"/></filter>
+<radialGradient id="glow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#C4A8FF" stop-opacity=".55"/><stop offset="1" stop-color="#C4A8FF" stop-opacity="0"/></radialGradient>
+</defs>
+<ellipse cx="110" cy="132" rx="92" ry="8" fill="#5B21B6" opacity=".12"/>
+<g filter="url(#sh)"><rect x="14" y="10" width="172" height="112" rx="14" fill="#fff"/></g>
+<path d="M14 24a14 14 0 0 1 14-14h144a14 14 0 0 1 14 14v10H14z" fill="url(#gl)"/>
+<circle cx="30" cy="22" r="3.5" fill="#fff"/><circle cx="42" cy="22" r="3.5" fill="#fff"/><circle cx="54" cy="22" r="3.5" fill="#fff"/>
+<path d="M60.4,70.4 L65.5,71.7 L66.0,74.8 L61.4,77.5 L60.2,82.2 L62.8,86.8 L61.0,89.3 L55.8,88.0 L51.6,90.4 L50.3,95.5 L47.2,96.0 L44.5,91.4 L39.8,90.2 L35.2,92.8 L32.7,91.0 L34.0,85.8 L31.6,81.6 L26.5,80.3 L26.0,77.2 L30.6,74.5 L31.8,69.8 L29.2,65.2 L31.0,62.7 L36.2,64.0 L40.4,61.6 L41.7,56.5 L44.8,56.0 L47.5,60.6 L52.2,61.8 L56.8,59.2 L59.3,61.0 L58.0,66.2 Z" fill="url(#gp)" fill-rule="evenodd"/><circle cx="46" cy="76" r="6.5" fill="#F6F1FF"/>
+<rect x="80" y="52" width="86" height="9" rx="4.5" fill="#E3D4FF"/>
+<rect x="80" y="70" width="52" height="9" rx="4.5" fill="#E3D4FF"/><rect x="138" y="64" width="34" height="20" rx="10" fill="url(#gp)"/><circle cx="162" cy="74" r="7" fill="#fff"/>
+<rect x="80" y="94" width="52" height="9" rx="4.5" fill="#EDE1FF"/><rect x="138" y="88" width="34" height="20" rx="10" fill="#E3D4FF"/><circle cx="148" cy="98" r="7" fill="#fff"/></svg>

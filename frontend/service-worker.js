@@ -7,6 +7,10 @@
 // benar-benar menangani request di bawah /app/ begitu SW itu aktif
 // (spesifikasi Service Worker: scope paling spesifik yang menang).
 
+// v30 -> v31: REDESAIN TOTAL situs statis (Beranda/Fitur/Solusi/Harga/
+// Bantuan sebagai halaman terpisah) -- css/site.css & js/site.js
+// menggantikan landing.css/landing.js/lp-slider.js; sprite ikon + logo SVG
+// baru ditambahkan ke precache.
 // v8 -> v9: FITUR Landing Page & Pricing -- hero/copywriting baru (pembeda
 // "setiap barber punya aplikasi sendiri"), section Differentiator baru
 // (Owner Dashboard + Barber App, menggantikan section Statistik yang
@@ -144,20 +148,19 @@
 // unggulan): "Pendapatan" (20,5jt->50jt, naik per 0,5jt: 20,5 / 21 /
 // 21,5 / ...) & "Barber Aktif" (5->15) ditambahkan, jalan di kecepatan
 // yang sama juga.
-const ASSET_VERSION = "30";
+const ASSET_VERSION = "31";
 const CACHE_NAME = "rivoir-landing-shell-v" + ASSET_VERSION;
 
 const APP_SHELL = [
   "/", "/index.html", "/manifest.json",
   "/config.js",
-  `/css/landing.css?v=${ASSET_VERSION}`,
-  `/js/lp-slider.js?v=${ASSET_VERSION}`,
-  `/js/landing.js?v=${ASSET_VERSION}`,
+  `/css/site.css?v=${ASSET_VERSION}`,
+  `/js/site.js?v=${ASSET_VERSION}`,
   "/icons/favicon.ico",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
   "/icons/apple-touch-icon.png",
-  "/icons/logo-rivoir.png",
+  "/icons/sprite.svg",
 ];
 
 self.addEventListener("install", (event) => {

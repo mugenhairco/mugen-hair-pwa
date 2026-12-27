@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<script>
+  if (location.hostname === "mugenhairco.onrender.com") {
+    location.replace("https://rivoirsett.com" + location.pathname + location.search + location.hash);
+  }
+</script>
+<script>
+  /* Subdomain tenant (<slug>.rivoirsett.com) langsung ke /app/ -- logika sama
+     dengan landing lama; label sistem (www/api/app/mail/ftp) tidak ikut. */
+  (function () {
+    var BASE_DOMAIN = "rivoirsett.com";
+    var RESERVED = ["www", "api", "app", "mail", "ftp"];
+    var host = location.hostname.toLowerCase();
+    if (host.length > BASE_DOMAIN.length + 1 && host.slice(-(BASE_DOMAIN.length + 1)) === "." + BASE_DOMAIN) {
+      var label = host.slice(0, -(BASE_DOMAIN.length + 1));
+      if (label && label.indexOf(".") === -1 && RESERVED.indexOf(label) === -1) {
+        location.replace("/app/" + location.search + location.hash);
+      }
+    }
+  })();
+</script>
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Bantuan Rivoir — Panduan, FAQ, dan Kontak</title>
+<meta name="description" content="Pusat bantuan Rivoir: panduan memulai, booking online, POS, tim & SDM, pengaturan, serta FAQ dan kontak tim kami." />
+<link rel="canonical" href="https://rivoirsett.com/bantuan/" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="Rivoir" />
+<meta property="og:title" content="Bantuan Rivoir — Panduan, FAQ, dan Kontak" />
+<meta property="og:description" content="Pusat bantuan Rivoir: panduan memulai, booking online, POS, tim & SDM, pengaturan, serta FAQ dan kontak tim kami." />
+<meta property="og:url" content="https://rivoirsett.com/bantuan/" />
+<meta property="og:image" content="https://rivoirsett.com/icons/icon-512.png" />
+<meta property="og:locale" content="id_ID" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="Bantuan Rivoir — Panduan, FAQ, dan Kontak" />
+<meta name="twitter:description" content="Pusat bantuan Rivoir: panduan memulai, booking online, POS, tim & SDM, pengaturan, serta FAQ dan kontak tim kami." />
+<meta name="twitter:image" content="https://rivoirsett.com/icons/icon-512.png" />
+<meta name="theme-color" content="#FAF7FF" />
+<link rel="manifest" href="/manifest.json" />
+<link rel="icon" type="image/x-icon" href="/icons/favicon.ico" />
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+
+<link rel="stylesheet" href="/css/site.css?v=31" />
+</head>
+<body class="">
+<header class="rv-nav">
+  <div class="rv-wrap rv-nav-in">
+    <a class="rv-brand" href="/" aria-label="Rivoir"><img src="/icons/icon-192.png" alt="" width="36" height="36" /><span>Rivoir</span></a>
+    <nav class="rv-links" aria-label="Menu utama"><a href="/">Beranda</a><a href="/fitur/">Fitur</a><a href="/solusi/">Solusi</a><a href="/harga/">Harga</a><a href="/bantuan/" class=on aria-current=page>Bantuan</a></nav>
+    <div class="rv-nav-act">
+      <a class="rv-btn rv-btn-outline rv-btn-sm" href="/app/#/login">Masuk</a>
+      <a class="rv-btn rv-btn-primary rv-btn-sm" href="/app/#/register">Mulai Gratis</a>
+    </div>
+    <button class="rv-burger" type="button" aria-label="Buka menu" aria-expanded="false"><svg class="rv-i " aria-hidden="true"><use href="/icons/sprite.svg#i-menu"/></svg></button>
+  </div>
+</header>
+<main>
+
+<section class="rv-hero">
+  <div class="rv-wrap rv-hero-in">
+    <div class="rv-hero-copy">
+      <span class="rv-pill">Pusat Bantuan Rivoir</span>
+      <h1 class="rv-h1">Ada yang Bisa Kami <span class="rv-accent">Bantu?</span></h1>
+      <p class="rv-lead">Temukan panduan, tutorial, dan solusi untuk membantu Anda menggunakan Rivoir dengan maksimal.</p>
+      <label class="rv-search"><svg class="rv-i " aria-hidden="true"><use href="/icons/sprite.svg#i-search"/></svg><input id="rv-search-input" type="search" placeholder="Cari panduan, fitur, atau kendala..." autocomplete="off" /></label>
+    </div>
+    <div class="rv-hero-art"><img src="/img/help.svg" alt="" style="max-width:500px" /></div>
+  </div>
+</section>
+<section class="rv-wrap" style="padding-top:20px">
+  <div class="rv-cats"><button type="button" class="rv-cat on" data-kat="mulai"><span class="rv-ico-tile"><svg class="rv-i " aria-hidden="true"><use href="/icons/sprite.svg#i-rocket"/></svg></span><span class="rv-ct"><b>Mulai Cepat</b><small>Panduan awal menggunakan Rivoir</small></span></button><button type="button" class="rv-cat" data-kat="booking"><span class="rv-ico-tile"><svg class="rv-i " aria-hidden="true"><use href="/icons/sprite.svg#i-calendar"/></svg></span><span class="rv-ct"><b>Booking Online</b><small>Atur jadwal dan pembayaran booking</small></span></button><button type="button" class="rv-cat" data-kat="pos"><span class="rv-ico-tile"><svg class="rv-i " aria-hidden="true"><use href="/icons/sprite.svg#i-pos"/></svg></span><span class="rv-ct"><b>POS &amp; Penjualan</b><small>Transaksi, produk, dan stok</small></span></button><button type="button" class="rv-cat" data-kat="tim"><span class="rv-ico-tile"><svg class="rv-i " aria-hidden="true"><use href="/icons/sprite.svg#i-users"/></svg></span><span class="rv-ct"><b>Tim &amp; SDM</b><small>Kelola tim, komisi, dan tugas</small></span></button><button type="button" class="rv-cat" data-kat="pengaturan"><span class="rv-ico-tile"><svg class="rv-i " aria-hidden="true"><use href="/icons/sprite.svg#i-gear"/></svg></span><span class="rv-ct"><b>Pengaturan</b><small>Layanan, harga, dan preferensi sistem</small></span></button></div>
+  <div class="rv-help-grid">
+    <div class="rv-card rv-help-card">
+      <h2 id="rv-guide-title"><svg class="rv-i " aria-hidden="true"><use href="/icons/sprite.svg#i-flame"/></svg>Panduan Populer</h2>
+      <div id="rv-guides"></div>
+      <div class="rv-more-wrap"><button type="button" class="rv-more" id="rv-all-guides">Lihat Semua Panduan <svg class="rv-i " aria-hidden="true"><use href="/icons/sprite.svg#i-arrow-right"/></svg></button></div>
+    </div>
+    <div class="rv-card rv-help-card">
+      <h2><svg class="rv-i " aria-hidden="true"><use href="/icons/sprite.svg#i-headset"/></svg>Masih Butuh Bantuan?</h2>
+      <p style="color:var(--ink-dim);margin:-8px 0 16px">Tim Rivoir siap membantu Anda melalui kanal berikut.</p>
+      <a class="rv-channel" id="rv-ch-wa" href="/app/#/login"><span class="rv-ico-tile wa"><svg class="rv-i " aria-hidden="true"><use href="/icons/sprite.svg#i-message"/></svg></span><span class="rv-ct">Chat via WhatsApp<small>&nbsp;</small></span><svg class="rv-i " aria-hidden="true"><use href="/icons/sprite.svg#i-arrow-right"/></svg></a>
+      <a class="rv-channel" id="rv-ch-mail" href="/app/#/login"><span class="rv-ico-tile"><svg class="rv-i " aria-hidden="true"><use href="/icons/sprite.svg#i-mail"/></svg></span><span class="rv-ct">Kirim Email<small>&nbsp;</small></span><svg class="rv-i " aria-hidden="true"><use href="/icons/sprite.svg#i-arrow-right"/></svg></a>
+      <p id="rv-ch-empty" class="rv-noresult" hidden>Kontak belum diatur.</p>
+    </div>
+  </div>
+</section>
+<section class="rv-section" style="padding-top:44px">
+  <div class="rv-wrap">
+    <div class="rv-center"><h2 class="rv-h2">Pertanyaan yang Sering Diajukan</h2></div>
+    <div class="rv-faq" id="rv-faq"><p class="rv-loading">Memuat FAQ…</p></div>
+  </div>
+</section>
+
+</main>
+<footer class="rv-foot">
+  <div class="rv-wrap">
+    <div class="rv-foot-grid">
+      <div>
+        <a class="rv-brand" href="/"><img src="/icons/icon-192.png" alt="" width="36" height="36" /><span>Rivoir</span></a>
+        <p class="rv-foot-tag" id="rv-foot-tag">Platform manajemen barbershop all-in-one: booking online, jadwal barber, pembayaran, dan laporan dalam satu dashboard.</p>
+      </div>
+      <div><h4>Produk</h4><div class="rv-foot-links"><a href="/fitur/">Fitur</a><a href="/solusi/">Solusi</a><a href="/harga/">Harga</a></div></div>
+      <div><h4>Perusahaan</h4><div class="rv-foot-links"><a href="/bantuan/">Bantuan</a><a href="/bantuan/#mulai">Panduan</a></div></div>
+      <div><h4>Akun</h4><div class="rv-foot-links"><a href="/app/#/login">Masuk</a><a href="/app/#/register">Daftar Toko Baru</a></div></div>
+    </div>
+    <div class="rv-foot-bot">
+      <span>&copy; <span id="rv-year"></span> Rivoir. All rights reserved.</span>
+      <span>Dibangun untuk barbershop Indonesia</span>
+    </div>
+  </div>
+</footer>
+<script src="/config.js"></script>
+<script src="/js/site.js?v=31"></script>
+</body>
+</html>

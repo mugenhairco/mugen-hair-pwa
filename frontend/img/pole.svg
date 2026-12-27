@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 176"><defs>
+<linearGradient id="gp" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9B72F2"/><stop offset="1" stop-color="#5B21B6"/></linearGradient>
+<linearGradient id="gp2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#A78BFA"/><stop offset="1" stop-color="#6D28D9"/></linearGradient>
+<linearGradient id="gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F3ECFF"/><stop offset="1" stop-color="#DCCBFF"/></linearGradient>
+<linearGradient id="gw" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#F1E9FF"/></linearGradient>
+<linearGradient id="gs" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#C9B2F7"/><stop offset="1" stop-color="#9B72F2"/></linearGradient>
+<filter id="sh" x="-25%" y="-25%" width="150%" height="165%"><feDropShadow dx="0" dy="10" stdDeviation="9" flood-color="#5B21B6" flood-opacity=".22"/></filter>
+<filter id="sh2" x="-25%" y="-25%" width="150%" height="165%"><feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#5B21B6" flood-opacity=".18"/></filter>
+<radialGradient id="glow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#C4A8FF" stop-opacity=".55"/><stop offset="1" stop-color="#C4A8FF" stop-opacity="0"/></radialGradient>
+</defs><ellipse cx="40" cy="168" rx="30" ry="6" fill="#5B21B6" opacity=".14"/>
+<g filter="url(#sh2)"><rect x="20" y="6" width="40" height="14" rx="7" fill="#C9B2F7"/><rect x="26" y="18" width="28" height="124" fill="#fff"/>
+<clipPath id="cp"><rect x="26" y="18" width="28" height="124"/></clipPath>
+<g clip-path="url(#cp)" stroke="url(#gp)" stroke-width="12"><path d="M16 36 66 14M16 64 66 42M16 92 66 70M16 120 66 98M16 148 66 126M16 176 66 154"/></g>
+<rect x="26" y="18" width="10" height="124" fill="#fff" opacity=".35"/>
+<rect x="20" y="140" width="40" height="14" rx="7" fill="#C9B2F7"/><circle cx="40" cy="0" r="0" fill="none"/></g></svg>
