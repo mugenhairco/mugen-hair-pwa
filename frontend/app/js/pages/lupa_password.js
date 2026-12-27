@@ -24,7 +24,7 @@ const PageLupaPassword = (() => {
     // fallback logo bawaan Rivoir lewat refreshPlatformOnly() di bawah,
     // lihat brand.js::LOGO_FALLBACK_RIVOIR) jadi satu-satunya identitas
     // visual di sini.
-    card.appendChild(MugenUI.el("img", { class: "brand-logo login-logo", style: "display:none;", alt: "Logo" }));
+    card.appendChild(MugenBrand.buatLockupRivoir());
     card.appendChild(MugenUI.el("div", { class: "subtitle" }, "Lupa Kata Sandi"));
 
     // ---- Langkah 1: username + nomor HP -> minta reset ----
