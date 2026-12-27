@@ -225,52 +225,37 @@
 
   // ---------- Bantuan: kategori, pencarian, panduan ----------
   const PANDUAN = {
-    mulai: {
-      judul: "Panduan Populer",
-      daftar: [
-        ["Cara memulai & mengatur bisnis di Rivoir", "Daftar toko baru, lalu lengkapi profil bisnis, tambahkan barber dan layanan dari menu Setting. Setelah itu toko Anda siap menerima booking dan transaksi."],
-        ["Mengaktifkan booking online untuk pelanggan", "Atur jam operasional, layanan, dan metode pembayaran booking, lalu bagikan link booking toko Anda ke pelanggan."],
-        ["Mengatur layanan, harga, dan durasi", "Kelola daftar layanan, harga, dan durasi dari Setting > Layanan. Layanan yang aktif otomatis tampil di halaman booking."],
-        ["Mengelola tim, komisi, dan uang harian", "Tambahkan barber dan karyawan, atur skema komisi serta uang harian, dan pantau kehadiran lewat menu Absensi."],
-        ["Melihat laporan bisnis harian & bulanan", "Pantau pendapatan, jumlah service, dan performa barber lewat Dashboard dan menu Rekap."],
-      ],
-    },
-    booking: {
-      judul: "Panduan Booking Online",
-      daftar: [
-        ["Mengatur jadwal dan jam operasional", "Tentukan hari dan jam buka toko agar pelanggan hanya bisa memilih jadwal yang tersedia."],
-        ["Menerima pembayaran booking online", "Aktifkan metode pembayaran yang Anda inginkan; status pembayaran booking dipantau dari daftar booking."],
-        ["Notifikasi WhatsApp otomatis untuk booking", "Atur pesan WhatsApp otomatis untuk pelanggan, seperti konfirmasi dan pengingat booking."],
-        ["Membagikan link booking toko", "Salin link booking toko Anda dan bagikan lewat Instagram, WhatsApp, atau media lainnya."],
-      ],
-    },
-    pos: {
-      judul: "Panduan POS & Penjualan",
-      daftar: [
-        ["Mencatat transaksi di POS", "Pilih barber dan layanan, tambahkan produk bila perlu, lalu selesaikan pembayaran."],
-        ["Mengelola produk dan stok", "Tambah produk, pantau stok, dan catat mutasi stok dari menu Produk."],
-        ["Pembayaran tunai dan QRIS", "Pilih metode pembayaran saat checkout; pembayaran tunai menghitung kembalian otomatis."],
-        ["Upload transaksi ke Rekap", "Upload transaksi hari ini ke Rekap agar tampil di akun barber terkait."],
-      ],
-    },
-    tim: {
-      judul: "Panduan Tim & SDM",
-      daftar: [
-        ["Menambah barber dan karyawan", "Tambahkan anggota tim lengkap dengan peran dan akun login masing-masing."],
-        ["Mengatur komisi dan bonus", "Tentukan komisi per service, bonus target, dan uang harian untuk tim Anda."],
-        ["Absensi dan koreksi absensi", "Pantau check in/out harian; karyawan dapat mengajukan koreksi yang Anda setujui atau tolak."],
-        ["Tugas Kru (checklist pekerjaan)", "Buat checklist pekerjaan berulang atau insidental dan pantau progres penyelesaiannya."],
-      ],
-    },
-    pengaturan: {
-      judul: "Panduan Pengaturan",
-      daftar: [
-        ["Mengatur profil dan branding bisnis", "Isi nama, logo, kontak, dan tampilan brand toko Anda."],
-        ["Mengatur hak akses pengguna", "Buat role dan atur menu apa saja yang boleh dibuka tiap pengguna."],
-        ["Notifikasi dan pengingat otomatis", "Atur notifikasi booking serta pengingat absensi untuk tim dan pelanggan."],
-        ["Tema terang atau gelap", "Pilih tampilan terang atau gelap dari menu Setting > Tampilan."],
-      ],
-    },
+    mulai: { judul: "Panduan Populer", daftar: [
+      ["Cara memulai & mengatur bisnis di Rivoir", "Daftar toko, lengkapi profil, tambahkan barber dan layanan.", "mulai-bisnis"],
+      ["Mengaktifkan booking online untuk pelanggan", "Atur layanan, barber, jadwal, lalu bagikan link booking.", "booking-online"],
+      ["Mengatur layanan, harga, dan durasi", "Kelola daftar layanan dari Setting > Layanan.", "layanan-harga"],
+      ["Mengelola tim, komisi, dan uang harian", "Tambah tim, atur komisi dan uang harian, pantau kehadiran.", "tim-komisi-harian"],
+      ["Melihat laporan bisnis harian & bulanan", "Pantau lewat Dashboard dan menu Rekap.", "laporan-bisnis"],
+    ] },
+    booking: { judul: "Panduan Booking Online", daftar: [
+      ["Mengatur jadwal dan jam operasional", "Tentukan hari dan jam buka agar pelanggan memilih jadwal yang tersedia.", "jadwal-jam"],
+      ["Menerima pembayaran booking online", "Pilih metode pembayaran dan verifikasi pembayaran booking.", "pembayaran-booking"],
+      ["Notifikasi WhatsApp otomatis untuk booking", "Kirim konfirmasi dan pengingat booking ke pelanggan.", "notifikasi-wa"],
+      ["Membagikan link booking toko", "Salin link booking dan bagikan ke pelanggan.", "link-booking"],
+    ] },
+    pos: { judul: "Panduan POS & Penjualan", daftar: [
+      ["Mencatat transaksi di POS", "Pilih barber, layanan, produk, lalu selesaikan pembayaran.", "pos"],
+      ["Mengelola produk dan stok", "Tambah produk dan catat mutasi stok dari menu Produk.", "stok-produk"],
+      ["Pembayaran tunai dan QRIS", "Pilih metode pembayaran saat checkout.", "pembayaran-pos"],
+      ["Upload transaksi ke Rekap", "Upload transaksi hari ini agar masuk ke Rekap dan akun barber.", "upload-rekap"],
+    ] },
+    tim: { judul: "Panduan Tim & SDM", daftar: [
+      ["Menambah barber dan karyawan", "Tambahkan anggota tim lengkap dengan peran dan akunnya.", "manajemen-tim"],
+      ["Mengatur komisi dan bonus", "Tentukan komisi per service, bonus, dan uang harian.", "komisi-bonus"],
+      ["Absensi dan koreksi absensi", "Pantau check in/out dan setujui koreksi absensi.", "absensi-koreksi"],
+      ["Tugas Kru (checklist pekerjaan)", "Buat checklist pekerjaan dan pantau progresnya.", "tugas-kru"],
+    ] },
+    pengaturan: { judul: "Panduan Pengaturan", daftar: [
+      ["Mengatur profil dan branding bisnis", "Isi nama, logo, dan kontak toko.", "profil-branding"],
+      ["Mengatur hak akses pengguna", "Buat role dan atur menu yang boleh dibuka.", "hak-akses"],
+      ["Notifikasi dan pengingat otomatis", "Atur notifikasi booking dan reminder absensi.", "notifikasi-pengingat"],
+      ["Tema terang atau gelap", "Pilih tampilan terang atau gelap.", "tema"],
+    ] },
   };
 
   function initBantuan() {
@@ -283,12 +268,15 @@
     let kat = "mulai";
     let semua = false;
 
-    function item(j, d) {
+    function item(j, d, kunci) {
       const g = el("div", { class: "rv-guide" }, [
-        el("button", { type: "button" }, [el("span", { class: "gi", html: icon("book") }), el("span", { class: "gt" }, j), el("span", { class: "ga", html: icon("arrow-right") })]),
-        el("div", { class: "rv-guide-body" }, d),
+        el("button", { type: "button" }, [
+          el("span", { class: "gi", html: icon("book") }),
+          el("span", { class: "gt" }, [el("b", {}, j), el("small", {}, d)]),
+          el("span", { class: "ga", html: icon("arrow-right") }),
+        ]),
       ]);
-      g.querySelector("button").addEventListener("click", () => g.classList.toggle("open"));
+      g.querySelector("button").addEventListener("click", (e) => bukaTutorial(kunci, e.currentTarget, j));
       return g;
     }
     function render() {
@@ -305,7 +293,7 @@
         judul.innerHTML = icon("flame") + PANDUAN[kat].judul;
       }
       if (!data.length) list.appendChild(el("p", { class: "rv-noresult" }, "Panduan tidak ditemukan. Coba kata kunci lain atau hubungi tim kami."));
-      data.forEach(([j, d]) => list.appendChild(item(j, d)));
+      data.forEach(([j, d, k]) => list.appendChild(item(j, d, k)));
       btnSemua.firstChild.textContent = semua ? "Tampilkan Panduan Populer " : "Lihat Semua Panduan ";
     }
     cats.forEach((c) => c.addEventListener("click", () => {
@@ -427,55 +415,215 @@
       ],
       tips: "Transparansi data membantu tim memahami hasil kerjanya sendiri.",
     },
+
+    "mulai-bisnis": {
+      judul: "Cara memulai & mengatur bisnis di Rivoir", ikon: "rocket", art: "shop", kat: "mulai",
+      intro: "Langkah awal supaya toko Anda siap menerima booking dan mencatat transaksi.",
+      langkah: [
+        ["Daftarkan toko", "Buat akun lewat tombol Mulai Gratis, lalu masuk ke dashboard."],
+        ["Lengkapi profil bisnis", "Di Setting, isi nama, logo, dan kontak toko pada bagian Branding."],
+        ["Tambahkan barber dan layanan", "Isi menu Karyawan dan Setting > Layanan dengan barber, layanan, harga, serta durasinya."],
+        ["Mulai bertransaksi", "Catat transaksi lewat Point of Sale dan bagikan link booking ke pelanggan."],
+      ],
+      tips: "Anda bisa mencoba semua fitur gratis selama masa percobaan sebelum memilih paket.",
+    },
+    "layanan-harga": {
+      judul: "Mengatur layanan, harga, dan durasi", ikon: "tag", art: "toggles", kat: "mulai",
+      intro: "Daftar layanan menentukan apa yang bisa dipilih pelanggan saat booking dan kasir saat transaksi.",
+      langkah: [
+        ["Buka Setting > Layanan", "Di sini seluruh layanan toko Anda dikelola."],
+        ["Tambah atau ubah layanan", "Isi nama layanan, harga, dan durasinya."],
+        ["Aktifkan atau nonaktifkan", "Layanan yang aktif tampil di halaman booking dan di POS."],
+      ],
+      tips: "Durasi layanan dipakai untuk menentukan jadwal yang tersedia saat pelanggan booking.",
+    },
+    "tim-komisi-harian": {
+      judul: "Mengelola tim, komisi, dan uang harian", ikon: "users", art: "team-hero", kat: "mulai",
+      intro: "Atur siapa saja anggota tim dan bagaimana mereka mendapat penghasilan.",
+      langkah: [
+        ["Tambah anggota tim", "Daftarkan barber dan karyawan di menu Karyawan."],
+        ["Atur komisi", "Di Setting > Komisi, tentukan komisi per service; Bonus Service untuk bonus tambahan."],
+        ["Atur uang harian", "Di Setting > Uang Harian, tentukan uang harian untuk hari kerja."],
+        ["Pantau kehadiran", "Cek absensi harian di menu Absensi."],
+      ],
+      tips: "Uang harian dapat dikaitkan dengan kehadiran, sesuai pengaturan Anda.",
+    },
+    "laporan-bisnis": {
+      judul: "Melihat laporan bisnis harian & bulanan", ikon: "chart", art: "dash", kat: "mulai",
+      intro: "Pantau perkembangan toko dari ringkasan singkat sampai rekap detail.",
+      langkah: [
+        ["Mulai dari Dashboard", "Lihat pendapatan, jumlah service, dan grafik tren."],
+        ["Buka menu Rekap", "Pilih periode harian atau bulanan yang ingin dilihat."],
+        ["Saring dan ekspor", "Filter per barber lalu unduh laporan dalam bentuk PDF atau Excel."],
+      ],
+      tips: "Upload transaksi dari POS ke Rekap agar angkanya lengkap.",
+    },
+    "jadwal-jam": {
+      judul: "Mengatur jadwal dan jam operasional", ikon: "clock", art: "calendar", kat: "booking",
+      intro: "Jadwal menentukan hari dan jam yang bisa dipilih pelanggan saat booking.",
+      langkah: [
+        ["Buka pengaturan booking", "Masuk ke menu Booking lalu pilih pengaturan."],
+        ["Tentukan hari dan jam buka", "Isi jam operasional dan hari libur toko."],
+        ["Pastikan jadwal barber", "Setiap barber hanya muncul pada jadwal kerjanya."],
+      ],
+      tips: "Jadwal yang rapi mencegah pelanggan memesan di jam yang tidak tersedia.",
+    },
+    "pembayaran-booking": {
+      judul: "Menerima pembayaran booking online", ikon: "card", art: "pos", kat: "booking",
+      intro: "Pilih metode pembayaran yang ingin Anda terima dari pelanggan yang booking.",
+      langkah: [
+        ["Pilih metode pembayaran", "Aktifkan metode yang tersedia di pengaturan booking."],
+        ["Pelanggan membayar", "Pelanggan menyelesaikan pembayaran sesuai metode yang dipilih saat booking."],
+        ["Verifikasi pembayaran", "Pembayaran yang perlu dicek dikonfirmasi dari daftar booking."],
+        ["Booking aktif", "Booking yang terverifikasi tercatat dan ikut masuk ke rekap transaksi."],
+      ],
+      tips: "Status pembayaran setiap booking selalu terlihat di daftar booking.",
+    },
+    "notifikasi-wa": {
+      judul: "Notifikasi WhatsApp otomatis untuk booking", ikon: "message", art: "notif", kat: "booking",
+      intro: "Kirim pesan WhatsApp otomatis ke pelanggan, seperti konfirmasi dan pengingat booking.",
+      langkah: [
+        ["Buka menu WhatsApp", "Pilih bagian Notifikasi Booking."],
+        ["Sambungkan WhatsApp toko", "Ikuti langkah penyambungan nomor WhatsApp Anda."],
+        ["Atur isi pesan", "Sesuaikan pesan yang dikirim, atau pakai pesan bawaan."],
+      ],
+      tips: "Pesan bawaan bisa dikembalikan kapan saja bila Anda ingin mengulang dari awal.",
+    },
+    "link-booking": {
+      judul: "Membagikan link booking toko", ikon: "arrow-right", art: "calendar", kat: "booking",
+      intro: "Pelanggan memesan lewat satu link khusus untuk toko Anda.",
+      langkah: [
+        ["Siapkan layanan dan barber", "Link hanya berguna bila layanan dan barber sudah diisi."],
+        ["Salin link booking", "Ambil link booking toko dari menu Booking atau pengaturan toko."],
+        ["Bagikan ke pelanggan", "Tempel di bio Instagram, WhatsApp, atau media lain."],
+      ],
+      tips: "Link booking dapat dibuka dari HP tanpa perlu memasang aplikasi.",
+    },
+    "pembayaran-pos": {
+      judul: "Pembayaran tunai dan QRIS di POS", ikon: "pos", art: "pos", kat: "pos",
+      intro: "Pilih cara pembayaran yang dipakai pelanggan di kasir.",
+      langkah: [
+        ["Selesaikan keranjang", "Tambahkan layanan dan produk, lalu lanjut ke pembayaran."],
+        ["Pilih metode", "Pilih tunai atau QRIS sesuai yang tersedia di toko Anda."],
+        ["Untuk tunai", "Masukkan uang diterima, kembalian dihitung otomatis. Kosongkan bila uang pas."],
+        ["Selesaikan", "Transaksi tersimpan dan muncul di Transaksi Hari Ini."],
+      ],
+      tips: "Metode yang tampil mengikuti pengaturan pembayaran toko Anda.",
+    },
+    "upload-rekap": {
+      judul: "Upload transaksi ke Rekap", ikon: "chart", art: "rekap", kat: "pos",
+      intro: "Upload memindahkan transaksi hari ini ke Rekap dan membagikannya ke akun barber terkait.",
+      langkah: [
+        ["Buka Transaksi Hari Ini", "Di Point of Sale, pilih tab Transaksi Hari Ini lalu tekan Detail."],
+        ["Tekan Upload ke Rekap", "Periksa ringkasan jumlah transaksi POS, booking, barber, dan total."],
+        ["Konfirmasi", "Tekan Upload ke Rekap pada dialog konfirmasi."],
+      ],
+      tips: "Hanya transaksi yang memenuhi syarat dan belum diupload yang ikut terupload.",
+    },
+    "absensi-koreksi": {
+      judul: "Absensi dan koreksi absensi", ikon: "clock", art: "team-list", kat: "tim",
+      intro: "Pantau check in/out tim dan tangani koreksi bila ada yang lupa absen.",
+      langkah: [
+        ["Buka menu Absensi", "Daftar Absensi menampilkan kehadiran harian."],
+        ["Karyawan mengajukan koreksi", "Karyawan yang lupa check in/out mengajukan koreksi lengkap dengan alasan."],
+        ["Setujui atau tolak", "Di tab Pengajuan Koreksi, tekan Setujui (boleh beri catatan) atau Tolak."],
+      ],
+      tips: "Koreksi yang disetujui ikut memengaruhi perhitungan uang harian.",
+    },
+    "profil-branding": {
+      judul: "Mengatur profil dan branding bisnis", ikon: "store", art: "shop", kat: "pengaturan",
+      intro: "Tampilkan identitas toko Anda di aplikasi dan halaman booking.",
+      langkah: [
+        ["Buka Setting > Branding", "Di sini identitas toko Anda dikelola."],
+        ["Isi nama dan kontak", "Lengkapi nama toko dan informasi kontak."],
+        ["Unggah logo", "Logo ikut tampil pada tampilan toko."],
+      ],
+      tips: "Pastikan kontak yang diisi aktif agar pelanggan mudah menghubungi toko.",
+    },
+    "hak-akses": {
+      judul: "Mengatur hak akses pengguna", ikon: "shield", art: "toggles", kat: "pengaturan",
+      intro: "Tentukan menu apa saja yang boleh dibuka tiap pengguna.",
+      langkah: [
+        ["Buka Setting > User & Hak Akses", "Kelola akun dan role di sini."],
+        ["Buat role", "Tambahkan role baru, misalnya Admin atau Kasir."],
+        ["Atur izin", "Centang menu yang boleh diakses role tersebut."],
+        ["Tambah pengguna", "Buat akun dan pilih role yang sesuai."],
+      ],
+      tips: "Berikan akses seperlunya saja agar data toko tetap aman.",
+    },
+    "notifikasi-pengingat": {
+      judul: "Notifikasi dan pengingat otomatis", ikon: "bell", art: "notif", kat: "pengaturan",
+      intro: "Biarkan sistem mengingatkan tim dan pelanggan secara otomatis.",
+      langkah: [
+        ["Buka menu WhatsApp", "Pilih Notifikasi Booking atau Reminder Absensi."],
+        ["Aktifkan pengingat", "Nyalakan notifikasi yang Anda butuhkan."],
+        ["Sesuaikan pesan", "Ubah isi pesan sesuai gaya toko Anda."],
+      ],
+      tips: "Reminder absensi membantu tim tidak lupa check in dan check out.",
+    },
+    "tema": {
+      judul: "Tema terang atau gelap", ikon: "monitor", art: "settings", kat: "pengaturan",
+      intro: "Pilih tampilan yang paling nyaman di mata Anda.",
+      langkah: [
+        ["Buka Setting > Tampilan & Profil", "Pengaturan tampilan ada di sini."],
+        ["Pilih tema", "Aktifkan mode gelap atau kembali ke mode terang."],
+      ],
+      tips: "Pilihan tema tersimpan pada akun Anda.",
+    },
   };
 
+  let _ov = null, _terakhir = null;
+  function tutupTutorial() {
+    if (!_ov) return;
+    _ov.remove(); _ov = null;
+    document.body.style.overflow = "";
+    document.removeEventListener("keydown", _tombolEsc);
+    if (_terakhir && _terakhir.focus) _terakhir.focus();
+  }
+  function _tombolEsc(e) { if (e.key === "Escape") tutupTutorial(); }
+  function bukaTutorial(kunci, pemicuEl, judulOverride) {
+    const d = TUTORIAL[kunci];
+    if (!d) return false;
+    _terakhir = pemicuEl;
+    tutupTutorial();
+    const judul = judulOverride || d.judul;
+    const x = el("button", { type: "button", class: "rv-modal-x", "aria-label": "Tutup", html: icon("x") });
+    const langkah = el("ol", { class: "rv-steps" }, d.langkah.map(([j, t]) =>
+      el("li", {}, [el("div", {}, [el("b", {}, j), el("span", {}, t)])])));
+    const diBantuan = location.pathname.indexOf("/bantuan") === 0;
+    const tombolKedua = diBantuan
+      ? el("button", { type: "button", class: "rv-btn rv-btn-outline rv-btn-sm" }, "Tutup")
+      : el("a", { class: "rv-btn rv-btn-outline rv-btn-sm", href: "/bantuan/#" + d.kat }, "Panduan Lainnya");
+    if (diBantuan) tombolKedua.addEventListener("click", tutupTutorial);
+    const box = el("div", { class: "rv-modal", role: "dialog", "aria-modal": "true", "aria-label": "Tutorial " + judul }, [
+      x,
+      el("div", { class: "rv-modal-head" }, [
+        el("span", { class: "rv-ico-tile", html: icon(d.ikon) }),
+        el("div", {}, [el("small", {}, "Tutorial"), el("h2", {}, judul)]),
+      ]),
+      el("p", { class: "rv-modal-intro" }, d.intro),
+      el("div", { class: "rv-modal-art" }, el("img", { src: `/img/${d.art}.svg`, alt: "" })),
+      langkah,
+      el("div", { class: "rv-modal-tip", html: icon("info") + "<span></span>" }),
+      el("div", { class: "rv-modal-act" }, [
+        el("a", { class: "rv-btn rv-btn-primary rv-btn-sm", href: "/app/#/register" }, "Coba Gratis 30 Hari"),
+        tombolKedua,
+      ]),
+    ]);
+    box.querySelector(".rv-modal-tip span").textContent = d.tips;
+    _ov = el("div", { class: "rv-modal-ov" }, box);
+    _ov.addEventListener("click", (e) => { if (e.target === _ov) tutupTutorial(); });
+    x.addEventListener("click", tutupTutorial);
+    document.body.appendChild(_ov);
+    document.body.style.overflow = "hidden";
+    document.addEventListener("keydown", _tombolEsc);
+    x.focus();
+    return true;
+  }
+
   function initTutorial() {
-    const pemicu = document.querySelectorAll("[data-tutor]");
-    if (!pemicu.length) return;
-    let ov = null, terakhir = null;
-    function tutup() {
-      if (!ov) return;
-      ov.remove(); ov = null;
-      document.body.style.overflow = "";
-      document.removeEventListener("keydown", tombol);
-      if (terakhir) terakhir.focus();
-    }
-    function tombol(e) { if (e.key === "Escape") tutup(); }
-    function buka(kunci, pemicuEl) {
-      const d = TUTORIAL[kunci];
-      if (!d) return false;
-      terakhir = pemicuEl;
-      tutup();
-      const x = el("button", { type: "button", class: "rv-modal-x", "aria-label": "Tutup", html: icon("x") });
-      const langkah = el("ol", { class: "rv-steps" }, d.langkah.map(([j, t]) =>
-        el("li", {}, [el("div", {}, [el("b", {}, j), el("span", {}, t)])])));
-      const box = el("div", { class: "rv-modal", role: "dialog", "aria-modal": "true", "aria-label": "Tutorial " + d.judul }, [
-        x,
-        el("div", { class: "rv-modal-head" }, [
-          el("span", { class: "rv-ico-tile", html: icon(d.ikon) }),
-          el("div", {}, [el("small", {}, "Tutorial"), el("h2", {}, d.judul)]),
-        ]),
-        el("p", { class: "rv-modal-intro" }, d.intro),
-        el("div", { class: "rv-modal-art" }, el("img", { src: `/img/${d.art}.svg`, alt: "" })),
-        langkah,
-        el("div", { class: "rv-modal-tip", html: icon("info") + "<span></span>" }),
-        el("div", { class: "rv-modal-act" }, [
-          el("a", { class: "rv-btn rv-btn-primary rv-btn-sm", href: "/app/#/register" }, "Coba Gratis 30 Hari"),
-          el("a", { class: "rv-btn rv-btn-outline rv-btn-sm", href: "/bantuan/#" + d.kat }, "Panduan Lainnya"),
-        ]),
-      ]);
-      box.querySelector(".rv-modal-tip span").textContent = d.tips;
-      ov = el("div", { class: "rv-modal-ov" }, box);
-      ov.addEventListener("click", (e) => { if (e.target === ov) tutup(); });
-      x.addEventListener("click", tutup);
-      document.body.appendChild(ov);
-      document.body.style.overflow = "hidden";
-      document.addEventListener("keydown", tombol);
-      x.focus();
-      return true;
-    }
-    pemicu.forEach((a) => a.addEventListener("click", (e) => {
-      if (buka(a.dataset.tutor, a)) e.preventDefault();
+    document.querySelectorAll("[data-tutor]").forEach((a) => a.addEventListener("click", (e) => {
+      if (bukaTutorial(a.dataset.tutor, a)) e.preventDefault();
     }));
   }
 

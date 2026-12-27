@@ -462,3 +462,12 @@ body.rv-dark .rv-foot h4 { color: #A79BCF; }
 .rv-wrap.rv-tabbar { padding-top: 26px; padding-bottom: 30px; }
 .rv-list-row b { white-space: nowrap; }
 @media (max-width: 640px) { .rv-list-row { gap: 10px; padding: 11px 12px; } .rv-list-row span { font-size: 14px; white-space: nowrap; } }
+
+.rv-guide button .gt b { display: block; font-weight: 600; font-size: 15.5px; }
+.rv-guide button .gt small { display: block; margin-top: 2px; font-size: 13.5px; font-weight: 400; color: var(--ink-dim); }
+.rv-guide:hover { border-color: var(--p); }
+
+/* Logo "R" (icons/icon-192.png): pada tema gelap diberi alas putih agar bagian putihnya tetap terbaca. */
+body.rv-dark .rv-brand img { background: #fff; border-radius: 10px; padding: 3px; box-shadow: 0 0 0 1px rgba(167, 139, 250, 0.35); }
+.rv-brand img { object-fit: contain; }
+.rv-dphone img { width: 64px; height: 64px; background: #fff; border-radius: 16px; padding: 6px; object-fit: contain; }
