@@ -21,11 +21,24 @@
     "appId": "com.rivoir.desktop",
     "productName": "Rivoir",
     "copyright": "Copyright © Rivoir",
-    "directories": { "output": "dist", "buildResources": "build" },
-    "files": ["src/**/*", "package.json"],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
     "artifactName": "Rivoir-${version}-${os}-${arch}.${ext}",
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "icon": "build/icon.png"
     },
     "nsis": {
@@ -37,15 +50,33 @@
       "shortcutName": "Rivoir"
     },
     "mac": {
-      "target": [{ "target": "dmg", "arch": ["x64", "arm64"] }],
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
       "icon": "build/icon.png",
       "category": "public.app-category.business"
     },
     "linux": {
-      "target": ["AppImage", "deb"],
+      "target": [
+        "AppImage",
+        "deb"
+      ],
       "icon": "build/icon.png",
       "category": "Office",
       "maintainer": "Rivoir <noreply@rivoirsett.com>"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "mugenhairco",
+      "repo": "mugen-hair-pwa"
     }
-  }
+  },
+  "homepage": "https://rivoirsett.com",
+  "desktopName": "rivoir-desktop.desktop"
 }
