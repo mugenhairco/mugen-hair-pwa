@@ -454,11 +454,18 @@ const PagePengaturan = (() => {
     // izin_setting_bonus_service, endpoint baru /bonus-service-libur) --
     // tab ini sekarang murni satu angka global.
     async function renderKomisi(opts = {}) {
-      const card = MugenUI.el("div", { class: "card" });
+      // RESTYLE (PERMINTAAN Owner, tampilan saja): kartu luar berisi header
+      // + kotak dalam (ilustrasi | formulir Persentase Komisi) + tombol
+      // Simpan. Endpoint/payload/validasi TIDAK berubah.
+      const card = MugenUI.el("div", { class: "card kp-luar" });
       body.appendChild(card);
-      card.appendChild(MugenUI.el("h2", {}, "Pengaturan Komisi"));
-      card.appendChild(MugenUI.el("div", { class: "subtitle" },
-        "Nilai ini langsung dipakai oleh rumus komisi/bonus yang sudah berjalan — tidak ada perubahan rumus, hanya nilainya jadi bisa diubah tanpa edit kode."));
+      card.appendChild(MugenUI.el("div", { class: "br-kepala" }, [
+        MugenUI.el("span", { class: "br-kepala-ikon", html: MugenIcons.layers }),
+        MugenUI.el("div", {}, [
+          MugenUI.el("h2", {}, "Pengaturan Komisi"),
+          MugenUI.el("div", { class: "subtitle" }, "Atur persentase komisi barber yang digunakan dalam perhitungan pendapatan."),
+        ]),
+      ]));
 
       let s;
       const cached = opts.bisaDariCache && !MugenState.halamanPerluRefresh("pengaturan")
@@ -477,19 +484,27 @@ const PagePengaturan = (() => {
       }
       }
 
-      const field = (label, key, satuan) => {
-        const input = MugenUI.el("input", { type: "number", min: "0", step: "any", placeholder: "—", value: MugenUI.nilaiTampilAngka(s[key]) });
-        card.appendChild(MugenUI.el("label", {}, `${label}${satuan ? ` (${satuan})` : ""}`));
-        card.appendChild(input);
-        return input;
-      };
-
-      const inPersen = field("Persentase Komisi", "persentase_komisi", "%");
-
-      const btnSimpan = MugenUI.el("button", { class: "btn-primary" }, "Simpan Pengaturan");
+      const inPersen = MugenUI.el("input", { type: "number", min: "0", step: "any", placeholder: "—", value: MugenUI.nilaiTampilAngka(s.persentase_komisi) });
       const formError = MugenUI.el("div", { class: "login-error" });
-      card.appendChild(formError);
-      card.appendChild(MugenUI.el("div", { style: "margin-top:12px;" }, btnSimpan));
+      card.appendChild(MugenUI.el("div", { class: "kp-dalam" }, [
+        MugenUI.el("div", { class: "kp-ilustrasi", html: MugenIcons.ilustrasiKomisi }),
+        MugenUI.el("span", { class: "tp-sekat" }),
+        MugenUI.el("div", { class: "kp-form" }, [
+          MugenUI.el("h3", {}, "Persentase Komisi"),
+          MugenUI.el("div", { class: "subtitle" }, "Persentase untuk barber dari setiap transaksi layanan."),
+          MugenUI.el("label", { class: "bm-label", style: "margin-top:14px;" }, "Persentase Komisi (%)"),
+          MugenUI.el("div", { class: "kp-input" }, [inPersen, MugenUI.el("span", { class: "kp-satuan" }, "%")]),
+          formError,
+          MugenUI.el("div", { class: "bs-info pa-info" }, [
+            MugenUI.el("span", { class: "bs-info-ikon", html: MugenIcons.infoCircle }),
+            MugenUI.el("span", {}, "Nilai komisi berlaku secara global untuk semua barber dan digunakan pada perhitungan komisi transaksi layanan."),
+          ]),
+        ]),
+      ]));
+
+      const btnSimpan = MugenUI.el("button", { type: "button", class: "btn-primary pr-btn-simpan br-btn-simpan" }, [
+        MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.simpan }), "Simpan Pengaturan"]);
+      card.appendChild(btnSimpan);
 
       btnSimpan.addEventListener("click", async () => {
         formError.textContent = "";

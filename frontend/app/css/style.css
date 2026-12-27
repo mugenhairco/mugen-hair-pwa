@@ -7114,3 +7114,19 @@ button.tp-btn-notif--garis { background: var(--bg-card, #fff); color: var(--pos-
   .tp-isi h3 { font-size: 19px; }
 }
 button.tp-btn-notif:not(.tp-btn-notif--garis) { background: linear-gradient(135deg, var(--pos-ungu-terang), var(--pos-ungu-gelap)); color: #fff; border: 0; }
+
+/* ===== Setting: tab Komisi (restyle) ===== */
+.kp-luar { padding: 18px 20px; display: flex; flex-direction: column; gap: 16px; }
+.kp-dalam { display: grid; grid-template-columns: minmax(180px, 0.9fr) auto minmax(0, 1.4fr); gap: 24px; align-items: center; padding: 18px 22px; border: 1px solid var(--border); border-radius: 16px; }
+.kp-ilustrasi { display: flex; justify-content: center; }
+.kp-ilustrasi svg { width: 100%; max-width: 260px; height: auto; }
+.kp-form h3 { margin: 0 0 2px; font-size: 22px; font-weight: 800; }
+.kp-form .bm-label { display: block; font-weight: 700; margin-bottom: 6px; }
+.kp-input { display: flex; align-items: stretch; gap: 8px; max-width: 420px; }
+.kp-input input { flex: 1; margin: 0; min-width: 0; min-height: 56px; font-size: 26px; font-weight: 800; }
+.kp-satuan { flex: none; width: 70px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--border); border-radius: 12px; background: var(--pos-ungu-muda); font-size: 24px; font-weight: 800; color: var(--pos-ungu-gelap); }
+@media (max-width: 760px) {
+  .kp-dalam { grid-template-columns: 1fr; gap: 14px; padding: 14px; }
+  .kp-dalam .tp-sekat { display: none; }
+  .kp-ilustrasi svg { max-width: 190px; }
+}
