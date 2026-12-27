@@ -6873,3 +6873,10 @@ button.uk-btn-garis {
 .uk-baris-sub { font-size: 13px; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .uk-baris-nilai { flex: none; font-weight: 800; font-size: 16px; white-space: nowrap; }
 @media (max-width: 480px) { .uk-baris-nilai { font-size: 14.5px; } .uk-baris-ikon { width: 36px; height: 36px; } }
+
+/* ===== Kas & Pengeluaran (menu gabungan Uang Kas + Pengeluaran) ===== */
+@media (min-width: 960px) { .uk-grid.uk-grid--tunggal { grid-template-columns: minmax(0, 1fr); } }
+.uk-filter--empat { margin-bottom: 12px; }
+.uk-filter--empat input[type="text"] { width: 100%; }
+.uk-terkunci { flex: none; font-size: 12px; font-weight: 700; color: var(--text-dim); padding: 0 6px; }
+.uk-riwayat > .uk-aksi { margin: 0 0 12px; }

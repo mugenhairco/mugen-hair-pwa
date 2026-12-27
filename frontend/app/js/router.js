@@ -568,7 +568,8 @@ const MugenRouter = (() => {
     // menampilkan link-nya.
     if (user.role !== "barber" && typeof MugenNav.cariIzinUntukHash === "function") {
       const target = MugenNav.cariIzinUntukHash(hash);
-      if (target && typeof MugenFeature !== "undefined" && !MugenFeature.hasIzin(target.izin)) {
+      if (target && typeof MugenFeature !== "undefined" && !MugenFeature.hasIzin(target.izin)
+          && !(target.izinAlt && MugenFeature.hasIzin(target.izinAlt))) {
         content.appendChild(MugenUI.el("h1", {}, target.label));
         content.appendChild(MugenFeature.upgradeBlock(target.label));
         _pulihkanScroll(hash, content);
@@ -661,16 +662,18 @@ const MugenRouter = (() => {
         return;
       }
       renderResult = _renderLazy(content, "PagePemasukan", "js/pages/pemasukan.js");
-    } else if (hash.startsWith("#/keuangan/uang-kas")) {
-      // Modul Keuangan (Fase 2, semula Transfer Kas/Bank -- dihapus &
-      // diganti Uang Kas): pola akses SAMA PERSIS Pemasukan di atas.
-      // Perlindungan sebenarnya tetap di backend (require_owner_or_staff
-      // di setiap endpoint /api/uang-kas/*).
+    } else if (hash.startsWith("#/keuangan/kas-pengeluaran")) {
+      // Menu gabungan Uang Kas + Pengeluaran (lihat pages/kas_pengeluaran.js).
+      // Perlindungan sebenarnya tetap di backend (require_menu_read per endpoint).
       if (user.role !== "admin" && user.role !== "staff") {
         location.hash = "#/dashboard";
         return;
       }
-      renderResult = _renderLazy(content, "PageUangKas", "js/pages/uang_kas.js");
+      renderResult = _renderLazy(content, "PageKasPengeluaran", "js/pages/kas_pengeluaran.js");
+    } else if (hash.startsWith("#/keuangan/uang-kas")) {
+      // Menu lama digabung jadi "Kas & Pengeluaran" -- alihkan bookmark/link lama.
+      location.hash = "#/keuangan/kas-pengeluaran";
+      return;
     } else if (hash.startsWith("#/keuangan/riwayat-transaksi")) {
       // Implementasi Payment Gateway & Riwayat Transaksi Multi-Tenant:
       // riwayat transaksi Payment Gateway booking TOKO INI SENDIRI (lihat
@@ -696,15 +699,9 @@ const MugenRouter = (() => {
       }
       renderResult = _renderLazy(content, "PageSettlementFaspay", "js/pages/settlement_faspay.js");
     } else if (hash.startsWith("#/pengeluaran")) {
-      // Tahap 9 + REVISI Hak Akses Admin (kedua): Owner dan 'staff' (Admin)
-      // sekarang akses PENUH sama persis (tanpa sistem izin), Barber tidak.
-      // Perlindungan sebenarnya tetap di backend (require_owner_or_staff di
-      // setiap endpoint /api/pengeluaran/*).
-      if (user.role !== "admin" && user.role !== "staff") {
-        location.hash = "#/dashboard";
-        return;
-      }
-      renderResult = _renderLazy(content, "PagePengeluaran", "js/pages/pengeluaran.js");
+      // Menu lama digabung jadi "Kas & Pengeluaran" -- alihkan bookmark/link lama.
+      location.hash = "#/keuangan/kas-pengeluaran";
+      return;
     } else if (hash.startsWith("#/whatsapp")) {
       // REVISI (feedback Owner): dulu tab di dalam Setting, dipindah jadi
       // menu utama sendiri (lihat pages/whatsapp.js) -- KHUSUS Owner, pola

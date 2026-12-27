@@ -2292,7 +2292,7 @@
 // live_chat*.py/baileys-service/index.js -- field/endpoint BARU murni
 // tambahan (opsional, default None/null), TIDAK mengubah mekanisme pesan
 // biasa/notifikasi/unread badge/webhook/polling yang sudah ada.
-const ASSET_VERSION = "553";
+const ASSET_VERSION = "554";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
@@ -2358,9 +2358,8 @@ const _APP_SHELL_BER_VERSI = [
   "/app/js/pages/dashboard_kru.js",
   "/app/js/pages/input_data.js",
   "/app/js/pages/rekap.js",
-  "/app/js/pages/pengeluaran.js",
   "/app/js/pages/pemasukan.js",
-  "/app/js/pages/uang_kas.js",
+  "/app/js/pages/kas_pengeluaran.js",
   "/app/js/pages/slip_gaji.js",
   "/app/js/pages/kasbon.js",
   "/app/js/pages/komisi.js",
