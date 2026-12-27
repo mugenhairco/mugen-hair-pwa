@@ -73,9 +73,24 @@ def _filter_dashboard_untuk_staff(hasil: dict, user: dict) -> dict:
         hasil["penjualan_produk"] = None
     if not izin.get("izin_dashboard_laba_kotor"):
         hasil["laba_kotor"] = None
-    if not izin.get("izin_dashboard_jumlah_service"):
+    # REVISI (PERMINTAAN Owner: tampilan Dashboard Admin disamakan dengan
+    # Dashboard Owner): panel "Jumlah Service" + kartu "Service Terpopuler"
+    # sekarang tampil untuk Admin SELAMA izin_dashboard_jumlah_service
+    # aktif (bendera `jumlah_service_diizinkan` memberi tahu frontend
+    # kapan harus menyembunyikannya), dan Grafik Pendapatan SELAMA
+    # izin_dashboard_nilai_service aktif (`grafik_diizinkan`).
+    jumlah_service_ok = bool(izin.get("izin_dashboard_jumlah_service"))
+    hasil["jumlah_service_diizinkan"] = jumlah_service_ok
+    hasil["grafik_diizinkan"] = bool(izin.get("izin_dashboard_nilai_service"))
+    if not jumlah_service_ok:
         hasil["rincian_service_semua_barber"] = []
-    hasil["per_barber"] = []  # rincian per-barber: di luar cakupan Dashboard Admin
+    # per_barber untuk Admin HANYA berisi id+nama barber & rincian service
+    # (dropdown filter Jumlah Service/Service Terpopuler) -- komisi/tips/uang
+    # harian/bonus per orang TIDAK PERNAH ikut dikirim.
+    hasil["per_barber"] = [
+        {"barber": {"id": r["barber"]["id"], "nama": r["barber"]["nama"]}, "rincian_service": r["rincian_service"]}
+        for r in hasil.get("per_barber", [])
+    ] if jumlah_service_ok else []
     return hasil
 
 
@@ -198,14 +213,21 @@ def dashboard_owner_periode(tanggal_mulai: str, tanggal_selesai: str, user: dict
 
 
 @router.get("/owner/pendapatan-harian")
-def dashboard_owner_pendapatan_harian(hari: int = 7, user: dict = Depends(require_admin)):
+def dashboard_owner_pendapatan_harian(hari: int = 7, user: dict = Depends(require_menu_read("dashboard"))):
     """PERMINTAAN Owner (Grafik Pendapatan Harian, area chart di Dashboard):
     total "Nilai Service" per tanggal untuk `hari` hari terakhir (termasuk
     hari ini) -- KHUSUS Owner, sama seperti "SERVICE BULAN INI"/Grafik
     Pendapatan lain di bagian ini (TIDAK PERNAH jadi bagian Dashboard
     Admin/staff, lihat _filter_dashboard_untuk_staff() -- tidak perlu
     izin_dashboard_* apa pun, cukup require_admin langsung).
+    REVISI (PERMINTAAN Owner, Dashboard Admin disamakan dengan Owner): kini
+    juga boleh dibuka 'staff' (Admin) yang diberi izin_dashboard_nilai_service
+    oleh Owner -- tanpa izin itu tetap 403.
     `hari` dibatasi 1-90 supaya tidak ada yang iseng minta rentang raksasa."""
+    if user["role"] == "staff":
+        izin = permissions.get_all(tenant_id=user["tenant_id"], role_id=user.get("custom_role_id"))
+        if not izin.get("izin_dashboard_nilai_service"):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Anda tidak memiliki izin untuk grafik pendapatan.")
     hari = max(1, min(hari, 90))
     hari_ini = datetime.now(_WIB).date()
     tanggal_mulai = (hari_ini - timedelta(days=hari - 1)).isoformat()
