@@ -1,0 +1,51 @@
+{
+  "name": "rivoir-desktop",
+  "version": "1.0.0",
+  "description": "Aplikasi desktop Rivoir (Windows, macOS, Linux) -- pembungkus Electron yang memuat https://rivoirsett.com/app/ langsung, TIDAK membundel salinan frontend/ (lihat README.md di folder ini)",
+  "private": true,
+  "main": "src/main.js",
+  "author": "Rivoir",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --publish never",
+    "dist:win": "electron-builder --win --publish never",
+    "dist:mac": "electron-builder --mac --publish never",
+    "dist:linux": "electron-builder --linux --publish never"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.rivoir.desktop",
+    "productName": "Rivoir",
+    "copyright": "Copyright © Rivoir",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["src/**/*", "package.json"],
+    "artifactName": "Rivoir-${version}-${os}-${arch}.${ext}",
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Rivoir"
+    },
+    "mac": {
+      "target": [{ "target": "dmg", "arch": ["x64", "arm64"] }],
+      "icon": "build/icon.png",
+      "category": "public.app-category.business"
+    },
+    "linux": {
+      "target": ["AppImage", "deb"],
+      "icon": "build/icon.png",
+      "category": "Office",
+      "maintainer": "Rivoir <noreply@rivoirsett.com>"
+    }
+  }
+}

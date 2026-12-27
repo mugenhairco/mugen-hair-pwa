@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Rivoir</title>
+<style>
+  :root { color-scheme: light; }
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #F5F7FA; color: #0F172A; font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  .kartu { text-align: center; max-width: 420px; padding: 40px 32px; background: #fff; border-radius: 20px; box-shadow: 0 12px 40px rgba(15, 23, 42, .10); }
+  img { width: 84px; height: 84px; }
+  h1 { font-size: 22px; margin: 16px 0 8px; }
+  p { color: #475569; line-height: 1.55; margin: 0 0 22px; }
+  button { font: inherit; font-weight: 700; padding: 12px 28px; border-radius: 12px; border: 0; background: #6D28D9; color: #fff; cursor: pointer; }
+  button:hover { background: #5B21B6; }
+  small { display: block; margin-top: 18px; color: #94A3B8; }
+</style>
+</head>
+<body>
+  <div class="kartu">
+    <img src="icon.png" alt="Rivoir" />
+    <h1>Tidak dapat terhubung</h1>
+    <p>Rivoir memerlukan koneksi internet. Periksa jaringan Anda, lalu coba lagi.</p>
+    <button id="coba" type="button">Coba Lagi</button>
+    <small id="info"></small>
+  </div>
+  <script>
+    document.getElementById("coba").addEventListener("click", () => window.rivoirDesktop && window.rivoirDesktop.coba());
+    const q = new URLSearchParams(location.search).get("e");
+    if (q) document.getElementById("info").textContent = "Kode: " + q;
+  </script>
+</body>
+</html>

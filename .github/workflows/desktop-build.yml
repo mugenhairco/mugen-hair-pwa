@@ -1,0 +1,77 @@
+name: Desktop App (Electron)
+
+# Membangun installer aplikasi desktop Rivoir (folder desktop-app/):
+#   - Windows  -> .exe (NSIS)
+#   - macOS    -> .dmg (Intel + Apple Silicon)
+#   - Linux    -> .AppImage dan .deb
+#
+# Cara pakai:
+#   1) Manual: tab Actions > "Desktop App (Electron)" > Run workflow
+#      -> installer tersedia sebagai "Artifacts" di halaman run (disimpan 14 hari).
+#   2) Rilis: buat tag, mis. `git tag desktop-v1.0.0 && git push origin desktop-v1.0.0`
+#      -> installer otomatis terlampir di GitHub Release dengan nama tag itu.
+#
+# Aplikasi hanya membungkus https://rivoirsett.com/app/ (tidak membundel
+# frontend), jadi installer TIDAK perlu dibuat ulang tiap deploy -- hanya saat
+# folder desktop-app/ berubah (ikon, nama, konfigurasi jendela, dst).
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["desktop-v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: desktop-app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: desktop-app/package-lock.json
+
+      - run: npm ci
+
+      # Installer belum ditandatangani (code signing) -- lihat desktop-app/README.md.
+      - name: Build installer
+        run: npx electron-builder --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rivoir-desktop-${{ matrix.os }}
+          path: |
+            desktop-app/dist/*.exe
+            desktop-app/dist/*.dmg
+            desktop-app/dist/*.AppImage
+            desktop-app/dist/*.deb
+          if-no-files-found: error
+          retention-days: 14
+
+  rilis:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/desktop-v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: installer
+          merge-multiple: true
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: "Rivoir Desktop ${{ github.ref_name }}"
+          files: installer/*
