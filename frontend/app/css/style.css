@@ -2679,7 +2679,7 @@ button.toast-tutup svg { width: 20px; height: 20px; }
    yang terjadi di sisi JS (mis. race condition saat SPA berpindah rute
    tanpa reload penuh). */
 :root[data-theme="dark"] .book-public {
-  --bg: #F5F7FA;
+  --bg: #FFFFFF;
   --bg-card: #FFFFFF;
   --bg-input: #F8FAFC;
   --border: #E2E8F0;
@@ -2724,6 +2724,7 @@ button.toast-tutup svg { width: 20px; height: 20px; }
      rule lain satu per satu. Web Booking SELALU dipaksa tema Terang
      (MugenTheme.forceLight(), lihat router.js) jadi cukup satu set nilai
      di sini, tidak perlu varian dark mode. */
+  --bg: #FFFFFF; /* latar putih bersih (PERMINTAAN Owner) -- ikut ke bar sticky dst yang memakai var(--bg) */
   --accent: #334155;
   --accent-hover: #1E293B;
   --accent-pressed: #0F172A;
@@ -2756,10 +2757,8 @@ button.toast-tutup svg { width: 20px; height: 20px; }
    (arsitektur mobile-first satu kolom SENGAJA dipertahankan, lihat catatan
    .book-landing di bawah -- ini murni dekorasi latar). */
 body.book-public-active {
-  background:
-    radial-gradient(60% 40% at 15% 0%, rgba(51,65,85,0.06), transparent 60%),
-    radial-gradient(50% 35% at 100% 10%, rgba(8,145,178,0.05), transparent 60%),
-    var(--bg);
+  /* PERMINTAAN Owner: latar web booking PUTIH BERSIH #FFFFFF (tanpa gradasi/rona). */
+  background: #FFFFFF;
   min-height: 100vh;
   min-height: 100dvh;
 }
@@ -3063,7 +3062,7 @@ body.book-public-active {
   transition: box-shadow var(--dur-base) var(--ease-standard), transform var(--dur-base) var(--ease-standard);
 }
 .book-barber-nama { font-weight: 700; }
-.book-barber-status { font-size: 12px; color: var(--text-dim); margin-top: 4px; }
+.book-barber-status { font-size: 13px; font-weight: 500; color: var(--text-dim); }
 
 /* PERMINTAAN Owner: jalan pintas 7 hari ke depan di atas kalender bulan
    penuh (lihat renderSelectDate() di book_public.js) -- baris horizontal
@@ -7584,3 +7583,6 @@ button.wa-btn-kecil:disabled { opacity: 0.45; cursor: not-allowed; }
   .wa-rem { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .wa-centang { margin-left: 0; }
 }
+
+/* Web booking: latar html juga putih (area overscroll/bounce tidak berwarna lain). */
+html:has(body.book-public-active) { background: #FFFFFF; }
