@@ -400,7 +400,8 @@ const MugenRouter = (() => {
       // puluhan KB) dimuat DINAMIS di sini -- Owner/Admin/Barber yang login
       // ke aplikasi internal TIDAK PERNAH butuh file ini sama sekali, jadi
       // sebelumnya selalu ikut terunduh sia-sia di awal untuk mereka juga.
-      appRoot.appendChild(MugenUI.el("div", { style: "display:flex;justify-content:center;padding:48px 0;" }, MugenUI.loadingRing(72).el));
+      // PERMINTAAN Owner: loading Web Booking = spinner hitam tanpa kartu.
+      appRoot.appendChild(MugenUI.el("div", { style: "display:flex;justify-content:center;align-items:center;min-height:60vh;" }, MugenUI.loadingRing(44, { hitam: true }).el));
       MugenPageLoader.ensure("PageBookPublic", "js/pages/book_public.js")
         .then(() => { appRoot.innerHTML = ""; PageBookPublic.render(appRoot); })
         .catch((err) => {

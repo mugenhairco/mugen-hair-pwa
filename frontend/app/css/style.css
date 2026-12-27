@@ -3738,6 +3738,8 @@ body.book-public-active {
   transition: opacity 160ms var(--ease-standard);
 }
 .mugen-loading-ring--selesai { opacity: 0; }
+/* Spinner HITAM (Web Booking publik): lingkaran tipis abu, busur hitam. */
+.mugen-loading-ring.mugen-loading-ring--hitam { border-color: rgba(0, 0, 0, 0.12); border-top-color: #000000; }
 @media (prefers-reduced-motion: reduce) {
   .mugen-loading-ring { animation-duration: 2.4s; }
 }

@@ -600,10 +600,18 @@ const PageBookPublic = (() => {
   }
 
   // ================= LANDING PAGE (website resmi) =================
+  // PERMINTAAN Owner: loading Web Booking = spinner HITAM polos, TANPA kartu
+  // (menggantikan skeleton kartu/ring ungu bawaan aplikasi internal).
+  function spinnerBooking(ukuran = 44, tinggi = 160) {
+    return MugenUI.el("div", {
+      class: "book-loading", style: `display:flex;align-items:center;justify-content:center;min-height:${tinggi}px;`,
+    }, MugenUI.loadingRing(ukuran, { hitam: true }).el);
+  }
+
   async function renderLanding(root) {
     const page = MugenUI.el("div", { class: "book-public book-landing" });
     root.appendChild(page);
-    page.appendChild(MugenUI.skeleton("card", { lines: 3 })); // skeleton selagi konten landing dimuat
+    page.appendChild(spinnerBooking(44, 240)); // spinner selagi konten landing dimuat
 
     let content, gallery, pengaturan, identitas;
     try {
@@ -1240,7 +1248,7 @@ const PageBookPublic = (() => {
     const body = MugenUI.el("div", { class: "book-body" });
     page.appendChild(MugenUI.el("div", { class: "book-body-viewport" }, body));
 
-    body.appendChild(MugenUI.el("div", { style: "display:flex;justify-content:center;padding:48px 0;" }, MugenUI.loadingRing(72).el));
+    body.appendChild(spinnerBooking(44, 200));
     let hasil;
     try {
       hasil = await MugenApi.get(`/api/public/booking/status/${encodeURIComponent(token)}`);
@@ -1285,7 +1293,7 @@ const PageBookPublic = (() => {
     let body = MugenUI.el("div", { class: "book-body" });
     bodyViewport.appendChild(body);
     page.appendChild(bodyViewport);
-    body.appendChild(MugenUI.skeleton("card", { lines: 3 })); // skeleton selagi barbers/services/pengaturan dimuat
+    body.appendChild(spinnerBooking(44, 240)); // spinner selagi barbers/services/pengaturan dimuat
 
     // PERMINTAAN Owner: backend (Render free-tier) bisa "tidur" di luar jam
     // operasional -- request pertama ke endpoint /pengaturan di bawah jadi
@@ -1706,7 +1714,7 @@ const PageBookPublic = (() => {
       body.appendChild(MugenUI.el("h2", {}, `Select Time — ${MugenUI.formatTanggal(state.tanggal)}`));
       const slotBox = MugenUI.el("div");
       body.appendChild(slotBox);
-      slotBox.appendChild(MugenUI.skeleton("line", { width: "80%" })); // skeleton selagi slot waktu dimuat
+      slotBox.appendChild(spinnerBooking(32, 90)); // spinner selagi slot waktu dimuat
 
       let data;
       try {

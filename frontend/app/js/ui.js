@@ -415,8 +415,9 @@ const MugenUI = (() => {
   // ditimpa data asli) MAUPUN dikontrol manual (Booking List/Rekap Daftar
   // Transaksi: spinner pindah ke samping lewat pindahkanLoadingKeSamping()
   // lalu selesaikan() melepasnya begitu data bertahap lengkap).
-  function loadingRing(ukuran = 72) {
-    const wrap = el("div", { class: "mugen-loading-ring", role: "status", "aria-label": "Memuat" });
+  function loadingRing(ukuran = 72, { hitam = false } = {}) {
+    // `hitam`: spinner HITAM (dipakai khusus Web Booking publik, tanpa kartu).
+    const wrap = el("div", { class: "mugen-loading-ring" + (hitam ? " mugen-loading-ring--hitam" : ""), role: "status", "aria-label": "Memuat" });
     function aturUkuran(u) {
       wrap.style.width = `${u}px`;
       wrap.style.height = `${u}px`;
