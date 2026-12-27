@@ -201,7 +201,11 @@ class _Pil(Flowable):
     def __init__(self, teks: str):
         super().__init__()
         self.teks = teks or "-"
-        idx = zlib.crc32(self.teks.strip().lower().encode("utf-8")) % len(_WARNA_PIL)
+        # Kategori umum dipetakan tetap (sesuai gambar contoh), selain itu
+        # dipilih konsisten dari nama.
+        tetap = {"operasional": 0, "bahan/chemical": 1, "gaji": 2, "listrik & air": 3, "sewa": 0}
+        kunci = self.teks.strip().lower()
+        idx = tetap.get(kunci, zlib.crc32(kunci.encode("utf-8")) % len(_WARNA_PIL))
         self.latar, self.huruf = (colors.HexColor(c) for c in _WARNA_PIL[idx])
         self.ukuran = 7.5
         self.tinggi = 14
@@ -536,12 +540,12 @@ def _gaya_tabel() -> TableStyle:
         ("FONTNAME", (0, 1), (-1, -1), _FM),
         ("TEXTCOLOR", (0, 1), (-1, -1), _TINTA),
         ("FONTSIZE", (0, 0), (-1, -1), 8),
-        ("ALIGN", (0, 0), (-1, 0), "CENTER"),
+        ("ALIGN", (0, 0), (-1, -1), "CENTER"),
         ("INNERGRID", (0, 0), (-1, -1), 0.5, _UNGU_GARIS_TIPIS),
         ("LINEBELOW", (0, 0), (-1, -2), 0.6, _UNGU_GARIS),
         ("BOX", (0, 0), (-1, -1), 0.9, _UNGU_GARIS),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+        ("TOPPADDING", (0, 0), (-1, -1), 7), ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
         ("LEFTPADDING", (0, 0), (-1, -1), 5), ("RIGHTPADDING", (0, 0), (-1, -1), 5),
     ])
 
