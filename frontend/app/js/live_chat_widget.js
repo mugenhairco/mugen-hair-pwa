@@ -905,7 +905,7 @@ const MugenLiveChatWidget = (() => {
   function _bangunDomSekali() {
     if (_dom) return;
 
-    const fab = MugenUI.el("button", { class: "rfc-fab", type: "button", "aria-label": "Buka Live Chat", html: MugenIcons.whatsapp });
+    const fab = MugenUI.el("button", { class: "rfc-fab", type: "button", "aria-label": "Buka Live Chat", html: MugenIcons.headset });
     _elemFabBadge = MugenUI.el("span", { class: "rfc-fab-badge", style: "display:none;" });
     fab.appendChild(_elemFabBadge);
     fab.addEventListener("click", _togglePanel);
