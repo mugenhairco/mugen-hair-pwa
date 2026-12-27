@@ -3023,16 +3023,16 @@ body.book-public-active {
    proporsional dengan teks nama tenant di sebelahnya (18px/700). */
 .book-wizard-logo { height: 36px; width: auto; max-width: 120px; object-fit: contain; }
 
-.book-barber-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
+.book-barber-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 22px 16px; padding: 4px 4px 12px; }
+/* PERMINTAAN Owner: pilihan barber TANPA kartu -- foto persegi panjang penuh
+   (rasio 4:3, sesuai 1448x1086 px) tanpa frame, dengan bayangan di belakang
+   foto supaya tampak mengambang; nama di bawahnya sebagai tulisan polos. */
 .book-barber-card {
-  background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--book-radius-md);
-  box-shadow: var(--book-shadow-soft); min-height: auto;
-  padding: 20px 12px; text-align: center; cursor: pointer; color: var(--text);
-  transition: transform var(--dur-base) var(--ease-standard), box-shadow var(--dur-base) var(--ease-standard),
-    border-color var(--dur-base) var(--ease-standard);
+  background: none; border: 0; border-radius: 0; box-shadow: none; min-height: auto;
+  padding: 0; text-align: center; cursor: pointer; color: var(--text);
+  align-self: start; display: block; /* foto selalu rata atas antar kartu di satu baris */
 }
-.book-barber-card:hover:not(.disabled) { border-color: var(--accent); transform: translateY(-4px); box-shadow: var(--book-shadow-float); }
-.book-barber-card:active:not(.disabled) { transform: translateY(-1px) scale(0.98); }
+.book-barber-card:active:not(.disabled) { transform: scale(0.98); }
 .book-barber-card.disabled { opacity: 0.45; cursor: not-allowed; }
 
 /* PR 1 Website Content: grid thumbnail Gallery (Booking > Website Content,
@@ -3048,16 +3048,18 @@ body.book-public-active {
 .website-gallery-item-aksi { display: flex; gap: 4px; margin-top: 6px; }
 .website-gallery-item-aksi button { min-height: 32px; padding: 4px 8px; font-size: 12px; flex: 1; }
 .book-barber-foto {
-  width: 92px; height: 92px; border-radius: 50%; object-fit: cover; margin: 0 auto 10px; display: block;
-  border: 3px solid var(--bg-card); box-shadow: 0 0 0 2px var(--border);
+  width: 100%; aspect-ratio: 4 / 3; height: auto; border-radius: 6px; object-fit: cover; margin: 0 0 12px; display: block;
+  border: 0; box-shadow: 0 10px 22px rgba(15, 23, 42, 0.24), 0 3px 6px rgba(15, 23, 42, 0.12);
   transition: box-shadow var(--dur-base) var(--ease-standard), transform var(--dur-base) var(--ease-standard);
 }
 .book-barber-card:hover:not(.disabled) .book-barber-foto,
-.book-barber-card:hover:not(.disabled) .book-barber-foto-kosong { box-shadow: 0 0 0 2px var(--accent); transform: scale(1.04); }
+.book-barber-card:hover:not(.disabled) .book-barber-foto-kosong {
+  transform: translateY(-4px); box-shadow: 0 16px 30px rgba(15, 23, 42, 0.30), 0 5px 10px rgba(15, 23, 42, 0.14);
+}
 .book-barber-foto-kosong {
-  width: 92px; height: 92px; border-radius: 50%; margin: 0 auto 10px; display: flex; align-items: center;
-  justify-content: center; background: var(--book-grad-primary); color: #fff; font-size: 30px; font-weight: 700;
-  border: 3px solid var(--bg-card); box-shadow: 0 0 0 2px var(--border);
+  width: 100%; aspect-ratio: 4 / 3; border-radius: 6px; margin: 0 0 12px; display: flex; align-items: center;
+  justify-content: center; background: var(--book-grad-primary); color: #fff; font-size: 34px; font-weight: 700;
+  border: 0; box-shadow: 0 10px 22px rgba(15, 23, 42, 0.24), 0 3px 6px rgba(15, 23, 42, 0.12);
   transition: box-shadow var(--dur-base) var(--ease-standard), transform var(--dur-base) var(--ease-standard);
 }
 .book-barber-nama { font-weight: 700; }

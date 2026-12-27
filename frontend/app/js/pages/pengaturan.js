@@ -1212,6 +1212,7 @@ const PagePengaturan = (() => {
         MugenUI.el("div", { class: "kw-foto" }, [
           MugenUI.el("div", { class: "kw-avatar" }, [avatarGambar, avatarIkon]),
           btnFoto, inputFoto,
+          MugenUI.el("div", { class: "kw-hint", style: "text-align:center;" }, "Disarankan 1448 × 1086 px (rasio 4:3) -- tampil penuh di halaman booking."),
         ]),
         MugenUI.el("div", { class: "kw-isian" }, [
           kolom(lbl("Nama Karyawan", true), inputNama),
