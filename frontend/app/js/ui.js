@@ -217,9 +217,8 @@ const MugenUI = (() => {
   // RESTYLE (PERMINTAAN Owner): kartu putih dengan ubin ikon berwarna, judul,
   // tombol tutup (X), dan BAR PROGRES waktu yang menyusut sampai toast hilang.
   // Bar berhenti saat kursor di atas toast (pesan tidak hilang saat dibaca).
-  // Durasi: sukses/info 3 dtk, gagal/perhatian 5 dtk (pesan error perlu
-  // dibaca lebih lama). Signature toast(message, type, opts) TIDAK berubah.
-  const _TOAST_DURASI = { success: 3000, info: 3000, error: 5000, warning: 5000 };
+  // Durasi: SEMUA jenis 2,3 dtk (PERMINTAAN Owner). Signature toast(message, type, opts) TIDAK berubah.
+  const _TOAST_DURASI = { success: 2300, info: 2300, error: 2300, warning: 2300 }; // PERMINTAAN Owner: semua jenis 2,3 detik
   function toast(message, type = "info", { force = false } = {}) {
     const varian = _TOAST_VARIAN[type] || _TOAST_VARIAN.info;
     const durasi = _TOAST_DURASI[type] || 3000;
@@ -251,7 +250,7 @@ const MugenUI = (() => {
         toastEl.remove();
         _tumpukToast = _tumpukToast.filter((t) => t !== toastEl);
         _aturPosisiTumpukanToast();
-      }, 230);
+      }, 300);
     }
     btnTutup.addEventListener("click", tutup);
     // Toast hilang saat bar progres habis (animationend) -- ikut berhenti

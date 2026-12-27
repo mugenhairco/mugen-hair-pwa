@@ -1769,7 +1769,7 @@ button:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; column-gap: 14px; row-gap: 12px;
   background: var(--bg-card); border: 1px solid var(--border);
   padding: 14px 16px 14px 14px; border-radius: 18px; box-shadow: var(--shadow-elevated);
-  animation: mugen-toast-in 300ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: mugen-toast-in 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
   /* TAHAP 13: batasi lebar supaya pesan panjang tidak meluber ke luar
      layar sempit (HP kecil, mis. iPhone SE 375px atau lebih kecil). */
   width: 440px;
@@ -1798,8 +1798,10 @@ button.toast-tutup svg { width: 20px; height: 20px; }
 .toast:hover .toast-progres-isi { animation-play-state: paused; }
 @keyframes mugen-toast-progres { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 @media (prefers-reduced-motion: reduce) { .toast-progres-isi { animation: none !important; } }
+/* PERMINTAAN Owner: toast TURUN dari atas layar (bukan muncul tiba-tiba) --
+   mulai dari di luar tepi atas layar, meluncur turun ke posisinya. */
 @keyframes mugen-toast-in {
-  from { opacity: 0; transform: translate(-50%, -16px); }
+  from { opacity: 1; transform: translate(-50%, calc(-100% - 60px)); }
   to { opacity: 1; transform: translate(-50%, 0); }
 }
 
@@ -3818,13 +3820,10 @@ button.btn-danger .btn-inline-spinner, button:not(.btn-primary):not(.btn-danger)
    instan) -- .toast-out ditambahkan sebelum dilepas. ---- */
 @keyframes mugen-toast-out {
   from { opacity: 1; transform: translate(-50%, 0); }
-  to { opacity: 0; transform: translate(-50%, -8px); }
+  to { opacity: 1; transform: translate(-50%, calc(-100% - 60px)); }
 }
-/* PERMINTAAN Owner: durasi masuk 300ms / keluar 200ms persis -- angka
-   literal (BUKAN var(--dur-fast), 120ms, dipakai puluhan transisi lain
-   di app ini) supaya tidak ikut berubah kalau token itu nanti disetel
-   ulang untuk kebutuhan lain. */
-.toast.toast-out { animation: mugen-toast-out 200ms var(--ease-standard) both; }
+/* Keluar: naik kembali ke atas layar (kebalikan masuknya), 280ms. */
+.toast.toast-out { animation: mugen-toast-out 280ms cubic-bezier(0.55, 0, 0.8, 0.4) both; }
 @media (prefers-reduced-motion: reduce) {
   .toast, .toast.toast-out { animation: none !important; }
 }
