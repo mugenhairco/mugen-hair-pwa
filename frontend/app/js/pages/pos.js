@@ -3198,6 +3198,54 @@ const PagePos = (() => {
       // tersimpan di _cacheTransaksiHariIni.data (lihat tampilkanData()) --
       // memutakhirkan hasil.ada_belum_diupload langsung di sini otomatis
       // ikut tersimpan di cache, modal berikutnya konsisten tanpa fetch ulang.
+      async function _ambilRingkasanUpload() {
+        try {
+          const segar = await MugenApi.get("/api/pos/transaksi-hari-ini");
+          if (segar && segar.belum_diupload) return segar.belum_diupload;
+        } catch (_) { /* pakai data modal di bawah */ }
+        return hasil.belum_diupload || null;
+      }
+
+      // Dialog "Konfirmasi Upload Rekap": Promise<bool> (true = lanjut upload).
+      function _konfirmasiUploadRekap(ringkasan) {
+        return new Promise((resolve) => {
+          let selesai = false;
+          const akhiri = (nilai) => { if (selesai) return; selesai = true; resolve(nilai); };
+          const baris = (ikon, label, nilai) => MugenUI.el("div", { class: "pu-baris" }, [
+            MugenUI.el("span", { class: "pu-baris-ikon", html: ikon }),
+            MugenUI.el("span", { class: "pu-baris-label" }, label),
+            MugenUI.el("span", { class: "pu-baris-nilai" }, String(nilai)),
+          ]);
+          const btnUpload = MugenUI.el("button", { type: "button", class: "btn-primary pr-btn-simpan pu-btn-upload" }, [
+            MugenUI.el("span", { class: "pu-btn-ikon", html: MugenIcons.cloudUpload }),
+            MugenUI.el("span", {}, "Upload ke Rekap"),
+          ]);
+          const btnBatal = MugenUI.el("button", { type: "button", class: "br-btn-garis pu-btn-batal" }, "Batal");
+          const ringkasanEl = ringkasan ? MugenUI.el("div", { class: "pu-ringkasan" }, [
+            baris(MugenIcons.pos, "Transaksi POS", ringkasan.transaksi_pos),
+            baris(MugenIcons.kalenderCek, "Booking Terverifikasi", ringkasan.booking_terverifikasi),
+            baris(MugenIcons.karyawan, "Barber Terkait", ringkasan.barber_terkait),
+            MugenUI.el("div", { class: "pu-garis" }),
+            MugenUI.el("div", { class: "pu-total" }, [
+              MugenUI.el("span", {}, "Total Transaksi"),
+              MugenUI.el("span", {}, MugenUI.formatRupiah(ringkasan.total_nominal)),
+            ]),
+          ]) : null;
+          const modal = MugenUI.infoModal({
+            body: MugenUI.el("div", { class: "pu-wrap" }, [
+              MugenUI.el("div", { class: "pu-ikon", html: MugenIcons.cloudUpload }),
+              MugenUI.el("h3", { class: "pu-judul" }, "Konfirmasi Upload Rekap"),
+              MugenUI.el("p", { class: "pu-deskripsi" }, "Seluruh transaksi hari ini yang memenuhi syarat akan diupload ke Rekap dan dibagikan ke akun barber terkait."),
+              ringkasanEl,
+              MugenUI.el("div", { class: "pu-aksi" }, [btnUpload, btnBatal]),
+            ]),
+            onClose: () => akhiri(false),
+          });
+          btnUpload.addEventListener("click", () => { akhiri(true); modal.close(); });
+          btnBatal.addEventListener("click", () => modal.close());
+        });
+      }
+
       function _tombolUploadRekap() {
         const belumDiupload = !!hasil.ada_belum_diupload;
         const btn = MugenUI.el("button", {
@@ -3209,10 +3257,12 @@ const PagePos = (() => {
         if (!belumDiupload) btn.disabled = true; // JANGAN pernah kirim disabled:false (lihat catatan atribut boolean el())
         if (belumDiupload) {
           btn.addEventListener("click", async () => {
-            if (!(await MugenUI.confirmModal({
-              message: "Upload transaksi ini ke rekap dan bagikan ke seluruh akun barber?",
-              confirmText: "Upload",
-            }))) return;
+            // Dialog konfirmasi baru (PERMINTAAN Owner): ringkasan apa yang
+            // AKAN diupload (jumlah Transaksi POS, Booking Terverifikasi,
+            // Barber Terkait, Total) -- angka diambil segar dari server
+            // (hanya baris yang belum diupload), fallback ke data modal.
+            const ringkasan = await _ambilRingkasanUpload();
+            if (!(await _konfirmasiUploadRekap(ringkasan))) return;
             try {
               const hasilUpload = await MugenUI.withButtonLoading(btn, () => MugenApi.post("/api/pos/transaksi-hari-ini/upload", {}));
               MugenUI.toast("Transaksi berhasil diupload ke Rekap.", "success", { force: true });
