@@ -1805,15 +1805,57 @@ const PageAbsensi = (() => {
     }
     loadDashboard();
 
+    // ---- Tab "Sisa Limit & Kuota" (RESTYLE, PERMINTAAN Owner, tampilan saja):
+    // header halaman + dua kartu berdampingan (Sisa Limit Bulan Ini | Sisa
+    // Kuota Izin, Cuti & Libur), baris per barber dengan pil berwarna --
+    // hijau normal, kuning mendekati batas (<= ambang peringatan), merah
+    // habis. Data/endpoint/rumus TIDAK berubah. ----
+    const lkPil = (teks, tingkat) => MugenUI.el("span", { class: `lk-pil lk-pil--${tingkat}` }, teks);
+    const lkNama = (nama) => MugenUI.el("div", { class: "lk-nama" }, [
+      MugenUI.el("span", { class: "lk-avatar", html: MugenIcons.user }), MugenUI.el("span", {}, nama),
+    ]);
+    function lkTabel(kepala, rows, buatSel, kosong) {
+      const wrap = MugenUI.el("div", { class: "lk-tabel" });
+      wrap.appendChild(MugenUI.el("div", { class: "lk-baris lk-baris--kepala" },
+        kepala.map((k) => MugenUI.el("div", { html: k }))));
+      if (!rows.length) {
+        wrap.appendChild(MugenUI.el("div", { class: "lk-kosong" }, kosong));
+        return wrap;
+      }
+      for (const r of rows) wrap.appendChild(MugenUI.el("div", { class: "lk-baris" }, buatSel(r)));
+      return wrap;
+    }
+    function lkKartu(ikon, judul, deskripsi) {
+      const badan = MugenUI.el("div");
+      const sub = MugenUI.el("div", { class: "lk-kartu-sub" }, deskripsi);
+      const kartu = MugenUI.el("div", { class: "card lk-kartu" }, [
+        MugenUI.el("div", { class: "lk-kartu-kepala" }, [
+          MugenUI.el("span", { class: "lk-ikon", html: ikon }),
+          MugenUI.el("div", {}, [MugenUI.el("h2", {}, judul), sub]),
+        ]),
+        badan,
+      ]);
+      return { kartu, badan, sub };
+    }
+    panels["limit-kuota"].appendChild(MugenUI.el("div", { class: "lk-halaman-kepala" }, [
+      MugenUI.el("span", { class: "lk-halaman-ikon", html: MugenIcons.kalenderCek }),
+      MugenUI.el("div", {}, [
+        MugenUI.el("h2", {}, "Sisa Limit & Kuota"),
+        MugenUI.el("div", { class: "subtitle" }, "Limit keterlambatan, pulang lebih awal, serta kuota izin, cuti dan libur karyawan."),
+      ]),
+    ]));
+    const lkGrid = MugenUI.el("div", { class: "lk-grid" });
+    panels["limit-kuota"].appendChild(lkGrid);
+
     // ---- Sisa Limit Keterlambatan & Pulang Lebih Awal (bulan berjalan) ----
-    const limitCard = MugenUI.el("div", { class: "card" });
-    panels["limit-kuota"].appendChild(limitCard);
-    limitCard.appendChild(MugenUI.el("h2", {}, "Sisa Limit Bulan Ini"));
-    const limitSubtitle = MugenUI.el("div", { class: "subtitle", style: "margin-bottom:10px;" },
-      "Keterlambatan & Pulang Lebih Awal masing-masing punya limit menit/bulan per barber (diatur Owner/Admin di kartu Pengaturan Absensi), otomatis reset tiap tanggal 1. Limit habis TIDAK menghalangi Check In/Out, hanya tercatat di Keterangan.");
-    limitCard.appendChild(limitSubtitle);
-    const limitBody = MugenUI.el("div");
-    limitCard.appendChild(limitBody);
+    const limit = lkKartu(MugenIcons.clock, "Sisa Limit Bulan Ini",
+      "Limit keterlambatan dan pulang lebih awal dihitung per barber, dalam menit per bulan, dan otomatis reset setiap tanggal 1.");
+    lkGrid.appendChild(limit.kartu);
+    const limitBody = limit.badan;
+    const pilLimit = (menit, ambang) => {
+      const tingkat = menit <= 0 ? "merah" : (menit <= (ambang ?? 40) ? "kuning" : "hijau");
+      return lkPil(`${menit} menit`, tingkat);
+    };
     async function loadLimit() {
       await MugenUI.refreshInto(limitBody, async () => {
         let rows;
@@ -1822,33 +1864,23 @@ const PageAbsensi = (() => {
         } catch (e) {
           return MugenUI.errorState(e.detail && e.detail.detail ? e.detail.detail : e.message);
         }
-        if (rows.length) {
-          limitSubtitle.textContent = `Limit Keterlambatan: ${rows[0].batas_menit_terlambat} menit/bulan. Limit Pulang Lebih Awal: ${rows[0].batas_menit_pulang_awal} menit/bulan per barber. Diatur Owner/Admin di kartu Pengaturan Absensi, otomatis reset tiap tanggal 1. Limit habis TIDAK menghalangi Check In/Out, hanya tercatat di Keterangan.`;
-        }
-        return MugenUI.buildTable([
-          { key: "nama_barber", label: "Barber" },
-          { key: "sisa_limit_terlambat", label: "Sisa Limit Terlambat", format: (v, r) => formatSisaLimit(v, r.ambang_peringatan_menit) },
-          { key: "sisa_limit_pulang_awal", label: "Sisa Limit Pulang Lebih Awal", format: (v, r) => formatSisaLimit(v, r.ambang_peringatan_menit) },
-        ], rows, { emptyText: "Belum ada barber aktif." });
+        return lkTabel(["Barber", "Sisa Limit<br>Keterlambatan", "Sisa Limit<br>Pulang Lebih Awal"], rows, (r) => [
+          lkNama(r.nama_barber),
+          MugenUI.el("div", { class: "lk-sel" }, pilLimit(r.sisa_limit_terlambat, r.ambang_peringatan_menit)),
+          MugenUI.el("div", { class: "lk-sel" }, pilLimit(r.sisa_limit_pulang_awal, r.ambang_peringatan_menit)),
+        ], "Belum ada barber aktif.");
       }, { skeleton: { kind: "table", cols: 3, rows: 3 } });
     }
     loadLimit();
 
     // ---- KOREKSI Owner: ringkasan Sisa Kuota Izin, Cuti & Libur semua
     // barber sekaligus -- pola SAMA seperti "Sisa Limit Bulan Ini" di
-    // atas. Baris distabilo merah (rowClass "row-danger") kalau bulan ini
-    // ADA tanggal yang Kuota Libur DAN kuota gabungan Izin&Cuti SAMA-SAMA
-    // sudah habis (field `kuota_habis`, lihat routers/izin_cuti.py::
-    // ambil_sisa_kuota_semua_barber()). ----
-    const kuotaCard = MugenUI.el("div", { class: "card" });
-    panels["limit-kuota"].appendChild(kuotaCard);
-    kuotaCard.appendChild(MugenUI.el("h2", {}, "Sisa Kuota Izin, Cuti & Libur"));
-    kuotaCard.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-bottom:10px;" },
-      "Izin & Cuti berbagi SATU saldo (periode diatur Owner di Pengaturan Izin & Cuti). Kuota Libur reset " +
-      "tiap bulan kalender, dipakai lebih dulu sebelum Tandai Libur berikutnya otomatis jadi Cuti. Baris " +
-      "merah = Kuota Libur dan Izin & Cuti bulan ini sama-sama sudah habis."));
-    const kuotaBody = MugenUI.el("div");
-    kuotaCard.appendChild(kuotaBody);
+    // atas. Pil merah per kolom kalau kuota kolom itu sudah habis (Izin &
+    // Cuti: sisa_gabungan <= 0; Libur: terpakai >= kuota). ----
+    const kuota = lkKartu(MugenIcons.calendar, "Sisa Kuota Izin, Cuti & Libur",
+      "Izin dan Cuti menggunakan satu saldo gabungan per periode. Kuota Libur akan direset setiap bulan.");
+    lkGrid.appendChild(kuota.kartu);
+    const kuotaBody = kuota.badan;
     async function loadRingkasanKuota() {
       await MugenUI.refreshInto(kuotaBody, async () => {
         let rows;
@@ -1858,12 +1890,17 @@ const PageAbsensi = (() => {
           return MugenUI.errorState(e.detail && e.detail.detail ? e.detail.detail : e.message);
         }
         // PERMINTAAN OWNER: tampilkan TERPAKAI/kuota (bukan sisa/kuota) --
-        // konsisten dengan kartu barber di atas.
-        return MugenUI.buildTable([
-          { key: "nama_barber", label: "Barber" },
-          { key: "sisa_gabungan", label: "Izin & Cuti", format: (v, r) => r.aktif ? `${r.kuota_gabungan - v} / ${r.kuota_gabungan} hari` : "-" },
-          { key: "libur", label: "Libur (bulan ini)", format: (v) => v && v.aktif ? `${v.terpakai} / ${v.kuota} hari` : "-" },
-        ], rows, { emptyText: "Belum ada barber aktif.", rowClass: (r) => r.kuota_habis ? "row-danger" : "" });
+        // konsisten dengan kartu barber.
+        return lkTabel(["Barber", "Izin & Cuti<br>(Terpakai / Kuota)", "Libur Bulan Ini<br>(Terpakai / Kuota)"], rows, (r) => {
+          const izinCuti = r.aktif
+            ? lkPil(`${r.kuota_gabungan - r.sisa_gabungan} / ${r.kuota_gabungan} hari`, r.sisa_gabungan <= 0 ? "merah" : "hijau")
+            : lkPil("-", "netral");
+          const lb = r.libur;
+          const libur = lb && lb.aktif
+            ? lkPil(`${lb.terpakai} / ${lb.kuota} hari`, lb.terpakai >= lb.kuota ? "merah" : "hijau")
+            : lkPil("-", "netral");
+          return [lkNama(r.nama_barber), MugenUI.el("div", { class: "lk-sel" }, izinCuti), MugenUI.el("div", { class: "lk-sel" }, libur)];
+        }, "Belum ada barber aktif.");
       }, { skeleton: { kind: "table", cols: 3, rows: 3 } });
     }
     loadRingkasanKuota();

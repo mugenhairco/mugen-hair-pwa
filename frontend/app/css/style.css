@@ -6880,3 +6880,41 @@ button.uk-btn-garis {
 .uk-filter--empat input[type="text"] { width: 100%; }
 .uk-terkunci { flex: none; font-size: 12px; font-weight: 700; color: var(--text-dim); padding: 0 6px; }
 .uk-riwayat > .uk-aksi { margin: 0 0 12px; }
+
+/* ===== Absensi: tab Sisa Limit & Kuota (restyle) ===== */
+.lk-halaman-kepala { display: flex; align-items: center; gap: 14px; margin: 4px 0 16px; }
+.lk-halaman-ikon, .lk-ikon { flex: none; display: inline-flex; align-items: center; justify-content: center; background: var(--pos-ungu-muda); color: var(--pos-ungu); }
+.lk-halaman-ikon { width: 56px; height: 56px; border-radius: 16px; }
+.lk-halaman-ikon svg { width: 30px; height: 30px; }
+.lk-halaman-kepala h2 { margin: 0; font-size: 26px; font-weight: 800; }
+.lk-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (min-width: 1000px) { .lk-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.lk-grid .card { margin: 0; }
+.lk-kartu { padding: 18px 20px; }
+.lk-kartu-kepala { display: flex; align-items: flex-start; gap: 14px; margin-bottom: 16px; }
+.lk-ikon { width: 48px; height: 48px; border-radius: 14px; }
+.lk-ikon svg { width: 26px; height: 26px; }
+.lk-kartu-kepala h2 { margin: 0 0 4px; font-size: 22px; font-weight: 800; }
+.lk-kartu-sub { font-size: 14px; color: var(--text-dim); line-height: 1.45; }
+.lk-tabel { border-radius: 12px; }
+.lk-baris { display: grid; grid-template-columns: minmax(110px, 1.1fr) minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.lk-baris:last-child { border-bottom: 0; }
+.lk-baris--kepala { background: var(--pos-ungu-muda); border: 0; border-radius: 12px; padding: 12px; font-weight: 800; font-size: 14px; text-align: center; line-height: 1.25; }
+.lk-baris--kepala > div:first-child { text-align: left; }
+.lk-nama { display: flex; align-items: center; gap: 10px; font-weight: 700; min-width: 0; }
+.lk-nama > span:last-child { overflow-wrap: anywhere; }
+.lk-avatar { flex: none; width: 38px; height: 38px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--pos-ungu-muda); color: var(--pos-ungu); }
+.lk-avatar svg { width: 20px; height: 20px; }
+.lk-sel { display: flex; justify-content: center; }
+.lk-pil { display: inline-block; min-width: 92px; text-align: center; padding: 6px 12px; border-radius: 999px; font-weight: 700; font-size: 13px; white-space: nowrap; }
+.lk-pil--hijau { background: rgba(22, 163, 74, 0.16); color: #15803D; }
+.lk-pil--kuning { background: rgba(245, 158, 11, 0.2); color: #A16207; }
+.lk-pil--merah { background: rgba(220, 38, 38, 0.14); color: #B91C1C; }
+.lk-pil--netral { background: var(--pos-ungu-muda); color: var(--text-dim); }
+.lk-kosong { padding: 16px; text-align: center; color: var(--text-dim); }
+@media (max-width: 560px) {
+  .lk-baris { grid-template-columns: minmax(70px, 1fr) auto auto; padding: 9px 8px; gap: 6px; }
+  .lk-baris--kepala { font-size: 11.5px; padding: 10px 8px; }
+  .lk-avatar { display: none; }
+  .lk-pil { min-width: 0; padding: 5px 9px; font-size: 12px; }
+}
