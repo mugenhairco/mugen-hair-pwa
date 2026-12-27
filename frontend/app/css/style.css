@@ -20,7 +20,8 @@
   --bg-input: #F8FAFC;
   --border: #E2E8F0;
   --text: #0F172A;
-  --text-dim: #64748B;
+  /* Dipekatkan (PERMINTAAN Owner, teks kurang pekat): #64748B -> #475569 (kontras ~7,6:1). */
+  --text-dim: #475569;
   /* PERMINTAAN Owner ("kembalikan warna tombol seperti semula, contoh
      tombol di web booking"): Primary dikembalikan ke slate netral ASLI
      (sebelum revisi slate -> indigo -> hijau sesi-sesi sebelumnya) --
@@ -40,7 +41,8 @@
      (slate) supaya warna angka tetap seperti semula, lepas dari perubahan
      --accent di atas maupun warna custom tenant (brand.js TIDAK menyentuh
      token ini sama sekali). */
-  --text-number: #334155;
+  /* Dipekatkan: #334155 -> #0F172A, sama dengan --text. */
+  --text-number: #0F172A;
   /* Secondary -- token TERPISAH dari --accent (Primary), dipakai elemen
      yang perlu dibedakan dari aksi utama (link hover, badge sekunder). */
   --accent-secondary: #0891B2; /* Secondary (warna ASLI, lihat catatan --accent di atas) */
@@ -208,7 +210,7 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  -webkit-font-smoothing: antialiased;
+  /* font-smoothing antialiased DIHAPUS (PERMINTAAN Owner): membuat huruf tampak tipis/pudar di iPhone & Mac. */
   padding-top: var(--safe-top, env(safe-area-inset-top));
   padding-bottom: env(safe-area-inset-bottom);
 }
@@ -1010,7 +1012,7 @@ a:hover { color: var(--accent-secondary); }
   animation: mugen-fade-slide-in 220ms ease-out both;
 }
 
-.card h2 { margin-top: 0; font-size: 14px; color: var(--text-dim); font-weight: 600; letter-spacing: 0.01em; }
+.card h2 { margin-top: 0; font-size: 14px; color: var(--text); font-weight: 700; letter-spacing: 0.01em; }
 .card .big-number { font-size: 28px; font-weight: 700; color: var(--text-number); letter-spacing: -0.01em; }
 
 /* KOREKSI Owner (Kuota Libur/Cuti&Izin habis): kartu/baris tabel berubah
@@ -2668,7 +2670,7 @@ button:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
   --bg-input: #F8FAFC;
   --border: #E2E8F0;
   --text: #0F172A;
-  --text-dim: #64748B;
+  --text-dim: #475569;
   --accent: #334155;
   --accent-hover: #1E293B;
   --accent-pressed: #0F172A;
@@ -6563,3 +6565,232 @@ button.rfc-k-menu svg { width: 18px; height: 18px; }
 .rfc-panel .rfc-send-btn { width: 44px; height: 44px; background: var(--pos-ungu); border-color: var(--pos-ungu); color: #fff; }
 .rfc-panel .rfc-send-btn:hover:not(:disabled) { background: var(--pos-ungu-gelap); border-color: var(--pos-ungu-gelap); }
 :root[data-theme="dark"] .rfc-panel .rfc-send-btn { color: #1e1b4b; }
+
+/* ============================================================
+   Dashboard Owner -- restyle (PERMINTAAN Owner, tampilan saja; gradasi &
+   siluet mengikuti desain). Semua selector berprefix .dof-/.gp- dan
+   dibatasi ke halaman ini.
+   ============================================================ */
+.dof-judul .subtitle { margin: 0 0 0 2px; }
+.dof-grid { display: grid; grid-template-columns: 1fr; gap: 14px; margin-top: 6px; }
+.dof-grid > * { min-width: 0; }
+@media (min-width: 900px) {
+  .dof-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "hero ringkasan" "js ringkasan" "grafik populer";
+  }
+  .dof-area-hero { grid-area: hero; }
+  .dof-area-js { grid-area: js; }
+  .dof-area-ringkasan { grid-area: ringkasan; }
+  .dof-area-grafik { grid-area: grafik; }
+  .dof-area-populer { grid-area: populer; }
+}
+.dof-grid .card { margin: 0; }
+
+/* Nilai Service: kartu putih dengan siluet gelombang lilac di kanan bawah */
+.dof-hero.dof-hero-kartu {
+  position: relative; overflow: hidden; margin: 0; padding: 20px 22px 26px; border-radius: var(--radius-card);
+  background:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 160' preserveAspectRatio='none'><defs><linearGradient id='g' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='%23C4B5FD' stop-opacity='0.75'/><stop offset='1' stop-color='%23EDE4FF' stop-opacity='0.15'/></linearGradient></defs><path d='M0 160 C70 158 120 128 180 100 C250 70 300 78 335 44 C355 24 380 8 400 0 L400 160 Z' fill='url(%23g)'/></svg>") right bottom / 78% 85% no-repeat,
+    var(--bg-card);
+  border: 1px solid var(--border); box-shadow: var(--shadow-card);
+}
+:root[data-theme="dark"] .dof-hero.dof-hero-kartu { background: var(--bg-card); }
+.dof-hero-kartu .dof-hero-label { font-size: 20px; font-weight: 800; color: var(--text-dim); }
+.dof-hero-kartu .dof-hero-head { margin-bottom: 8px; }
+.dof-hero-kartu .dof-hero-value { font-size: clamp(32px, 6vw, 56px); font-weight: 800; color: var(--text); position: relative; }
+.dof-hero-aksen { display: block; width: 78px; height: 7px; border-radius: 999px; margin-top: 12px; background: linear-gradient(90deg, #8B5CF6, #C4B5FD); position: relative; }
+
+/* Jumlah Service: panel ungu bergradasi */
+.dof-js-panel {
+  position: relative; overflow: hidden; display: flex; align-items: center; gap: 18px; padding: 18px 22px; border-radius: var(--radius-card);
+  color: #fff; box-shadow: 0 10px 26px rgba(91, 33, 182, 0.28);
+  background:
+    radial-gradient(circle at 88% 12%, rgba(255, 255, 255, 0.18), transparent 45%),
+    linear-gradient(135deg, #4C1D95 0%, #6D28D9 55%, #7C3AED 100%);
+}
+.dof-js-kiri { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.dof-js-judul { display: flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 800; }
+.dof-js-ikon { display: inline-flex; width: 28px; height: 28px; }
+.dof-js-ikon svg { width: 28px; height: 28px; }
+.dof-js-select { max-width: 260px; }
+.dof-js-select .select-icon-wrap select {
+  background: #fff; color: #1f1537; border: 0; border-radius: 999px; min-height: 40px; font-weight: 700; padding-left: 34px; box-shadow: none;
+}
+.dof-js-select .select-icon { color: #5B21B6; }
+.dof-js-sekat { align-self: stretch; width: 1px; background: rgba(255, 255, 255, 0.35); }
+.dof-js-kanan { flex: none; text-align: center; min-width: 110px; }
+.dof-js-angka { font-size: clamp(44px, 8vw, 68px); font-weight: 800; line-height: 1; }
+.dof-js-satuan { font-size: 18px; margin-top: 4px; opacity: 0.95; }
+@media (max-width: 480px) {
+  .dof-js-panel { padding: 16px; gap: 12px; }
+  .dof-js-judul { font-size: 18px; }
+  .dof-js-kanan { min-width: 80px; }
+}
+
+/* Ringkasan Keuangan */
+.dof-ringkasan { padding: 16px 18px 18px; }
+.dof-kartu-judul { margin: 0 0 8px; font-size: 20px; font-weight: 800; color: var(--text); }
+.dof-ringkasan .dof-list { margin-bottom: 0; }
+.dof-ringkasan .dof-list-row { padding: 10px 6px; gap: 14px; }
+.dof-ringkasan .card-collapse-icon { background: transparent; color: var(--pos-ungu); width: 24px; height: 24px; }
+.dof-ringkasan .card-collapse-icon svg { width: 22px; height: 22px; }
+.dof-ringkasan .dof-list-label { color: var(--text); font-weight: 500; font-size: 15px; }
+.dof-ringkasan .dof-list-value { font-weight: 700; color: var(--text); }
+.dof-list-value--negatif { color: #b91c1c !important; background: rgba(220, 38, 38, 0.08); padding: 3px 10px; border-radius: 8px; }
+.dof-list-row--sorot { margin-top: 10px; border-bottom: 0 !important; border-radius: 12px; padding: 14px 16px !important; background: linear-gradient(90deg, #EDE4FF, #E4D7FF); }
+.dof-ringkasan .dof-list-row--sorot .dof-list-label { font-weight: 800; font-size: 17px; }
+.dof-ringkasan .dof-list-row--sorot .dof-list-value { color: var(--pos-ungu); font-size: 18px; font-weight: 800; }
+:root[data-theme="dark"] .dof-list-row--sorot { background: rgba(124, 58, 237, 0.25); }
+
+/* Pendapatan Harian */
+.dof-grafik { padding: 16px 18px; }
+.dof-grafik .grafik-pendapatan { margin: 0; animation: none; }
+.dof-grafik .gp-head { align-items: flex-start; }
+.dof-grafik .gp-head-kiri { min-width: 0; }
+.dof-grafik .gp-total-row { margin: 4px 0 8px; display: flex; align-items: baseline; gap: 6px; }
+.gp-total-prefix { font-size: 17px; font-weight: 600; color: var(--text); }
+.dof-grafik .gp-total-value { font-size: 22px; font-weight: 800; color: var(--pos-ungu); }
+.dof-grafik .gp-total-label { display: none; }
+.dof-grafik .gp-filter { background: var(--bg-card); border: 1.5px solid var(--border); border-radius: 12px; padding: 3px; }
+.dof-grafik .gp-filter-btn.active { background: var(--pos-ungu); box-shadow: none; color: #fff; }
+:root[data-theme="dark"] .dof-grafik .gp-filter-btn.active { color: #1e1b4b; }
+.dof-grafik .gp-y-label { font-size: 11px; opacity: 0.8; }
+.dof-grafik .gp-axis-label { font-size: 11px; }
+
+/* Service Terpopuler */
+.dof-populer { padding: 16px 18px; }
+.dof-populer .dof-card-head { margin-bottom: 12px; }
+.dof-populer-select { width: 190px; max-width: 100%; }
+.dof-populer-select .select-icon-wrap select { background: var(--bg-card); border: 1.5px solid var(--border); border-radius: 12px; min-height: 40px; font-weight: 700; }
+.dof-pop-list { display: flex; flex-direction: column; gap: 14px; }
+.dof-pop-row { display: grid; grid-template-columns: 30px minmax(70px, 1.1fr) minmax(0, 1.6fr) auto; align-items: center; gap: 12px; }
+.dof-pop-no { width: 30px; height: 30px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; background: var(--pos-ungu-muda); color: var(--pos-ungu); font-weight: 800; }
+.dof-pop-nama { font-weight: 800; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dof-pop-track { height: 9px; border-radius: 999px; background: #E6E0F5; overflow: hidden; }
+:root[data-theme="dark"] .dof-pop-track { background: rgba(255, 255, 255, 0.12); }
+.dof-pop-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #6D28D9, #8B5CF6); transition: width var(--dur-base) var(--ease-standard); }
+.dof-pop-jumlah { font-weight: 700; font-size: 14px; color: var(--text); text-align: right; white-space: nowrap; }
+@media (max-width: 480px) {
+  .dof-pop-row { grid-template-columns: 28px minmax(0, 1fr) auto; }
+  .dof-pop-track { grid-column: 2 / 4; grid-row: 2; }
+}
+
+.dof-ringkasan h2.dof-kartu-judul { margin: 0 0 8px; font-size: 22px; font-weight: 800; color: var(--text); }
+.dof-grafik .gp-y-label { font-size: 13px; opacity: 0.8; }
+.dof-grafik .gp-axis-label { font-size: 13px; }
+
+/* ============================================================
+   SIDEBAR -- restyle ungu (PERMINTAAN Owner, tampilan saja).
+   Menimpa warna navy lama; struktur/mekanisme (overlay brand & user-box,
+   collapse, mobile drawer) TIDAK berubah.
+   ============================================================ */
+.sidebar { background: linear-gradient(180deg, #4C1D95 0%, #43178C 55%, #3B1280 100%); border-right: 0; }
+.sidebar .brand {
+  background: #4C1D95; border-bottom: 0; padding: 18px 16px 12px; justify-content: flex-start; gap: 10px; letter-spacing: 0;
+}
+.sidebar .brand-logo {
+  width: 44px; height: 44px; max-width: 44px; max-height: 44px; object-fit: contain; flex: none;
+  background: #fff; border-radius: 12px; padding: 5px; box-sizing: border-box;
+}
+.brand-teks { flex: 1; min-width: 0; line-height: 1.15; }
+.brand-judul { font-size: 22px; font-weight: 800; color: #fff; letter-spacing: -0.01em; }
+.brand-sub { font-size: 12px; font-weight: 500; color: #DDD0FF; margin-top: 1px; }
+.sidebar-collapse-btn {
+  flex: none; width: 30px; height: 30px; margin: 0; padding: 0; border-radius: 50%; align-self: center;
+  background: rgba(255, 255, 255, 0.2); color: #fff; box-shadow: none;
+}
+.sidebar-collapse-btn:hover { background: rgba(255, 255, 255, 0.32); color: #fff; }
+.sidebar-collapse-btn svg { width: 18px; height: 18px; }
+.sidebar.collapsed .brand { flex-direction: column; padding: 14px 0 10px; gap: 8px; }
+.sidebar.collapsed .brand-teks { display: none; }
+
+/* Judul bagian */
+.nav-bagian { margin: 14px 18px 4px; font-size: 12px; font-weight: 800; letter-spacing: 0.06em; color: #E4DBFF; }
+.nav-bagian--sekat { margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(255, 255, 255, 0.16); }
+.sidebar.collapsed .nav-bagian { font-size: 0; margin: 6px 14px; padding: 0; border-top: 1px solid rgba(255, 255, 255, 0.16); height: 0; }
+.sidebar.collapsed .nav-bagian:first-child { border-top: 0; margin: 0; }
+
+/* Item menu */
+.sidebar nav a, .nav-group-toggle, .nav-group-chevron { color: #EDE7FF; }
+.sidebar nav a, .nav-group-toggle { font-size: 15px; font-weight: 500; padding: 10px 14px; gap: 12px; border-radius: 12px; margin-top: 1px; margin-bottom: 1px; }
+.sidebar nav a:hover, .nav-group-toggle:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
+.sidebar nav a.active {
+  background: linear-gradient(90deg, #8B5CF6 0%, #7C3AED 100%); color: #fff; font-weight: 700; box-shadow: 0 4px 14px rgba(124, 58, 237, 0.45);
+}
+.sidebar .nav-icon { width: 24px; height: 24px; background: none; }
+.sidebar .nav-icon svg { width: 22px; height: 22px; }
+.sidebar .nav-badge { background: #8B5CF6; color: #fff; min-width: 24px; height: 24px; font-size: 13px; font-weight: 800; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.25); }
+.sidebar nav a.active .nav-badge { background: #fff; color: #6D28D9; box-shadow: none; }
+.nav-group.open > .nav-group-toggle { background: linear-gradient(90deg, #7C3AED 0%, #6D28D9 100%); color: #fff; font-weight: 700; }
+.nav-group-chevron { display: inline-flex; width: 20px; height: 20px; align-items: center; justify-content: center; }
+.nav-group-chevron svg { width: 20px; height: 20px; }
+.nav-group.open .nav-group-chevron { transform: rotate(180deg); color: #fff; }
+.nav-group.open .nav-submenu { max-height: 360px; }
+/* Submenu: titik bullet, item aktif berpil ungu */
+.sidebar nav .nav-submenu a { margin-left: 18px; padding: 8px 14px; font-size: 14px; opacity: 0.92; gap: 12px; }
+.sidebar nav .nav-submenu a::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: 0.9; }
+.sidebar nav .nav-submenu a.active { background: linear-gradient(90deg, #7C3AED 0%, #6D28D9 100%); box-shadow: none; opacity: 1; }
+.sidebar.collapsed nav .nav-submenu { display: none; }
+/* Footer pengguna */
+.sidebar .user-box { background: #3B1280; border-top: 1px solid rgba(255, 255, 255, 0.16); color: #EDE7FF; }
+.sidebar .btn-logout { color: #E4DBFF; }
+.sidebar .btn-logout:hover:not(:disabled) { background: rgba(255, 255, 255, 0.12); color: #FCA5A5; }
+.sidebar .brand { padding: 16px 12px 10px 14px; gap: 9px; }
+.brand-sub { white-space: nowrap; font-size: 11.5px; }
+.brand-judul { font-size: 21px; }
+
+/* ============================================================
+   TAB MENU -- restyle global (PERMINTAAN Owner, SEMUA tab): kartu berisi
+   tab berbentuk pil + ikon, geser horizontal, tombol ">>", bilah progres.
+   Spesifisitas dinaikkan supaya menang atas gaya lama (.mugen-tabs button,
+   .pos-tabs-wrap, .absensi-tabs-wrap, .live-chat-tabs-bar).
+   ============================================================ */
+.mugen-tabs.mugen-tabs--pil {
+  display: block; position: relative; overflow: visible; touch-action: auto; gap: 0;
+  background: var(--bg-card); border: 1px solid var(--border); border-bottom: 1px solid var(--border);
+  border-radius: 18px; box-shadow: var(--shadow-card); padding: 10px 10px 8px; margin: 0 0 12px;
+}
+.mugen-tabs--pil .mt-baris { display: flex; align-items: center; gap: 8px; }
+.mugen-tabs--pil .mt-scroll {
+  flex: 1; min-width: 0; display: flex; gap: 8px; overflow-x: auto; overscroll-behavior-x: contain; scroll-behavior: smooth;
+  scrollbar-width: none; -ms-overflow-style: none; padding: 3px 2px 6px;
+}
+.mugen-tabs--pil .mt-scroll::-webkit-scrollbar { display: none; }
+.mugen-tabs.mugen-tabs--pil .mt-scroll button.mt-tab {
+  flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 16px; border-radius: 12px;
+  background: var(--bg-card); border: 1px solid var(--border); border-bottom: 1px solid var(--border);
+  color: var(--text); font-size: 14px; font-weight: 700; white-space: nowrap; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+  transition: background-color 150ms ease, color 150ms ease, transform 150ms ease;
+}
+.mugen-tabs.mugen-tabs--pil .mt-scroll button.mt-tab:hover { border-color: var(--pos-ungu); }
+.mugen-tabs.mugen-tabs--pil .mt-scroll button.mt-tab.active {
+  background: linear-gradient(135deg, #7C3AED 0%, #6D28D9 100%); border-color: transparent; color: #fff;
+  box-shadow: 0 6px 16px rgba(109, 40, 217, 0.35);
+}
+:root[data-theme="dark"] .mugen-tabs.mugen-tabs--pil .mt-scroll button.mt-tab.active { color: #fff; }
+.mugen-tabs--pil .mt-ikon { display: inline-flex; width: 20px; height: 20px; flex: none; }
+.mugen-tabs--pil .mt-ikon svg { width: 20px; height: 20px; }
+/* Tombol geser ">>" -- hanya tampil kalau tab melebihi lebar */
+.mugen-tabs.mugen-tabs--pil button.mt-next {
+  display: none; flex: none; width: 38px; height: 38px; min-height: 38px; padding: 0; border-radius: 50%; margin-bottom: 4px;
+  align-items: center; justify-content: center; background: var(--bg-card); border: 1px solid var(--border); color: var(--text);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.1); cursor: pointer;
+}
+.mugen-tabs--pil.mt-bisa-gulir button.mt-next { display: inline-flex; }
+.mugen-tabs--pil button.mt-next svg { width: 18px; height: 18px; }
+.mugen-tabs--pil button.mt-next.mt-balik svg { transform: rotate(180deg); }
+.mugen-tabs.mugen-tabs--pil button.mt-next:hover { border-color: var(--pos-ungu); color: var(--pos-ungu); }
+/* Bilah progres posisi geser */
+.mugen-tabs--pil .mt-progres { display: none; position: relative; height: 4px; border-radius: 999px; background: var(--pos-ungu-muda); margin: 0 4px; overflow: hidden; }
+.mugen-tabs--pil.mt-bisa-gulir .mt-progres { display: block; }
+.mugen-tabs--pil .mt-progres-isi { position: absolute; top: 0; bottom: 0; border-radius: 999px; background: var(--pos-ungu); transition: left 120ms ease; }
+.mugen-tabs--pil .mugen-tabs-indicator { display: none; }
+/* Pembungkus lama tidak lagi memberi kapsul abu-abu sendiri */
+.pos-tabs-wrap, .absensi-tabs-wrap { background: none; border-radius: 0; padding: 0; }
+.live-chat-tabs-bar.mugen-tabs--pil { border-radius: 0; box-shadow: none; border-width: 0 0 1px 0; margin: 0; padding: 8px 10px 6px; }
+.live-chat-tabs-bar.mugen-tabs--pil .mt-scroll button.mt-tab { padding: 6px 12px; min-height: 34px; font-size: 13px; }
+@media (max-width: 480px) {
+  .mugen-tabs.mugen-tabs--pil { padding: 8px 8px 6px; border-radius: 16px; }
+  .mugen-tabs.mugen-tabs--pil .mt-scroll button.mt-tab { padding: 7px 13px; min-height: 38px; font-size: 13.5px; }
+}

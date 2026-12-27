@@ -631,23 +631,72 @@ const MugenUI = (() => {
   // Caller WAJIB memanggil `moveIndicator()` lewat requestAnimationFrame
   // SETELAH `bar` di-attach ke DOM (offsetWidth/offsetLeft baru benar
   // setelah elemen benar-benar terpasang).
+  // RESTYLE tab (PERMINTAAN Owner, SEMUA tab menu): kartu berisi tab berbentuk
+  // pil + ikon, bisa digeser horizontal, tombol ">>" untuk menggeser lewat
+  // klik, dan bilah progres posisi geser. API (bar/setActive/moveIndicator/
+  // active) TIDAK berubah. Ikon otomatis dari label teks (IKON_TAB_LABEL);
+  // label berupa node DOM (mis. POS/Absensi yang sudah berikon) dipakai apa adanya.
+  const IKON_TAB_LABEL = {
+    "Booking List": "daftar", "Booking Mandiri": "kalenderCek", "Calendar": "calendar", "Operating Hours": "clock",
+    "Barber Holiday": "gunting", "Closed Slot": "larang", "Booking Settings": "setting", "Website Content": "jendela",
+    "Hari Ini": "calendar", "Akan Datang": "clock", "Semua Booking": "daftar",
+    "Daftar Produk": "daftar", "Riwayat Mutasi": "layers",
+    "Dashboard": "dashboard", "Daftar Absensi": "daftar", "Sisa Limit & Kuota": "statusCheck", "Pengajuan Koreksi": "pensil",
+    "Log Audit": "dokumen", "Pengaturan": "setting", "Kuota Cuti & Libur": "calendar",
+    "Transaksi": "rekap", "Bulanan": "calendar", "Pengeluaran": "pengeluaran",
+    "Branding": "tag", "Komisi": "komisi", "Bonus Service": "service", "Uang Harian": "uangHarian", "Karyawan": "karyawan",
+    "Layanan": "service", "User & Hak Akses": "user", "Backup": "layers", "Tampilan & Profil": "setting",
+    "Checklist Hari Ini": "statusCheck", "Kelola Pekerjaan": "pekerjaan", "Riwayat Pekerjaan": "daftar",
+    "Riwayat Langganan Tenant": "daftar", "Riwayat Booking Tenant": "calendar", "Settlement Faspay": "kartuBayar",
+    "Daftar Kasbon": "daftar", "Notifikasi Booking": "whatsapp", "Reminder Absensi": "clock",
+  };
+
   function tabs(items, { initial, onChange } = {}) {
     let active = initial || (items[0] && items[0].key);
-    const bar = el("div", { class: "mugen-tabs" });
-    const indicator = el("div", { class: "mugen-tabs-indicator" });
+    const bar = el("div", { class: "mugen-tabs mugen-tabs--pil" });
+    const scroll = el("div", { class: "mt-scroll" });
+    const indicator = el("div", { class: "mugen-tabs-indicator" }); // dipertahankan (API lama), disembunyikan CSS
     const tombol = {};
     for (const item of items) {
-      const btn = el("button", { type: "button", class: item.key === active ? "active" : "" }, item.label);
+      const kids = [];
+      const kunciIkon = typeof item.label === "string" ? IKON_TAB_LABEL[item.label] : null;
+      if (kunciIkon && MugenIcons[kunciIkon]) kids.push(el("span", { class: "mt-ikon", html: MugenIcons[kunciIkon] }));
+      kids.push(item.label);
+      const btn = el("button", { type: "button", class: "mt-tab" + (item.key === active ? " active" : "") }, kids);
       btn.addEventListener("click", () => setActive(item.key));
       tombol[item.key] = btn;
-      bar.appendChild(btn);
+      scroll.appendChild(btn);
     }
+    const btnNext = el("button", { type: "button", class: "mt-next", "aria-label": "Geser tab", html: MugenIcons.chevronGanda });
+    const fill = el("div", { class: "mt-progres-isi" });
+    bar.appendChild(el("div", { class: "mt-baris" }, [scroll, btnNext]));
+    bar.appendChild(el("div", { class: "mt-progres" }, fill));
     bar.appendChild(indicator);
+    function perbarui() {
+      const lebar = scroll.clientWidth, total = scroll.scrollWidth;
+      const maks = total - lebar;
+      const bisa = maks > 2;
+      bar.classList.toggle("mt-bisa-gulir", bisa);
+      if (!bisa) { fill.style.width = "100%"; fill.style.left = "0"; return; }
+      const persen = Math.max((lebar / total) * 100, 12);
+      fill.style.width = persen + "%";
+      fill.style.left = (scroll.scrollLeft / maks) * (100 - persen) + "%";
+      btnNext.classList.toggle("mt-balik", scroll.scrollLeft >= maks - 2);
+    }
+    btnNext.addEventListener("click", () => {
+      const akhir = btnNext.classList.contains("mt-balik");
+      scroll.scrollBy({ left: (akhir ? -1 : 1) * scroll.clientWidth * 0.7, behavior: "smooth" });
+    });
+    scroll.addEventListener("scroll", perbarui, { passive: true });
+    if (typeof ResizeObserver !== "undefined") new ResizeObserver(perbarui).observe(scroll);
     function moveIndicator() {
+      perbarui();
       const btn = tombol[active];
-      if (!btn) return;
-      indicator.style.width = btn.offsetWidth + "px";
-      indicator.style.transform = `translateX(${btn.offsetLeft}px)`;
+      if (btn && scroll.scrollWidth > scroll.clientWidth) {
+        const kiri = btn.offsetLeft - 8, kanan = btn.offsetLeft + btn.offsetWidth + 8;
+        if (kiri < scroll.scrollLeft) scroll.scrollLeft = kiri;
+        else if (kanan > scroll.scrollLeft + scroll.clientWidth) scroll.scrollLeft = kanan - scroll.clientWidth;
+      }
     }
     function setActive(key) {
       if (key === active || !tombol[key]) return;
