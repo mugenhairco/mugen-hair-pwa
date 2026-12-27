@@ -480,12 +480,19 @@ const PageDashboardOwner = (() => {
           ]));
         }
 
-        // ================= BAGIAN KHUSUS OWNER =================
-        // Jumlah Service, Grafik Pendapatan, dan Service Terpopuler BUKAN
-        // bagian dari Dashboard Admin (lihat spesifikasi Hak Akses Admin --
-        // hanya kartu ringkasan toko di atas yang bisa diizinkan Owner),
-        // jadi tidak pernah dirender untuk role 'staff'.
-        if (!isOwner) return;
+        // ================= GRAFIK PENDAPATAN HARIAN =================
+        // REVISI (PERMINTAAN Owner: Dashboard Admin disamakan dengan Owner):
+        // Admin kini melihat tata letak yang sama. Grafik tampil untuk Admin
+        // yang diizinkan Owner (izin_dashboard_nilai_service ->
+        // data.grafik_diizinkan), panel Jumlah Service + Service Terpopuler
+        // untuk yang punya izin_dashboard_jumlah_service
+        // (data.jumlah_service_diizinkan). Owner selalu melihat semuanya.
+        // Smooth area chart ungu, filter 7/30 Hari, tooltip, animasi reveal;
+        // data NYATA dari GET /api/dashboard/owner/pendapatan-harian.
+        if (isOwner || data.grafik_diizinkan) {
+          grid.appendChild(MugenUI.el("div", { class: "card dof-grafik dof-area-grafik" }, renderGrafikPendapatan()));
+        }
+        if (!isOwner && !data.jumlah_service_diizinkan) return;
 
         // ================= JUMLAH SERVICE (panel ungu) =================
         // Dropdown barber ada DUA (panel ungu + kartu Service Terpopuler,
@@ -517,11 +524,6 @@ const PageDashboardOwner = (() => {
             MugenUI.el("div", { class: "dof-js-satuan" }, "Service"),
           ]),
         ]));
-
-        // ================= GRAFIK PENDAPATAN HARIAN =================
-        // Smooth area chart ungu, filter 7/30 Hari, tooltip, animasi reveal;
-        // data NYATA dari GET /api/dashboard/owner/pendapatan-harian.
-        grid.appendChild(MugenUI.el("div", { class: "card dof-grafik dof-area-grafik" }, renderGrafikPendapatan()));
 
         // ================= SERVICE TERPOPULER =================
         const serviceCard = MugenUI.el("div", { class: "card dof-populer dof-area-populer" });
