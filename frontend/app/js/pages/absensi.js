@@ -2097,41 +2097,61 @@ const PageAbsensi = (() => {
     _cacheAdminRefresh = () => { loadDashboard(); loadList(); };
 
     // ---- Pengajuan Koreksi Absensi (barber lupa Check In/Check Out) ----
-    const koreksiCard = MugenUI.el("div", { class: "card" });
-    panels.koreksi.appendChild(koreksiCard);
-    koreksiCard.appendChild(MugenUI.el("h2", {}, "Pengajuan Koreksi Absensi"));
-    koreksiCard.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-bottom:10px;" },
-      "Koreksi diajukan barber saat lupa Check In/Check Out -- Setujui untuk menerapkan jam yang diajukan ke data Absensi, atau Tolak."));
-    const kFilStatus = MugenUI.el("select", {}, [
-      MugenUI.el("option", { value: "pending" }, "Pending"),
-      MugenUI.el("option", { value: "" }, "Semua Status"),
-      MugenUI.el("option", { value: "disetujui" }, "Disetujui"),
-      MugenUI.el("option", { value: "ditolak" }, "Ditolak"),
-    ]);
+    // RESTYLE (PERMINTAAN Owner, tampilan saja): header halaman, baris filter
+    // (Status / Bulan / Barber / Cari), lalu daftar KARTU per pengajuan
+    // (menggantikan tabel). Endpoint/aksi TIDAK berubah (GET /koreksi,
+    // PUT /koreksi/{id}/status, DELETE /koreksi/{id} & /koreksi-riwayat/{id});
+    // filter Bulan/Barber/Cari dijalankan di sisi klien dari hasil GET.
+    const BLN_PENDEK_KOREKSI = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+    const tglKoreksi = (iso) => {
+      if (!iso) return "-";
+      const [y, m, d] = iso.slice(0, 10).split("-");
+      return `${Number(d)} ${BLN_PENDEK_KOREKSI[Number(m) - 1]} ${y}`;
+    };
+    const waktuDiajukanKoreksi = (iso) => (iso ? `${tglKoreksi(iso)}, ${iso.slice(11, 16)}` : "-");
+
+    panels.koreksi.appendChild(MugenUI.el("div", { class: "lk-halaman-kepala" }, [
+      MugenUI.el("span", { class: "lk-halaman-ikon", html: MugenIcons.kalenderCek }),
+      MugenUI.el("div", {}, [
+        MugenUI.el("h2", {}, "Pengajuan Koreksi Absensi"),
+        MugenUI.el("div", { class: "subtitle" }, "Daftar pengajuan koreksi check in / check out dari karyawan."),
+      ]),
+    ]));
+    const kFilStatus = MugenUI.el("select");
+    const kFilBulan = MugenUI.el("select");
+    const kFilBarber = MugenUI.el("select");
+    const kCari = MugenUI.el("input", { type: "text", placeholder: "Cari nama atau alasan..." });
     // PERMINTAAN OWNER (FITUR Pembersihan Data Bulanan Otomatis): tombol
     // manual "Hapus Semua Riwayat" di sini sudah DIHAPUS SELURUHNYA --
     // riwayat koreksi yang sudah diputuskan sekarang dibersihkan otomatis
     // setiap tanggal 10 (lihat data_purge_db.py).
-    koreksiCard.appendChild(MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;flex:none;gap:8px;margin-bottom:10px;" },
-      [MugenUI.selectIcon(MugenIcons.statusCheck, kFilStatus)]));
-    const koreksiListBody = MugenUI.el("div");
-    koreksiCard.appendChild(koreksiListBody);
+    panels.koreksi.appendChild(MugenUI.el("div", { class: "kr-filter" }, [
+      MugenUI.selectIcon(MugenIcons.filter, kFilStatus),
+      MugenUI.selectIcon(MugenIcons.calendar, kFilBulan),
+      MugenUI.selectIcon(MugenIcons.karyawan, kFilBarber),
+      MugenUI.el("div", { class: "kr-cari" }, [MugenUI.el("span", { html: MugenIcons.search }), kCari]),
+    ]));
+    const koreksiJumlah = MugenUI.el("div", { class: "kr-jumlah" }, "");
+    panels.koreksi.appendChild(koreksiJumlah);
+    const koreksiListBody = MugenUI.el("div", { class: "kr-daftar" });
+    panels.koreksi.appendChild(koreksiListBody);
+    let semuaKoreksi = [];
+    let statusPilihanKoreksi = "pending"; // "" = Semua Status (valid), jadi tidak boleh dipakai `||`
 
     async function ubahStatusKoreksi(btn, id, status) {
       const catatan = prompt(status === "ditolak" ? "Alasan penolakan (opsional):" : "Catatan approval (opsional):") || "";
-      // REVISI (permintaan Owner): tombol Setujui/Tolak SEKARANG menunggu
-      // server (spinner di tombol lewat withButtonLoading, pola SAMA
-      // seperti tombol Hapus di Rekap) -- begitu sukses, baris INI SAJA
-      // yang dihapus dari tabel (baris di bawahnya otomatis naik, TIDAK
-      // memuat ulang seluruh "Pengajuan Koreksi Absensi"). Daftar Absensi &
-      // kartu Limit TETAP di-refresh (loadList/loadLimit) -- approve/tolak
-      // koreksi benar-benar mengubah data itu, beda dari tabel koreksi
-      // sendiri yang cukup kehilangan satu baris.
+      // REVISI (permintaan Owner): tombol Setujui/Tolak menunggu server
+      // (spinner di tombol lewat withButtonLoading) -- begitu sukses, kartu
+      // INI SAJA yang berubah/hilang. Daftar Absensi & kartu Limit TETAP
+      // di-refresh (loadList/loadLimit) -- approve/tolak koreksi benar-benar
+      // mengubah data itu.
       try {
         await MugenUI.withButtonLoading(btn,
           () => MugenApi.put(`/api/attendance/koreksi/${id}/status`, { status, catatan_approval: catatan }));
         MugenUI.toast(`Koreksi ${status === "disetujui" ? "disetujui" : "ditolak"}.`, "success");
-        btn.closest("tr")?.remove();
+        const row = semuaKoreksi.find((x) => x.id === id);
+        if (row) { row.status = status; row.catatan_approval = catatan; }
+        renderKoreksi();
         loadList();
         loadLimit();
         loadRingkasanKuota();
@@ -2140,59 +2160,139 @@ const PageAbsensi = (() => {
       }
     }
 
-    async function loadKoreksi() {
-      await MugenUI.refreshInto(koreksiListBody, async () => {
-        const qs = new URLSearchParams();
-        if (kFilStatus.value) qs.set("status", kFilStatus.value);
-        let rows;
-        try {
-          rows = await MugenApi.get(`/api/attendance/koreksi?${qs.toString()}`);
-        } catch (e) {
-          return MugenUI.errorState(e.detail && e.detail.detail ? e.detail.detail : e.message);
-        }
-        return MugenUI.buildTable([
-          { key: "nama_barber", label: "Barber" },
-          { key: "tanggal", label: "Tanggal", format: MugenUI.formatTanggal },
-          { key: "jenis", label: "Jenis", format: (v) => LABEL_JENIS_KOREKSI[v] || v },
-          { key: "waktu_diajukan", label: "Jam Diajukan" },
-          { key: "alasan", label: "Alasan" },
-          { key: "status", label: "Status", format: badgeStatusKoreksi },
-          {
-            key: "aksi", label: "Aksi", format: (_, r) => {
-              if (r.status !== "pending") {
-                const wrap = MugenUI.el("div", { class: "actions-cell" });
-                wrap.appendChild(MugenUI.el("span", { class: "subtitle" }, r.catatan_approval ? `Catatan: ${r.catatan_approval}` : "-"));
-                const btnHapus = MugenUI.el("button", { class: "btn-danger" }, "Hapus");
-                btnHapus.addEventListener("click", async () => {
-                  if (!(await MugenUI.confirmModal({ message: `Hapus riwayat koreksi ${LABEL_JENIS_KOREKSI[r.jenis] || r.jenis} tanggal ${r.tanggal} (${r.nama_barber})? Tindakan ini TIDAK BISA dibatalkan.`, danger: true }))) return;
-                  try {
-                    await MugenUI.withButtonLoading(btnHapus, () => MugenApi.del(`/api/attendance/koreksi-riwayat/${r.id}`));
-                    MugenUI.toast("Riwayat koreksi dihapus.", "success");
-                    // PERMINTAAN OWNER: cukup baris ini yang hilang (baris
-                    // di bawahnya otomatis naik) -- TIDAK memuat ulang
-                    // seluruh tabel.
-                    btnHapus.closest("tr")?.remove();
-                  } catch (e) {
-                    MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
-                  }
-                });
-                wrap.appendChild(btnHapus);
-                return wrap;
-              }
-              const wrap = MugenUI.el("div", { class: "actions-cell" });
-              const btnSetujui = MugenUI.el("button", {}, "Setujui");
-              btnSetujui.addEventListener("click", () => ubahStatusKoreksi(btnSetujui, r.id, "disetujui"));
-              const btnTolak = MugenUI.el("button", { class: "btn-danger" }, "Tolak");
-              btnTolak.addEventListener("click", () => ubahStatusKoreksi(btnTolak, r.id, "ditolak"));
-              wrap.appendChild(btnSetujui);
-              wrap.appendChild(btnTolak);
-              return wrap;
-            },
-          },
-        ], rows, { emptyText: "Belum ada pengajuan koreksi." });
-      }, { skeleton: { kind: "table", cols: 7, rows: 3 } });
+    async function hapusKoreksi(r) {
+      const pending = r.status === "pending";
+      const pesan = pending
+        ? `Hapus pengajuan koreksi ${LABEL_JENIS_KOREKSI[r.jenis] || r.jenis} tanggal ${r.tanggal} (${r.nama_barber})?`
+        : `Hapus riwayat koreksi ${LABEL_JENIS_KOREKSI[r.jenis] || r.jenis} tanggal ${r.tanggal} (${r.nama_barber})? Tindakan ini TIDAK BISA dibatalkan.`;
+      if (!(await MugenUI.confirmModal({ message: pesan, danger: true }))) return;
+      try {
+        await MugenApi.del(pending ? `/api/attendance/koreksi/${r.id}` : `/api/attendance/koreksi-riwayat/${r.id}`);
+        MugenUI.toast(pending ? "Pengajuan koreksi dihapus." : "Riwayat koreksi dihapus.", "success");
+        semuaKoreksi = semuaKoreksi.filter((x) => x.id !== r.id);
+        renderKoreksi();
+      } catch (e) {
+        MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
+      }
     }
-    kFilStatus.addEventListener("change", loadKoreksi);
+
+    function kartuKoreksi(r) {
+      const pending = r.status === "pending";
+      const checkIn = r.jenis === "check_in";
+      const pilStatus = MugenUI.el("span", { class: `kr-status kr-status--${r.status}` }, [
+        MugenUI.el("span", { class: "kr-status-ikon", html: r.status === "disetujui" ? MugenIcons.centang : r.status === "ditolak" ? MugenIcons.close : MugenIcons.clock }),
+        r.status === "disetujui" ? "Disetujui" : r.status === "ditolak" ? "Ditolak" : "Pending",
+      ]);
+      const btnAksi = MugenUI.el("button", { type: "button", class: "aksi-btn", "aria-label": "Aksi", html: MugenIcons.moreVertical });
+      btnAksi.addEventListener("click", (e) => {
+        e.stopPropagation();
+        MugenUI.bukaMenuAksi(btnAksi, [{ label: "Hapus", danger: true, onClick: () => hapusKoreksi(r) }]);
+      });
+      const aksi = [];
+      if (pending) {
+        const btnSetujui = MugenUI.el("button", { type: "button", class: "kr-btn-setujui" }, [
+          MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.centang }), "Setujui"]);
+        btnSetujui.addEventListener("click", () => ubahStatusKoreksi(btnSetujui, r.id, "disetujui"));
+        const btnTolak = MugenUI.el("button", { type: "button", class: "kr-btn-tolak" }, [
+          MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.close }), "Tolak"]);
+        btnTolak.addEventListener("click", () => ubahStatusKoreksi(btnTolak, r.id, "ditolak"));
+        aksi.push(btnSetujui, btnTolak);
+      } else if (r.catatan_approval) {
+        aksi.push(MugenUI.el("div", { class: "kr-catatan" }, `Catatan: ${r.catatan_approval}`));
+      }
+      return MugenUI.el("div", { class: "card kr-kartu" }, [
+        MugenUI.el("div", { class: "kr-kiri" }, [
+          MugenUI.el("span", { class: "kr-avatar" }, (r.nama_barber || "?").trim().charAt(0).toUpperCase()),
+          MugenUI.el("div", { class: "kr-kiri-teks" }, [
+            MugenUI.el("div", { class: "kr-nama" }, r.nama_barber),
+            MugenUI.el("div", { class: "kr-tanggal" }, [MugenUI.el("span", { html: MugenIcons.calendar }), tglKoreksi(r.tanggal)]),
+            MugenUI.el("div", { class: "kr-diajukan" }, `Diajukan: ${waktuDiajukanKoreksi(r.created_at)}`),
+          ]),
+        ]),
+        MugenUI.el("div", { class: "kr-tengah" }, [
+          MugenUI.el("div", { class: "kr-tengah-atas" }, [
+            MugenUI.el("span", { class: "kr-jenis" }, [
+              MugenUI.el("span", { class: "kr-jenis-ikon", html: checkIn ? MugenIcons.login : MugenIcons.logout }),
+              LABEL_JENIS_KOREKSI[r.jenis] || r.jenis,
+            ]),
+            MugenUI.el("div", { class: "kr-waktu" }, [
+              MugenUI.el("div", { class: "kr-waktu-label" }, [MugenUI.el("span", { html: MugenIcons.clock }), "Waktu Diajukan"]),
+              MugenUI.el("div", { class: "kr-waktu-nilai" }, r.waktu_diajukan),
+            ]),
+          ]),
+          MugenUI.el("div", { class: "kr-alasan" }, [
+            MugenUI.el("div", { class: "kr-alasan-label" }, [MugenUI.el("span", { html: MugenIcons.pesanChat }), "Alasan Pengajuan"]),
+            MugenUI.el("div", { class: "kr-alasan-isi" }, r.alasan),
+          ]),
+        ]),
+        MugenUI.el("div", { class: "kr-kanan" }, [
+          pilStatus,
+          MugenUI.el("div", { class: "kr-aksi" }, [...aksi, btnAksi]),
+        ]),
+      ]);
+    }
+
+    function isiPilihanKoreksi() {
+      const pendingN = semuaKoreksi.filter((x) => x.status === "pending").length;
+      const statusLama = statusPilihanKoreksi;
+      kFilStatus.innerHTML = "";
+      for (const [v, t] of [["pending", `Pending (${pendingN})`], ["", "Semua Status"], ["disetujui", "Disetujui"], ["ditolak", "Ditolak"]]) {
+        kFilStatus.appendChild(MugenUI.el("option", { value: v }, t));
+      }
+      kFilStatus.value = statusLama;
+      const bulanLama = kFilBulan.value;
+      const bulanAda = [...new Set(semuaKoreksi.map((x) => (x.tanggal || "").slice(0, 7)).filter(Boolean))].sort().reverse();
+      kFilBulan.innerHTML = "";
+      kFilBulan.appendChild(MugenUI.el("option", { value: "" }, "Semua Bulan"));
+      for (const ym of bulanAda) {
+        const [y, m] = ym.split("-");
+        kFilBulan.appendChild(MugenUI.el("option", { value: ym }, `${MugenUI.namaBulan(Number(m))} ${y}`));
+      }
+      kFilBulan.value = bulanAda.includes(bulanLama) ? bulanLama : "";
+      const barberLama = kFilBarber.value;
+      const barberAda = new Map();
+      for (const x of semuaKoreksi) barberAda.set(String(x.barber_id), x.nama_barber);
+      kFilBarber.innerHTML = "";
+      kFilBarber.appendChild(MugenUI.el("option", { value: "" }, "Semua Barber"));
+      for (const [id, nama] of [...barberAda.entries()].sort((a, b) => a[1].localeCompare(b[1]))) {
+        kFilBarber.appendChild(MugenUI.el("option", { value: id }, nama));
+      }
+      kFilBarber.value = barberAda.has(barberLama) ? barberLama : "";
+    }
+
+    function renderKoreksi() {
+      isiPilihanKoreksi();
+      const q = kCari.value.trim().toLowerCase();
+      const rows = semuaKoreksi.filter((r) =>
+        (!kFilStatus.value || r.status === kFilStatus.value)
+        && (!kFilBulan.value || (r.tanggal || "").startsWith(kFilBulan.value))
+        && (!kFilBarber.value || String(r.barber_id) === kFilBarber.value)
+        && (!q || (r.nama_barber || "").toLowerCase().includes(q) || (r.alasan || "").toLowerCase().includes(q)));
+      koreksiJumlah.textContent = `Menampilkan ${rows.length} pengajuan`;
+      koreksiListBody.innerHTML = "";
+      if (!rows.length) {
+        koreksiListBody.appendChild(MugenUI.emptyState(semuaKoreksi.length ? "Tidak ada pengajuan yang cocok dengan filter." : "Belum ada pengajuan koreksi."));
+        return;
+      }
+      for (const r of rows) koreksiListBody.appendChild(kartuKoreksi(r));
+    }
+
+    async function loadKoreksi() {
+      koreksiListBody.innerHTML = "";
+      koreksiListBody.appendChild(MugenUI.skeleton("card", { lines: 3 }));
+      try {
+        semuaKoreksi = await MugenApi.get("/api/attendance/koreksi") || [];
+      } catch (e) {
+        koreksiListBody.innerHTML = "";
+        koreksiListBody.appendChild(MugenUI.errorState(e.detail && e.detail.detail ? e.detail.detail : e.message));
+        return;
+      }
+      renderKoreksi();
+    }
+    kFilStatus.addEventListener("change", () => { statusPilihanKoreksi = kFilStatus.value; renderKoreksi(); });
+    kFilBulan.addEventListener("change", renderKoreksi);
+    kFilBarber.addEventListener("change", renderKoreksi);
+    kCari.addEventListener("input", renderKoreksi);
     loadKoreksi();
 
     // ---- Log Audit (investigasi Fake GPS/Mock Location) ----

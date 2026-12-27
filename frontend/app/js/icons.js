@@ -84,6 +84,7 @@ const MugenIcons = (() => {
     pdfBadge: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 2h7l4 4v15a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z"/><path d="M14 2v4a1 1 0 0 0 1 1h4"/><text x="12" y="17.6" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="6.4" font-weight="800" fill="currentColor" stroke="none">PDF</text></svg>`,
     tag: `<svg ${S}><path d="M12.4 3h6.1A1.5 1.5 0 0 1 20 4.5v6.1a1.5 1.5 0 0 1-.44 1.06l-8 8a1.5 1.5 0 0 1-2.12 0l-6-6a1.5 1.5 0 0 1 0-2.12l8-8A1.5 1.5 0 0 1 12.4 3Z"/><circle cx="16" cy="7" r="1.3"/></svg>`,
     statusCheck: `<svg ${S}><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>`,
+    centang: `<svg ${S}><path d="m5 12.5 4.5 4.5L19 7"/></svg>`,
 
     // PERMINTAAN Owner (tombol "Keluar" sidebar jadi ikon polos, bukan
     // tombol lebar): pintu + panah keluar -- dipakai nav.js::btnLogout
