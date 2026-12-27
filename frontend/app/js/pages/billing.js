@@ -43,13 +43,27 @@ const PageBilling = (() => {
     return (e && e.detail && e.detail.detail) ? e.detail.detail : (e.message || "Terjadi kesalahan.");
   }
 
-  function renderStatusCard(root, sub, packages, config) {
-    const card = MugenUI.el("div", { class: "card" });
-    root.appendChild(card);
-    card.appendChild(MugenUI.el("h2", {}, "Paket & Status Langganan"));
+  const BLN_PENDEK = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+  // "26 Des 2026" dari ISO (RESTYLE tampilan Billing).
+  function tglPendek(iso) {
+    if (!iso) return "-";
+    const [y, m, d] = iso.split("T")[0].split("-").map(Number);
+    return `${String(d).padStart(2, "0")} ${BLN_PENDEK[m - 1]} ${y}`;
+  }
+  function sisaHari(iso) {
+    if (!iso) return null;
+    const selesai = new Date(iso.length <= 10 ? `${iso}T23:59:59` : iso);
+    if (Number.isNaN(selesai.getTime())) return null;
+    return Math.max(0, Math.ceil((selesai.getTime() - Date.now()) / 86400000));
+  }
 
+  // RESTYLE (PERMINTAAN Owner, tampilan saja): kartu "Paket Saat Ini" -- ikon
+  // mahkota, nama paket + pil status, periode aktif, "Sisa Masa Aktif", dan
+  // daftar fitur paket (4 pertama + "dan N fitur lainnya"). Data/aturan TIDAK
+  // berubah (sub, packages dari endpoint yang sama).
+  function renderStatusCard(root, sub, packages, config) {
     if (sub.akses_diblokir) {
-      card.appendChild(MugenUI.el("div", { class: "login-error", style: "margin-bottom:12px;" },
+      root.appendChild(MugenUI.el("div", { class: "login-error", style: "margin-bottom:12px;" },
         `Akses toko ini sedang dibatasi karena status subscription "${LABEL_STATUS_SUB[sub.status] || sub.status}". ` +
         "Selesaikan pembayaran di bawah untuk mengaktifkan kembali."));
     }
@@ -57,95 +71,142 @@ const PageBilling = (() => {
     // langsung begitu periode_selesai lewat (TIDAK ADA LAGI jeda 7 hari,
     // lihat subscription_db.py::_auto_suspend_jika_lewat()) -- kondisi
     // "periode sudah lewat TAPI akses_diblokir masih false" di bawah ini
-    // jadi jendela SANGAT SEMPIT (GET /me tidak memicu ulang pengecekan
-    // auto-suspend, murni baca status tersimpan -- lihat routers/
-    // subscription.py::subscription_saya()), tapi tetap dipertahankan
-    // sebagai jaring pengaman tampilan, bukan dihapus.
+    // jadi jendela SANGAT SEMPIT, tapi tetap dipertahankan sebagai jaring
+    // pengaman tampilan, bukan dihapus.
     const now = new Date().toISOString();
     if (!sub.akses_diblokir && sub.periode_selesai && sub.periode_selesai < now) {
-      card.appendChild(MugenUI.el("div", { class: "login-error", style: "margin-bottom:12px;" },
+      root.appendChild(MugenUI.el("div", { class: "login-error", style: "margin-bottom:12px;" },
         "Periode langganan toko ini sudah berakhir. Selesaikan pembayaran di bawah untuk memperpanjang sebelum akses dibatasi."));
     }
     if (!config.enabled) {
-      card.appendChild(MugenUI.el("div", { class: "login-error", style: "margin-bottom:12px;" },
+      root.appendChild(MugenUI.el("div", { class: "login-error", style: "margin-bottom:12px;" },
         "Pembayaran online belum aktif untuk toko ini -- hubungi penyedia layanan."));
     }
 
-    const ringkasan = MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;gap:24px;margin-bottom:8px;" }, [
-      MugenUI.el("div", {}, [
-        MugenUI.el("div", { class: "subtitle" }, "Paket"),
-        MugenUI.el("div", { style: "font-weight:700;font-size:16px;" }, LABEL_PACKAGE[sub.package] || sub.package),
-      ]),
-      MugenUI.el("div", {}, [
-        MugenUI.el("div", { class: "subtitle" }, "Status"),
-        MugenUI.el("span", { class: "badge " + (BADGE_STATUS_SUB[sub.status] || "") },
-          LABEL_STATUS_SUB[sub.status] || sub.status),
-      ]),
-      (() => {
-        // BUGFIX (dilaporkan Owner): tenant BARU mendaftar (status 'trial')
-        // belum pernah punya periode_selesai sama sekali (kolom itu KHUSUS
-        // periode BERBAYAR, ditulis set_periode() setelah pembayaran
-        // pertama sukses -- lihat subscription_db.py::
-        // create_default_subscription()) -- field ini dulu selalu tampil
-        // "-" untuk tenant trial, padahal trial_end SUDAH ADA sejak
-        // pendaftaran. SEKARANG: pakai periode_selesai kalau sudah ada
-        // (tenant sudah pernah bayar), fallback ke trial_end selama masih
-        // 'trial', label ikut menyesuaikan supaya tidak disangka periode
-        // berbayar.
-        const tanggalBerakhir = sub.periode_selesai || (sub.status === "trial" ? sub.trial_end : null);
-        const labelBerakhir = sub.periode_selesai ? "Periode Aktif Berakhir" : "Masa Trial Berakhir";
-        return MugenUI.el("div", {}, [
-          MugenUI.el("div", { class: "subtitle" }, labelBerakhir),
-          MugenUI.el("div", { style: "font-weight:700;" }, tanggalBerakhir ? formatTanggalSaja(tanggalBerakhir) : "-"),
-        ]);
-      })(),
+    const card = MugenUI.el("div", { class: "card bl-status" });
+    root.appendChild(card);
+    // BUGFIX (dilaporkan Owner): tenant BARU mendaftar (status 'trial')
+    // belum pernah punya periode_selesai (kolom itu KHUSUS periode BERBAYAR,
+    // ditulis set_periode() setelah pembayaran pertama sukses) -- pakai
+    // periode_selesai kalau ada, fallback ke trial_end selama masih 'trial',
+    // label menyesuaikan supaya tidak disangka periode berbayar.
+    const lifetime = sub.status === "lifetime";
+    const tanggalBerakhir = sub.periode_selesai || (sub.status === "trial" ? sub.trial_end : null);
+    const adaPeriode = !!sub.periode_selesai;
+    const sisa = sisaHari(tanggalBerakhir);
+    const paketSaatIni = packages.find((pk) => pk.kode === sub.package) || null;
+    const namaPaket = LABEL_PACKAGE[sub.package] || sub.package;
+
+    let teksPeriode;
+    if (lifetime) teksPeriode = "Lisensi Lifetime (permanen)";
+    else if (adaPeriode) teksPeriode = sub.periode_mulai ? `${tglPendek(sub.periode_mulai)} – ${tglPendek(sub.periode_selesai)}` : `Berakhir ${tglPendek(sub.periode_selesai)}`;
+    else if (tanggalBerakhir) teksPeriode = `Berakhir ${tglPendek(tanggalBerakhir)}`;
+    else teksPeriode = "-";
+
+    const pilStatus = MugenUI.el("span", { class: "bl-pil bl-pil--" + ((sub.status === "active" || lifetime) ? "hijau" : sub.status === "trial" ? "kuning" : "merah") }, [
+      MugenUI.el("span", { class: "bl-pil-ikon", html: (sub.status === "active" || lifetime) ? MugenIcons.statusCheck : MugenIcons.xCircle }),
+      LABEL_STATUS_SUB[sub.status] || sub.status,
     ]);
-    card.appendChild(ringkasan);
+
+    const kolomPaket = MugenUI.el("div", { class: "bl-status-paket" }, [
+      MugenUI.el("span", { class: "bl-status-ikon", html: MugenIcons.mahkota }),
+      MugenUI.el("div", {}, [
+        MugenUI.el("div", { class: "bl-kecil" }, "Paket Saat Ini"),
+        MugenUI.el("div", { class: "bl-nama-baris" }, [MugenUI.el("span", { class: "bl-nama-paket" }, namaPaket), pilStatus]),
+        MugenUI.el("div", { class: "bl-kecil", style: "margin-top:10px;" }, adaPeriode || lifetime ? "Periode Aktif" : (sub.status === "trial" ? "Masa Trial" : "Periode")),
+        MugenUI.el("div", { class: "bl-tebal" }, teksPeriode),
+      ]),
+    ]);
+    const kolomSisa = MugenUI.el("div", { class: "bl-status-sisa" }, [
+      MugenUI.el("span", { class: "bl-status-ikon-kecil", html: MugenIcons.calendar }),
+      MugenUI.el("div", {}, [
+        MugenUI.el("div", { class: "bl-kecil" }, adaPeriode || lifetime ? "Sisa Masa Aktif" : (sub.status === "trial" ? "Sisa Masa Trial" : "Sisa Masa Aktif")),
+        MugenUI.el("div", { class: "bl-sisa-angka" }, lifetime ? "Permanen" : (sisa === null ? "-" : `${sisa} Hari`)),
+      ]),
+    ]);
+    card.appendChild(kolomPaket);
+    card.appendChild(MugenUI.el("span", { class: "bl-sekat" }));
+    card.appendChild(kolomSisa);
+
+    const fitur = (paketSaatIni && paketSaatIni.fitur) || [];
+    if (fitur.length) {
+      const tampil = fitur.slice(0, 4);
+      const sisaFitur = fitur.length - tampil.length;
+      card.appendChild(MugenUI.el("span", { class: "bl-sekat" }));
+      card.appendChild(MugenUI.el("ul", { class: "bl-centang bl-status-fitur" }, [
+        ...tampil.map((f) => MugenUI.el("li", {}, [MugenUI.el("span", { html: MugenIcons.centang }), f.nama])),
+        ...(sisaFitur > 0 ? [MugenUI.el("li", {}, [MugenUI.el("span", { html: MugenIcons.centang }), `dan ${sisaFitur} fitur ${namaPaket} lainnya`])] : []),
+      ]));
+    }
   }
 
   // FITUR Program Afiliasi Sales/Marketing -- Lisensi Lifetime (Beli Putus):
   // transaksi dibuat Super Admin lewat Dashboard Sales & Referral (routers/
-  // sales.py::buat_lifetime()), VA/QR-nya ditampilkan di SINI supaya Owner
-  // bisa langsung membayar dari halaman Billing miliknya sendiri, TANPA
-  // perlu dikirim link/info terpisah -- begitu webhook SNAP Advance
-  // menandainya lunas, status subscription otomatis berubah 'lifetime'
-  // (lihat snap_webhook.py::_cascade_lifetime_license()), kartu ini
-  // otomatis tidak tampil lagi di reload berikutnya (GET /lifetime-pending
-  // mengembalikan None begitu tidak ada lagi transaksi 'pending').
-  function renderLifetimePendingCard(root, pending) {
-    if (!pending) return;
-    const card = MugenUI.el("div", { class: "card" });
-    root.appendChild(card);
-    card.appendChild(MugenUI.el("h2", {}, "Pembayaran Lisensi Lifetime"));
-    card.appendChild(MugenUI.el("div", { class: "subtitle" },
-      `Super Admin telah membuatkan transaksi Lisensi Lifetime paket ${LABEL_PACKAGE[pending.package_kode] || pending.package_kode} senilai ${MugenUI.formatRupiah(pending.amount)} untuk toko ini. Selesaikan pembayaran di bawah -- status langganan akan otomatis berubah permanen (Lifetime) begitu pembayaran dikonfirmasi.`));
-
+  // sales.py::buat_lifetime()), VA/QR-nya ditampilkan supaya Owner bisa
+  // langsung membayar dari halaman Billing miliknya sendiri -- begitu webhook
+  // SNAP Advance menandainya lunas, status subscription otomatis berubah
+  // 'lifetime' (lihat snap_webhook.py::_cascade_lifetime_license()), kartu
+  // ini otomatis tidak tampil lagi di reload berikutnya.
+  // RESTYLE: ringkasan satu baris (nominal + metode) + tombol "Lihat
+  // Pembayaran" yang membuka modal berisi VA/QR (isi SAMA seperti kartu lama).
+  function isiPembayaranLifetime(pending) {
     const konten = [];
+    konten.push(MugenUI.el("div", { class: "subtitle" },
+      `Transaksi Lisensi Lifetime paket ${LABEL_PACKAGE[pending.package_kode] || pending.package_kode} senilai ${MugenUI.formatRupiah(pending.amount)}. Status langganan akan otomatis berubah permanen (Lifetime) begitu pembayaran dikonfirmasi.`));
     if (pending.channel === "va" && pending.va_number) {
-      konten.push(MugenUI.el("div", { class: "subtitle" },
+      konten.push(MugenUI.el("div", { class: "subtitle", style: "margin-top:12px;" },
         pending.channel_code ? `Virtual Account ${MugenUI.bankNamaLengkap(pending.channel_code, pending.va_bank_label)}` : "Virtual Account"));
       konten.push(MugenUI.el("div", { style: "font-size:22px;font-weight:700;letter-spacing:1px;margin-top:4px;" }, pending.va_number));
       konten.push(MugenUI.el("div", { class: "subtitle", style: "margin-top:8px;" },
         "Transfer PERSIS sejumlah tagihan di atas ke nomor Virtual Account ini lewat m-banking/ATM."));
     } else if (pending.channel === "qris" && pending.qr_url) {
-      konten.push(MugenUI.el("img", { src: pending.qr_url, alt: "QRIS", style: "max-width:240px;width:100%;" }));
+      konten.push(MugenUI.el("img", { src: pending.qr_url, alt: "QRIS", style: "max-width:240px;width:100%;margin-top:12px;" }));
       konten.push(MugenUI.el("div", { class: "subtitle", style: "margin-top:8px;" },
         "Scan kode QR di atas lewat app e-wallet/m-banking mana pun yang mendukung QRIS."));
     } else if (pending.channel === "qris" && pending.qr_content) {
       // PERBAIKAN BUG: akun Faspay SNAP Advance non-"direct merchant" TIDAK
-      // PERNAH mengisi qrUrl (lihat snap_advance_client.py::buat_transaksi_qris())
-      // -- qrImageUrl (qr_content, link ke halaman Faspay yang menampilkan
-      // QR) SELALU ada sebagai gantinya, dulu TIDAK PERNAH dipakai sama
-      // sekali di sini.
-      const btnBukaQris = MugenUI.el("button", { type: "button" }, "Buka Halaman QRIS");
+      // PERNAH mengisi qrUrl -- qrImageUrl (qr_content, link ke halaman
+      // Faspay yang menampilkan QR) SELALU ada sebagai gantinya.
+      const btnBukaQris = MugenUI.el("button", { type: "button", style: "margin-top:12px;" }, "Buka Halaman QRIS");
       btnBukaQris.addEventListener("click", () => window.open(pending.qr_content, "_blank"));
       konten.push(btnBukaQris);
       konten.push(MugenUI.el("div", { class: "subtitle", style: "margin-top:8px;" },
         "Klik tombol di atas untuk membuka halaman pembayaran QRIS dari provider, lalu scan kode QR-nya lewat app e-wallet/m-banking mana pun yang mendukung QRIS."));
     } else {
-      konten.push(MugenUI.el("div", { class: "subtitle" }, "Instrumen pembayaran belum tersedia -- hubungi penyedia layanan."));
+      konten.push(MugenUI.el("div", { class: "subtitle", style: "margin-top:12px;" }, "Instrumen pembayaran belum tersedia -- hubungi penyedia layanan."));
     }
-    card.appendChild(MugenUI.el("div", { style: "text-align:center;margin-top:12px;" }, konten));
+    return MugenUI.el("div", { style: "text-align:center;" }, konten);
+  }
+
+  function renderLifetimePendingCard(root, pending) {
+    if (!pending) return;
+    const card = MugenUI.el("div", { class: "card bl-lifetime" });
+    root.appendChild(card);
+    let metode = "Instrumen pembayaran belum tersedia";
+    if (pending.channel === "va") {
+      metode = "Virtual Account" + (pending.channel_code ? ` (${MugenUI.bankNamaLengkap(pending.channel_code, pending.va_bank_label)})` : "");
+    } else if (pending.channel === "qris") {
+      metode = "QRIS";
+    }
+    const btn = MugenUI.el("button", { type: "button", class: "br-btn-garis" }, [
+      MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.tautan }), "Lihat Pembayaran"]);
+    btn.addEventListener("click", () => MugenUI.infoModal({ title: "Pembayaran Lisensi Lifetime", body: isiPembayaranLifetime(pending) }));
+    card.appendChild(MugenUI.el("span", { class: "bl-lifetime-ikon", html: MugenIcons.layers }));
+    card.appendChild(MugenUI.el("div", { class: "bl-lifetime-teks" }, [
+      MugenUI.el("div", { class: "bl-lifetime-judul" }, "Pembayaran Lisensi Lifetime"),
+      MugenUI.el("div", {}, "Terdapat transaksi lisensi Lifetime yang belum dibayar."),
+    ]));
+    card.appendChild(MugenUI.el("span", { class: "bl-sekat" }));
+    card.appendChild(MugenUI.el("div", { class: "bl-lifetime-kol" }, [
+      MugenUI.el("div", { class: "bl-kecil" }, "Nominal Pembayaran"),
+      MugenUI.el("div", { class: "bl-lifetime-nominal" }, MugenUI.formatRupiah(pending.amount)),
+    ]));
+    card.appendChild(MugenUI.el("span", { class: "bl-sekat" }));
+    card.appendChild(MugenUI.el("div", { class: "bl-lifetime-kol" }, [
+      MugenUI.el("div", { class: "bl-kecil" }, "Metode Pembayaran"),
+      MugenUI.el("div", { class: "bl-tebal bl-metode" }, [MugenUI.el("span", { html: MugenIcons.bank }), metode]),
+    ]));
+    card.appendChild(btn);
   }
 
   function _bersihkanPendingKode() {
@@ -215,48 +276,71 @@ const PageBilling = (() => {
     onSelesai();
   }
 
+  // RESTYLE: daftar fitur paket berupa checklist (maks 5 terlihat, sisanya
+  // bisa dibuka dengan "Lihat N fitur lainnya").
   function kartuFitur(fitur) {
     if (!fitur || !fitur.length) return MugenUI.el("div", { class: "subtitle" }, "Tidak ada fitur tercatat.");
-    const wrap = MugenUI.el("div", { style: "display:flex;flex-wrap:wrap;gap:6px;margin:10px 0;" });
-    for (const f of fitur) wrap.appendChild(MugenUI.el("span", { class: "badge badge-libur" }, f.nama));
+    const MAKS = 5;
+    const ul = MugenUI.el("ul", { class: "bl-centang" });
+    const item = (f) => MugenUI.el("li", {}, [MugenUI.el("span", { html: MugenIcons.centang }), f.nama]);
+    fitur.slice(0, MAKS).forEach((f) => ul.appendChild(item(f)));
+    const wrap = MugenUI.el("div", {}, [ul]);
+    if (fitur.length > MAKS) {
+      const sisa = fitur.slice(MAKS);
+      const tombol = MugenUI.el("button", { type: "button", class: "bl-lihat-semua" }, `Lihat ${sisa.length} fitur lainnya`);
+      let terbuka = false;
+      const ekstra = [];
+      tombol.addEventListener("click", () => {
+        terbuka = !terbuka;
+        if (terbuka) {
+          sisa.forEach((f) => { const li = item(f); ekstra.push(li); ul.appendChild(li); });
+          tombol.textContent = "Sembunyikan";
+        } else {
+          ekstra.splice(0).forEach((li) => li.remove());
+          tombol.textContent = `Lihat ${sisa.length} fitur lainnya`;
+        }
+      });
+      wrap.appendChild(tombol);
+    }
     return wrap;
   }
 
   // FITUR Landing Page & Pricing (Enterprise Exclusive): benefit "Custom
   // Feature Request" HANYA untuk paket kode "enterprise" -- murni tampilan,
   // pola SAMA PERSIS dengan frontend/js/landing.js::benefitEnterprise()
-  // (versi Landing Page publik), disalin di sini pakai gaya inline yang
-  // sudah dipakai file ini sendiri (BUKAN nambah class baru ke app/css/
-  // style.css yang dipakai bersama seluruh halaman internal lain).
+  // (versi Landing Page publik).
   function benefitEnterprise() {
-    return MugenUI.el("div", {
-      style: "background:var(--bg-input);border-radius:10px;padding:10px 12px;font-size:13px;color:var(--text-dim);margin:10px 0;line-height:1.5;",
-    }, [
-      MugenUI.el("span", {
-        class: "badge", style: "background:var(--accent);color:#fff;margin-bottom:6px;display:inline-block;",
-      }, "Enterprise Exclusive"),
+    return MugenUI.el("div", { class: "bl-enterprise" }, [
+      MugenUI.el("span", { class: "bl-enterprise-badge" }, "Enterprise Exclusive"),
       MugenUI.el("div", {}, [
-        MugenUI.el("strong", { style: "color:var(--text);" }, "Custom Feature Request — "),
+        MugenUI.el("strong", {}, "Custom Feature Request — "),
         "ajukan pengembangan fitur khusus sesuai kebutuhan bisnis Anda. Setiap permintaan melalui proses evaluasi (tidak otomatis disetujui), dan permintaan yang disetujui diprioritaskan untuk pelanggan Enterprise.",
       ]),
     ]);
   }
 
-  // FITUR Landing Page & Pricing (paket 6 bulan): toggle Bulanan/6 Bulan --
-  // gaya inline (bukan class app/css/style.css baru, pola sama seperti
-  // benefitEnterprise() di atas) supaya perubahan tetap terkurung di file
-  // Billing ini saja.
-  function toggleSiklus(siklusAktif, onChange) {
-    const wrap = MugenUI.el("div", {
-      style: "display:inline-flex;gap:4px;background:var(--bg-input);border:1px solid var(--border);border-radius:999px;padding:4px;margin-bottom:16px;",
-    });
-    [["bulanan", "Bulanan"], ["6bulan", "6 Bulan · Hemat Lebih Banyak"], ["tahunan", "Tahunan · ⭐ Paling Hemat"]].forEach(([nilai, label]) => {
-      const aktif = nilai === siklusAktif;
-      const btn = MugenUI.el("button", {
-        type: "button",
-        style: "border:none;border-radius:999px;padding:8px 16px;font-weight:600;font-size:13px;cursor:pointer;"
-          + (aktif ? "background:var(--accent);color:#fff;" : "background:transparent;color:var(--text-dim);"),
-      }, label);
+  // Persentase hemat TERBESAR di antara paket berbayar (dihitung dari harga
+  // nyata: 6 bulan vs 6x bulanan, tahunan vs 12x bulanan) untuk badge toggle.
+  function hematMaks(packages, kunciHarga, kali) {
+    let maks = 0;
+    for (const pk of packages) {
+      if (pk.harga > 0 && pk[kunciHarga]) {
+        maks = Math.max(maks, Math.round((1 - pk[kunciHarga] / (pk.harga * kali)) * 100));
+      }
+    }
+    return maks;
+  }
+
+  // FITUR Landing Page & Pricing (paket 6 bulan): toggle Bulanan/6 Bulan/Tahunan.
+  function toggleSiklus(siklusAktif, packages, onChange) {
+    const wrap = MugenUI.el("div", { class: "bl-toggle" });
+    wrap.appendChild(MugenUI.el("span", { class: "bl-toggle-label" }, "Pilih Periode :"));
+    const hemat6 = hematMaks(packages, "harga_6bulan", 6);
+    const hematTahun = hematMaks(packages, "harga_tahunan", 12);
+    [["bulanan", "Bulanan", 0], ["6bulan", "6 Bulan", hemat6], ["tahunan", "Tahunan", hematTahun]].forEach(([nilai, label, hemat]) => {
+      const btn = MugenUI.el("button", { type: "button", class: "bl-toggle-btn" + (nilai === siklusAktif ? " bl-toggle-btn--aktif" : "") }, [
+        label, ...(hemat > 0 ? [MugenUI.el("span", { class: "bl-hemat" }, `Hemat ${hemat}%`)] : []),
+      ]);
       btn.addEventListener("click", () => { if (nilai !== siklusAktif) onChange(nilai); });
       wrap.appendChild(btn);
     });
@@ -264,11 +348,8 @@ const PageBilling = (() => {
   }
 
   function renderPaketCard(root, sub, config, packages, onSelesai) {
-    const card = MugenUI.el("div", { class: "card" });
+    const card = MugenUI.el("div", { class: "card bl-paket-kartu" });
     root.appendChild(card);
-    card.appendChild(MugenUI.el("h2", {}, "Pilih Paket"));
-    card.appendChild(MugenUI.el("div", { class: "subtitle" },
-      "Upgrade langsung dibayar lewat Payment Gateway (VA/QRIS/kartu). Downgrade & Perpanjang paket yang sama TIDAK memerlukan pembayaran baru di sini kecuali memang paket berbayar."));
 
     const current = packages.find((p) => p.kode === sub.package) || null;
 
@@ -276,35 +357,37 @@ const PageBilling = (() => {
     // yang diklik Owner di Landing Page, sessionStorage, lihat landing.js)
     // disorot/dipilih di sini supaya pilihannya tidak hilang begitu saja
     // setelah harus Register dulu. BUGFIX: SENGAJA TIDAK dihapus di sini
-    // begitu dibaca -- register.js (sama seperti login.js) memanggil
-    // location.hash= DAN MugenRouter.handle() eksplisit berurutan, yang
-    // berarti halaman ini ter-render DUA KALI (sekali lewat pemanggilan
-    // eksplisit, sekali lagi async lewat event "hashchange" yang otomatis
-    // terpicu) -- kalau value ini dihapus pada render PERTAMA, render KEDUA
-    // (yang akhirnya terlihat user) tidak akan menemukan apa pun lagi dan
-    // badge "Pilihan Anda" tidak pernah tampak. Dibersihkan sebagai
-    // gantinya begitu Owner benar-benar menekan salah satu tombol paket
-    // (lihat mulaiCheckout()/mulaiDowngrade() di bawah), bukan di titik
-    // render.
+    // begitu dibaca -- halaman ini ter-render DUA KALI setelah register/login
+    // (pemanggilan eksplisit + event "hashchange"), kalau dihapus pada render
+    // PERTAMA, render KEDUA (yang terlihat user) tidak menemukan apa pun.
+    // Dibersihkan begitu Owner benar-benar menekan tombol paket (lihat
+    // mulaiCheckout()/mulaiDowngrade() di atas).
     let pendingKode = null;
     try {
       pendingKode = sessionStorage.getItem("mugen_pending_package_kode");
     } catch (e) { /* abaikan (mis. private mode) */ }
 
     // REVISI (diminta Owner): halaman Billing SELALU terbuka di tab Tahunan
-    // sebagai tampilan awal -- TIDAK LAGI mengikuti siklus yang dibawa dari
-    // Landing Page (`mugen_pending_package_siklus`, kode lama dihapus di
-    // sini) apa pun asal Owner datang. Owner tetap bebas pindah ke Bulanan/
-    // 6 Bulan manual kapan saja lewat toggle di bawah.
+    // sebagai tampilan awal -- TIDAK mengikuti siklus dari Landing Page.
+    // Owner tetap bebas pindah ke Bulanan/6 Bulan lewat toggle.
     let siklusAktif = "tahunan";
-    const toggleWrap = MugenUI.el("div", {});
-    const grid = MugenUI.el("div", { class: "grid-cards" });
-    card.appendChild(toggleWrap);
+    const toggleWrap = MugenUI.el("div", { class: "bl-toggle-wadah" });
+    const grid = MugenUI.el("div", { class: "bl-paket-grid" });
+    card.appendChild(MugenUI.el("div", { class: "bl-paket-kepala" }, [
+      MugenUI.el("span", { class: "lk-ikon", html: MugenIcons.layers }),
+      MugenUI.el("div", { class: "bl-paket-judul" }, [
+        MugenUI.el("h3", {}, "Pilih Paket Langganan"),
+        MugenUI.el("div", { class: "subtitle" }, "Tingkatkan atau sesuaikan paket sesuai kebutuhan toko Anda."),
+      ]),
+      toggleWrap,
+    ]));
+    card.appendChild(MugenUI.el("div", { class: "subtitle bl-catatan" },
+      "Upgrade langsung dibayar lewat Payment Gateway (VA/QRIS/kartu). Downgrade & Perpanjang paket yang sama TIDAK memerlukan pembayaran baru di sini kecuali memang paket berbayar."));
     card.appendChild(grid);
 
     function gambarUlangToggle() {
       toggleWrap.innerHTML = "";
-      toggleWrap.appendChild(toggleSiklus(siklusAktif, (nilai) => {
+      toggleWrap.appendChild(toggleSiklus(siklusAktif, packages, (nilai) => {
         siklusAktif = nilai;
         gambarUlangToggle();
         gambarUlangGrid();
@@ -317,20 +400,16 @@ const PageBilling = (() => {
       for (const paket of packages) {
         const isCurrent = paket.kode === sub.package;
         const isRekomendasi = !isCurrent && pendingKode && paket.kode === pendingKode;
-        const box = MugenUI.el("div", {
-          class: "card", style: "margin-bottom:0;" + (isCurrent ? "border-color:var(--accent);" : isRekomendasi ? "border-color:var(--accent-secondary);border-width:2px;" : ""),
-        });
-        box.appendChild(MugenUI.el("h2", {}, paket.nama));
-        if (isRekomendasi) box.appendChild(MugenUI.el("span", { class: "badge badge-libur", style: "margin-bottom:8px;display:inline-block;" }, "Pilihan Anda"));
+        const box = MugenUI.el("div", { class: "bl-paket" + (isCurrent ? " bl-paket--aktif" : "") + (isRekomendasi ? " bl-paket--rekomendasi" : "") });
+        if (isCurrent) box.appendChild(MugenUI.el("span", { class: "bl-paket-tab" }, "Paket Saat Ini"));
+        if (isRekomendasi) box.appendChild(MugenUI.el("span", { class: "bl-paket-tab bl-paket-tab--pilihan" }, "Pilihan Anda"));
 
         // pakai6: paket ini BENAR-BENAR menampilkan harga 6 bulan sekarang --
         // hanya kalau toggle aktif "6bulan" DAN paket ini punya harga_6bulan
         // (paket Free/harga 0, atau belum diisi Super Admin, tetap
         // menampilkan harga bulanan apa adanya).
         const pakai6 = siklusAktif === "6bulan" && paket.harga > 0 && paket.harga_6bulan;
-        // FITUR Landing Page & Pricing (paket Tahunan, diminta Owner): pola
-        // SAMA PERSIS pakai6 di atas -- pakai6/pakaiTahunan SALING
-        // EKSKLUSIF (siklusAktif hanya satu nilai), urutan cek tidak masalah.
+        // pakai6/pakaiTahunan SALING EKSKLUSIF (siklusAktif hanya satu nilai).
         const pakaiTahunan = siklusAktif === "tahunan" && paket.harga > 0 && paket.harga_tahunan;
         const hargaTampil = pakai6 ? paket.harga_6bulan : pakaiTahunan ? paket.harga_tahunan : paket.harga;
         const hematRupiah = pakai6 ? (paket.harga * 6 - paket.harga_6bulan) : 0;
@@ -338,52 +417,54 @@ const PageBilling = (() => {
         // ANGKA YANG SAMA PERSIS dikirim ke checkout (routers/billing.py),
         // tidak ada penyimpangan antara tampilan & harga yang dibayar.
         const efektifBulananTahunan = pakaiTahunan ? Math.round(paket.harga_tahunan / 12) : 0;
-        // Badge: "⭐ Paling Hemat" KHUSUS mode Tahunan (BUKAN "Hemat Lebih
-        // Banyak", itu badge toggle tab), mode 6 Bulan TETAP "Paling Hemat"
-        // seperti sebelumnya (TIDAK diubah sama sekali).
+        const satuan = pakai6 ? "/ 6 bulan" : pakaiTahunan ? "/ tahun" : (paket.durasi_hari === 30 ? "/ bulan" : `/ ${paket.durasi_hari} hari`);
+
+        box.appendChild(MugenUI.el("div", { class: "bl-paket-kepala-kartu" }, [
+          MugenUI.el("h4", {}, paket.nama),
+          ...(paket.deskripsi ? [MugenUI.el("div", { class: "bl-paket-desk" }, paket.deskripsi)] : []),
+        ]));
+        const badan = MugenUI.el("div", { class: "bl-paket-badan" });
+        box.appendChild(badan);
+        badan.appendChild(MugenUI.el("div", { class: "bl-harga" }, [
+          MugenUI.el("span", { class: "bl-harga-angka" }, MugenUI.formatRupiah(hargaTampil)),
+          MugenUI.el("span", { class: "bl-harga-satuan" }, satuan),
+        ]));
+        // Badge: "⭐ Paling Hemat" KHUSUS mode Tahunan, mode 6 Bulan
+        // "Paling Hemat" (seperti sebelumnya).
         if (pakaiTahunan) {
-          box.appendChild(MugenUI.el("span", {
-            style: "background:var(--success);color:#fff;font-size:11px;font-weight:700;padding:3px 10px;border-radius:999px;margin-bottom:8px;display:inline-block;margin-left:8px;",
-          }, "⭐ Paling Hemat"));
+          badan.appendChild(MugenUI.el("div", { class: "bl-hemat-info" }, [
+            MugenUI.el("span", { class: "bl-pil bl-pil--hijau" }, "⭐ Paling Hemat"),
+            `Setara ${MugenUI.formatRupiah(efektifBulananTahunan)}/bulan`,
+          ]));
         } else if (pakai6 && hematRupiah > 0) {
-          box.appendChild(MugenUI.el("span", {
-            style: "background:var(--success);color:#fff;font-size:11px;font-weight:700;padding:3px 10px;border-radius:999px;margin-bottom:8px;display:inline-block;margin-left:8px;",
-          }, "Paling Hemat"));
+          badan.appendChild(MugenUI.el("div", { class: "bl-hemat-info" }, [
+            MugenUI.el("span", { class: "bl-pil bl-pil--hijau" }, "Paling Hemat"),
+            `Hemat ${MugenUI.formatRupiah(hematRupiah)} dibanding bulanan`,
+          ]));
         }
-        box.appendChild(MugenUI.el("div", { style: "font-size:20px;font-weight:700;" }, MugenUI.formatRupiah(hargaTampil)));
-        box.appendChild(MugenUI.el("div", { class: "subtitle" }, pakai6 ? "per 6 bulan" : pakaiTahunan ? "per tahun" : `per ${paket.durasi_hari} hari`));
-        if (pakai6 && hematRupiah > 0) {
-          box.appendChild(MugenUI.el("div", { style: "color:var(--success);font-size:12px;font-weight:600;margin-top:2px;" },
-            `Hemat ${MugenUI.formatRupiah(hematRupiah)} dibanding bulanan`));
-        }
-        if (pakaiTahunan) {
-          box.appendChild(MugenUI.el("div", { style: "color:var(--success);font-size:12px;font-weight:600;margin-top:2px;" },
-            `Setara ${MugenUI.formatRupiah(efektifBulananTahunan)}/bulan`));
-          box.appendChild(MugenUI.el("div", { style: "color:var(--success);font-size:12px;font-weight:600;" },
-            "Hemat dengan pembayaran tahunan"));
-        }
-        if (paket.deskripsi) box.appendChild(MugenUI.el("div", { style: "margin-top:8px;" }, paket.deskripsi));
-        if (paket.kode === "enterprise") box.appendChild(benefitEnterprise());
-        box.appendChild(kartuFitur(paket.fitur));
+        badan.appendChild(MugenUI.el("div", { class: "bl-garis" }));
+        if (paket.kode === "enterprise") badan.appendChild(benefitEnterprise());
+        badan.appendChild(kartuFitur(paket.fitur));
 
         let btn;
         if (isCurrent) {
-          box.appendChild(MugenUI.el("span", { class: "badge badge-success", style: "margin-bottom:10px;display:inline-block;" }, "Paket Aktif"));
           if (paket.harga > 0) {
-            btn = MugenUI.el("button", { class: "btn-primary" }, "Perpanjang");
+            btn = MugenUI.el("button", { type: "button", class: "btn-primary pr-btn-simpan bl-btn" }, [
+              MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.refreshCcw }), "Perpanjang"]);
             btn.addEventListener("click", () => mulaiCheckout(paket.id, siklusAktif, config, onSelesai, btn));
           }
         } else if (current && paket.urutan > current.urutan) {
-          btn = MugenUI.el("button", { class: "btn-primary" }, "Upgrade");
+          btn = MugenUI.el("button", { type: "button", class: "btn-primary pr-btn-simpan bl-btn" }, [
+            MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.panahNaik }), "Upgrade"]);
           btn.addEventListener("click", () => mulaiCheckout(paket.id, siklusAktif, config, onSelesai, btn));
         } else if (current && paket.urutan < current.urutan) {
-          btn = MugenUI.el("button", {}, "Downgrade");
+          btn = MugenUI.el("button", { type: "button", class: "br-btn-garis bl-btn" }, "Downgrade");
           btn.addEventListener("click", () => mulaiDowngrade(btn, paket, onSelesai));
         } else {
-          btn = MugenUI.el("button", { class: "btn-primary" }, "Pilih Paket");
+          btn = MugenUI.el("button", { type: "button", class: "btn-primary pr-btn-simpan bl-btn" }, "Pilih Paket");
           btn.addEventListener("click", () => mulaiCheckout(paket.id, siklusAktif, config, onSelesai, btn));
         }
-        if (btn) box.appendChild(MugenUI.el("div", {}, btn));
+        if (btn) box.appendChild(MugenUI.el("div", { class: "bl-paket-aksi" }, btn));
         grid.appendChild(box);
         if (isRekomendasi) boxDirekomendasikan = box;
       }
@@ -409,7 +490,13 @@ const PageBilling = (() => {
   // jalan seperti biasa.
   async function render(root) {
     root.innerHTML = "";
-    root.appendChild(MugenUI.pageTitle("Billing & Pembayaran", MugenIcons.billing));
+    root.appendChild(MugenUI.el("div", { class: "lk-halaman-kepala" }, [
+      MugenUI.el("span", { class: "lk-halaman-ikon", html: MugenIcons.billing }),
+      MugenUI.el("div", {}, [
+        MugenUI.el("h2", {}, "Billing"),
+        MugenUI.el("div", { class: "subtitle" }, "Kelola langganan paket Rivoir untuk toko Anda."),
+      ]),
+    ]));
 
     // REVISI UI/UX Premium: skeleton menggantikan teks "Memuat data billing…".
     const loadingCard = MugenUI.skeleton("card", { lines: 3 });
