@@ -97,6 +97,9 @@ const MugenIcons = (() => {
     excel: `<svg ${S}><path d="M7 2h7l4 4v15a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z"/><path d="M14 2v4a1 1 0 0 0 1 1h4"/><path d="m9.5 12 4 5m0-5-4 5"/></svg>`,
     // Ikon customer support (headset + mikrofon) -- tombol melayang Live Chat.
     headset: `<svg ${S}><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.8"/><rect x="17" y="14" width="4" height="6" rx="1.8"/><path d="M19 20c0 1.7-2.2 2-5 2"/><circle cx="13" cy="22" r=".6" fill="currentColor"/></svg>`,
+    basisData: `<svg ${S}><ellipse cx="12" cy="5.5" rx="7.5" ry="3"/><path d="M4.5 5.5v6c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3v-6M4.5 11.5v6c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3v-6"/></svg>`,
+    kurungKurawal: `<svg ${S}><path d="M8 4c-2 0-3 1-3 3v2c0 1.5-.8 2.5-2 3 1.2.5 2 1.5 2 3v2c0 2 1 3 3 3M16 4c2 0 3 1 3 3v2c0 1.5.8 2.5 2 3-1.2.5-2 1.5-2 3v2c0 2-1 3-3 3"/></svg>`,
+    mataCoret: `<svg ${S}><path d="M3 3l18 18"/><path d="M10.6 6.1A9.8 9.8 0 0 1 12 6c6.4 0 10 6 10 6a17 17 0 0 1-3.3 4M6.5 7.5C3.6 9.2 2 12 2 12s3.6 7 10 7c1.6 0 3-.4 4.3-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>`,
     lonceng: `<svg ${S}><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg>`,
     layarBulan: `<svg ${S}><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="M13.5 7a3.2 3.2 0 1 0 3.5 4.3A3 3 0 0 1 13.5 7Z"/></svg>`,
     toko: `<svg ${S}><path d="M4 9V7l2-4h12l2 4v2"/><path d="M4 9a2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 6 0 2.5 2.5 0 0 0 5 0"/><path d="M5 12v9h14v-9"/><path d="M10 21v-5h4v5"/></svg>`,

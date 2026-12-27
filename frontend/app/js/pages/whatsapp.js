@@ -35,16 +35,47 @@ const PageWhatsapp = (() => {
     _cacheTerakhir[bagian] = { userId, data };
   }
 
+  // Salin teks ke clipboard (dengan cadangan untuk konteks tanpa Clipboard API).
+  async function _salinTeks(teks) {
+    try {
+      await navigator.clipboard.writeText(teks);
+    } catch (e) {
+      const ta = document.createElement("textarea");
+      ta.value = teks;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); } finally { ta.remove(); }
+    }
+  }
+
+  const IKON_JENIS_PESAN = {
+    reminder_qris: () => MugenIcons.qris,
+    reminder_gateway: () => MugenIcons.kartuBayar,
+    konfirmasi_pembayaran: () => MugenIcons.checkCircle,
+    pembatalan: () => MugenIcons.xCircle,
+    booking_luar_jam_operasional: () => MugenIcons.clock,
+  };
+
+  // RESTYLE (PERMINTAAN Owner, tampilan): dua kolom -- kiri: Provider
+  // Pengiriman (kartu pilihan Fonnte/Baileys + token), Tes Kirim Pesan, Daftar
+  // Placeholder; kanan: Isi Pesan Notifikasi Booking (satu baris per jenis
+  // pesan, "Edit Pesan" membuka editor, "Kembalikan Bawaan" langsung
+  // menyimpan kalimat bawaan). Endpoint & payload TIDAK berubah.
   async function renderNotifikasiBooking(body, opts = {}) {
-    const card = MugenUI.el("div", { class: "card" });
-    body.appendChild(card);
-    card.appendChild(MugenUI.el("h2", {}, "Notifikasi WhatsApp Booking"));
+    body.innerHTML = ""; // aman dipanggil ulang (mis. setelah Simpan) tanpa menggandakan kartu
+    const grid = MugenUI.el("div", { class: "wa-grid" });
+    body.appendChild(grid);
+    const kiri = MugenUI.el("div", { class: "wa-kolom" });
+    const kanan = MugenUI.el("div", { class: "wa-kolom" });
+    grid.appendChild(kiri);
+    grid.appendChild(kanan);
 
     // REVISI Work #2 (Superadmin Package Permission Tree): kode fitur
     // "whatsapp_reminder" tersendiri DIHAPUS -- gate paket SEKARANG murni
     // di backend (izin_whatsapp_notifikasi_booking, lewat require_permission()),
     // BUKAN lagi dicek/ditampilkan sebagai kartu upgrade terpisah di sini.
-
     let s;
     const cached = opts.bisaDariCache && !MugenState.halamanPerluRefresh("whatsapp")
       ? _ambilDariCache("notifikasi_booking", MugenState.getUser().id)
@@ -57,59 +88,100 @@ const PageWhatsapp = (() => {
         _simpanKeCache("notifikasi_booking", MugenState.getUser().id, s);
         MugenState.tandaiHalamanBersih("whatsapp");
       } catch (e) {
-        card.appendChild(MugenUI.errorState(e.message));
+        kiri.appendChild(MugenUI.el("div", { class: "card" }, MugenUI.errorState(e.message)));
         return;
       }
     }
+    const pesanError = (e) => (e.detail && e.detail.detail ? e.detail.detail : e.message);
+    const kepala = (ikon, judul, sub, kanan2) => MugenUI.el("div", { class: "wa-kepala" }, [
+      MugenUI.el("span", { class: "lk-ikon", html: ikon }),
+      MugenUI.el("div", { class: "wa-kepala-teks" }, [MugenUI.el("h3", {}, judul), MugenUI.el("div", { class: "subtitle" }, sub)]),
+      ...(kanan2 ? [kanan2] : []),
+    ]);
 
-    card.appendChild(MugenUI.el("div", { class: "badge " + (s.aktif ? "badge-success" : "badge-libur"),
-      style: "margin-bottom:12px;" }, s.aktif ? "Aktif" : "Belum Diaktifkan"));
-
+    // ================= Kartu Provider Pengiriman =================
     // FITUR BARU Provider Alternatif Baileys (PERMINTAAN Owner): pilih
     // provider pengiriman -- "fonnte" (API pihak ketiga, default) atau
-    // "baileys" (WhatsApp Web toko sendiri, SESI SAMA dengan tab
-    // "Hubungkan Live Chat" -- tidak ada QR/connect terpisah di sini).
-    // Field Token API di bawah TETAP tampil apa pun provider yang dipilih
-    // -- dia dobel fungsi sebagai token cadangan (fallback) kalau Baileys
-    // dipilih tapi sesinya belum tersambung/pengiriman gagal.
-    card.appendChild(MugenUI.el("label", {}, "Provider Pengiriman"));
-    const attrsFonnte = { type: "radio", name: "wa_provider_" + Date.now(), value: "fonnte" };
-    const attrsBaileys = { type: "radio", name: attrsFonnte.name, value: "baileys" };
+    // "baileys" (WhatsApp Web toko sendiri, SESI SAMA dengan tab "Hubungkan
+    // Live Chat" -- tidak ada QR/connect terpisah di sini). Field Token API
+    // TETAP tampil apa pun provider yang dipilih -- dia dobel fungsi sebagai
+    // token cadangan (fallback) kalau Baileys dipilih tapi sesinya belum
+    // tersambung/pengiriman gagal.
+    const providerCard = MugenUI.el("div", { class: "card wa-kartu" });
+    kiri.appendChild(providerCard);
+    providerCard.appendChild(kepala(MugenIcons.basisData, "Provider Pengiriman",
+      "Pilih provider untuk mengirim notifikasi booking ke customer.",
+      MugenUI.el("span", { class: "wa-pil " + (s.aktif ? "wa-pil--hijau" : "wa-pil--abu") }, s.aktif ? "Aktif" : "Belum Diaktifkan")));
+
+    const namaRadio = "wa_provider_" + Date.now();
+    const attrsFonnte = { type: "radio", name: namaRadio, value: "fonnte" };
+    const attrsBaileys = { type: "radio", name: namaRadio, value: "baileys" };
     if (s.provider !== "baileys") attrsFonnte.checked = true;
     else attrsBaileys.checked = true;
     const radioFonnte = MugenUI.el("input", attrsFonnte);
     const radioBaileys = MugenUI.el("input", attrsBaileys);
-    const radioWrap = MugenUI.el("div", { style: "display:flex;gap:18px;margin-bottom:10px;flex-wrap:wrap;" }, [
-      MugenUI.el("label", { style: "display:flex;align-items:center;gap:6px;font-weight:normal;" },
-        [radioFonnte, "Fonnte (API pihak ketiga)"]),
-      MugenUI.el("label", { style: "display:flex;align-items:center;gap:6px;font-weight:normal;" },
-        [radioBaileys, "Baileys (WhatsApp Web toko sendiri)"]),
-    ]);
-    card.appendChild(radioWrap);
+    const stBaileys = s.baileys_status || {};
+    const baileysTerhubung = stBaileys.status === "tersambung";
 
-    const baileysInfo = MugenUI.el("div", { class: "subtitle", style: "margin-bottom:12px;" });
+    const opsiFonnte = MugenUI.el("label", { class: "wa-opsi" }, [
+      radioFonnte, MugenUI.el("span", { class: "wa-radio-titik" }),
+      MugenUI.el("span", { class: "wa-opsi-ikon", html: MugenIcons.basisData }),
+      MugenUI.el("span", { class: "wa-opsi-teks" }, [
+        MugenUI.el("span", { class: "wa-opsi-nama" }, "Fonnte"),
+        MugenUI.el("span", { class: "wa-opsi-desk" }, "Kirim pesan melalui API Fonnte (pihak ketiga)."),
+      ]),
+    ]);
+    const opsiBaileys = MugenUI.el("label", { class: "wa-opsi" }, [
+      radioBaileys, MugenUI.el("span", { class: "wa-radio-titik" }),
+      MugenUI.el("span", { class: "wa-opsi-ikon", html: MugenIcons.whatsapp }),
+      MugenUI.el("span", { class: "wa-opsi-teks" }, [
+        MugenUI.el("span", { class: "wa-opsi-nama" }, [
+          "Baileys",
+          MugenUI.el("span", { class: "wa-pil " + (baileysTerhubung ? "wa-pil--hijau" : "wa-pil--abu") }, baileysTerhubung ? "Terhubung" : "Belum terhubung"),
+        ]),
+        MugenUI.el("span", { class: "wa-opsi-desk" }, "Kirim pesan melalui sesi WhatsApp toko (Live Chat)."),
+      ]),
+    ]);
+    const tandaiPilihan = () => {
+      opsiFonnte.classList.toggle("wa-opsi--aktif", radioFonnte.checked);
+      opsiBaileys.classList.toggle("wa-opsi--aktif", radioBaileys.checked);
+    };
+    providerCard.appendChild(MugenUI.el("div", { class: "wa-opsi-grup" }, [opsiFonnte, opsiBaileys]));
+
+    const baileysInfo = MugenUI.el("div", { class: "subtitle wa-info" });
     function _segarkanBaileysInfo() {
+      tandaiPilihan();
       if (!radioBaileys.checked) { baileysInfo.style.display = "none"; return; }
       baileysInfo.style.display = "";
-      const st = s.baileys_status || {};
-      baileysInfo.textContent = st.status === "tersambung"
-        ? `Tersambung sebagai ${st.nomor_tersambung || "-"}. Token Fonnte di bawah (kalau diisi) tetap dipakai otomatis sebagai cadangan kalau pengiriman Baileys gagal.`
+      baileysInfo.textContent = baileysTerhubung
+        ? `Tersambung sebagai ${stBaileys.nomor_tersambung || "-"}. Token Fonnte di bawah (kalau diisi) tetap dipakai otomatis sebagai cadangan kalau pengiriman Baileys gagal.`
         : "Belum terhubung -- buka tab \"Hubungkan Live Chat\" untuk menyambungkan WhatsApp toko lewat scan QR. Selama belum tersambung, pesan dikirim lewat Fonnte (kalau token di bawah diisi).";
     }
     _segarkanBaileysInfo();
     radioFonnte.addEventListener("change", _segarkanBaileysInfo);
     radioBaileys.addEventListener("change", _segarkanBaileysInfo);
-    card.appendChild(baileysInfo);
+    providerCard.appendChild(baileysInfo);
 
-    card.appendChild(MugenUI.el("label", {}, "Token API"));
-    const inputToken = MugenUI.el("input", { type: "text", value: s.fonnte_token || "",
+    const inputToken = MugenUI.el("input", { type: "password", value: s.fonnte_token || "", autocomplete: "off",
       placeholder: "Tempel token dari dashboard Fonnte Anda" });
-    card.appendChild(inputToken);
+    const btnMata = MugenUI.el("button", { type: "button", class: "wa-mata", "aria-label": "Tampilkan token", html: MugenIcons.mata });
+    btnMata.addEventListener("click", () => {
+      const tampil = inputToken.type === "password";
+      inputToken.type = tampil ? "text" : "password";
+      btnMata.innerHTML = tampil ? MugenIcons.mataCoret : MugenIcons.mata;
+      btnMata.setAttribute("aria-label", tampil ? "Sembunyikan token" : "Tampilkan token");
+    });
+    providerCard.appendChild(MugenUI.el("div", { class: "wa-garis" }));
+    providerCard.appendChild(MugenUI.el("label", { class: "bm-label" }, "Token API Fonnte"));
+    providerCard.appendChild(MugenUI.el("div", { class: "wa-token" }, [inputToken, btnMata]));
+    providerCard.appendChild(MugenUI.el("div", { class: "wa-catatan" },
+      "Token digunakan jika memilih provider Fonnte, atau sebagai cadangan kalau pengiriman Baileys gagal."));
 
     const errorBox = MugenUI.el("div", { class: "login-error" });
-    const btnSimpan = MugenUI.el("button", { class: "btn-primary" }, "Simpan Token");
-    card.appendChild(errorBox);
-    card.appendChild(MugenUI.el("div", { style: "margin-top:12px;" }, btnSimpan));
+    const btnSimpan = MugenUI.el("button", { type: "button", class: "btn-primary pr-btn-simpan wa-btn" }, [
+      MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.simpan }), MugenUI.el("span", {}, "Simpan Token")]);
+    providerCard.appendChild(errorBox);
+    providerCard.appendChild(MugenUI.el("div", { class: "wa-aksi" }, btnSimpan));
 
     btnSimpan.addEventListener("click", async () => {
       errorBox.textContent = "";
@@ -126,73 +198,158 @@ const PageWhatsapp = (() => {
         MugenState.tandaiHalamanBersih("rekap");
         MugenState.tandaiHalamanBersih("rekap_transaksi");
       } catch (e) {
-        errorBox.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message;
+        errorBox.textContent = pesanError(e);
       }
     });
 
-    card.appendChild(MugenUI.el("h3", { style: "margin-top:20px;" }, "Tes Kirim Pesan"));
+    // ================= Kartu Tes Kirim Pesan =================
+    const tesCard = MugenUI.el("div", { class: "card wa-kartu" });
+    kiri.appendChild(tesCard);
+    tesCard.appendChild(kepala(MugenIcons.send, "Tes Kirim Pesan",
+      "Kirim pesan uji untuk memastikan provider berfungsi dengan baik."));
     const inputNomorTes = MugenUI.el("input", { type: "text", placeholder: "Contoh: 081234567890" });
-    card.appendChild(inputNomorTes);
-    const errorTes = MugenUI.el("div", { class: "login-error" });
-    const btnTes = MugenUI.el("button", {}, "Kirim Pesan Tes");
-    card.appendChild(errorTes);
-    card.appendChild(MugenUI.el("div", { style: "margin-top:8px;" }, btnTes));
+    const btnTes = MugenUI.el("button", { type: "button", class: "btn-primary pr-btn-simpan wa-btn" }, [
+      MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.send }), MugenUI.el("span", {}, "Kirim Pesan Tes")]);
+    tesCard.appendChild(MugenUI.el("label", { class: "bm-label" }, ["Nomor WhatsApp", MugenUI.el("span", { class: "bm-wajib" }, " *")]));
+    tesCard.appendChild(MugenUI.el("div", { class: "wa-tes-baris" }, [MugenUI.selectIcon(MugenIcons.whatsapp, inputNomorTes), btnTes]));
+    const hasilTes = MugenUI.el("div", { class: "wa-hasil", style: "display:none;" });
+    tesCard.appendChild(hasilTes);
+    function tampilHasilTes(ok, judul, rincian) {
+      const waktu = new Date().toLocaleString("id-ID", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Jakarta" });
+      hasilTes.className = "wa-hasil " + (ok ? "wa-hasil--ok" : "wa-hasil--gagal");
+      hasilTes.style.display = "";
+      hasilTes.innerHTML = "";
+      hasilTes.appendChild(MugenUI.el("span", { class: "wa-hasil-ikon", html: ok ? MugenIcons.checkCircle : MugenIcons.xCircle }));
+      hasilTes.appendChild(MugenUI.el("div", { class: "wa-hasil-teks" }, [
+        MugenUI.el("div", { class: "wa-hasil-judul" }, judul), MugenUI.el("div", {}, rincian)]));
+      hasilTes.appendChild(MugenUI.el("span", { class: "wa-hasil-waktu" }, waktu));
+    }
     btnTes.addEventListener("click", async () => {
-      errorTes.textContent = "";
-      if (!inputNomorTes.value.trim()) { errorTes.textContent = "Isi nomor tujuan dulu."; return; }
+      hasilTes.style.display = "none";
+      const nomor = inputNomorTes.value.trim();
+      if (!nomor) { tampilHasilTes(false, "Nomor belum diisi", "Isi nomor tujuan dulu."); return; }
       try {
-        await MugenUI.withButtonLoading(btnTes, () => MugenApi.post("/api/pengaturan/whatsapp/tes", { nomor_tujuan: inputNomorTes.value.trim() }));
-        MugenUI.toast("Pesan tes berhasil dikirim.", "success");
+        await MugenUI.withButtonLoading(btnTes, () => MugenApi.post("/api/pengaturan/whatsapp/tes", { nomor_tujuan: nomor }));
+        tampilHasilTes(true, "Tes berhasil dikirim!", `Pesan telah terkirim ke ${nomor} melalui ${s.provider === "baileys" ? "Baileys" : "Fonnte"} (provider yang tersimpan).`);
         MugenState.tandaiHalamanBersih("rekap");
         MugenState.tandaiHalamanBersih("rekap_transaksi");
       } catch (e) {
-        errorTes.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message;
+        tampilHasilTes(false, "Tes gagal dikirim", pesanError(e));
       }
     });
 
-    // ---- Kartu kedua: isi pesan (bisa diatur sendiri per jenis) ----
-    const templateCard = MugenUI.el("div", { class: "card" });
-    body.appendChild(templateCard);
-    templateCard.appendChild(MugenUI.el("h2", {}, "Isi Pesan"));
-    templateCard.appendChild(MugenUI.el("div", { class: "subtitle" },
-      "Atur sendiri kalimat yang dikirim ke customer untuk tiap jenis pesan. Kosongkan untuk memakai kalimat bawaan."));
+    // ================= Kartu Daftar Placeholder =================
+    const phCard = MugenUI.el("div", { class: "card wa-kartu" });
+    kiri.appendChild(phCard);
+    const btnSalinSemua = MugenUI.el("button", { type: "button", class: "br-btn-garis wa-btn-kecil" }, [
+      MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.salin }), "Salin Semua"]);
+    btnSalinSemua.addEventListener("click", async () => {
+      await _salinTeks(s.placeholder_info.map((p) => p.placeholder).join(" "));
+      MugenUI.toast("Semua placeholder disalin.", "success", { force: true });
+    });
+    phCard.appendChild(kepala(MugenIcons.kurungKurawal, "Daftar Placeholder", "Gunakan placeholder berikut pada isi pesan.", btnSalinSemua));
+    const chips = MugenUI.el("div", { class: "wa-chips" });
+    for (const p of s.placeholder_info) {
+      const chip = MugenUI.el("button", { type: "button", class: "wa-chip", title: `${p.keterangan} -- klik untuk menyalin` }, p.placeholder);
+      chip.addEventListener("click", async () => {
+        await _salinTeks(p.placeholder);
+        MugenUI.toast(`${p.placeholder} disalin.`, "success", { force: true });
+      });
+      chips.appendChild(chip);
+    }
+    phCard.appendChild(chips);
+    // Keterangan tiap placeholder (otomatis diisi sistem) -- bisa dibuka/tutup.
+    const daftarKet = MugenUI.el("ul", { class: "wa-ket", style: "display:none;" },
+      s.placeholder_info.map((p) => MugenUI.el("li", {}, [MugenUI.el("b", {}, p.placeholder), ` -- ${p.keterangan}`])));
+    const btnKet = MugenUI.el("button", { type: "button", class: "wa-tautan" }, "Lihat keterangan placeholder");
+    btnKet.addEventListener("click", () => {
+      const buka = daftarKet.style.display === "none";
+      daftarKet.style.display = buka ? "" : "none";
+      btnKet.textContent = buka ? "Sembunyikan keterangan" : "Lihat keterangan placeholder";
+    });
+    phCard.appendChild(btnKet);
+    phCard.appendChild(daftarKet);
 
-    const placeholderText = s.placeholder_info.map((p) => `${p.placeholder} (${p.keterangan})`).join(", ");
-    templateCard.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-bottom:14px;" },
-      `Placeholder yang bisa dipakai -- otomatis diisi sistem: ${placeholderText}.`));
+    // ================= Kartu Isi Pesan =================
+    const templateCard = MugenUI.el("div", { class: "card wa-kartu" });
+    kanan.appendChild(templateCard);
+    templateCard.appendChild(kepala(MugenIcons.pesanChat, "Isi Pesan Notifikasi Booking",
+      "Atur isi pesan yang akan dikirim otomatis ke customer. Kosongkan isi pesan untuk menggunakan kalimat bawaan sistem."));
 
-    for (const jp of s.jenis_pesan) {
-      templateCard.appendChild(MugenUI.el("label", {}, jp.label));
-      templateCard.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-top:-4px;margin-bottom:6px;" }, jp.deskripsi));
-      const textarea = MugenUI.el("textarea", {
-        rows: "5", placeholder: s.defaults[jp.jenis],
-      }, s.templates[jp.jenis] || "");
-      templateCard.appendChild(textarea);
-      const btnReset = MugenUI.el("button", { style: "margin:8px 0 18px;" }, "Kembalikan ke Kalimat Bawaan");
-      btnReset.addEventListener("click", () => { textarea.value = ""; });
-      templateCard.appendChild(btnReset);
-
-      jp._textarea = textarea;
+    // Simpan SEMUA template sekaligus (payload sama seperti sebelumnya),
+    // dengan `perubahan` menimpa jenis tertentu.
+    async function simpanTemplates(perubahan) {
+      const templates = {};
+      for (const jp of s.jenis_pesan) {
+        templates[jp.jenis] = jp.jenis in perubahan ? perubahan[jp.jenis] : ((s.templates && s.templates[jp.jenis]) || "");
+      }
+      await MugenApi.put("/api/pengaturan/whatsapp", { templates });
+      s.templates = templates;
+      MugenState.tandaiHalamanBersih("rekap");
+      MugenState.tandaiHalamanBersih("rekap_transaksi");
     }
 
-    const errorTemplate = MugenUI.el("div", { class: "login-error" });
-    const btnSimpanTemplate = MugenUI.el("button", { class: "btn-primary" }, "Simpan Isi Pesan");
-    templateCard.appendChild(errorTemplate);
-    templateCard.appendChild(MugenUI.el("div", { style: "margin-top:4px;" }, btnSimpanTemplate));
+    function bukaEditor(jp, onSelesai) {
+      const textarea = MugenUI.el("textarea", { rows: "10", placeholder: s.defaults[jp.jenis] }, (s.templates && s.templates[jp.jenis]) || "");
+      const err = MugenUI.el("div", { class: "login-error" });
+      const btnSimpanPesan = MugenUI.el("button", { type: "button", class: "btn-primary pr-btn-simpan wa-btn" }, [
+        MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.simpan }), MugenUI.el("span", {}, "Simpan Pesan")]);
+      const btnIsiBawaan = MugenUI.el("button", { type: "button", class: "br-btn-abu wa-btn" }, "Isi dengan kalimat bawaan");
+      btnIsiBawaan.addEventListener("click", () => { textarea.value = s.defaults[jp.jenis] || ""; });
+      const modal = MugenUI.infoModal({
+        title: `Edit Pesan -- ${jp.label}`,
+        body: [
+          MugenUI.el("div", { class: "subtitle", style: "margin-bottom:8px;" }, jp.deskripsi),
+          textarea,
+          MugenUI.el("div", { class: "wa-catatan" }, "Placeholder bisa dipakai, mis. " + s.placeholder_info.slice(0, 4).map((p) => p.placeholder).join(" ") + ". Kosongkan untuk memakai kalimat bawaan."),
+          err,
+          MugenUI.el("div", { class: "wa-aksi wa-aksi--dua" }, [btnIsiBawaan, btnSimpanPesan]),
+        ],
+      });
+      btnSimpanPesan.addEventListener("click", async () => {
+        err.textContent = "";
+        try {
+          await MugenUI.withButtonLoading(btnSimpanPesan, () => simpanTemplates({ [jp.jenis]: textarea.value.trim() }));
+          MugenUI.toast("Isi pesan disimpan.", "success");
+          modal.close();
+          onSelesai();
+        } catch (e) { err.textContent = pesanError(e); }
+      });
+    }
 
-    btnSimpanTemplate.addEventListener("click", async () => {
-      errorTemplate.textContent = "";
-      const templates = {};
-      for (const jp of s.jenis_pesan) templates[jp.jenis] = jp._textarea.value.trim();
-      try {
-        await MugenUI.withButtonLoading(btnSimpanTemplate, () => MugenApi.put("/api/pengaturan/whatsapp", { templates }));
-        MugenUI.toast("Isi pesan disimpan.", "success");
-        MugenState.tandaiHalamanBersih("rekap");
-        MugenState.tandaiHalamanBersih("rekap_transaksi");
-      } catch (e) {
-        errorTemplate.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message;
+    const daftarPesan = MugenUI.el("div", { class: "wa-daftar" });
+    templateCard.appendChild(daftarPesan);
+    function gambarDaftarPesan() {
+      daftarPesan.innerHTML = "";
+      for (const jp of s.jenis_pesan) {
+        const kustom = !!((s.templates && s.templates[jp.jenis]) || "").trim();
+        const btnBawaan = MugenUI.el("button", { type: "button", class: "br-btn-abu wa-btn-kecil" }, [
+          MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.refreshCcw }), "Kembalikan Bawaan"]);
+        btnBawaan.disabled = !kustom; // hanya aktif kalau isi pesan sudah disesuaikan
+        btnBawaan.addEventListener("click", async () => {
+          if (!(await MugenUI.confirmModal({ message: `Kembalikan "${jp.label}" ke kalimat bawaan sistem? Isi pesan yang Anda tulis akan dihapus.` }))) return;
+          try {
+            await MugenUI.withButtonLoading(btnBawaan, () => simpanTemplates({ [jp.jenis]: "" }));
+            MugenUI.toast("Dikembalikan ke kalimat bawaan.", "success");
+            gambarDaftarPesan();
+          } catch (e) { MugenUI.toast(pesanError(e), "error"); }
+        });
+        const btnEdit = MugenUI.el("button", { type: "button", class: "br-btn-garis wa-btn-kecil" }, [
+          MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.pensil }), "Edit Pesan"]);
+        btnEdit.addEventListener("click", () => bukaEditor(jp, gambarDaftarPesan));
+        const ikon = (IKON_JENIS_PESAN[jp.jenis] || (() => MugenIcons.pesanChat))();
+        daftarPesan.appendChild(MugenUI.el("div", { class: "wa-pesan" }, [
+          MugenUI.el("span", { class: "wa-pesan-ikon", html: ikon }),
+          MugenUI.el("div", { class: "wa-pesan-teks" }, [
+            MugenUI.el("div", { class: "wa-pesan-judul" }, [jp.label,
+              ...(kustom ? [MugenUI.el("span", { class: "wa-pil wa-pil--ungu" }, "Disesuaikan")] : [])]),
+            MugenUI.el("div", { class: "wa-pesan-desk" }, jp.deskripsi),
+          ]),
+          MugenUI.el("div", { class: "wa-pesan-aksi" }, [btnBawaan, btnEdit]),
+        ]));
       }
-    });
+    }
+    gambarDaftarPesan();
   }
 
   // FITUR Reminder Absensi via WhatsApp: tab KEDUA, berdiri sendiri total
@@ -203,10 +360,18 @@ const PageWhatsapp = (() => {
   // routers/cron_reminder.py) -- tab ini HANYA mengatur aktif/nonaktif +
   // isi pesan, TIDAK ada tombol "kirim sekarang" di sini.
   async function renderReminderAbsensi(body, opts = {}) {
-    const card = MugenUI.el("div", { class: "card" });
+    // RESTYLE (PERMINTAAN Owner, tampilan): kartu "Reminder Absensi" (ikon
+    // lonceng + saklar aktif) dan kartu "Isi Pesan" (banner placeholder, satu
+    // baris per jenis pengingat: ikon + judul + deskripsi di kiri, textarea +
+    // tombol kalimat bawaan di kanan). Endpoint & payload TIDAK berubah.
+    body.innerHTML = "";
+    const kepala = (ikon, judul, sub) => MugenUI.el("div", { class: "wa-kepala" }, [
+      MugenUI.el("span", { class: "lk-ikon", html: ikon }),
+      MugenUI.el("div", { class: "wa-kepala-teks" }, [MugenUI.el("h3", {}, judul), MugenUI.el("div", { class: "subtitle" }, sub)]),
+    ]);
+    const card = MugenUI.el("div", { class: "card wa-kartu" });
     body.appendChild(card);
-    card.appendChild(MugenUI.el("h2", {}, "Reminder Absensi"));
-    card.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-bottom:14px;" },
+    card.appendChild(kepala(MugenIcons.lonceng, "Reminder Absensi",
       "Kirim pengingat WhatsApp otomatis ke barber yang belum Check In begitu jam operasional toko dimulai, "
       + "dan ke barber yang belum Check Out begitu jam tutup toko lewat. Barber yang sedang Libur/Cuti/Izin "
       + "pada hari itu tidak dikirimi apa pun. Nomor WhatsApp tiap barber diatur di Pengaturan > Karyawan."));
@@ -234,9 +399,7 @@ const PageWhatsapp = (() => {
 
     const chkAktif = MugenUI.el("input", { type: "checkbox" });
     chkAktif.checked = !!s.aktif;
-    const labelAktif = MugenUI.el("label", { style: "display:flex;align-items:center;gap:8px;font-weight:normal;" },
-      [chkAktif, "Aktifkan Reminder Absensi"]);
-    card.appendChild(labelAktif);
+    card.appendChild(MugenUI.el("label", { class: "wa-centang" }, [chkAktif, MugenUI.el("span", {}, "Aktifkan Reminder Absensi")]));
 
     const errorAktif = MugenUI.el("div", { class: "login-error" });
     card.appendChild(errorAktif);
@@ -254,34 +417,49 @@ const PageWhatsapp = (() => {
     });
 
     // ---- Kartu kedua: isi pesan (Check In/Check Out) ----
-    const templateCard = MugenUI.el("div", { class: "card" });
+    const templateCard = MugenUI.el("div", { class: "card wa-kartu" });
     body.appendChild(templateCard);
-    templateCard.appendChild(MugenUI.el("h2", {}, "Isi Pesan"));
-    templateCard.appendChild(MugenUI.el("div", { class: "subtitle" },
+    templateCard.appendChild(kepala(MugenIcons.pesanChat, "Isi Pesan",
       "Atur sendiri kalimat yang dikirim ke barber untuk tiap jenis pengingat. Kosongkan untuk memakai kalimat bawaan."));
 
-    const placeholderText = s.placeholder_info.map((p) => `${p.placeholder} (${p.keterangan})`).join(", ");
-    templateCard.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-bottom:14px;" },
-      `Placeholder yang bisa dipakai -- otomatis diisi sistem: ${placeholderText}.`));
+    const infoPlaceholder = MugenUI.el("div", { class: "bs-info wa-banner" }, [
+      MugenUI.el("span", { class: "bs-info-ikon", html: MugenIcons.infoCircle }),
+      MugenUI.el("div", {}, ["Placeholder yang bisa dipakai — otomatis diisi sistem: ",
+        ...s.placeholder_info.flatMap((p, i) => [
+          ...(i ? [", "] : []), MugenUI.el("b", {}, p.placeholder), ` (${p.keterangan})`]),
+        "."]),
+    ]);
+    templateCard.appendChild(infoPlaceholder);
 
+    const IKON_REMINDER = { checkin: MugenIcons.login, checkout: MugenIcons.logout };
+    const daftar = MugenUI.el("div", { class: "wa-daftar wa-daftar--polos" });
+    templateCard.appendChild(daftar);
     for (const jp of s.jenis_pesan) {
-      templateCard.appendChild(MugenUI.el("label", {}, jp.label));
-      templateCard.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-top:-4px;margin-bottom:6px;" }, jp.deskripsi));
       const textarea = MugenUI.el("textarea", {
-        rows: "5", placeholder: s.defaults[jp.jenis],
+        rows: "3", placeholder: s.defaults[jp.jenis],
       }, s.templates[jp.jenis] || "");
-      templateCard.appendChild(textarea);
-      const btnReset = MugenUI.el("button", { style: "margin:8px 0 18px;" }, "Kembalikan ke Kalimat Bawaan");
+      const btnReset = MugenUI.el("button", { type: "button", class: "br-btn-abu wa-btn-kecil" }, [
+        MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.refreshCcw }), "Kembalikan ke Kalimat Bawaan"]);
       btnReset.addEventListener("click", () => { textarea.value = ""; });
-      templateCard.appendChild(btnReset);
-
+      daftar.appendChild(MugenUI.el("div", { class: "wa-rem" }, [
+        MugenUI.el("div", { class: "wa-rem-kiri" }, [
+          MugenUI.el("span", { class: "wa-pesan-ikon", html: IKON_REMINDER[jp.jenis] || MugenIcons.pesanChat }),
+          MugenUI.el("div", {}, [
+            MugenUI.el("div", { class: "wa-pesan-judul" }, jp.label),
+            MugenUI.el("div", { class: "wa-pesan-desk" }, jp.deskripsi),
+          ]),
+        ]),
+        MugenUI.el("div", { class: "wa-rem-kanan" }, [textarea, btnReset]),
+      ]));
       jp._textarea = textarea;
     }
 
     const errorTemplate = MugenUI.el("div", { class: "login-error" });
-    const btnSimpanTemplate = MugenUI.el("button", { class: "btn-primary" }, "Simpan Isi Pesan");
+    const btnSimpanTemplate = MugenUI.el("button", { type: "button", class: "btn-primary pr-btn-simpan wa-btn" }, [
+      MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.simpan }), MugenUI.el("span", {}, "Simpan Isi Pesan")]);
     templateCard.appendChild(errorTemplate);
-    templateCard.appendChild(MugenUI.el("div", { style: "margin-top:4px;" }, btnSimpanTemplate));
+    templateCard.appendChild(MugenUI.el("div", { class: "wa-garis" }));
+    templateCard.appendChild(btnSimpanTemplate);
 
     btnSimpanTemplate.addEventListener("click", async () => {
       errorTemplate.textContent = "";
@@ -380,7 +558,13 @@ const PageWhatsapp = (() => {
 
   async function render(root) {
     root.innerHTML = "";
-    root.appendChild(MugenUI.pageTitle("WhatsApp", MugenIcons.whatsapp));
+    root.appendChild(MugenUI.el("div", { class: "lk-halaman-kepala" }, [
+      MugenUI.el("span", { class: "lk-halaman-ikon", html: MugenIcons.whatsapp }),
+      MugenUI.el("div", {}, [
+        MugenUI.el("h2", {}, "WhatsApp"),
+        MugenUI.el("div", { class: "subtitle" }, "Integrasi dan pengaturan notifikasi WhatsApp untuk toko Anda."),
+      ]),
+    ]));
 
     // REVISI Hak Akses (sub-item per tab terpisah, lihat permissions.py::
     // PERMISSION_TREE): dulu DUA tab ini Owner-only murni -- SEKARANG

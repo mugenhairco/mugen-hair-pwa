@@ -214,29 +214,51 @@ const MugenUI = (() => {
     warning: { title: "Perhatian", icon: "alertTriangle" },
     info: { title: "Info", icon: "infoCircle" },
   };
+  // RESTYLE (PERMINTAAN Owner): kartu putih dengan ubin ikon berwarna, judul,
+  // tombol tutup (X), dan BAR PROGRES waktu yang menyusut sampai toast hilang.
+  // Bar berhenti saat kursor di atas toast (pesan tidak hilang saat dibaca).
+  // Durasi: sukses/info 3 dtk, gagal/perhatian 5 dtk (pesan error perlu
+  // dibaca lebih lama). Signature toast(message, type, opts) TIDAK berubah.
+  const _TOAST_DURASI = { success: 3000, info: 3000, error: 5000, warning: 5000 };
   function toast(message, type = "info", { force = false } = {}) {
     const varian = _TOAST_VARIAN[type] || _TOAST_VARIAN.info;
-    const toastEl = el("div", { class: "toast " + type }, [
+    const durasi = _TOAST_DURASI[type] || 3000;
+    const kurangiGerak = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const btnTutup = el("button", { type: "button", class: "toast-tutup", "aria-label": "Tutup notifikasi", html: MugenIcons.close });
+    const bar = el("div", { class: "toast-progres-isi", style: `animation-duration:${durasi}ms;` });
+    const toastEl = el("div", { class: "toast " + type, role: type === "error" ? "alert" : "status" }, [
       el("span", { class: "toast-icon", html: MugenIcons[varian.icon] }),
       el("div", { class: "toast-body" }, [
         el("div", { class: "toast-title" }, varian.title),
         el("div", { class: "toast-message" }, message),
       ]),
+      btnTutup,
+      el("div", { class: "toast-progres" }, [bar]),
     ]);
     _tumpukToast.push(toastEl);
     _aturPosisiTumpukanToast();
     document.body.appendChild(toastEl);
+
     // REVISI UI/UX Premium: animasi KELUAR sungguhan (sebelumnya .remove()
     // instan) -- .toast-out (style.css) memicu mugen-toast-out (200ms),
     // dilepas dari DOM setelah durasinya selesai + sedikit buffer.
-    setTimeout(() => {
+    let sudahTutup = false;
+    function tutup() {
+      if (sudahTutup) return;
+      sudahTutup = true;
       toastEl.classList.add("toast-out");
       setTimeout(() => {
         toastEl.remove();
         _tumpukToast = _tumpukToast.filter((t) => t !== toastEl);
         _aturPosisiTumpukanToast();
       }, 230);
-    }, 2500);
+    }
+    btnTutup.addEventListener("click", tutup);
+    // Toast hilang saat bar progres habis (animationend) -- ikut berhenti
+    // otomatis saat di-hover (animation-play-state: paused di CSS). Untuk
+    // pengguna "kurangi gerakan" (animasi dimatikan) dipakai timer biasa.
+    if (kurangiGerak) setTimeout(tutup, durasi);
+    else bar.addEventListener("animationend", tutup);
   }
 
   // Tumpukan toast (BARU -- sebelumnya tidak pernah dibutuhkan karena
