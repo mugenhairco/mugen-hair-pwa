@@ -7340,3 +7340,42 @@ button.kw-btn-simpan { min-height: 42px; padding: 0 22px; }
   .ly-nama { flex: 1 1 calc(100% - 40px); }
   .ly-info { max-width: none; }
 }
+
+/* ===== Pengaturan > User & Hak Akses (restyle tampilan; endpoint & aturan tetap) ===== */
+.uh-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (min-width: 1200px) { .uh-grid:not(.uh-grid--satu) { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); } }
+.uh-kolom { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.uh-kartu { margin: 0; padding: 16px 18px; position: relative; }
+.uh-kepala { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+.uh-kepala .lk-ikon { width: 44px; height: 44px; }
+.uh-kepala-teks { flex: 1 1 160px; min-width: 0; }
+.uh-kepala-teks h3 { margin: 0 0 2px; font-size: 19px; font-weight: 800; }
+.uh-kepala .subtitle { font-size: 13.5px; }
+button.uh-btn-tambah { display: inline-flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 18px; border-radius: 12px; font-weight: 800; }
+.uh-cari { flex: 0 1 240px; }
+.uh-cari input { margin: 0; min-height: 40px; }
+.uh-panel { margin-bottom: 14px; padding: 12px 14px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg-card, #fff); }
+.uh-panel-judul { margin: -12px -14px 12px; padding: 10px 14px; border-radius: 14px 14px 0 0; background: var(--pos-ungu-muda); color: var(--text); font-size: 17px; font-weight: 800; }
+.uh-form-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 14px; }
+.uh-tombol { display: flex; justify-content: flex-end; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+.uh-baris-input { display: flex; gap: 10px; align-items: center; }
+.uh-baris-input input { flex: 1; margin: 0; }
+.uh-info { margin: 0 0 12px; }
+.uh-tabel { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; overflow-x: auto; }
+.uh-tabel table { margin: 0; }
+.uh-tabel thead th { background: var(--pos-ungu-muda); color: var(--text); font-weight: 800; }
+.uh-avatar { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%; background: var(--pos-ungu); color: #fff; font-weight: 800; }
+.uh-pil { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 800; white-space: nowrap; }
+.uh-pil-ikon { display: inline-flex; width: 16px; height: 16px; }
+.uh-pil-ikon svg { width: 16px; height: 16px; }
+.uh-pil--owner { background: #FEF3C7; color: #B45309; }
+.uh-pil--barber { background: var(--pos-ungu-muda); color: var(--pos-ungu-gelap); }
+.uh-pil--staff { background: #DBEAFE; color: #1D4ED8; }
+.uh-kaki { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 12px; font-size: 13.5px; color: var(--text-dim); }
+.uh-pohon { border: 1px solid var(--border); border-radius: 12px; padding: 8px 10px; }
+.uh-pohon .perm-tree { max-height: 360px; }
+.uh-tutup { position: absolute; top: 14px; right: 14px; }
+@media (max-width: 760px) {
+  .uh-form-grid { grid-template-columns: minmax(0, 1fr); }
+  .uh-cari { flex: 1 1 100%; }
+}

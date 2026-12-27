@@ -135,8 +135,18 @@ const PagePengaturan = (() => {
     // ber-izin_setting_user HANYA melihat bagian User, sama seperti
     // sebelum digabung.
     async function renderUserHakAkses(opts = {}) {
-      await renderUser(opts);
-      if (isOwner) await renderHakAksesAdmin(opts);
+      // RESTYLE (tampilan): User di kiri, Hak Akses User (khusus Owner) di
+      // kanan pada layar lebar; menumpuk di layar sempit.
+      const grid = MugenUI.el("div", { class: "uh-grid" + (isOwner ? "" : " uh-grid--satu") });
+      const kiri = MugenUI.el("div", { class: "uh-kolom" });
+      body.appendChild(grid);
+      grid.appendChild(kiri);
+      await renderUser(opts, kiri);
+      if (isOwner) {
+        const kanan = MugenUI.el("div", { class: "uh-kolom" });
+        grid.appendChild(kanan);
+        await renderHakAksesAdmin(opts, kanan, () => renderBody());
+      }
     }
 
     // ================= TAB: BRANDING (Phase 2.2: Tenant & Platform Branding) =================
@@ -1889,7 +1899,7 @@ const PagePengaturan = (() => {
     }
 
     // ================= TAB: USER =================
-    async function renderUser(opts = {}) {
+    async function renderUser(opts = {}, wadah = body) {
       // REVISI Hak Akses Admin: role 'admin' (Owner) dan 'staff' (Admin,
       // BARU) sekarang dua peran berbeda -- lihat backend/permissions.py.
       // Akun ber-role 'staff' HANYA boleh mengelola user ber-role 'barber'
@@ -1899,10 +1909,10 @@ const PagePengaturan = (() => {
       const LABEL_ROLE = { admin: "Owner", staff: "Admin", barber: "Barber" };
       const isStaffActor = user.role === "staff";
 
-      const formCard = MugenUI.el("div", { class: "card" });
-      const listCard = MugenUI.el("div", { class: "card" });
-      body.appendChild(formCard);
-      body.appendChild(listCard);
+      const formCard = MugenUI.el("div", { class: "card uh-kartu" });
+      const listCard = MugenUI.el("div", { class: "card uh-kartu" });
+      wadah.appendChild(formCard);
+      wadah.appendChild(listCard);
 
       let barbers = [];
       try { barbers = await MugenApi.get("/api/input-data/barbers", { useCache: true }); } catch (e) { /* opsional */ }
@@ -1951,80 +1961,120 @@ const PagePengaturan = (() => {
         return { role: v, custom_role_id: null };
       }
 
-      formCard.appendChild(MugenUI.el("h2", {}, "Tambah User"));
-      const inputUsername = MugenUI.el("input", { type: "text", placeholder: "Username" });
-      const inputPassword = MugenUI.el("input", { type: "password", placeholder: "Password (min. 4 karakter)" });
+      const lblU = (t, wajib = false) => MugenUI.el("label", { class: "bm-label" }, [t, ...(wajib ? [MugenUI.el("span", { class: "bm-wajib" }, " *")] : [])]);
+      const kolomU = (label, isi) => MugenUI.el("div", { class: "pa-kolom" }, [label, isi]);
+      const kepalaU = (ikon, judul, sub, aksi) => MugenUI.el("div", { class: "uh-kepala" }, [
+        MugenUI.el("span", { class: "lk-ikon", html: ikon }),
+        MugenUI.el("div", { class: "uh-kepala-teks" }, [MugenUI.el("h3", {}, judul), MugenUI.el("div", { class: "subtitle" }, sub)]),
+        ...(aksi ? [aksi] : []),
+      ]);
+
+      const inputUsername = MugenUI.el("input", { type: "text", placeholder: "Masukkan username", autocomplete: "off" });
+      const inputPassword = MugenUI.el("input", { type: "password", placeholder: "Minimal 4 karakter", autocomplete: "new-password" });
       // FITUR Undangan User Tenant: OPSIONAL -- kosongkan kalau user ini
       // tidak punya/belum perlu email (perilaku SAMA PERSIS seperti
       // sebelumnya). Diisi -> email undangan verifikasi terkirim otomatis
       // (backend, lihat routers/pengaturan.py::tambah_user()), password
       // yang diketik di atas TETAP langsung berlaku, TIDAK menunggu
       // verifikasi apa pun.
-      const inputEmail = MugenUI.el("input", { type: "email", placeholder: "Email (opsional -- kirim undangan verifikasi)" });
-      // SATU dropdown Role berisi Role sistem (Owner/Admin/Barber) DAN
-      // seluruh Role Custom yang sudah dibuat Owner (lihat tab Hak Akses
-      // User) -- TIDAK ADA lagi dropdown kedua "Role Custom" terpisah.
+      const inputEmail = MugenUI.el("input", { type: "email", placeholder: "you@email.com" });
+      // SATU dropdown Role berisi Role sistem (Owner/Barber) DAN seluruh
+      // Role Custom yang sudah dibuat Owner (lihat Hak Akses User) -- TIDAK
+      // ADA lagi dropdown kedua "Role Custom" terpisah. Untuk Owner ada
+      // opsi awal "Pilih Role" (kosong, wajib dipilih) supaya akun tidak
+      // terbuat dengan role bawaan secara tidak sengaja.
       const selRole = MugenUI.el("select");
       if (!isStaffActor) {
+        selRole.appendChild(MugenUI.el("option", { value: "" }, "Pilih Role"));
         selRole.appendChild(MugenUI.el("option", { value: "admin" }, "Owner"));
         // REVISI Hak Akses (hapus Role "Admin" bawaan): TIDAK ADA LAGI opsi
         // "Admin" polos -- setiap akun Admin WAJIB langsung dikaitkan ke
-        // salah satu Role yang sudah dibuat Owner (tab Hak Akses User).
+        // salah satu Role yang sudah dibuat Owner (Hak Akses User).
         for (const r of roles) selRole.appendChild(MugenUI.el("option", { value: `staff:${r.id}` }, r.nama));
       }
       selRole.appendChild(MugenUI.el("option", { value: "barber" }, "Barber"));
-      if (isStaffActor) selRole.value = "barber";
+      if (isStaffActor) selRole.value = "barber"; else selRole.value = "";
       const selBarberAkun = MugenUI.el("select");
-      selBarberAkun.appendChild(MugenUI.el("option", { value: "" }, "-- pilih barber --"));
+      selBarberAkun.appendChild(MugenUI.el("option", { value: "" }, "Pilih Barber"));
       for (const b of barbers) selBarberAkun.appendChild(MugenUI.el("option", { value: String(b.id) }, b.nama));
-      const wrapBarberAkun = MugenUI.selectIcon(MugenIcons.karyawan, selBarberAkun);
 
-      // FITUR Kru (OB): kalau Role yang dipilih adalah Role "Kru (OB)"
-      // (ber-izin_pekerjaan_lihat), tampilkan picker karyawan Kru -- SELAIN
-      // itu (Role Admin biasa) picker ini TIDAK tampil (akun staff BIASA
-      // tidak perlu/tidak boleh dikaitkan ke barber_id apapun).
+      // FITUR Kru (OB): kalau Role yang dipilih adalah Role ber-staff
+      // (mis. "Kru (OB)"), picker karyawan Kru bisa dipakai -- selain itu
+      // dinonaktifkan (akun staff BIASA tidak perlu/tidak boleh dikaitkan ke
+      // barber_id apapun).
       const selKruAkun = MugenUI.el("select");
-      selKruAkun.appendChild(MugenUI.el("option", { value: "" }, "-- tidak dikaitkan ke Kru --"));
+      selKruAkun.appendChild(MugenUI.el("option", { value: "" }, "Pilih Kru"));
       for (const k of kruList) selKruAkun.appendChild(MugenUI.el("option", { value: String(k.id) }, k.nama));
-      const wrapKruAkun = MugenUI.selectIcon(MugenIcons.karyawan, selKruAkun);
+      const kolomBarber = kolomU(lblU("Terhubung ke Barber"), MugenUI.selectIcon(MugenIcons.karyawan, selBarberAkun));
+      const kolomKru = kolomU(lblU("Terhubung ke Kru"), MugenUI.selectIcon(MugenIcons.karyawan, selKruAkun));
 
+      // Kolom yang tidak berlaku untuk Role terpilih tampil abu-abu &
+      // dinonaktifkan (bukan disembunyikan), nilainya dikosongkan.
       function _terapkanTampilanRole() {
-        wrapBarberAkun.style.display = selRole.value === "barber" ? "" : "none";
-        wrapKruAkun.style.display = selRole.value.startsWith("staff:") ? "" : "none";
+        const barber = selRole.value === "barber";
+        const staff = selRole.value.startsWith("staff:");
+        selBarberAkun.disabled = !barber;
+        selKruAkun.disabled = !staff;
+        if (!barber) selBarberAkun.value = "";
+        if (!staff) selKruAkun.value = "";
+        kolomBarber.classList.toggle("kw-mati", !barber);
+        kolomKru.classList.toggle("kw-mati", !staff);
       }
       selRole.addEventListener("change", _terapkanTampilanRole);
       _terapkanTampilanRole();
 
-      const btnSubmit = MugenUI.el("button", { class: "btn-primary" }, "Tambah User");
+      const btnSubmit = MugenUI.el("button", { type: "button", class: "btn-primary pr-btn-simpan kw-btn-simpan" }, [
+        MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.simpan }), MugenUI.el("span", {}, "Simpan")]);
+      const btnReset = MugenUI.el("button", { type: "button", class: "br-btn-abu kw-btn-batal" }, [
+        MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.refreshCcw }), "Reset"]);
       const formError = MugenUI.el("div", { class: "login-error" });
 
-      formCard.appendChild(MugenUI.el("label", {}, "Username"));
-      formCard.appendChild(inputUsername);
-      formCard.appendChild(MugenUI.el("label", {}, "Password"));
-      formCard.appendChild(inputPassword);
-      formCard.appendChild(MugenUI.el("label", {}, "Email (opsional)"));
-      formCard.appendChild(inputEmail);
-      formCard.appendChild(MugenUI.el("label", {}, "Role"));
-      formCard.appendChild(MugenUI.selectIcon(MugenIcons.tag, selRole));
+      selRole.addEventListener("change", () => { formError.textContent = ""; });
+
+      function resetFormUser() {
+        inputUsername.value = ""; inputPassword.value = ""; inputEmail.value = "";
+        selRole.value = isStaffActor ? "barber" : "";
+        selBarberAkun.value = ""; selKruAkun.value = "";
+        _terapkanTampilanRole();
+        formError.textContent = "";
+      }
+      btnReset.addEventListener("click", resetFormUser);
+
+      const btnBukaForm = MugenUI.el("button", { type: "button", class: "btn-primary pr-btn-simpan uh-btn-tambah" }, [
+        MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.plus }), "Tambah User"]);
+      const panelForm = MugenUI.el("div", { class: "uh-panel", style: "display:none;" });
+      btnBukaForm.addEventListener("click", () => {
+        const buka = panelForm.style.display === "none";
+        panelForm.style.display = buka ? "" : "none";
+        if (buka) inputUsername.focus();
+      });
+
+      formCard.appendChild(kepalaU(MugenIcons.penggunaGanda, "User", "Kelola akun login untuk mengakses sistem.", btnBukaForm));
       // REVISI Hak Akses (hapus Role "Admin" bawaan): kalau belum ada Role
       // SAMA SEKALI, Owner belum bisa membuat akun Admin baru -- arahkan ke
-      // tab Hak Akses User dulu, supaya tidak bingung dropdown Role di atas
-      // isinya cuma "Owner"/"Barber".
+      // Hak Akses User dulu.
+      panelForm.appendChild(MugenUI.el("h4", { class: "uh-panel-judul" }, "Form Tambah User"));
+      panelForm.appendChild(MugenUI.el("div", { class: "uh-form-grid" }, [
+        kolomU(lblU("Username", true), inputUsername),
+        kolomU(lblU("Password", true), inputPassword),
+        kolomU(lblU("Email (opsional)"), inputEmail),
+        kolomU(lblU("Role", true), MugenUI.selectIcon(MugenIcons.tag, selRole)),
+        kolomBarber,
+        kolomKru,
+      ]));
       if (!isStaffActor && !roles.length) {
-        formCard.appendChild(MugenUI.el("div", { class: "subtitle", style: "color:var(--warning,#b8860b);" },
-          "Belum ada Role Admin. Buat Role dulu di tab \"Hak Akses User\" sebelum membuat akun Admin baru."));
+        panelForm.appendChild(MugenUI.el("div", { class: "subtitle", style: "color:var(--warning,#b8860b);margin-top:8px;" },
+          "Belum ada Role Admin. Buat Role dulu di Hak Akses User sebelum membuat akun Admin baru."));
       }
-      formCard.appendChild(MugenUI.el("label", {}, "Terhubung ke Barber (khusus role Barber)"));
-      formCard.appendChild(wrapBarberAkun);
-      formCard.appendChild(MugenUI.el("label", {}, "Terhubung ke Karyawan Kru (khusus Role staff)"));
-      formCard.appendChild(wrapKruAkun);
-      formCard.appendChild(formError);
-      formCard.appendChild(MugenUI.el("div", { style: "margin-top:12px;" }, btnSubmit));
+      panelForm.appendChild(formError);
+      panelForm.appendChild(MugenUI.el("div", { class: "uh-tombol" }, [btnReset, btnSubmit]));
+      formCard.appendChild(panelForm);
 
       btnSubmit.addEventListener("click", async () => {
         formError.textContent = "";
         if (!inputUsername.value.trim()) { formError.textContent = "Username tidak boleh kosong."; return; }
         if (!inputPassword.value || inputPassword.value.length < 4) { formError.textContent = "Password minimal 4 karakter."; return; }
+        if (!selRole.value) { formError.textContent = "Pilih Role terlebih dahulu."; return; }
         const dipilih = decodeRoleOption(selRole.value);
         if (dipilih.role === "barber" && !selBarberAkun.value) { formError.textContent = "Pilih barber untuk dikaitkan ke akun ini."; return; }
         try {
@@ -2038,22 +2088,30 @@ const PagePengaturan = (() => {
             custom_role_id: dipilih.custom_role_id,
           }));
           MugenUI.toast(inputEmail.value.trim() ? "User ditambahkan, email undangan terkirim." : "User ditambahkan.", "success");
-          inputUsername.value = ""; inputPassword.value = ""; inputEmail.value = ""; selKruAkun.value = "";
-          if (isStaffActor) { selBarberAkun.style.display = ""; } else { selRole.value = "admin"; selBarberAkun.style.display = "none"; }
-          _terapkanTampilanRole();
+          resetFormUser();
+          panelForm.style.display = "none";
           loadList();
         } catch (e) {
           formError.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message;
         }
       });
 
-      listCard.appendChild(MugenUI.el("h2", {}, "Daftar User"));
+      const cariUser = MugenUI.el("input", { type: "text", placeholder: "Cari username..." });
+      listCard.appendChild(kepalaU(MugenIcons.karyawan, "Daftar User", "Daftar akun yang terdaftar di sistem.",
+        MugenUI.el("div", { class: "kr-cari uh-cari" }, [MugenUI.el("span", { html: MugenIcons.search }), cariUser])));
       const listBody = MugenUI.el("div");
       listCard.appendChild(listBody);
+      let semuaUser = [];
+      let halamanUser = 1;
+      const UKURAN_HALAMAN_USER = 10;
+      const IKON_ROLE = { admin: MugenIcons.mahkota, barber: MugenIcons.gunting };
 
       function tabelUser(rows) {
           return MugenUI.buildTable(
             [
+              {
+                key: "foto", label: "Foto", format: (_, r) => MugenUI.el("span", { class: "uh-avatar" }, (r.username || "?").charAt(0).toUpperCase()),
+              },
               { key: "username", label: "Username" },
               {
                 // Role EFEKTIF akun ini -- REVISI Hak Akses (hapus Role
@@ -2065,14 +2123,13 @@ const PagePengaturan = (() => {
                 // diam-diam menyamarkannya sebagai Role "Admin" yang
                 // sudah tidak ada).
                 key: "role", label: "Role", format: (v, r) => {
-                  if (v === "staff") {
-                    if (!r.custom_role_id) return MugenUI.el("span", { class: "badge badge-libur" }, "Role belum diatur");
-                    return NAMA_ROLE[r.custom_role_id] || `Role #${r.custom_role_id}`;
-                  }
-                  return LABEL_ROLE[v] || v;
+                  if (v === "staff" && !r.custom_role_id) return MugenUI.el("span", { class: "badge badge-libur" }, "Role belum diatur");
+                  const teks = v === "staff" ? (NAMA_ROLE[r.custom_role_id] || `Role #${r.custom_role_id}`) : (LABEL_ROLE[v] || v);
+                  return MugenUI.el("span", { class: `uh-pil uh-pil--${v === "admin" ? "owner" : (v === "barber" ? "barber" : "staff")}` }, [
+                    MugenUI.el("span", { class: "uh-pil-ikon", html: IKON_ROLE[v] || MugenIcons.perisai }), teks]);
                 },
               },
-              { key: "aktif", label: "Status", format: (v) => MugenUI.el("span", { class: "badge" + (v ? "" : " badge-libur") }, v ? "Aktif" : "Nonaktif") },
+              { key: "aktif", label: "Status", format: (v) => MugenUI.el("span", { class: "ly-pil-status" + (v ? "" : " ly-pil-status--mati") }, v ? "Aktif" : "Nonaktif") },
               {
                 // PERMINTAAN Owner ("tab User & Hak Akses, aksi jadi titik
                 // tiga juga"): lihat catatan lengkap di tabelKaryawan() di
@@ -2207,12 +2264,39 @@ const PagePengaturan = (() => {
           );
       }
 
+      // Isi daftar: pencarian username (sisi klien) + paginasi + teks ringkas
+      // "Menampilkan a–b dari n user". Data & endpoint SAMA seperti sebelumnya.
+      function isiDaftarUser() {
+        const q = cariUser.value.trim().toLowerCase();
+        const saring = semuaUser.filter((u) => !q || String(u.username || "").toLowerCase().includes(q));
+        const jumlahHal = Math.max(1, Math.ceil(saring.length / UKURAN_HALAMAN_USER));
+        if (halamanUser > jumlahHal) halamanUser = jumlahHal;
+        const awal = (halamanUser - 1) * UKURAN_HALAMAN_USER;
+        const irisan = saring.slice(awal, awal + UKURAN_HALAMAN_USER);
+        const wrap = MugenUI.el("div", { class: "uh-tabel" });
+        if (!saring.length) {
+          wrap.appendChild(MugenUI.emptyState(semuaUser.length ? "Tidak ada user yang cocok." : "Belum ada user."));
+          return wrap;
+        }
+        wrap.appendChild(tabelUser(irisan));
+        wrap.appendChild(MugenUI.el("div", { class: "uh-kaki" }, [
+          MugenUI.el("span", {}, `Menampilkan ${awal + 1}–${awal + irisan.length} dari ${saring.length} user`),
+          ...(jumlahHal > 1 ? [MugenUI.buatPaginasi({ halaman: halamanUser, jumlah: jumlahHal, onUbah: (h) => { halamanUser = h; tampilUlang(); } })] : []),
+        ]));
+        return wrap;
+      }
+      function tampilUlang() {
+        listBody.innerHTML = "";
+        listBody.appendChild(isiDaftarUser());
+      }
+      cariUser.addEventListener("input", () => { halamanUser = 1; tampilUlang(); });
+
       async function loadList(loadOpts = {}) {
         if (loadOpts.bisaDariCache && !MugenState.halamanPerluRefresh("pengaturan")) {
           const cached = _ambilDariCache("user_list", MugenState.getUser().id);
           if (cached) {
-            listBody.innerHTML = "";
-            listBody.appendChild(tabelUser(cached));
+            semuaUser = cached;
+            tampilUlang();
             return;
           }
         }
@@ -2224,7 +2308,8 @@ const PagePengaturan = (() => {
             const rows = await MugenApi.get("/api/pengaturan/user");
             _simpanKeCache("user_list", MugenState.getUser().id, rows);
             MugenState.tandaiHalamanBersih("pengaturan");
-            return tabelUser(rows);
+            semuaUser = rows;
+            return isiDaftarUser();
           } catch (e) {
             return MugenUI.errorState(e.message);
           }
@@ -2413,25 +2498,68 @@ const PagePengaturan = (() => {
     // sendiri, tidak memakai katalog izin_* ini sama sekali) SENGAJA tidak
     // muncul di tabel Role ini. Role baru mulai KOSONG (fail-closed) --
     // Owner men-checklist sendiri dari nol.
-    async function renderHakAksesAdmin(opts = {}) {
-      const card = MugenUI.el("div", { class: "card" });
-      body.appendChild(card);
-      card.appendChild(MugenUI.el("h2", {}, "Hak Akses User"));
-      card.appendChild(MugenUI.el("div", { class: "subtitle" },
-        "Buat Role (mis. \"Staff\", \"Kasir\") lewat \"Tambah Role\" di bawah, atur checklist izinnya lewat \"Kelola Izin\", " +
-        "lalu pilih Role itu LANGSUNG saat membuat/mengedit User di tab User -- tidak ada langkah tambahan apa pun. " +
-        "Owner selalu memiliki akses penuh tanpa batasan apa pun -- tidak perlu diatur di sini."));
+    async function renderHakAksesAdmin(opts = {}, wadah = body, onRoleBerubah = null) {
+      // Daftar Role dipakai juga oleh dropdown Role di form User (kolom
+      // sebelah) -- setelah Role ditambah/diganti nama/dihapus, tab dimuat
+      // ulang supaya dropdown itu ikut segar.
+      const segarkanSemua = () => { if (onRoleBerubah) onRoleBerubah(); };
+      const card = MugenUI.el("div", { class: "card uh-kartu" });
+      const izinCard = MugenUI.el("div", { class: "card uh-kartu", style: "display:none;" });
+      wadah.appendChild(card);
+      wadah.appendChild(izinCard);
+
+      const btnBukaTambah = MugenUI.el("button", { type: "button", class: "btn-primary pr-btn-simpan uh-btn-tambah" }, [
+        MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.plus }), "Tambah Role"]);
+      card.appendChild(MugenUI.el("div", { class: "uh-kepala" }, [
+        MugenUI.el("span", { class: "lk-ikon", html: MugenIcons.perisai }),
+        MugenUI.el("div", { class: "uh-kepala-teks" }, [
+          MugenUI.el("h3", {}, "Hak Akses User"),
+          MugenUI.el("div", { class: "subtitle" }, "Atur role dan hak akses untuk setiap role."),
+        ]),
+        btnBukaTambah,
+      ]));
+      card.appendChild(MugenUI.el("div", { class: "bs-info pa-info uh-info" }, [
+        MugenUI.el("span", { class: "bs-info-ikon", html: MugenIcons.infoCircle }),
+        MugenUI.el("div", {}, "Buat Role (mis. \"Staff\", \"Kasir\"), atur izinnya lewat menu ⋮ > Kelola Izin, lalu pilih Role itu saat membuat/mengedit User. " +
+          "Owner selalu memiliki akses penuh, dan Barber memakai akses self-service sendiri -- keduanya tidak perlu diatur di sini."),
+      ]));
+
+      // Panel "Tambah Role" -- muncul di bawah header saat tombol ditekan.
+      const inputNama = MugenUI.el("input", { type: "text", placeholder: "Nama Role (mis. Staff, Kasir)" });
+      const btnTambah = MugenUI.el("button", { type: "button", class: "btn-primary pr-btn-simpan kw-btn-simpan" }, [
+        MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.simpan }), MugenUI.el("span", {}, "Simpan")]);
+      const errTambah = MugenUI.el("div", { class: "login-error" });
+      const panelTambah = MugenUI.el("div", { class: "uh-panel", style: "display:none;" }, [
+        MugenUI.el("h4", { class: "uh-panel-judul" }, "Form Tambah Role"),
+        MugenUI.el("div", { class: "uh-baris-input" }, [inputNama, btnTambah]),
+        errTambah,
+      ]);
+      card.appendChild(panelTambah);
+      btnBukaTambah.addEventListener("click", () => {
+        const buka = panelTambah.style.display === "none";
+        panelTambah.style.display = buka ? "" : "none";
+        if (buka) inputNama.focus();
+      });
 
       const listBody = MugenUI.el("div");
       card.appendChild(listBody);
 
+      // Panel "Kelola Izin" inline (menggantikan modal): pohon izin yang
+      // sama, tombol Batal / Simpan Izin, endpoint TIDAK berubah.
+      function tutupPanelIzin() { izinCard.style.display = "none"; izinCard.innerHTML = ""; }
       function bukaModalIzinRole(role) {
         const endpoint = `/api/pengaturan/user-roles/${role.id}/permissions`;
         Promise.all([MugenApi.get(endpoint), _muatPermissionTree()]).then(([izinRole, tree]) => {
           const container = MugenUI.el("div", { class: "perm-tree" });
           const checkboxes = buildPermissionTreeUI(container, tree, izinRole);
           const errorBox = MugenUI.el("div", { class: "login-error" });
-          const btnSimpan = MugenUI.el("button", { class: "btn-primary" }, "Simpan Izin");
+          const btnSimpan = MugenUI.el("button", { type: "button", class: "btn-primary pr-btn-simpan kw-btn-simpan" }, [
+            MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.simpan }), MugenUI.el("span", {}, "Simpan Izin")]);
+          const btnBatal = MugenUI.el("button", { type: "button", class: "br-btn-abu kw-btn-batal" }, [
+            MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.close }), "Batal"]);
+          const btnX = MugenUI.el("button", { type: "button", class: "modal-close-x uh-tutup", "aria-label": "Tutup", html: MugenIcons.close });
+          btnBatal.addEventListener("click", tutupPanelIzin);
+          btnX.addEventListener("click", tutupPanelIzin);
           btnSimpan.addEventListener("click", async () => {
             errorBox.textContent = "";
             const bodyIzin = {};
@@ -2443,18 +2571,31 @@ const PagePengaturan = (() => {
               errorBox.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message;
             }
           });
-          MugenUI.infoModal({
-            title: `Kelola Izin -- ${role.nama}`,
-            body: [container, errorBox, MugenUI.el("div", { style: "margin-top:12px;" }, btnSimpan)],
-          });
+          izinCard.innerHTML = "";
+          izinCard.appendChild(MugenUI.el("div", { class: "uh-kepala" }, [
+            MugenUI.el("span", { class: "lk-ikon", html: MugenIcons.perisai }),
+            MugenUI.el("div", { class: "uh-kepala-teks" }, [
+              MugenUI.el("h3", {}, `Kelola Izin - Role ${role.nama}`),
+              MugenUI.el("div", { class: "subtitle" }, "Pilih menu dan fitur yang dapat diakses oleh role ini."),
+            ]),
+            btnX,
+          ]));
+          izinCard.appendChild(MugenUI.el("div", { class: "uh-pohon" }, [container]));
+          izinCard.appendChild(errorBox);
+          izinCard.appendChild(MugenUI.el("div", { class: "uh-tombol" }, [btnBatal, btnSimpan]));
+          izinCard.style.display = "";
+          izinCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
         }).catch((e) => MugenUI.toast(e.message, "error"));
       }
 
       function tabelRoles(roles) {
-        if (!roles.length) return MugenUI.emptyState("Belum ada Role. Tambahkan Role pertama di bawah.");
-        return MugenUI.buildTable(
+        if (!roles.length) return MugenUI.emptyState("Belum ada Role. Tambahkan Role pertama lewat tombol \"Tambah Role\".");
+        return MugenUI.el("div", { class: "uh-tabel" }, [MugenUI.buildTable(
           [
-            { key: "nama", label: "Role" },
+            {
+              key: "nama", label: "Nama Role", format: (v) => MugenUI.el("span", { class: "uh-pil uh-pil--staff" }, [
+                MugenUI.el("span", { class: "uh-pil-ikon", html: MugenIcons.perisai }), v]),
+            },
             {
               // PERMINTAAN Owner ("tab User & Hak Akses, aksi jadi titik
               // tiga juga"): lihat catatan lengkap di tabelKaryawan() di atas.
@@ -2468,7 +2609,7 @@ const PagePengaturan = (() => {
                       try {
                         await MugenApi.put(`/api/pengaturan/user-roles/${r.id}`, { nama: baru.trim() });
                         MugenUI.toast("Nama role diperbarui.", "success");
-                        loadRoles();
+                        segarkanSemua();
                       } catch (e) { MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error"); }
                     },
                   },
@@ -2478,7 +2619,7 @@ const PagePengaturan = (() => {
                       try {
                         await MugenApi.del(`/api/pengaturan/user-roles/${r.id}`);
                         MugenUI.toast("Role dihapus.", "success");
-                        loadRoles();
+                        segarkanSemua();
                       } catch (e) { MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error"); }
                     },
                   },
@@ -2493,7 +2634,7 @@ const PagePengaturan = (() => {
             },
           ],
           roles,
-        );
+        )]);
       }
 
       async function loadRoles(loadOpts = {}) {
@@ -2521,14 +2662,6 @@ const PagePengaturan = (() => {
         }, { skeleton: { kind: "table", cols: 2, rows: 2 } });
       }
 
-      const inputNama = MugenUI.el("input", { type: "text", placeholder: "Nama Role (mis. Staff, Kasir)" });
-      const btnTambah = MugenUI.el("button", { class: "btn-primary" }, "Tambah Role");
-      const errTambah = MugenUI.el("div", { class: "login-error" });
-      card.appendChild(MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;gap:8px;align-items:flex-end;margin-top:16px;" }, [
-        inputNama, btnTambah,
-      ]));
-      card.appendChild(errTambah);
-
       btnTambah.addEventListener("click", async () => {
         errTambah.textContent = "";
         if (!inputNama.value.trim()) { errTambah.textContent = "Nama role tidak boleh kosong."; return; }
@@ -2536,7 +2669,8 @@ const PagePengaturan = (() => {
           await MugenUI.withButtonLoading(btnTambah, () => MugenApi.post("/api/pengaturan/user-roles", { nama: inputNama.value.trim() }));
           MugenUI.toast("Role ditambahkan.", "success");
           inputNama.value = "";
-          loadRoles();
+          panelTambah.style.display = "none";
+          segarkanSemua();
         } catch (e) {
           errTambah.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message;
         }
