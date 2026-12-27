@@ -1349,7 +1349,38 @@ const MugenUI = (() => {
     _keypadAktif = null;
   }
 
-  function _bukaKeypad(input, { onEnter } = {}) {
+  // Label yang ditampilkan di kepala keypad: opts.label, kalau tidak ada
+  // dicari dari <label> terkait (pembungkus, for=id, atau saudara/orang tua
+  // terdekat); fallback "Nominal".
+  function _labelKeypad(input, eksplisit) {
+    const bersih = (t) => (t || "").replace(/\(.*?\)/g, "").replace(/[*:]/g, "").replace(/\s+/g, " ").trim();
+    if (eksplisit) return eksplisit;
+    const aria = bersih(input.getAttribute("aria-label"));
+    if (aria) return aria;
+    const bungkus = input.closest("label");
+    if (bungkus) {
+      const t = bersih(Array.from(bungkus.childNodes).filter((n) => n !== input && !(n.contains && n.contains(input))).map((n) => n.textContent).join(" "));
+      if (t) return t;
+    }
+    if (input.id) {
+      const l = document.querySelector(`label[for="${input.id}"]`);
+      if (l && bersih(l.textContent)) return bersih(l.textContent);
+    }
+    let node = input;
+    for (let i = 0; i < 3 && node && node.parentElement; i++) {
+      let sib = node.previousElementSibling;
+      while (sib) {
+        if (sib.tagName === "LABEL" && bersih(sib.textContent)) return bersih(sib.textContent);
+        sib = sib.previousElementSibling;
+      }
+      node = node.parentElement;
+      const l = node.querySelector(":scope > label");
+      if (l && l !== bungkus && bersih(l.textContent)) return bersih(l.textContent);
+    }
+    return "Nominal";
+  }
+
+  function _bukaKeypad(input, { onEnter, label, rupiah: opts_rupiah } = {}) {
     if (_keypadAktif && _keypadAktif.input === input) return;
     _tutupKeypad();
 
@@ -1358,10 +1389,22 @@ const MugenUI = (() => {
       input.dispatchEvent(new Event("input", { bubbles: true }));
     }
 
-    const TOMBOL = ["7", "8", "9", "4", "5", "6", "1", "2", "3", "0", "00", "⌫"];
+    // REDESAIN (PERMINTAAN Owner, mockup keyboard): bottom sheet dengan
+    // pegangan, baris tampilan "<Label>  Rp150.000" + tombol X, grid
+    // 1 2 3 / 4 5 6 / 7 8 9 / 00 0 ⌫ dan tombol "Selesai ✓" selebar sheet.
+    // Perilaku (isi nilai lewat string-ops pada input.value, tutup saat tap
+    // di luar, onEnter) TIDAK berubah.
+    const TOMBOL = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "00", "0", "⌫"];
+    const tampilNilai = el("span", { class: "numkeypad-nilai" });
+    function perbaruiTampilan() {
+      const v = input.value || "";
+      tampilNilai.textContent = opts_rupiah ? (v ? v.replace(/^Rp\s+/, "Rp") : "Rp0") : (v || "0");
+    }
     const grid = el("div", { class: "numkeypad-grid" });
     for (const label of TOMBOL) {
-      const btn = el("button", { type: "button", class: "numkeypad-btn" }, label);
+      const kelas = "numkeypad-btn" + (label === "00" || label === "⌫" ? " numkeypad-btn--aksi" : "");
+      const btn = el("button", { type: "button", class: kelas, "aria-label": label === "⌫" ? "Hapus" : label });
+      if (label === "⌫") btn.innerHTML = MugenIcons.backspace; else btn.textContent = label;
       btn.addEventListener("pointerdown", () => btn.classList.add("pressed"));
       btn.addEventListener("pointerup", () => btn.classList.remove("pressed"));
       btn.addEventListener("pointerleave", () => btn.classList.remove("pressed"));
@@ -1369,24 +1412,33 @@ const MugenUI = (() => {
         e.preventDefault();
         if (label === "⌫") setNilai(input.value.slice(0, -1));
         else setNilai((input.value === "0" ? "" : input.value) + label);
+        perbaruiTampilan();
       });
       grid.appendChild(btn);
     }
-    const btnEnter = el("button", {
-      type: "button", class: "numkeypad-btn numkeypad-enter",
-      style: "grid-column:4;grid-row:1 / span 4;",
-    }, "ENTER");
-    btnEnter.addEventListener("pointerdown", () => btnEnter.classList.add("pressed"));
-    btnEnter.addEventListener("pointerup", () => btnEnter.classList.remove("pressed"));
-    btnEnter.addEventListener("pointerleave", () => btnEnter.classList.remove("pressed"));
+    const btnEnter = el("button", { type: "button", class: "numkeypad-enter" }, [
+      el("span", {}, "Selesai"), el("span", { class: "numkeypad-enter-ikon", html: MugenIcons.centang }),
+    ]);
     btnEnter.addEventListener("click", (e) => {
       e.preventDefault();
       _tutupKeypad();
       if (typeof onEnter === "function") onEnter(input.value);
     });
-    grid.appendChild(btnEnter);
+    const btnX = el("button", { type: "button", class: "numkeypad-x", "aria-label": "Tutup", html: MugenIcons.close });
+    btnX.addEventListener("click", (e) => { e.preventDefault(); _tutupKeypad(); });
+    perbaruiTampilan();
 
-    const overlay = el("div", { class: "numkeypad-overlay" }, [grid]);
+    const overlay = el("div", { class: "numkeypad-overlay" }, [
+      el("div", { class: "numkeypad-sheet" }, [
+        el("div", { class: "numkeypad-pegangan" }),
+        el("div", { class: "numkeypad-kepala" }, [
+          el("div", { class: "numkeypad-tampil" }, [el("span", { class: "numkeypad-label" }, _labelKeypad(input, label)), tampilNilai]),
+          btnX,
+        ]),
+        grid,
+        btnEnter,
+      ]),
+    ]);
     document.body.appendChild(overlay);
     input.classList.add("numkeypad-caret-aktif");
 

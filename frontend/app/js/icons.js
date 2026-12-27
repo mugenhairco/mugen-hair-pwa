@@ -209,6 +209,9 @@ const MugenIcons = (() => {
     // icon-only di kartu Detail (pages/pos.js).
     upload: `<svg ${S}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>`,
 
+    // Tombol hapus keypad angka (glyph Lucide delete).
+    backspace: `<svg ${S}><path d="M20 5H9l-7 7 7 7h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2Z"/><path d="m18 9-6 6"/><path d="m12 9 6 6"/></svg>`,
+
     // PERMINTAAN Owner (dialog "Konfirmasi Upload Rekap"): ikon awan + panah
     // ke atas (glyph Lucide cloud-upload) -- lambang upload ke cloud/Rekap.
     cloudUpload: `<svg ${S}><path d="M4 14.9A7 7 0 1 1 15.7 8h1.8a4.5 4.5 0 0 1 2.5 8.2"/><path d="M12 12v9"/><path d="m16 16-4-4-4 4"/></svg>`,
