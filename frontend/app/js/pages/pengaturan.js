@@ -1096,21 +1096,42 @@ const PagePengaturan = (() => {
     }
 
     // ================= TAB: BARBER =================
+    // RESTYLE (PERMINTAAN Owner, tampilan): header halaman, kartu formulir
+    // "Tambah / Edit Karyawan" (foto, nama, jabatan, uang harian / gaji per
+    // hari, jam kerja Kru, WhatsApp + kotak Ketentuan) dan kartu "Daftar
+    // Karyawan" berbentuk baris (cari, filter jabatan, saklar Status, Status
+    // Booking, Urutan, menu aksi). Endpoint & aturan TIDAK berubah.
     async function renderBarber(opts = {}) {
-      const formCard = MugenUI.el("div", { class: "card" });
-      const listCard = MugenUI.el("div", { class: "card" });
-      body.appendChild(formCard);
-      body.appendChild(listCard);
+      const wadah = MugenUI.el("div", { class: "kw-wadah" });
+      body.appendChild(wadah);
+      wadah.appendChild(MugenUI.el("div", { class: "br-kepala" }, [
+        MugenUI.el("span", { class: "br-kepala-ikon", html: MugenIcons.karyawan }),
+        MugenUI.el("div", {}, [
+          MugenUI.el("h2", {}, "Karyawan"),
+          MugenUI.el("div", { class: "subtitle" }, "Kelola data karyawan, jabatan, urutan, dan kompensasi."),
+        ]),
+      ]));
+      const formCard = MugenUI.el("div", { class: "card kw-kartu" });
+      const listCard = MugenUI.el("div", { class: "card kw-kartu" });
+      wadah.appendChild(formCard);
+      wadah.appendChild(listCard);
 
       const LABEL_JABATAN = { barber: "Barber", kasir: "Kasir", ob: "OB", kru: "Kru" };
+      const IKON_JABATAN = { barber: MugenIcons.gunting, kasir: MugenIcons.pos, ob: MugenIcons.pekerjaan, kru: MugenIcons.pekerjaan };
       const JABATAN_TETAP = ["barber", "kasir", "ob", "kru"]; // pilihan dropdown baku -- role Non-Barber
       // lain (custom, ditulis Owner sendiri) dipilih lewat opsi "Lainnya" di
       // bawah, TIDAK mengubah/menghapus 3 pilihan Non-Barber baku ini.
+      const urlFoto = (r) => MUGEN_API_BASE + `/api/public/booking/barber-foto/${r.id}` + `?v=${r.foto_filename}&tenant=${MugenState.getTenantSlug()}`;
+      const lbl = (t, wajib = false) => MugenUI.el("label", { class: "bm-label" }, [t, ...(wajib ? [MugenUI.el("span", { class: "bm-wajib" }, " *")] : [])]);
+      const kolom = (label, isi, ekstra = "") => MugenUI.el("div", { class: "pa-kolom " + ekstra }, [label, isi]);
 
       let editingId = null;
-      formCard.appendChild(MugenUI.el("h2", {}, "Tambah Karyawan"));
-      const formTitle = formCard.lastChild;
-      const inputNama = MugenUI.el("input", { type: "text", placeholder: "Nama karyawan" });
+      let fotoPending = null; // File yang dipilih lewat "Ganti Foto", diunggah setelah Simpan
+      let rowsSemua = [];
+
+      // ---------- Formulir ----------
+      const formTitle = MugenUI.el("h3", {}, "Tambah / Edit Karyawan");
+      const inputNama = MugenUI.el("input", { type: "text", placeholder: "Masukkan nama karyawan" });
       const selJabatan = MugenUI.el("select", {}, [
         MugenUI.el("option", { value: "barber" }, "Barber"),
         MugenUI.el("option", { value: "kasir" }, "Kasir"),
@@ -1121,97 +1142,126 @@ const PagePengaturan = (() => {
       // Role Non-Barber kustom (mis. "Security", "Barista") -- HANYA muncul
       // saat "Lainnya" dipilih di atas, teksnya sendiri yang dikirim sebagai
       // jabatan (bukan "__lainnya__", itu murni penanda internal form ini).
-      const wrapJabatanKustom = MugenUI.el("div");
       const inputJabatanKustom = MugenUI.el("input", { type: "text", placeholder: "Tulis nama role, mis. Security" });
-      wrapJabatanKustom.appendChild(MugenUI.el("label", {}, "Nama Role"));
-      wrapJabatanKustom.appendChild(inputJabatanKustom);
+      const wrapJabatanKustom = kolom(lbl("Nama Role"), inputJabatanKustom);
       wrapJabatanKustom.style.display = "none";
-      // REVISI: Uang Harian sekarang per-barber (sebelumnya dua setting global
-      // uang_harian_barber/uang_harian_rafiq dipilih dari status RAFIQ) --
-      // HANYA relevan jabatan Barber. Karyawan Non-Barber (Kasir/OB/Kru):
-      // pakai Gaji per Hari (dikalikan Jumlah Hari Masuk saat Generate Slip
-      // Gaji, lihat pages/slip_gaji.js) -- kedua field ditampilkan bergantian
-      // sesuai Jabatan yang dipilih, TIDAK PERNAH bersamaan.
-      const wrapUangHarian = MugenUI.el("div");
-      const inputUangHarian = MugenUI.el("input", { type: "number", min: "0", placeholder: "—" });
-      wrapUangHarian.appendChild(MugenUI.el("label", {}, "Uang Harian"));
-      wrapUangHarian.appendChild(inputUangHarian);
-
-      const wrapGajiPerHari = MugenUI.el("div");
-      const inputGajiPerHari = MugenUI.el("input", { type: "number", min: "0", placeholder: "—" });
-      wrapGajiPerHari.appendChild(MugenUI.el("label", {}, "Gaji per Hari (Rp)"));
-      wrapGajiPerHari.appendChild(inputGajiPerHari);
-
+      // REVISI: Uang Harian sekarang per-barber -- HANYA relevan jabatan
+      // Barber. Karyawan Non-Barber (Kasir/OB/Kru): pakai Gaji per Hari
+      // (dikalikan Jumlah Hari Masuk saat Generate Slip Gaji). Field yang
+      // tidak berlaku ditampilkan abu-abu & dinonaktifkan (tidak pernah
+      // keduanya aktif bersamaan).
+      const inputUangHarian = MugenUI.el("input", { type: "number", min: "0", placeholder: "0" });
+      const inputGajiPerHari = MugenUI.el("input", { type: "number", min: "0", placeholder: "0" });
       // FITUR Reminder Absensi via WhatsApp: nomor WhatsApp PRIBADI karyawan
-      // (beda dari nomor WhatsApp TOKO di menu WhatsApp) -- opsional, dipakai
-      // mengirim pengingat Check In/Check Out (lihat tab "Reminder Absensi"
-      // di menu WhatsApp). Ditampilkan untuk SEMUA jabatan (bukan cuma
-      // Barber) supaya konsisten dengan form ini secara umum, walau saat ini
-      // HANYA jabatan Barber yang punya akun Absensi (Kasir/OB/Kru tidak
-      // login sama sekali, lihat karyawan_migrasi.py).
-      const inputNomorWhatsapp = MugenUI.el("input", { type: "text", placeholder: "Contoh: 081234567890" });
-
-      // FITUR Kru (OB): jam kerja PER-INDIVIDU (PERMINTAAN Owner, TERPISAH
-      // dari jam operasional toko/jadwal shift Barber) -- HANYA tampil
-      // untuk jabatan 'kru' SAAT EDIT (karyawan baru belum punya barber_id
-      // yang bisa langsung disimpan jam kerjanya di form yang sama, lebih
-      // sederhana: simpan dulu, atur jam kerja lewat Edit sesudahnya).
-      const wrapJamKerja = MugenUI.el("div");
+      // (beda dari nomor WhatsApp TOKO di menu WhatsApp) -- opsional.
+      const inputNomorWhatsapp = MugenUI.el("input", { type: "text", placeholder: "Contoh: 0812-3456-7890" });
+      // FITUR Kru (OB): jam kerja PER-INDIVIDU -- HANYA aktif untuk jabatan
+      // 'kru' SAAT EDIT (karyawan baru belum punya barber_id): simpan dulu,
+      // atur jam kerja lewat Edit sesudahnya.
       const inputJamMulai = MugenUI.el("input", { type: "time" });
       const inputJamSelesai = MugenUI.el("input", { type: "time" });
-      const hintJamKerjaBaru = MugenUI.el("div", { class: "subtitle" },
-        "Simpan dulu karyawan ini, lalu atur jam kerja lewat tombol Edit.");
-      wrapJamKerja.appendChild(MugenUI.el("label", {}, "Jam Kerja (kosongkan kalau tidak terikat jadwal)"));
-      wrapJamKerja.appendChild(MugenUI.el("div", { class: "row" }, [inputJamMulai, inputJamSelesai]));
+      const inputFoto = MugenUI.el("input", { type: "file", accept: "image/jpeg,image/png,image/webp", style: "display:none;" });
+      const avatarGambar = MugenUI.el("img", { class: "kw-avatar-img", alt: "Foto", style: "display:none;" });
+      const avatarIkon = MugenUI.el("span", { class: "kw-avatar-ikon", html: MugenIcons.user });
+      const btnFoto = MugenUI.el("button", { type: "button", class: "br-btn-garis" }, "Ganti Foto");
+      btnFoto.addEventListener("click", () => inputFoto.click());
+      inputFoto.addEventListener("change", () => {
+        fotoPending = inputFoto.files && inputFoto.files[0] ? inputFoto.files[0] : null;
+        if (fotoPending) {
+          avatarGambar.src = URL.createObjectURL(fotoPending);
+          avatarGambar.style.display = "";
+          avatarIkon.style.display = "none";
+        }
+      });
+      const hintJam = MugenUI.el("div", { class: "kw-hint" }, "");
+
+      const btnSubmit = MugenUI.el("button", { type: "button", class: "btn-primary pr-btn-simpan kw-btn-simpan" }, [
+        MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.simpan }), MugenUI.el("span", {}, "Simpan")]);
+      const btnBatal = MugenUI.el("button", { type: "button", class: "br-btn-abu kw-btn-batal" }, [
+        MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.close }), "Batal"]);
+      const formError = MugenUI.el("div", { class: "login-error" });
+
+      const kotakKetentuan = MugenUI.el("div", { class: "bs-info pa-info kw-ketentuan" }, [
+        MugenUI.el("span", { class: "bs-info-ikon", html: MugenIcons.infoCircle }),
+        MugenUI.el("div", {}, [
+          MugenUI.el("b", {}, "Ketentuan:"),
+          MugenUI.el("ul", {}, [
+            MugenUI.el("li", {}, [MugenUI.el("b", {}, "Uang Harian"), " hanya untuk jabatan Barber."]),
+            MugenUI.el("li", {}, [MugenUI.el("b", {}, "Gaji per Hari"), " untuk Kasir, OB, Kru, atau jabatan lainnya."]),
+            MugenUI.el("li", {}, [MugenUI.el("b", {}, "Jam Kerja"), " hanya untuk jabatan Kru (dapat diatur setelah disimpan)."]),
+            MugenUI.el("li", {}, [MugenUI.el("b", {}, "Nomor WhatsApp"), " bersifat opsional (nomor pribadi karyawan)."]),
+          ]),
+        ]),
+      ]);
+
+      formCard.appendChild(MugenUI.el("div", { class: "kw-form-judul" }, [
+        MugenUI.el("span", { class: "lk-ikon", html: MugenIcons.user }),
+        MugenUI.el("div", {}, [formTitle, MugenUI.el("div", { class: "subtitle" }, "Kelola data karyawan, jabatan, dan kompensasi.")]),
+      ]));
+      formCard.appendChild(MugenUI.el("div", { class: "kw-form" }, [
+        MugenUI.el("div", { class: "kw-foto" }, [
+          MugenUI.el("div", { class: "kw-avatar" }, [avatarGambar, avatarIkon]),
+          btnFoto, inputFoto,
+        ]),
+        MugenUI.el("div", { class: "kw-isian" }, [
+          kolom(lbl("Nama Karyawan", true), inputNama),
+          kolom(lbl("Jabatan", true), MugenUI.selectIcon(MugenIcons.karyawan, selJabatan)),
+          wrapJabatanKustom,
+          kolom(lbl("Uang Harian (Barber)"), MugenUI.el("div", { class: "kw-rp" }, [MugenUI.el("span", {}, "Rp"), inputUangHarian])),
+          kolom(lbl("Gaji per Hari (Non-Barber)"), MugenUI.el("div", { class: "kw-rp" }, [MugenUI.el("span", {}, "Rp"), inputGajiPerHari])),
+          kolom(lbl("Jam Kerja (Kru)"), MugenUI.el("div", { class: "kw-jam" }, [
+            MugenUI.selectIcon(MugenIcons.clock, inputJamMulai), MugenUI.el("span", {}, "—"), MugenUI.selectIcon(MugenIcons.clock, inputJamSelesai)]), "kw-kolom-jam"),
+          kolom(lbl("Nomor WhatsApp (Opsional)"), MugenUI.selectIcon(MugenIcons.whatsapp, inputNomorWhatsapp)),
+          hintJam,
+        ]),
+        MugenUI.el("span", { class: "tp-sekat" }),
+        MugenUI.el("div", { class: "kw-samping" }, [kotakKetentuan, MugenUI.el("div", { class: "kw-tombol" }, [btnBatal, btnSubmit])]),
+      ]));
+      formCard.appendChild(formError);
 
       function terapkanTampilanJabatan() {
         const barber = selJabatan.value === "barber";
         const kru = selJabatan.value === "kru";
-        wrapUangHarian.style.display = barber ? "" : "none";
-        wrapGajiPerHari.style.display = barber ? "none" : "";
+        inputUangHarian.disabled = !barber;
+        inputGajiPerHari.disabled = barber;
+        inputUangHarian.closest(".pa-kolom").classList.toggle("kw-mati", !barber);
+        inputGajiPerHari.closest(".pa-kolom").classList.toggle("kw-mati", barber);
         wrapJabatanKustom.style.display = selJabatan.value === "__lainnya__" ? "" : "none";
-        wrapJamKerja.style.display = kru ? "" : "none";
-        wrapJamKerja.innerHTML = "";
-        wrapJamKerja.appendChild(MugenUI.el("label", {}, "Jam Kerja (kosongkan kalau tidak terikat jadwal)"));
-        if (editingId) {
-          wrapJamKerja.appendChild(MugenUI.el("div", { class: "row" }, [inputJamMulai, inputJamSelesai]));
-        } else {
-          wrapJamKerja.appendChild(hintJamKerjaBaru);
-        }
+        const jamAktif = kru && !!editingId;
+        inputJamMulai.disabled = !jamAktif;
+        inputJamSelesai.disabled = !jamAktif;
+        inputJamMulai.closest(".pa-kolom").classList.toggle("kw-mati", !jamAktif);
+        hintJam.textContent = !kru ? "" : (editingId ? "" : "Simpan dulu karyawan ini, lalu atur jam kerja lewat tombol Edit.");
       }
       selJabatan.addEventListener("change", terapkanTampilanJabatan);
 
-      const btnSubmit = MugenUI.el("button", { class: "btn-primary" }, "Simpan");
-      const btnBatal = MugenUI.el("button", { style: "display:none;" }, "Batal Edit");
-      const formError = MugenUI.el("div", { class: "login-error" });
-
-      formCard.appendChild(MugenUI.el("label", {}, "Nama Karyawan"));
-      formCard.appendChild(inputNama);
-      formCard.appendChild(MugenUI.el("label", {}, "Jabatan"));
-      formCard.appendChild(MugenUI.selectIcon(MugenIcons.karyawan, selJabatan));
-      formCard.appendChild(wrapJabatanKustom);
-      formCard.appendChild(wrapUangHarian);
-      formCard.appendChild(wrapGajiPerHari);
-      formCard.appendChild(wrapJamKerja);
-      formCard.appendChild(MugenUI.el("label", {}, "Nomor WhatsApp (opsional)"));
-      formCard.appendChild(inputNomorWhatsapp);
-      formCard.appendChild(formError);
-      formCard.appendChild(MugenUI.el("div", { class: "row", style: "flex:none;margin-top:12px;" }, [btnSubmit, btnBatal]));
+      function setAvatar(r) {
+        fotoPending = null;
+        inputFoto.value = "";
+        if (r && r.foto_filename) {
+          avatarGambar.src = urlFoto(r);
+          avatarGambar.style.display = "";
+          avatarIkon.style.display = "none";
+        } else {
+          avatarGambar.removeAttribute("src");
+          avatarGambar.style.display = "none";
+          avatarIkon.style.display = "";
+        }
+      }
 
       function resetForm() {
         editingId = null;
-        formTitle.textContent = "Tambah Karyawan";
-        btnSubmit.textContent = "Simpan";
-        btnBatal.style.display = "none";
+        formTitle.textContent = "Tambah / Edit Karyawan";
+        btnSubmit.lastChild.textContent = "Simpan";
         inputNama.value = "";
         selJabatan.value = "barber";
         inputJabatanKustom.value = "";
-        wrapJabatanKustom.style.display = "none";
         inputUangHarian.value = "";
         inputGajiPerHari.value = "";
         inputJamMulai.value = "";
         inputJamSelesai.value = "";
         inputNomorWhatsapp.value = "";
+        setAvatar(null);
         terapkanTampilanJabatan();
         formError.textContent = "";
       }
@@ -1227,11 +1277,9 @@ const PagePengaturan = (() => {
           if (!jabatanDikirim) { formError.textContent = "Nama role kustom tidak boleh kosong."; return; }
         }
         // PERMINTAAN Owner ("nilai kosong tidak otomatis dianggap 0"):
-        // hanya field yang SEDANG TAMPIL (sesuai Jabatan) yang wajib diisi
-        // -- field yang disembunyikan (display:none, lihat
-        // terapkanTampilanJabatan()) tidak pernah disentuh user, jadi
-        // dibiarkan 0 apa adanya (backend tetap menerima keduanya SELALU
-        // terkirim bersamaan, lihat body2 di bawah -- tidak berubah).
+        // hanya field yang SEDANG AKTIF (sesuai Jabatan) yang wajib diisi
+        // -- field yang dinonaktifkan dibiarkan 0 apa adanya (backend tetap
+        // menerima keduanya SELALU terkirim bersamaan).
         const barberMode = selJabatan.value === "barber";
         const uangHarianMentah = MugenUI.bacaAngkaWajib(inputUangHarian);
         if (barberMode && (uangHarianMentah === null || uangHarianMentah < 0)) { formError.textContent = "Uang harian wajib diisi dan tidak boleh negatif."; return; }
@@ -1241,19 +1289,14 @@ const PagePengaturan = (() => {
         const gajiPerHari = gajiPerHariMentah ?? 0;
         try {
           // REVISI UI/UX: field is_rafiq SENGAJA tidak dikirim lagi dari form
-          // ini (label RAFIQ dihapus dari tampilan) -- backend tetap
-          // menyimpan nilai is_rafiq yang sudah ada tanpa berubah (endpoint
-          // PUT memperlakukan field yang tidak dikirim sebagai "jangan
-          // diubah", endpoint POST default-nya False untuk barber baru),
-          // jadi data/logika lama tidak tersentuh sama sekali.
+          // ini -- backend tetap menyimpan nilai is_rafiq yang sudah ada.
           const body2 = {
             nama: inputNama.value.trim(), uang_harian: uangHarian,
             jabatan: jabatanDikirim, gaji_per_hari: gajiPerHari,
             nomor_whatsapp: inputNomorWhatsapp.value.trim(),
           };
           // FITUR Kru (OB): jam kerja HANYA dikirim saat Edit jabatan 'kru'
-          // (lihat terapkanTampilanJabatan()) -- kosongkan KEDUA field =
-          // lepas jadwal (hapus_penugasan-style, lihat routers/pengaturan.py).
+          // -- kosongkan KEDUA field = lepas jadwal (hapus_jadwal_kerja).
           if (editingId && jabatanDikirim === "kru") {
             if (!inputJamMulai.value && !inputJamSelesai.value) {
               body2.hapus_jadwal_kerja = true;
@@ -1263,12 +1306,21 @@ const PagePengaturan = (() => {
             }
           }
           await MugenUI.withButtonLoading(btnSubmit, async () => {
+            let idSimpan = editingId;
             if (editingId) {
               await MugenApi.put(`/api/pengaturan/barber/${editingId}`, body2);
               MugenUI.toast("Karyawan diperbarui.", "success");
             } else {
-              await MugenApi.post("/api/pengaturan/barber", body2);
+              const baru = await MugenApi.post("/api/pengaturan/barber", body2);
+              idSimpan = baru.id;
               MugenUI.toast("Karyawan ditambahkan.", "success");
+            }
+            if (fotoPending && idSimpan) {
+              try {
+                await MugenApi.uploadFile(`/api/booking/barber/${idSimpan}/foto`, fotoPending);
+              } catch (e) {
+                MugenUI.toast("Data tersimpan, tetapi foto gagal diunggah: " + (e.detail && e.detail.detail ? e.detail.detail : e.message), "error");
+              }
             }
           });
           resetForm();
@@ -1278,190 +1330,211 @@ const PagePengaturan = (() => {
         }
       });
 
-      listCard.appendChild(MugenUI.el("h2", {}, "Daftar Karyawan"));
-      const listBody = MugenUI.el("div");
+      // ---------- Daftar ----------
+      const cari = MugenUI.el("input", { type: "text", placeholder: "Cari nama karyawan..." });
+      const selFilter = MugenUI.el("select", {}, [MugenUI.el("option", { value: "" }, "Semua Jabatan")]);
+      for (const j of JABATAN_TETAP) selFilter.appendChild(MugenUI.el("option", { value: j }, LABEL_JABATAN[j]));
+      const listBody = MugenUI.el("div", { class: "kw-daftar" });
+      listCard.appendChild(MugenUI.el("div", { class: "kw-daftar-kepala" }, [
+        MugenUI.el("div", { class: "kw-form-judul" }, [
+          MugenUI.el("span", { class: "lk-ikon", html: MugenIcons.karyawan }),
+          MugenUI.el("div", {}, [MugenUI.el("h3", {}, "Daftar Karyawan"), MugenUI.el("div", { class: "subtitle" }, "Kelola, ubah, urutkan, dan atur status karyawan.")]),
+        ]),
+        MugenUI.el("div", { class: "kw-saring" }, [
+          MugenUI.el("div", { class: "kr-cari" }, [MugenUI.el("span", { html: MugenIcons.search }), cari]),
+          MugenUI.selectIcon(MugenIcons.filter, selFilter),
+        ]),
+      ]));
       listCard.appendChild(listBody);
 
-      function tabelKaryawan(rows) {
-          return MugenUI.buildTable(
-            [
-              {
-                key: "foto_filename", label: "Foto", format: (v, r) => v
-                  // AUDIT 404 file media: <img src> tidak bisa membawa Bearer
-                  // token (lihat backend tenant_db.slug_untuk_url_media() utk
-                  // penjelasan lengkap -- bug yang sama dengan logo/favicon/
-                  // QRIS) -- tenant disisipkan lewat MugenState (slug toko
-                  // yang berhasil login, sudah tersimpan sejak state.js).
-                  ? MugenUI.el("img", { src: MUGEN_API_BASE + `/api/public/booking/barber-foto/${r.id}` + `?v=${v}&tenant=${MugenState.getTenantSlug()}`, class: "book-barber-foto", style: "width:40px;height:40px;margin:0;" })
-                  : MugenUI.el("div", { class: "book-barber-foto-kosong", style: "width:40px;height:40px;margin:0;font-size:14px;" }, r.nama.charAt(0).toUpperCase()),
-              },
-              { key: "nama", label: "Nama" },
-              { key: "jabatan", label: "Jabatan", format: (v) => LABEL_JABATAN[v] || v },
-              {
-                key: "uang_harian", label: "Uang Harian / Gaji per Hari",
-                format: (v, r) => MugenUI.formatRupiah(r.jabatan === "barber" ? r.uang_harian : r.gaji_per_hari),
-              },
-              { key: "aktif", label: "Status", format: (v) => MugenUI.el("span", { class: "badge" + (v ? "" : " badge-libur") }, v ? "Aktif" : "Nonaktif") },
-              {
-                key: "status_booking", label: "Status Booking", format: (v, r) => {
-                  if (!r.aktif) return "-";
-                  const sel = MugenUI.el("select", { style: "width:auto;" }, [
-                    MugenUI.el("option", { value: "aktif" }, "Aktif"),
-                    MugenUI.el("option", { value: "cuti" }, "On Vacation"),
-                  ]);
-                  sel.value = v || "aktif";
-                  sel.addEventListener("change", async () => {
-                    sel.disabled = true;
-                    try {
-                      await MugenApi.put(`/api/booking/barber/${r.id}/status`, { status_booking: sel.value });
-                      MugenUI.toast("Status booking diperbarui.", "success");
-                      loadList();
-                    } catch (e) {
-                      MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
-                      sel.value = v || "aktif";
-                      sel.disabled = false;
-                    }
-                  });
-                  const wrap = MugenUI.selectIcon(MugenIcons.statusCheck, sel);
-                  wrap.style.width = "auto";
-                  return wrap;
-                },
-              },
-              { key: "urutan", label: "Urutan" },
-              {
-                // PERMINTAAN Owner ("tab Karyawan, aksi jadi titik tiga juga",
-                // sama seperti Booking List/Daftar Produk): sampai 6 tombol
-                // sejajar (Edit/Nonaktifkan/Foto/Naik/Turun/Hapus) sekarang
-                // satu tombol menu "⋮" (MugenUI.bukaMenuAksi()). Kondisi tiap
-                // item TETAP PERSIS seperti tombol lama -- cuma bentuk
-                // tampilannya yang berubah. Naik/Turun TIDAK ditampilkan sama
-                // sekali di menu kalau baris ini sudah di urutan paling atas/
-                // bawah (dulu tombolnya tetap ada tapi disabled -- menu tidak
-                // punya state disabled, jadi item yang tidak berguna cukup
-                // tidak dimasukkan). Spinner inline per-tombol (withButtonLoading)
-                // dilepas -- menu sudah tertutup duluan begitu item diklik.
-                key: "aksi", label: "Aksi", format: (_, r) => {
-                  const idxInList = rows.findIndex((x) => x.id === r.id);
-                  const inFoto = MugenUI.el("input", { type: "file", accept: "image/jpeg,image/png,image/webp", style: "display:none;" });
-                  inFoto.addEventListener("change", async () => {
-                    if (!inFoto.files || !inFoto.files[0]) return;
-                    try {
-                      await MugenApi.uploadFile(`/api/booking/barber/${r.id}/foto`, inFoto.files[0]);
-                      MugenUI.toast("Foto barber disimpan.", "success");
-                      loadList();
-                    } catch (e) { MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error"); }
-                  });
+      const gantiAktif = async (r, aktifBaru, saklarInput) => {
+        try {
+          await MugenApi.put(`/api/pengaturan/barber/${r.id}`, { aktif: aktifBaru });
+          MugenUI.toast(aktifBaru ? "Karyawan diaktifkan." : "Karyawan dinonaktifkan.", "success");
+          loadList();
+        } catch (e) {
+          saklarInput.checked = !aktifBaru;
+          MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
+        }
+      };
 
-                  const items = [];
-                  items.push({
-                    label: "Edit", onClick: () => {
-                      editingId = r.id;
-                      formTitle.textContent = `Edit Karyawan #${r.id}`;
-                      btnSubmit.textContent = "Simpan Perubahan";
-                      btnBatal.style.display = "";
-                      inputNama.value = r.nama;
-                      const jabatanKaryawan = r.jabatan || "barber";
-                      if (JABATAN_TETAP.includes(jabatanKaryawan)) {
-                        selJabatan.value = jabatanKaryawan;
-                        inputJabatanKustom.value = "";
-                      } else {
-                        selJabatan.value = "__lainnya__";
-                        inputJabatanKustom.value = jabatanKaryawan;
-                      }
-                      inputUangHarian.value = MugenUI.nilaiTampilAngka(r.uang_harian);
-                      inputGajiPerHari.value = MugenUI.nilaiTampilAngka(r.gaji_per_hari);
-                      inputJamMulai.value = r.jam_kerja_mulai || "";
-                      inputJamSelesai.value = r.jam_kerja_selesai || "";
-                      inputNomorWhatsapp.value = r.nomor_whatsapp || "";
-                      terapkanTampilanJabatan();
-                      formError.textContent = "";
-                      formCard.scrollIntoView({ behavior: "smooth" });
-                    },
-                  });
-                  items.push({
-                    label: r.aktif ? "Nonaktifkan" : "Aktifkan",
-                    onClick: async () => {
-                      try {
-                        await MugenApi.put(`/api/pengaturan/barber/${r.id}`, { aktif: !r.aktif });
-                        MugenUI.toast(r.aktif ? "Karyawan dinonaktifkan." : "Karyawan diaktifkan.", "success");
-                        loadList();
-                      } catch (e) { MugenUI.toast(e.message, "error"); }
-                    },
-                  });
-                  items.push({ label: "Ganti Foto", onClick: () => inFoto.click() });
-                  if (idxInList > 0) {
-                    items.push({
-                      label: "Naikkan Urutan", onClick: async () => {
-                        const other = rows[idxInList - 1];
-                        try {
-                          await MugenApi.put(`/api/booking/barber/${r.id}/urutan`, { urutan: other.urutan || 0 });
-                          await MugenApi.put(`/api/booking/barber/${other.id}/urutan`, { urutan: r.urutan || 0 });
-                          loadList();
-                        } catch (e) { MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error"); }
-                      },
-                    });
-                  }
-                  if (idxInList < rows.length - 1) {
-                    items.push({
-                      label: "Turunkan Urutan", onClick: async () => {
-                        const other = rows[idxInList + 1];
-                        try {
-                          await MugenApi.put(`/api/booking/barber/${r.id}/urutan`, { urutan: other.urutan || 0 });
-                          await MugenApi.put(`/api/booking/barber/${other.id}/urutan`, { urutan: r.urutan || 0 });
-                          loadList();
-                        } catch (e) { MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error"); }
-                      },
-                    });
-                  }
-                  items.push({
-                    label: "Hapus", danger: true, onClick: async () => {
-                      if (!(await MugenUI.confirmModal({ message: `Hapus karyawan "${r.nama}"? Hanya bisa dihapus kalau belum ada transaksi.`, danger: true }))) return;
-                      try {
-                        await MugenApi.del(`/api/pengaturan/barber/${r.id}`);
-                        MugenUI.toast("Karyawan dihapus.", "success");
-                        loadList();
-                      } catch (e) {
-                        MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
-                      }
-                    },
-                  });
+      function barisKaryawan(r, rows) {
+        const idxInList = rows.findIndex((x) => x.id === r.id);
+        const jabatan = r.jabatan || "barber";
+        const inFotoBaris = MugenUI.el("input", { type: "file", accept: "image/jpeg,image/png,image/webp", style: "display:none;" });
+        inFotoBaris.addEventListener("change", async () => {
+          if (!inFotoBaris.files || !inFotoBaris.files[0]) return;
+          try {
+            await MugenApi.uploadFile(`/api/booking/barber/${r.id}/foto`, inFotoBaris.files[0]);
+            MugenUI.toast("Foto barber disimpan.", "success");
+            loadList();
+          } catch (e) { MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error"); }
+        });
+        const avatar = r.foto_filename
+          ? MugenUI.el("img", { src: urlFoto(r), class: "kw-baris-foto", alt: r.nama })
+          : MugenUI.el("span", { class: "kw-baris-huruf" }, r.nama.charAt(0).toUpperCase());
 
-                  const btnAksi = MugenUI.el("button", { type: "button", class: "aksi-btn", "aria-label": "Aksi", html: MugenIcons.moreVertical });
-                  btnAksi.addEventListener("click", (e) => {
-                    e.stopPropagation();
-                    MugenUI.bukaMenuAksi(btnAksi, items);
-                  });
-                  return MugenUI.el("span", {}, [btnAksi, inFoto]);
-                },
-              },
-            ],
-            rows,
-          );
+        // Status Booking hanya relevan untuk jabatan Barber (Kasir/OB/Kru tidak
+        // tampil di halaman booking publik).
+        let statusBooking = MugenUI.el("span", { class: "kw-strip" }, "-");
+        if (r.aktif && jabatan === "barber") {
+          const sel = MugenUI.el("select", {}, [
+            MugenUI.el("option", { value: "aktif" }, "Aktif"),
+            MugenUI.el("option", { value: "cuti" }, "On Vacation"),
+          ]);
+          sel.value = r.status_booking || "aktif";
+          sel.className = "kw-status-booking" + (sel.value === "cuti" ? " kw-status-booking--cuti" : "");
+          sel.addEventListener("change", async () => {
+            sel.disabled = true;
+            try {
+              await MugenApi.put(`/api/booking/barber/${r.id}/status`, { status_booking: sel.value });
+              MugenUI.toast("Status booking diperbarui.", "success");
+              loadList();
+            } catch (e) {
+              MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
+              sel.value = r.status_booking || "aktif";
+              sel.disabled = false;
+            }
+          });
+          statusBooking = sel;
+        }
+
+        const saklarInput = MugenUI.el("input", { type: "checkbox" });
+        saklarInput.checked = !!r.aktif;
+        saklarInput.addEventListener("change", () => gantiAktif(r, saklarInput.checked, saklarInput));
+        const saklarLabel = MugenUI.el("label", { class: "theme-switch" }, [
+          saklarInput, MugenUI.el("span", { class: "theme-switch-track" }), MugenUI.el("span", { class: "theme-switch-thumb" })]);
+
+        const items = [];
+        items.push({
+          label: "Edit", onClick: () => {
+            editingId = r.id;
+            formTitle.textContent = `Edit Karyawan #${r.id}`;
+            btnSubmit.lastChild.textContent = "Simpan Perubahan";
+            inputNama.value = r.nama;
+            if (JABATAN_TETAP.includes(jabatan)) {
+              selJabatan.value = jabatan;
+              inputJabatanKustom.value = "";
+            } else {
+              selJabatan.value = "__lainnya__";
+              inputJabatanKustom.value = jabatan;
+            }
+            inputUangHarian.value = MugenUI.nilaiTampilAngka(r.uang_harian);
+            inputGajiPerHari.value = MugenUI.nilaiTampilAngka(r.gaji_per_hari);
+            inputJamMulai.value = r.jam_kerja_mulai || "";
+            inputJamSelesai.value = r.jam_kerja_selesai || "";
+            inputNomorWhatsapp.value = r.nomor_whatsapp || "";
+            setAvatar(r);
+            terapkanTampilanJabatan();
+            formError.textContent = "";
+            formCard.scrollIntoView({ behavior: "smooth" });
+          },
+        });
+        items.push({ label: "Ganti Foto", onClick: () => inFotoBaris.click() });
+        if (idxInList > 0) {
+          items.push({
+            label: "Naikkan Urutan", onClick: async () => {
+              const other = rows[idxInList - 1];
+              try {
+                await MugenApi.put(`/api/booking/barber/${r.id}/urutan`, { urutan: other.urutan || 0 });
+                await MugenApi.put(`/api/booking/barber/${other.id}/urutan`, { urutan: r.urutan || 0 });
+                loadList();
+              } catch (e) { MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error"); }
+            },
+          });
+        }
+        if (idxInList < rows.length - 1) {
+          items.push({
+            label: "Turunkan Urutan", onClick: async () => {
+              const other = rows[idxInList + 1];
+              try {
+                await MugenApi.put(`/api/booking/barber/${r.id}/urutan`, { urutan: other.urutan || 0 });
+                await MugenApi.put(`/api/booking/barber/${other.id}/urutan`, { urutan: r.urutan || 0 });
+                loadList();
+              } catch (e) { MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error"); }
+            },
+          });
+        }
+        items.push({
+          label: "Hapus", danger: true, onClick: async () => {
+            if (!(await MugenUI.confirmModal({ message: `Hapus karyawan "${r.nama}"? Hanya bisa dihapus kalau belum ada transaksi.`, danger: true }))) return;
+            try {
+              await MugenApi.del(`/api/pengaturan/barber/${r.id}`);
+              MugenUI.toast("Karyawan dihapus.", "success");
+              loadList();
+            } catch (e) {
+              MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
+            }
+          },
+        });
+        const btnAksi = MugenUI.el("button", { type: "button", class: "aksi-btn", "aria-label": "Aksi", html: MugenIcons.moreVertical });
+        btnAksi.addEventListener("click", (e) => { e.stopPropagation(); MugenUI.bukaMenuAksi(btnAksi, items); });
+
+        const nominal = jabatan === "barber" ? r.uang_harian : r.gaji_per_hari;
+        const sel = (label, isi) => MugenUI.el("div", { class: "kw-sel" }, [MugenUI.el("div", { class: "kw-sel-label" }, label), isi]);
+        const kids = [
+          MugenUI.el("div", { class: "kw-orang" }, [avatar, MugenUI.el("div", { class: "kw-nama" }, r.nama)]),
+          MugenUI.el("div", { class: "kw-kolom-pil" }, [
+            MugenUI.el("span", { class: `kw-pil-jabatan kw-pil-jabatan--${jabatan === "barber" ? "barber" : "lain"}` }, [
+              MugenUI.el("span", { class: "kw-pil-ikon", html: IKON_JABATAN[jabatan] || MugenIcons.karyawan }),
+              LABEL_JABATAN[jabatan] || jabatan,
+            ]),
+          ]),
+          sel(jabatan === "barber" ? "Uang Harian" : "Gaji per Hari", MugenUI.el("div", { class: "kw-nilai" }, MugenUI.formatRupiah(nominal))),
+        ];
+        if (jabatan === "kru" && r.jam_kerja_mulai) {
+          kids.push(sel("Jam Kerja", MugenUI.el("div", { class: "kw-nilai kw-nilai--jam" }, [
+            MugenUI.el("span", { html: MugenIcons.clock }), `${r.jam_kerja_mulai} – ${r.jam_kerja_selesai || ""}`])));
+        }
+        kids.push(
+          sel("Status", MugenUI.el("div", { class: "kw-status" }, [
+            MugenUI.el("span", { class: r.aktif ? "kw-status-aktif" : "kw-status-mati" }, r.aktif ? "Aktif" : "Nonaktif"), saklarLabel])),
+          sel("Status Booking", statusBooking),
+          sel("Urutan", MugenUI.el("span", { class: "kw-urutan" }, String(r.urutan ?? ""))),
+          MugenUI.el("div", { class: "kw-menu" }, [btnAksi, inFotoBaris]),
+        );
+        return MugenUI.el("div", { class: "kw-baris" }, kids);
       }
 
-      async function loadList(opts = {}) {
-        if (opts.bisaDariCache && !MugenState.halamanPerluRefresh("pengaturan")) {
+      function tampilkanDaftar() {
+        const q = cari.value.trim().toLowerCase();
+        const saring = selFilter.value;
+        const tampil = rowsSemua.filter((r) => (!q || r.nama.toLowerCase().includes(q))
+          && (!saring || (r.jabatan || "barber") === saring));
+        listBody.innerHTML = "";
+        if (!tampil.length) {
+          listBody.appendChild(MugenUI.emptyState(rowsSemua.length ? "Tidak ada karyawan yang cocok." : "Belum ada karyawan."));
+          return;
+        }
+        for (const r of tampil) listBody.appendChild(barisKaryawan(r, rowsSemua));
+      }
+      cari.addEventListener("input", tampilkanDaftar);
+      selFilter.addEventListener("change", tampilkanDaftar);
+
+      async function loadList(loadOpts = {}) {
+        if (loadOpts.bisaDariCache && !MugenState.halamanPerluRefresh("pengaturan")) {
           const cached = _ambilDariCache("barber", MugenState.getUser().id);
           if (cached) {
-            listBody.innerHTML = "";
-            listBody.appendChild(tabelKaryawan(cached));
+            rowsSemua = cached;
+            tampilkanDaftar();
             return;
           }
         }
-        // BUGFIX (posisi scroll berpindah ke atas setelah Simpan/Hapus/
-        // Ubah Urutan karyawan): refreshInto() -- lihat catatan panjang
-        // di loadTiers() di atas, pola SAMA PERSIS.
-        await MugenUI.refreshInto(listBody, async () => {
-          try {
-            const rows = await MugenApi.get("/api/pengaturan/barber");
-            rows.sort((a, b) => (a.urutan || 0) - (b.urutan || 0) || a.nama.localeCompare(b.nama));
-            _simpanKeCache("barber", MugenState.getUser().id, rows);
-            MugenState.tandaiHalamanBersih("pengaturan");
-            return tabelKaryawan(rows);
-          } catch (e) {
-            return MugenUI.errorState(e.message);
-          }
-        }, { skeleton: { kind: "table", cols: 8, rows: 4 } });
+        // BUGFIX (posisi scroll berpindah ke atas setelah Simpan/Hapus/Ubah
+        // Urutan karyawan): daftar LAMA tetap tampil sampai data baru siap
+        // (lihat catatan di loadTiers() -- pola SAMA).
+        if (!listBody.children.length) listBody.appendChild(MugenUI.skeleton("table", { cols: 6, rows: 4 }));
+        try {
+          const rows = await MugenApi.get("/api/pengaturan/barber");
+          rows.sort((a, b) => (a.urutan || 0) - (b.urutan || 0) || a.nama.localeCompare(b.nama));
+          _simpanKeCache("barber", MugenState.getUser().id, rows);
+          MugenState.tandaiHalamanBersih("pengaturan");
+          rowsSemua = rows;
+          tampilkanDaftar();
+        } catch (e) {
+          listBody.innerHTML = "";
+          listBody.appendChild(MugenUI.errorState(e.message));
+        }
       }
       loadList(opts);
     }

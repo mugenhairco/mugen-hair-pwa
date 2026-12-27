@@ -7221,3 +7221,82 @@ button.ud-btn-simpan { width: 100%; justify-content: center; }
   .ud-jenis { grid-template-columns: 1fr 1fr; }
   .ud-jenis-nama { grid-column: 1 / -1; }
 }
+
+/* ===== Pengaturan > Karyawan (restyle tampilan; endpoint & aturan tetap) ===== */
+.kw-wadah { display: flex; flex-direction: column; gap: 16px; }
+.kw-kartu { margin: 0; padding: 18px 20px; }
+.kw-form-judul { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
+.kw-form-judul h3 { margin: 0 0 2px; font-size: 20px; font-weight: 800; }
+.kw-form-judul .subtitle { font-size: 14px; }
+.kw-form { display: grid; grid-template-columns: 150px minmax(0, 1.6fr) 1px minmax(0, 1fr); gap: 20px; align-items: start; }
+.kw-foto { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.kw-avatar { position: relative; width: 112px; height: 112px; border-radius: 50%; overflow: hidden; background: var(--pos-ungu-muda); color: var(--pos-ungu); display: flex; align-items: center; justify-content: center; border: 3px solid var(--pos-ungu-muda); }
+.kw-avatar-img { width: 100%; height: 100%; object-fit: cover; }
+.kw-avatar-ikon { display: inline-flex; width: 56px; height: 56px; }
+.kw-avatar-ikon svg { width: 56px; height: 56px; }
+.kw-isian { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px 16px; }
+.kw-isian > .kw-hint { grid-column: 1 / -1; margin-top: -6px; }
+.kw-hint { font-size: 12.5px; color: var(--text-dim); }
+.kw-hint:empty { display: none; }
+.kw-rp { display: flex; align-items: stretch; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--bg-card, #fff); }
+.kw-rp > span { display: inline-flex; align-items: center; padding: 0 12px; font-weight: 800; background: var(--pos-ungu-muda); color: var(--pos-ungu-gelap); }
+.kw-rp input { border: 0; border-radius: 0; min-width: 0; }
+.kw-jam { display: flex; align-items: center; gap: 8px; }
+.kw-jam > span { color: var(--text-dim); }
+.kw-jam .select-icon-wrap { flex: 1 1 0; min-width: 0; }
+.kw-jam input[type=time] { padding-right: 6px; font-size: 14px; }
+.kw-mati .bm-label { color: var(--text-dim); }
+.kw-mati .kw-rp, .kw-mati input:disabled, .kw-mati select:disabled { background: rgba(100, 116, 139, 0.12); color: var(--text-dim); cursor: not-allowed; }
+.kw-mati .kw-rp > span { background: transparent; color: var(--text-dim); }
+.kw-samping { display: flex; flex-direction: column; gap: 14px; }
+.kw-ketentuan ul { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; }
+.kw-tombol { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+button.kw-btn-simpan { min-height: 42px; padding: 0 22px; }
+.kw-daftar-kepala { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
+.kw-daftar-kepala .kw-form-judul { margin-bottom: 0; }
+.kw-saring { display: flex; gap: 10px; flex-wrap: wrap; flex: 1; justify-content: flex-end; }
+.kw-saring .kr-cari { flex: 1 1 220px; max-width: 320px; }
+.kw-saring .select-icon-wrap { flex: 0 1 200px; }
+.kw-saring input, .kw-saring select { margin: 0; min-height: 42px; }
+.kw-daftar { display: flex; flex-direction: column; gap: 10px; }
+.kw-baris { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg-card, #fff); }
+.kw-orang { display: flex; align-items: center; gap: 12px; flex: 1.5 1 0; min-width: 0; }
+.kw-baris-foto, .kw-baris-huruf { flex: none; width: 44px; height: 44px; border-radius: 50%; object-fit: cover; }
+.kw-baris-huruf { display: inline-flex; align-items: center; justify-content: center; background: var(--pos-ungu-muda); color: var(--pos-ungu); font-weight: 800; font-size: 18px; }
+.kw-nama { font-weight: 800; font-size: 15px; overflow: hidden; text-overflow: ellipsis; }
+.kw-kolom-pil { flex: 0 0 128px; min-width: 0; }
+.kw-pil-jabatan { max-width: 100%; display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 800; }
+.kw-pil-jabatan--barber { background: var(--pos-ungu-muda); color: var(--pos-ungu-gelap); }
+.kw-pil-jabatan--lain { background: #DBEAFE; color: #1D4ED8; }
+.kw-pil-ikon { display: inline-flex; width: 16px; height: 16px; }
+.kw-pil-ikon svg { width: 16px; height: 16px; }
+.kw-sel { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.kw-sel-label { font-size: 12px; color: var(--text-dim); font-weight: 600; }
+.kw-nilai { font-weight: 800; font-size: 14px; }
+.kw-nilai--jam { display: inline-flex; align-items: center; gap: 6px; }
+.kw-nilai--jam span { display: inline-flex; width: 16px; height: 16px; color: var(--pos-ungu); }
+.kw-nilai--jam svg { width: 16px; height: 16px; }
+.kw-status { display: flex; align-items: center; gap: 8px; }
+.kw-status-aktif { font-weight: 800; color: #15803D; }
+.kw-status-mati { font-weight: 800; color: var(--text-dim); }
+.kw-strip { color: var(--text-dim); font-weight: 700; }
+.kw-baris select.kw-status-booking { margin: 0; min-height: 34px; padding: 0 28px 0 12px; border-radius: 999px; font-weight: 800; font-size: 13px; background-color: #DCFCE7; color: #15803D; border-color: #BBF7D0; max-width: 150px; }
+.kw-baris select.kw-status-booking--cuti { background-color: #FEF3C7; color: #B45309; border-color: #FDE68A; }
+.kw-urutan { display: inline-flex; align-items: center; justify-content: center; min-width: 36px; height: 34px; padding: 0 8px; border: 1px solid var(--border); border-radius: 8px; font-weight: 800; width: fit-content; }
+.kw-menu { flex: none; }
+@media (max-width: 1100px) {
+  .kw-form { grid-template-columns: 130px minmax(0, 1fr); }
+  .kw-form .tp-sekat { display: none; }
+  .kw-samping { grid-column: 1 / -1; }
+}
+@media (max-width: 760px) {
+  .kw-form { grid-template-columns: minmax(0, 1fr); }
+  .kw-isian { grid-template-columns: minmax(0, 1fr); }
+  .kw-baris { flex-wrap: wrap; position: relative; padding-right: 48px; }
+  .kw-orang { flex: 1 1 100%; }
+  .kw-sel { flex: 1 1 40%; }
+  .kw-kolom-pil { flex: 1 1 100%; }
+  .kw-menu { position: absolute; top: 10px; right: 8px; }
+  .kw-saring { justify-content: stretch; }
+  .kw-saring .kr-cari, .kw-saring .select-icon-wrap { max-width: none; flex: 1 1 100%; }
+}
