@@ -247,7 +247,7 @@
     ] },
     booking: { judul: "Panduan Booking Online", daftar: [
       ["Mengatur jadwal dan jam operasional", "Tentukan hari dan jam buka agar pelanggan memilih jadwal yang tersedia.", "jadwal-jam"],
-      ["Menerima pembayaran booking online", "Pilih metode pembayaran dan verifikasi pembayaran booking.", "pembayaran-booking"],
+      ["Menerima pembayaran booking online", "Pembayaran lewat payment gateway terkonfirmasi otomatis, tanpa cek manual.", "pembayaran-booking"],
       ["Notifikasi WhatsApp otomatis untuk booking", "Kirim konfirmasi dan pengingat booking ke pelanggan.", "notifikasi-wa"],
       ["Membagikan link booking toko", "Salin link booking dan bagikan ke pelanggan.", "link-booking"],
     ] },
@@ -329,15 +329,16 @@
   const TUTORIAL = {
     "booking-online": {
       judul: "Booking Online", ikon: "calendar", art: "calendar", kat: "booking",
-      intro: "Pelanggan memesan sendiri lewat link booking toko Anda. Jadwal, barber, dan pembayaran masuk otomatis ke sistem.",
+      intro: "Pelanggan memesan sendiri lewat link booking toko Anda. Jadwal, barber, dan pembayaran masuk otomatis ke sistem, tanpa perlu Anda cek satu per satu.",
       langkah: [
         ["Siapkan layanan", "Buka Setting > Layanan, lalu isi nama layanan, harga, dan durasi."],
         ["Siapkan barber", "Tambahkan barber dari menu Karyawan agar muncul sebagai pilihan di halaman booking."],
-        ["Atur jadwal dan pembayaran", "Tentukan jam operasional dan metode pembayaran booking yang Anda terima."],
+        ["Atur jadwal dan pembayaran", "Tentukan jam operasional, lalu aktifkan pembayaran online lewat payment gateway agar pembayaran terkonfirmasi otomatis."],
         ["Bagikan link booking", "Salin link booking toko dan bagikan lewat Instagram, WhatsApp, atau media lainnya."],
+        ["Booking terkonfirmasi otomatis", "Begitu pelanggan membayar, payment gateway langsung mengonfirmasi dan booking menjadi aktif. Anda tidak perlu mengecek sudah bayar atau belum."],
         ["Pantau booking masuk", "Lihat dan kelola semua booking dari menu Booking. Atur pesan WhatsApp otomatis lewat menu WhatsApp."],
       ],
-      tips: "Booking yang sudah dibayar dan terverifikasi otomatis ikut tercatat di rekap transaksi.",
+      tips: "Pembayaran lewat payment gateway terkonfirmasi otomatis dan dana masuk ke toko Anda, lalu booking ikut tercatat di rekap transaksi.",
     },
     "pos": {
       judul: "POS & Penjualan", ikon: "pos", art: "pos", kat: "pos",
@@ -410,7 +411,7 @@
       judul: "Rekap Transaksi", ikon: "doc", art: "rekap", kat: "pos",
       intro: "Rekap transaksi per barber dan per periode, siap dibagikan atau diarsipkan.",
       langkah: [
-        ["Buka menu Rekap", "Transaksi yang sudah diupload dari POS dan booking terverifikasi tampil di sini."],
+        ["Buka menu Rekap", "Transaksi yang sudah diupload dari POS dan booking yang sudah dibayar tampil di sini."],
         ["Pilih periode", "Tentukan rentang tanggal yang ingin dilihat."],
         ["Saring data", "Filter berdasarkan barber atau kata kunci bila perlu."],
         ["Ekspor laporan", "Unduh rekap dalam format PDF atau Excel."],
@@ -483,14 +484,14 @@
     },
     "pembayaran-booking": {
       judul: "Menerima pembayaran booking online", ikon: "card", art: "pos", kat: "booking",
-      intro: "Pilih metode pembayaran yang ingin Anda terima dari pelanggan yang booking.",
+      intro: "Pelanggan membayar saat booking lewat payment gateway. Pembayaran terkonfirmasi otomatis, jadi Anda tidak perlu mengecek manual.",
       langkah: [
-        ["Pilih metode pembayaran", "Aktifkan metode yang tersedia di pengaturan booking."],
+        ["Aktifkan pembayaran online", "Aktifkan metode pembayaran lewat payment gateway di pengaturan booking."],
         ["Pelanggan membayar", "Pelanggan menyelesaikan pembayaran sesuai metode yang dipilih saat booking."],
-        ["Verifikasi pembayaran", "Pembayaran yang perlu dicek dikonfirmasi dari daftar booking."],
-        ["Booking aktif", "Booking yang terverifikasi tercatat dan ikut masuk ke rekap transaksi."],
+        ["Terkonfirmasi otomatis", "Payment gateway mengonfirmasi pembayaran secara otomatis dan dana masuk ke toko Anda. Tidak perlu cek sudah bayar atau belum."],
+        ["Booking aktif", "Booking langsung aktif dan ikut masuk ke rekap transaksi."],
       ],
-      tips: "Status pembayaran setiap booking selalu terlihat di daftar booking.",
+      tips: "Status pembayaran setiap booking tetap terlihat di daftar booking, dan metode manual (misalnya bayar di tempat) tetap bisa Anda konfirmasi sendiri.",
     },
     "notifikasi-wa": {
       judul: "Notifikasi WhatsApp otomatis untuk booking", ikon: "message", art: "notif", kat: "booking",
@@ -620,11 +621,11 @@
       ? el("button", { type: "button", class: "rv-btn rv-btn-outline rv-btn-sm" }, "Tutup")
       : el("a", { class: "rv-btn rv-btn-outline rv-btn-sm", href: "/bantuan/#" + d.kat }, "Panduan Lainnya");
     if (diBantuan) tombolKedua.addEventListener("click", tutupTutorial);
-    const box = el("div", { class: "rv-modal", role: "dialog", "aria-modal": "true", "aria-label": "Tutorial " + judul }, [
+    const box = el("div", { class: "rv-modal", role: "dialog", "aria-modal": "true", "aria-label": judul }, [
       x,
       el("div", { class: "rv-modal-head" }, [
         el("span", { class: "rv-ico-tile", html: icon(d.ikon) }),
-        el("div", {}, [el("small", {}, "Tutorial"), el("h2", {}, judul)]),
+        el("div", {}, [el("h2", {}, judul)]),
       ]),
       el("p", { class: "rv-modal-intro" }, d.intro),
       el("div", { class: "rv-modal-art" }, el("img", { src: `/img/${d.art}.svg`, alt: "" })),

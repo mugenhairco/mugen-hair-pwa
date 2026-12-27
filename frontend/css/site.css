@@ -502,3 +502,20 @@ body.rv-dark .rv-brand img { background: #fff; border-radius: 10px; padding: 3px
 
 .rv-modal { --ink: #1E1B4B; --ink-dim: #4B4B6B; --line: #E7DEFB; --card: #FFFFFF; color: var(--ink); }
 .rv-dban-txt .rv-btn { margin-top: 4px; }
+
+/* Banner unggulan ke-2 (pembayaran otomatis): visual di kanan */
+.rv-dban--rev { grid-template-columns: 1.05fr 1fr 190px; margin-top: 0; }
+.rv-dpay { position: relative; width: 150px; height: 150px; margin: 0 auto; border-radius: 38px; border: 5px solid #B79BF5; background: linear-gradient(160deg, #6D3FD1, #3A1A7E); display: flex; align-items: center; justify-content: center; font-size: 74px; color: #EADFFF; box-shadow: 0 0 40px rgba(167, 139, 250, 0.45); }
+.rv-dpay .rv-i { stroke-width: 1.6; }
+.rv-dpay-ok { position: absolute; right: -14px; bottom: -14px; width: 54px; height: 54px; border-radius: 50%; background: #22C55E; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 30px; border: 4px solid #3A1A7E; box-shadow: 0 8px 20px rgba(34, 197, 94, 0.45); }
+.rv-dpay-ok .rv-i { stroke-width: 3.4; }
+@media (max-width: 1080px) { .rv-dban--rev { grid-template-columns: 1fr; } .rv-dban--rev .rv-dpay { order: -1; } }
+.rv-dban--rev { grid-template-columns: 1.25fr 1fr 170px; gap: 28px; }
+.rv-dban--rev .rv-dban-txt h3 { font-size: clamp(26px, 2.6vw, 34px); }
+@media (max-width: 1080px) { .rv-dban--rev { grid-template-columns: 1fr; } }
+
+/* Beranda: banner unggulan di atas, 4 kartu fitur di bawahnya */
+.rv-dbans { margin-top: 34px; }
+.rv-dbans .rv-dban { margin: 0 0 20px; }
+.rv-dbans + .rv-dgrid { margin-top: 28px; }
+.rv-dfinal { padding-top: 48px; }
