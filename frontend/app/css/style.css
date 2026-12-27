@@ -7610,3 +7610,26 @@ html:has(body.book-public-active) { background: #FFFFFF; }
 .pu-aksi button { width: 100%; justify-content: center; min-height: 46px; border-radius: 12px; font-size: 15px; }
 .pu-btn-ikon { display: inline-flex; }
 .pu-btn-ikon svg { width: 18px; height: 18px; }
+
+/* Dialog "Setujui Koreksi Absensi" (Absensi > Koreksi) -- prefix kd-. */
+.modal-box:has(.kd-wrap) { max-width: 460px; width: calc(100% - 32px); padding: 22px 22px 20px; border-radius: 20px; }
+.kd-kepala { display: flex; align-items: center; gap: 12px; padding-right: 36px; margin-bottom: 16px; }
+.kd-ikon { flex: none; width: 46px; height: 46px; border-radius: 13px; background: var(--pos-ungu-muda); color: var(--pos-ungu); display: inline-flex; align-items: center; justify-content: center; }
+.kd-ikon svg { width: 24px; height: 24px; stroke-width: 2.6; }
+.kd-judul { margin: 0; font-size: 19px; font-weight: 800; color: var(--text); }
+.kd-info { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; background: var(--pos-ungu-muda); }
+.kd-avatar { flex: none; width: 42px; height: 42px; border-radius: 12px; background: rgba(255,255,255,.6); color: var(--text); display: inline-flex; align-items: center; justify-content: center; }
+.kd-avatar svg { width: 22px; height: 22px; }
+.kd-nama { font-weight: 800; font-size: 15.5px; color: var(--text); }
+.kd-tgl { font-size: 13.5px; color: var(--text-muted, #64748b); margin-top: 2px; }
+.kd-garis { height: 1px; background: var(--border); margin: 16px 0; }
+.kd-label { font-weight: 800; font-size: 14.5px; margin-bottom: 8px; color: var(--text); }
+.kd-label span { font-weight: 400; color: var(--text-muted, #64748b); }
+textarea.kd-catatan { width: 100%; min-height: 84px; resize: vertical; border: 1.5px solid var(--pos-ungu-terang); border-radius: 12px; padding: 10px 12px; font: inherit; font-size: 14px; background: var(--bg-card, #fff); color: var(--text); box-sizing: border-box; }
+textarea.kd-catatan:focus { outline: none; box-shadow: 0 0 0 3px var(--pos-ungu-muda); }
+.kd-hint { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 13px; color: var(--text-muted, #64748b); }
+.kd-hint svg { width: 16px; height: 16px; }
+.kd-aksi { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; }
+.kd-aksi button { justify-content: center; min-height: 46px; border-radius: 12px; font-size: 15px; width: 100%; }
+.kd-btn-ikon { display: inline-flex; }
+.kd-btn-ikon svg { width: 18px; height: 18px; stroke-width: 2.6; }
