@@ -96,11 +96,13 @@
         const pakai6 = siklus === "6bulan" && p.harga > 0 && p.harga_6bulan;
         const pakaiTahunan = siklus === "tahunan" && p.harga > 0 && p.harga_tahunan;
         const harga = pakai6 ? p.harga_6bulan : pakaiTahunan ? p.harga_tahunan : p.harga;
-        const durasi = p.harga > 0 ? (pakai6 ? " / 6 bulan" : pakaiTahunan ? " / tahun" : ` / ${p.durasi_hari} hari`) : "";
+        const durasi = p.harga > 0 ? (pakai6 ? " / 6 bulan" : pakaiTahunan ? " / tahun" : (Number(p.durasi_hari) === 30 ? " / bulan" : ` / ${p.durasi_hari} hari`)) : "";
         const hemat6 = pakai6 ? p.harga * 6 - p.harga_6bulan : 0;
         const hot = p.kode === "pro";
         const card = el("div", { class: "rv-price" + (hot ? " hot" : "") });
         if (hot) card.appendChild(el("span", { class: "rv-hot-tag" }, "Paling Populer"));
+        const IKON_PAKET = { free: "scissors", basic: "store", pro: "store", enterprise: "layers" };
+        card.appendChild(el("span", { class: "rv-ico-tile", html: icon(IKON_PAKET[p.kode] || "store") }));
         card.appendChild(el("h3", {}, p.nama));
         if (pakaiTahunan) card.appendChild(el("span", { class: "rv-pill rv-save-tag" }, "⭐ Paling Hemat"));
         else if (pakai6 && hemat6 > 0) card.appendChild(el("span", { class: "rv-pill rv-save-tag" }, "Paling Hemat"));

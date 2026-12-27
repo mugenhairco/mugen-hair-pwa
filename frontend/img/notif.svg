@@ -1,5 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 170 130"><defs><linearGradient id="p" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8B5CF6"/><stop offset="1" stop-color="#6D28D9"/></linearGradient><linearGradient id="l" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#EDE4FF"/><stop offset="1" stop-color="#DCCBFF"/></linearGradient><filter id="s" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#5B21B6" flood-opacity=".18"/></filter></defs>
-<g filter="url(#s)"><rect x="12" y="40" width="146" height="82" rx="12" fill="#fff"/></g>
-<rect x="24" y="52" width="122" height="14" rx="6" fill="#EDE4FF"/><rect x="24" y="74" width="122" height="14" rx="6" fill="#EDE4FF"/><rect x="24" y="96" width="90" height="14" rx="6" fill="#EDE4FF"/>
-<g filter="url(#s)"><rect x="48" y="6" width="74" height="54" rx="12" fill="url(#p)"/></g>
-<path d="M85 20a11 11 0 0 0-11 11v7l-4 5h30l-4-5v-7a11 11 0 0 0-11-11zM80 46a5 5 0 0 0 10 0z" fill="#fff"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 190 160"><defs>
+<linearGradient id="gp" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9B72F2"/><stop offset="1" stop-color="#5B21B6"/></linearGradient>
+<linearGradient id="gp2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#A78BFA"/><stop offset="1" stop-color="#6D28D9"/></linearGradient>
+<linearGradient id="gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F3ECFF"/><stop offset="1" stop-color="#DCCBFF"/></linearGradient>
+<linearGradient id="gw" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#F1E9FF"/></linearGradient>
+<linearGradient id="gs" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#C9B2F7"/><stop offset="1" stop-color="#9B72F2"/></linearGradient>
+<filter id="sh" x="-25%" y="-25%" width="150%" height="165%"><feDropShadow dx="0" dy="10" stdDeviation="9" flood-color="#5B21B6" flood-opacity=".22"/></filter>
+<filter id="sh2" x="-25%" y="-25%" width="150%" height="165%"><feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#5B21B6" flood-opacity=".18"/></filter>
+<radialGradient id="glow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#C4A8FF" stop-opacity=".55"/><stop offset="1" stop-color="#C4A8FF" stop-opacity="0"/></radialGradient>
+</defs>
+<ellipse cx="100" cy="150" rx="86" ry="8" fill="#5B21B6" opacity=".12"/>
+<g filter="url(#sh)"><rect x="24" y="48" width="140" height="92" rx="14" fill="#fff"/></g>
+<g filter="url(#sh)"><rect x="46" y="10" width="96" height="82" rx="18" fill="#fff"/><rect x="46" y="10" width="96" height="82" rx="18" fill="none" stroke="url(#gp)" stroke-width="7"/></g>
+<path d="M94 28a18 18 0 0 0-18 18v10l-6 8h48l-6-8V46a18 18 0 0 0-18-18z" fill="url(#gp)"/><path d="M86 70a8 8 0 0 0 16 0z" fill="url(#gp)"/><circle cx="94" cy="24" r="3" fill="#9B72F2"/>
+<g stroke="#9B72F2" stroke-width="5" stroke-linecap="round"><path d="M154 14l7 -7M164 30l9 -3M146 4v-0"/></g>
+<rect x="38" y="104" width="116" height="14" rx="7" fill="#EDE1FF"/><rect x="38" y="104" width="14" height="14" rx="4" fill="#9B72F2"/>
+<rect x="60" y="109" width="70" height="4" rx="2" fill="#B79BF8"/>
+<rect x="38" y="124" width="116" height="10" rx="5" fill="#F3ECFF"/></svg>
