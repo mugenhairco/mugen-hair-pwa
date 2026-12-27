@@ -875,7 +875,7 @@ const PagePos = (() => {
   function kartuTunaiPos(total) {
     const rp = (n) => MugenUI.formatRupiah(n);
     const inputUang = MugenUI.el("input", { type: "text", class: "pos-uang-input", placeholder: "Kosongkan jika uang pas" });
-    MugenUI.attachNumericKeypad(inputUang, { rupiah: true });
+    MugenUI.attachNumericKeypad(inputUang, { rupiah: true, label: "Uang Diterima" });
     const btnHapusUang = MugenUI.el("button", { type: "button", class: "pos-uang-hapus", "aria-label": "Hapus", html: MugenIcons.xCircle });
     btnHapusUang.addEventListener("click", () => { inputUang.value = ""; inputUang.dispatchEvent(new Event("input")); });
     // Nominal cepat: uang pas lalu kelipatan di atasnya (langkah mengikuti besar total).
@@ -1477,7 +1477,7 @@ const PagePos = (() => {
         state.formTips = Math.max(0, MugenUI.parseAngka(inputTips.value));
         renderTotal();
       });
-      MugenUI.attachNumericKeypad(inputTips, { rupiah: true });
+      MugenUI.attachNumericKeypad(inputTips, { rupiah: true, label: "Tips" });
       const btnTambah = MugenUI.el("button", { type: "button", class: "pos-btn-ungu pos-btn-tambah" }, [
         MugenUI.el("span", { class: "pos-btn-ikon", html: MugenIcons.keranjang }),
         MugenUI.el("span", {}, "Tambah ke Keranjang"),
@@ -2728,7 +2728,7 @@ const PagePos = (() => {
         state.tips = Math.max(0, MugenUI.parseAngka(inputTips.value));
         renderTotal();
       });
-      MugenUI.attachNumericKeypad(inputTips, { rupiah: true });
+      MugenUI.attachNumericKeypad(inputTips, { rupiah: true, label: "Tips" });
       container.appendChild(inputTips);
 
       const metodeBox = MugenUI.el("div", { class: "pos-metode-list" });
