@@ -13,6 +13,8 @@ pengeluaran_db.py) -- file ini murni menyusun tata letak PDF, TIDAK
 menghitung ulang satu angka pun sendiri.
 """
 
+import os
+import zlib
 from datetime import datetime
 from io import BytesIO
 from zoneinfo import ZoneInfo
@@ -20,7 +22,9 @@ from zoneinfo import ZoneInfo
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.units import mm
-from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
+from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, Flowable
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 
 import database as db
@@ -36,6 +40,47 @@ import uang_kas_db
 import data_non_barber_db
 import rekap_ringkasan
 import attendance_db
+
+# REDESIGN tampilan PDF (PERMINTAAN Owner): huruf Inter (OFL, file TTF di
+# app/fonts/) supaya tampilan sama dengan contoh desain -- bobot Medium untuk
+# isi tabel, Bold/ExtraBold untuk judul & angka total. Kalau file font tidak
+# ada/rusak, otomatis kembali ke Helvetica bawaan reportlab (PDF tetap jadi).
+_DIR_FONT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts")
+_FR, _FM, _FSB, _FB, _FXB = "Helvetica", "Helvetica", "Helvetica-Bold", "Helvetica-Bold", "Helvetica-Bold"
+
+
+def _daftarkan_font():
+    global _FR, _FM, _FSB, _FB, _FXB
+    try:
+        for nama, berkas in (("Inter", "Inter-Regular.ttf"), ("Inter-Medium", "Inter-Medium.ttf"),
+                             ("Inter-SemiBold", "Inter-SemiBold.ttf"), ("Inter-Bold", "Inter-Bold.ttf"),
+                             ("Inter-ExtraBold", "Inter-ExtraBold.ttf")):
+            if nama not in pdfmetrics.getRegisteredFontNames():
+                pdfmetrics.registerFont(TTFont(nama, os.path.join(_DIR_FONT, berkas)))
+        for fam in ("Inter", "Inter-Medium", "Inter-SemiBold"):
+            pdfmetrics.registerFontFamily(fam, normal=fam, bold="Inter-Bold", italic=fam, boldItalic="Inter-Bold")
+        _FR, _FM, _FSB, _FB, _FXB = "Inter", "Inter-Medium", "Inter-SemiBold", "Inter-Bold", "Inter-ExtraBold"
+    except Exception:  # file font hilang/rusak -> tetap Helvetica
+        pass
+
+
+_daftarkan_font()
+
+
+# REDESIGN tampilan PDF (PERMINTAAN Owner, gambar contoh 4 laporan): palet
+# ungu yang sama dengan aplikasi (POS) -- header tabel ungu muda dengan teks
+# gelap, garis tipis ungu muda, kotak ringkasan/total berlatar lavender.
+# Murni tampilan: isi/rumus/kolom laporan TIDAK berubah.
+_UNGU = colors.HexColor("#6D28D9")
+_UNGU_GELAP = colors.HexColor("#2E1065")
+_TINTA = colors.HexColor("#111827")  # warna teks isi (hampir hitam, lebih pekat dari abu)
+_TINTA_KEPALA = colors.HexColor("#1E1B4B")  # teks header tabel
+_UNGU_MUDA = colors.HexColor("#EDE4FF")
+_UNGU_KEPALA = colors.HexColor("#EBE1FB")  # latar header tabel
+_UNGU_GARIS = colors.HexColor("#DCCFF7")
+_UNGU_GARIS_TIPIS = colors.HexColor("#EEE7FA")
+_UNGU_LATAR = colors.HexColor("#F7F3FF")
+
 
 # BUGFIX: "Dicetak: ..." di footer tiap halaman & stempel waktu di nama file
 # sebelumnya memakai datetime.now() polos -- waktu SERVER (default UTC di
@@ -62,18 +107,129 @@ JENIS_TAHUN_BULAN = {"rekap_bulanan", "komisi"}
 # (judul kolom selalu pendek, dan supaya style bold+putih dari TableStyle di
 # _bangun_pdf() tetap berlaku apa adanya -- TableStyle tidak bisa menimpa
 # style internal sebuah Paragraph).
-_SEL_STYLE = ParagraphStyle("sel-laporan", fontName="Helvetica", fontSize=8, leading=10)
+_SEL_STYLE = ParagraphStyle("sel-laporan", fontName=_FM, fontSize=8, leading=10.5, textColor=_TINTA, alignment=1)
 
 # Baris ringkasan di BAWAH tabel (Laporan Transaksi: Total Semua Pendapatan +
 # Total Jumlah per Service) -- font sedikit lebih besar dari sel tabel (9pt)
 # supaya terlihat sebagai ringkasan, bukan bagian dari tabel. Boleh berisi
 # tag <b> (Paragraph reportlab mendukung mini-HTML dasar) untuk baris yang
 # perlu ditebalkan.
-_RINGKASAN_STYLE = ParagraphStyle("ringkasan-laporan", fontName="Helvetica", fontSize=9, leading=13)
+_RINGKASAN_STYLE = ParagraphStyle("ringkasan-laporan", fontName=_FM, fontSize=9, leading=13)
 
 
 def _sel(nilai) -> Paragraph:
     return Paragraph(str(nilai), _SEL_STYLE)
+
+
+# Nominal rupiah rata kanan (REDESIGN tampilan PDF Pemasukan/Pengeluaran).
+_SEL_STYLE_KANAN = ParagraphStyle("sel-laporan-kanan", parent=_SEL_STYLE, alignment=2)
+_SEL_STYLE_KIRI = ParagraphStyle("sel-laporan-kiri", parent=_SEL_STYLE, alignment=0)
+
+
+def _sel_kanan(nilai) -> Paragraph:
+    return Paragraph(str(nilai), _SEL_STYLE_KANAN)
+
+
+def _sel_kiri(nilai) -> Paragraph:
+    return Paragraph(str(nilai), _SEL_STYLE_KIRI)
+
+
+# Sel TEBAL (nama karyawan & kolom Total/Jumlah di gambar contoh Owner).
+_SEL_STYLE_TEBAL = ParagraphStyle("sel-laporan-tebal", parent=_SEL_STYLE, fontName=_FB)
+_SEL_STYLE_TEBAL_KANAN = ParagraphStyle("sel-laporan-tebal-kanan", parent=_SEL_STYLE_TEBAL, alignment=2)
+
+
+def _sel_tebal(nilai) -> Paragraph:
+    return Paragraph(str(nilai), _SEL_STYLE_TEBAL)
+
+
+_SEL_STYLE_TEBAL_KIRI = ParagraphStyle("sel-laporan-tebal-kiri", parent=_SEL_STYLE_TEBAL, alignment=0)
+
+
+def _sel_tebal_kiri(nilai) -> Paragraph:
+    return Paragraph(str(nilai), _SEL_STYLE_TEBAL_KIRI)
+
+
+def _sel_tebal_kanan(nilai) -> Paragraph:
+    return Paragraph(str(nilai), _SEL_STYLE_TEBAL_KANAN)
+
+
+_BULAN_PENDEK = ["", "Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"]
+
+
+def _tgl_tampil(iso: str) -> str:
+    """'2026-12-03' -> '03 Des 2026' (format tanggal di gambar contoh)."""
+    try:
+        t, b, h = iso[:10].split("-")
+        return f"{h} {_BULAN_PENDEK[int(b)]} {t}"
+    except (ValueError, IndexError):
+        return str(iso)
+
+
+def _tgl_periode(iso: str) -> str:
+    """'2026-12-01' -> '1 Des 2026' (tanpa nol di depan, untuk teks Periode)."""
+    d = _tgl(iso)
+    return f"{d.day} {_BULAN_PENDEK[d.month]} {d.year}"
+
+
+def _periode_pendek(tanggal_mulai: str, tanggal_selesai: str) -> str:
+    """'1 Des 2026 \u2013 31 Des 2026' -- format teks Periode di kop gambar contoh."""
+    return f"{_tgl_periode(tanggal_mulai)} \u2013 {_tgl_periode(tanggal_selesai)}"
+
+
+def _periode_pendek_opsional(tahun: int | None, bulan: int | None) -> str:
+    """Padanan _periode_text_opsional() dengan format rentang pendek."""
+    import calendar
+    if tahun and bulan:
+        akhir = calendar.monthrange(tahun, bulan)[1]
+        return _periode_pendek(f"{tahun:04d}-{bulan:02d}-01", f"{tahun:04d}-{bulan:02d}-{akhir:02d}")
+    if tahun:
+        return _periode_pendek(f"{tahun:04d}-01-01", f"{tahun:04d}-12-31")
+    return "Semua Periode"
+
+
+# Warna pil kategori (latar, teks) -- dipilih konsisten dari nama kategori.
+_WARNA_PIL = [
+    ("#EDE4FF", "#5B21B6"), ("#DBEAFE", "#1D4ED8"), ("#FEF3C7", "#B45309"),
+    ("#CFFAFE", "#0E7490"), ("#DCFCE7", "#15803D"), ("#FCE7F3", "#BE185D"),
+]
+
+
+class _Pil(Flowable):
+    """Label kategori berbentuk pil (sudut membulat penuh) berwarna."""
+
+    def __init__(self, teks: str):
+        super().__init__()
+        self.teks = teks or "-"
+        # Kategori umum dipetakan tetap (sesuai gambar contoh), selain itu
+        # dipilih konsisten dari nama.
+        tetap = {"operasional": 0, "bahan/chemical": 1, "gaji": 2, "listrik & air": 3, "sewa": 0}
+        kunci = self.teks.strip().lower()
+        idx = tetap.get(kunci, zlib.crc32(kunci.encode("utf-8")) % len(_WARNA_PIL))
+        self.latar, self.huruf = (colors.HexColor(c) for c in _WARNA_PIL[idx])
+        self.ukuran = 7.5
+        self.tinggi = 14
+        self.hAlign = "CENTER"
+
+    def wrap(self, availWidth, availHeight):
+        lebar = pdfmetrics.stringWidth(self.teks, _FB, self.ukuran) + 14
+        self.width = min(lebar, availWidth)
+        return self.width, self.tinggi
+
+    def draw(self):
+        c = self.canv
+        c.setFillColor(self.latar)
+        c.roundRect(0, 0, self.width, self.tinggi, self.tinggi / 2, stroke=0, fill=1)
+        c.setFillColor(self.huruf)
+        c.setFont(_FB, self.ukuran)
+        c.drawCentredString(self.width / 2, 4.2, self.teks)
+
+
+def _sel_pil(nilai):
+    """Sel Kategori: '-' kalau kosong, selain itu pil berwarna."""
+    if not nilai or nilai == "-":
+        return _sel("-")
+    return _Pil(str(nilai))
 
 
 _LABEL_JABATAN_RINGKASAN = {"kasir": "Kasir", "ob": "OB", "kru": "Kru"}
@@ -108,14 +264,16 @@ def _sel_service(daftar_service: str) -> Paragraph:
             diformat.append(f"{nama} ×{jumlah}")
         else:
             diformat.append(b)
-    return Paragraph("<br/>".join(diformat), _SEL_STYLE)
+    # Sesuai gambar contoh Owner: SATU baris dipisah koma ("Dry Cut, Cut & Wash"),
+    # membungkus otomatis kalau kolom sempit.
+    return Paragraph(", ".join(diformat), _SEL_STYLE)
 
 
 # REDESIGN Rapikan PDF Rekap Detail/Ringkasan (contoh gambar disetujui
 # Owner): kolom Keterangan dilonggarkan sedikit jaraknya (leading 12.5,
 # bukan 10 seperti _SEL_STYLE sel biasa) -- TERPISAH dari _SEL_STYLE supaya
 # _sel()/_sel_service() (kolom lain) tidak ikut berubah.
-_SEL_STYLE_KETERANGAN = ParagraphStyle("sel-keterangan", fontName="Helvetica", fontSize=8, leading=12.5)
+_SEL_STYLE_KETERANGAN = ParagraphStyle("sel-keterangan", fontName=_FM, fontSize=8, leading=12.5, textColor=_TINTA, alignment=1)
 
 
 def _format_tanggal_libur_ringkas(daftar_iso: list) -> str:
@@ -193,8 +351,8 @@ def _sel_keterangan(nilai) -> Paragraph:
 # Paragraph/flowable (hanya berlaku untuk teks mentah) -- makanya warna/tebal
 # header harus diatur di ParagraphStyle ini sendiri, bukan cukup lewat
 # TableStyle seperti sebelum kolom header dibungkus Paragraph.
-_HEADER_STYLE = ParagraphStyle("header-laporan", fontName="Helvetica-Bold", fontSize=8, leading=10,
-                                textColor=colors.white)
+_HEADER_STYLE = ParagraphStyle("header-laporan", fontName=_FB, fontSize=8, leading=10,
+                                textColor=_TINTA_KEPALA, alignment=1)
 
 
 def _kepala(nilai) -> Paragraph:
@@ -286,46 +444,134 @@ def _header_footer_factory(judul: str, periode: str, dicetak_oleh: str, tenant_i
 
     def _on_page(canvas, doc):
         canvas.saveState()
-        # REVISI (Rapikan PDF Rekap Periode Ringkasan): baca dari doc.pagesize
-        # (BUKAN konstanta A4 langsung) supaya header/footer tetap benar
-        # posisinya kalau dokumennya landscape (lihat _bangun_pdf() param
-        # `landscape`) -- untuk seluruh laporan lain yang tetap portrait,
-        # doc.pagesize == A4 apa adanya, jadi tidak ada perubahan tampilan
-        # sama sekali.
+        # Baca dari doc.pagesize (BUKAN konstanta A4) supaya tetap benar di
+        # dokumen landscape (lihat _bangun_pdf() param `landscape`).
         width, height = doc.pagesize
-        y = height - 15 * mm
+        landscape_halaman = width > height
+        kiri, kanan = 8 * mm, width - 8 * mm  # sejajar dengan tepi tabel
 
-        text_x = 15 * mm
-        canvas.setFont("Helvetica-Bold", 13)
-        canvas.drawString(text_x, y - 2 * mm, nama_barbershop)
-        canvas.setFont("Helvetica-Bold", 11)
-        canvas.drawString(text_x, y - 8 * mm, judul)
-        canvas.setFont("Helvetica", 9)
-        canvas.drawString(text_x, y - 13 * mm, f"Periode: {periode}")
+        # --- Bingkai kartu halaman (sudut membulat, garis ungu muda) ---
+        canvas.setStrokeColor(colors.HexColor("#EFEDF6"))  # bayangan lembut
+        canvas.setLineWidth(2.2)
+        canvas.roundRect(4.9 * mm, 4.1 * mm, width - 9 * mm, height - 9 * mm, 4 * mm, stroke=1, fill=0)
+        canvas.setStrokeColor(_UNGU_GARIS)
+        canvas.setLineWidth(0.9)
+        canvas.roundRect(4.5 * mm, 4.5 * mm, width - 9 * mm, height - 9 * mm, 4 * mm, stroke=1, fill=0)
 
-        canvas.setFont("Helvetica", 8)
-        canvas.setFillColor(colors.grey)
-        canvas.drawRightString(width - 15 * mm, height - 10 * mm, f"Dicetak: {tanggal_cetak}")
-        canvas.drawRightString(width - 15 * mm, height - 15 * mm, f"Oleh: {dicetak_oleh}")
+        # --- Logo (kotak ungu membulat + huruf R) + "Rivoir" + tagline ---
+        ukuran = 13 * mm
+        y_logo = height - 9 * mm - ukuran
+        canvas.setFillColor(_UNGU_KEPALA)
+        canvas.setStrokeColor(_UNGU_GARIS)
+        canvas.setLineWidth(0.6)
+        canvas.roundRect(kiri, y_logo, ukuran, ukuran, 2.6 * mm, stroke=1, fill=1)
+        canvas.setFillColor(_UNGU)
+        canvas.setFont(_FXB, 20)
+        canvas.drawCentredString(kiri + ukuran / 2, y_logo + 3.4 * mm, "R")
+        x_teks = kiri + ukuran + 3.5 * mm
+        canvas.setFillColor(_UNGU_GELAP)
+        canvas.setFont(_FXB, 18)
+        canvas.drawString(x_teks, y_logo + 6.2 * mm, "Rivoir")
+        canvas.setFillColor(colors.HexColor("#4B5563"))
+        canvas.setFont(_FM, 6.8)
+        canvas.drawString(x_teks, y_logo + 2 * mm, "POS \u00b7 Point of Sale")
 
-        canvas.setFont("Helvetica", 8)
-        canvas.drawCentredString(width / 2, 10 * mm, f"Halaman {doc.page}")
+        # --- Pemisah vertikal + nama toko (tenant) ---
+        x_sekat = x_teks + 31 * mm
+        canvas.setStrokeColor(_UNGU)
+        canvas.setLineWidth(1.1)
+        canvas.line(x_sekat, y_logo + 0.5 * mm, x_sekat, y_logo + ukuran - 0.5 * mm)
+        canvas.setFillColor(_TINTA)
+        # Nama toko panjang: kecilkan huruf supaya tidak menabrak blok judul.
+        x_nama = x_sekat + 4.5 * mm
+        batas = (width * 0.53 - 4 * mm if landscape_halaman else kanan) - x_nama
+        ukuran_nama = 12
+        while ukuran_nama > 7 and pdfmetrics.stringWidth(nama_barbershop, _FB, ukuran_nama) > batas:
+            ukuran_nama -= 0.5
+        canvas.setFont(_FB, ukuran_nama)
+        canvas.drawString(x_nama, y_logo + 4.8 * mm, nama_barbershop)
+
+        # --- Judul + periode: landscape di kanan (satu baris dengan logo),
+        # portrait di tengah halaman di bawah logo ---
+        if landscape_halaman:
+            x_judul = width * 0.53
+            y_judul = y_logo + 7.5 * mm
+            y_garis = y_logo - 3.5 * mm
+        else:
+            x_judul = width / 2
+            y_judul = y_logo - 11 * mm
+            y_garis = y_logo - 23 * mm
+        canvas.setFillColor(_TINTA_KEPALA)
+        canvas.setFont(_FXB, 18)
+        # Landscape: blok judul rata kiri di kanan logo; portrait: di tengah.
+        gambar = canvas.drawString if landscape_halaman else canvas.drawCentredString
+        gambar(x_judul, y_judul, judul.upper())
+        canvas.setFillColor(_TINTA)
+        canvas.setFont(_FM, 10)
+        # Label bawaan "Periode: " -- laporan yang periodenya sudah berlabel
+        # sendiri (mis. "Bulan: Desember 2026") dicetak apa adanya.
+        teks_periode = periode if periode.startswith("Bulan: ") else f"Periode: {periode}"
+        gambar(x_judul, y_judul - 6 * mm, teks_periode)
+
+        # --- Garis ungu pemisah kop dan isi ---
+        canvas.setStrokeColor(colors.HexColor("#B79CEB"))
+        canvas.setLineWidth(1.2)
+        canvas.line(kiri, y_garis, kanan, y_garis)
+
+        # --- Footer: dicetak (kiri), nomor halaman (tengah), oleh (kanan) ---
+        canvas.setFillColor(colors.HexColor("#6B7280"))
+        canvas.setFont(_FM, 7.5)
+        canvas.drawString(kiri, 8.5 * mm, f"Dicetak: {tanggal_cetak}")
+        canvas.drawRightString(kanan, 8.5 * mm, f"Oleh: {dicetak_oleh}")
+        canvas.drawCentredString(width / 2, 8.5 * mm, f"Halaman {doc.page}")
         canvas.setFillColor(colors.black)
         canvas.restoreState()
 
     return _on_page
 
 
-def _gaya_tabel() -> TableStyle:
+def _gaya_tabel(padat: bool = False) -> TableStyle:
+    """Gaya dasar tabel SEMUA laporan (REDESIGN sesuai gambar contoh Owner):
+    sudut tabel membulat, header lavender dengan huruf tebal gelap, isi putih
+    dengan garis pemisah tipis ungu muda."""
     return TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#222222")),
-        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+        ("ROUNDEDCORNERS", [6, 6, 6, 6]),
+        ("BACKGROUND", (0, 0), (-1, 0), _UNGU_KEPALA),
+        ("TEXTCOLOR", (0, 0), (-1, 0), _TINTA_KEPALA),
+        ("FONTNAME", (0, 0), (-1, 0), _FB),
+        ("FONTNAME", (0, 1), (-1, -1), _FM),
+        ("TEXTCOLOR", (0, 1), (-1, -1), _TINTA),
         ("FONTSIZE", (0, 0), (-1, -1), 8),
-        ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f5f5f5")]),
+        ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+        ("INNERGRID", (0, 0), (-1, -1), 0.5, _UNGU_GARIS_TIPIS),
+        ("LINEBELOW", (0, 0), (-1, -2), 0.6, _UNGU_GARIS),
+        ("BOX", (0, 0), (-1, -1), 0.9, _UNGU_GARIS),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("TOPPADDING", (0, 0), (-1, -1), 4 if padat else 7), ("BOTTOMPADDING", (0, 0), (-1, -1), 4 if padat else 7),
+        ("LEFTPADDING", (0, 0), (-1, -1), 5), ("RIGHTPADDING", (0, 0), (-1, -1), 5),
     ])
+
+
+_LEBAR_HALAMAN_POTRET = 194 * mm  # A4 potret (210mm) dikurangi margin kiri+kanan 8mm+8mm
+
+
+def _bar_total(label: str, nilai: str, lebar) -> Table:
+    """Bar ringkasan total (mis. "Total Pengeluaran  Rp 8.750.000") --
+    kotak lavender bersudut membulat, label tebal di kiri, nominal besar
+    ungu di kanan."""
+    gaya_label = ParagraphStyle("bar-total-label", fontName=_FB, fontSize=14, leading=18, textColor=_UNGU_GELAP)
+    gaya_nilai = ParagraphStyle("bar-total-nilai", fontName=_FXB, fontSize=18, leading=22,
+                                 textColor=_UNGU, alignment=2)
+    t = Table([[Paragraph(label, gaya_label), Paragraph(nilai, gaya_nilai)]], colWidths=[lebar * 0.5, lebar * 0.5])
+    t.setStyle(TableStyle([
+        ("ROUNDEDCORNERS", [8, 8, 8, 8]),
+        ("BACKGROUND", (0, 0), (-1, -1), _UNGU_MUDA),
+        ("BOX", (0, 0), (-1, -1), 0.9, _UNGU_GARIS),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 16), ("RIGHTPADDING", (0, 0), (-1, -1), 16),
+        ("TOPPADDING", (0, 0), (-1, -1), 12), ("BOTTOMPADDING", (0, 0), (-1, -1), 12),
+    ]))
+    return t
 
 
 # REDESIGN Rapikan PDF Rekap Detail/Ringkasan (contoh gambar disetujui
@@ -334,100 +580,193 @@ def _gaya_tabel() -> TableStyle:
 # SATUNYA pemakai gaya-gaya ini (lihat _bangun_kotak_ringkasan() di bawah),
 # TIDAK menyentuh _RINGKASAN_STYLE (laporan lain yang masih pakai daftar
 # string polos lama).
-_SUBHEAD_RINGKASAN_STYLE = ParagraphStyle("subhead-ringkasan", fontName="Helvetica-Bold", fontSize=8,
+_SUBHEAD_RINGKASAN_STYLE = ParagraphStyle("subhead-ringkasan", fontName=_FB, fontSize=8,
                                            leading=11, textColor=colors.HexColor("#666666"))
-_LABEL_RINGKASAN_STYLE = ParagraphStyle("label-ringkasan", fontName="Helvetica", fontSize=9, leading=14)
-_VALUE_RINGKASAN_STYLE = ParagraphStyle("value-ringkasan", fontName="Helvetica", fontSize=9, leading=14, alignment=2)
-_TOTAL_LABEL_RINGKASAN_STYLE = ParagraphStyle("total-label-ringkasan", fontName="Helvetica-Bold", fontSize=10.5, leading=16)
-_TOTAL_VALUE_RINGKASAN_STYLE = ParagraphStyle("total-value-ringkasan", fontName="Helvetica-Bold", fontSize=10.5,
+_LABEL_RINGKASAN_STYLE = ParagraphStyle("label-ringkasan", fontName=_FM, fontSize=9, leading=14)
+_VALUE_RINGKASAN_STYLE = ParagraphStyle("value-ringkasan", fontName=_FM, fontSize=9, leading=14, alignment=2)
+_TOTAL_LABEL_RINGKASAN_STYLE = ParagraphStyle("total-label-ringkasan", fontName=_FB, fontSize=10.5, leading=16)
+_TOTAL_VALUE_RINGKASAN_STYLE = ParagraphStyle("total-value-ringkasan", fontName=_FB, fontSize=10.5,
                                                leading=16, alignment=2)
-_SVC_NAME_RINGKASAN_STYLE = ParagraphStyle("svc-name-ringkasan", fontName="Helvetica", fontSize=9, leading=13.5)
-_SVC_QTY_RINGKASAN_STYLE = ParagraphStyle("svc-qty-ringkasan", fontName="Helvetica", fontSize=9, leading=13.5, alignment=2)
+_SVC_NAME_RINGKASAN_STYLE = ParagraphStyle("svc-name-ringkasan", fontName=_FM, fontSize=9, leading=13.5)
+_SVC_QTY_RINGKASAN_STYLE = ParagraphStyle("svc-qty-ringkasan", fontName=_FM, fontSize=9, leading=13.5, alignment=2)
+
+
+class _KotakBulat(Flowable):
+    """Kotak bersudut membulat (latar + garis tepi) yang membungkus satu
+    flowable di dalamnya, isi diletakkan di tengah secara vertikal. `tinggi`
+    (opsional) menyamakan tinggi beberapa kotak yang berdampingan."""
+
+    def __init__(self, isi, lebar, latar, tepi, tinggi=None, pad=10, radius=9):
+        super().__init__()
+        self.isi, self.lebar, self.latar, self.tepi = isi, lebar, latar, tepi
+        self.pad, self.radius, self.tinggi_min = pad, radius, tinggi
+        self._iw, self._ih = isi.wrap(lebar - 2 * pad, 10000)
+
+    def tinggi_isi(self):
+        return self._ih + 2 * self.pad
+
+    def wrap(self, availWidth, availHeight):
+        self.width = self.lebar
+        self.height = max(self.tinggi_isi(), self.tinggi_min or 0)
+        return self.width, self.height
+
+    def draw(self):
+        c = self.canv
+        if self.latar is not None:  # latar None = tanpa kotak (hanya menata isi)
+            c.setFillColor(self.latar)
+            c.setStrokeColor(self.tepi)
+            c.setLineWidth(0.9)
+            c.roundRect(0, 0, self.width, self.height, self.radius, stroke=1, fill=1)
+        self.isi.drawOn(c, self.pad, (self.height - self._ih) / 2)
+
+
+class _IkonKalkulator(Flowable):
+    """Ikon kalkulator ungu di dalam kotak lavender kecil (blok "Ringkasan
+    Periode")."""
+
+    def __init__(self, ukuran=34):
+        super().__init__()
+        self.ukuran = ukuran
+
+    def wrap(self, availWidth, availHeight):
+        return self.ukuran, self.ukuran
+
+    def draw(self):
+        c, u = self.canv, self.ukuran
+        c.setFillColor(colors.HexColor("#F3ECFF"))
+        c.setStrokeColor(_UNGU_GARIS)
+        c.setLineWidth(0.8)
+        c.roundRect(0, 0, u, u, 7, stroke=1, fill=1)
+        c.setStrokeColor(_UNGU)
+        c.setFillColor(_UNGU)
+        c.setLineWidth(1.4)
+        c.roundRect(u * 0.26, u * 0.17, u * 0.48, u * 0.66, 2.2, stroke=1, fill=0)
+        c.setLineWidth(1.1)
+        c.line(u * 0.34, u * 0.70, u * 0.66, u * 0.70)
+        for gx in (0.36, 0.50, 0.64):
+            for gy in (0.55, 0.42, 0.29):
+                c.circle(u * gx, u * gy, 0.9, stroke=0, fill=1)
 
 
 def _bangun_kotak_ringkasan(komisi_total: int, uang_harian_total: int, tips_total: int,
                              non_barber_per_role: dict, reimburse_total: int, kasbon_total: int,
                              ada_reimburse: bool, ada_kasbon: bool, total_diterima: int,
                              rincian_service: list, lebar_total) -> Table:
-    """Kotak ringkasan di BAWAH tabel Rekap Detail/Ringkasan (REDESIGN
-    Rapikan PDF, contoh gambar disetujui Owner) -- MENGGANTIKAN daftar
-    string polos lama (Komisi/Uang Harian/dst ditumpuk satu per satu tanpa
-    pembeda). Kiri "Ringkasan Total" (label rata kiri + nominal rata kanan,
-    baris bernilai 0 TIDAK dikirim sama sekali -- urusan pemanggil), ditutup
-    "Total Diterima" ditebalkan + digarisi di atasnya. Kanan "Rincian
-    Service" (nama rata kiri, jumlah rata kanan) -- HANYA muncul kalau ada
-    datanya, kalau tidak kotak kiri saja yang melebar penuh. Dibungkus satu
-    kotak abu-abu tipis supaya jelas terpisah dari tabel transaksi di
-    atasnya. Dipakai buat_pdf_rekap_transaksi() DAN buat_pdf_rekap_
-    transaksi_ringkasan() -- murni tata letak, TIDAK menghitung ulang satu
-    angka pun (semua nilai dikirim pemanggil apa adanya)."""
-    # BUGFIX (ditemukan smoke-test manual sebelum dipakai production -- lihat
-    # catatan commit): lebar tabel BAGIAN DALAM (t_kiri/t_kanan) WAJIB
-    # dikurangi padding kiri+kanan kotak LUAR dulu -- kalau tidak, nilai rata
-    # kanan (nominal/jumlah) overflow sampai keluar garis kotak sama sekali
-    # (Table bersarang reportlab TIDAK otomatis menyusut mengikuti padding
-    # sel induknya, lebarnya pas-pasan ikut lebar kolom induk APA ADANYA).
-    _PADDING_KOTAK = 10  # points -- SATU sumber dipakai TableStyle & hitungan lebar di bawah, WAJIB sama
-    if rincian_service:
-        lebar_kolom_kotak = [lebar_total / 2, lebar_total / 2]
-    else:
-        lebar_kolom_kotak = [lebar_total]
-    lebar_isi = lebar_kolom_kotak[0] - (2 * _PADDING_KOTAK)
-    lebar_label, lebar_nilai = lebar_isi * 0.62, lebar_isi * 0.38
+    """Strip ringkasan di BAWAH tabel Rekap Detail/Ringkasan (REDESIGN sesuai
+    gambar contoh Owner) -- TIGA kotak bersudut membulat sejajar:
+    [ikon kalkulator + "Ringkasan Periode"] [daftar total (2 kolom: total
+    penghasilan | reimburse/kasbon + Rekap Service), label : nilai]
+    [Total Diterima]. Murni tata letak, TIDAK menghitung ulang satu angka
+    pun (semua nilai dikirim pemanggil apa adanya). Baris bernilai 0 TIDAK
+    dikirim -- urusan pemanggil."""
+    gaya_label = ParagraphStyle("kr-label", fontName=_FM, fontSize=8.5, leading=12.5, textColor=_TINTA)
+    gaya_nilai = ParagraphStyle("kr-nilai", fontName=_FB, fontSize=8.5, leading=12.5, textColor=_TINTA, alignment=2)
+    gaya_nilai_kiri = ParagraphStyle("kr-nilai-kiri", parent=gaya_nilai, alignment=0)
+    gaya_judul_kecil = ParagraphStyle("kr-judul-kecil", fontName=_FB, fontSize=8.5, leading=12.5, textColor=_TINTA)
 
-    kiri = [[Paragraph("RINGKASAN TOTAL", _SUBHEAD_RINGKASAN_STYLE), ""]]
+    def _daftar(baris, lebar):
+        """Tabel 3 kolom: label | ':' | nilai (rata kanan)."""
+        data = []
+        for item in baris:
+            label, nilai = item[0], item[1]
+            if nilai is None:  # sub-judul tanpa nilai (mis. "Rekap Service")
+                data.append([Paragraph(label, gaya_judul_kecil), "", ""])
+            else:
+                gaya_n = gaya_nilai_kiri if len(item) > 2 else gaya_nilai
+                data.append([Paragraph(label, gaya_label), Paragraph(":", gaya_label), Paragraph(nilai, gaya_n)])
+        t = Table(data, colWidths=[lebar * 0.60, lebar * 0.06, lebar * 0.34])
+        gaya = [
+            ("TOPPADDING", (0, 0), (-1, -1), 1.2), ("BOTTOMPADDING", (0, 0), (-1, -1), 1.2),
+            ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ]
+        for i, item in enumerate(baris):
+            if item[1] is None:
+                gaya += [("SPAN", (0, i), (2, i)), ("TOPPADDING", (0, i), (-1, i), 4)]
+        t.setStyle(TableStyle(gaya))
+        return t
 
-    def _baris(label, nilai):
-        kiri.append([Paragraph(label, _LABEL_RINGKASAN_STYLE), Paragraph(nilai, _VALUE_RINGKASAN_STYLE)])
-
+    kolom_kiri = []
     if komisi_total:
-        _baris("Komisi", _rupiah(komisi_total))
+        kolom_kiri.append(("Total Komisi Barber", _rupiah(komisi_total)))
     if uang_harian_total:
-        _baris("Uang Harian", _rupiah(uang_harian_total))
+        kolom_kiri.append(("Total Uang Harian", _rupiah(uang_harian_total)))
     if tips_total:
-        _baris("Tips", _rupiah(tips_total))
+        kolom_kiri.append(("Total Tips", _rupiah(tips_total)))
     for role, total in non_barber_per_role.items():
         if total:
-            _baris(f"Total Gaji {_label_jabatan(role)}", _rupiah(total))
-    if ada_reimburse:
-        _baris("Reimburse", _rupiah(reimburse_total))
-    if ada_kasbon:
-        _baris("Kasbon", f"-{_rupiah(kasbon_total)}")
-    kiri.append([Paragraph("Total Diterima", _TOTAL_LABEL_RINGKASAN_STYLE),
-                 Paragraph(_rupiah(total_diterima), _TOTAL_VALUE_RINGKASAN_STYLE)])
+            kolom_kiri.append((f"Total Gaji {_label_jabatan(role)}", _rupiah(total)))
 
-    t_kiri = Table(kiri, colWidths=[lebar_label, lebar_nilai])
-    t_kiri.setStyle(TableStyle([
-        ("SPAN", (0, 0), (1, 0)),
-        ("TOPPADDING", (0, 0), (-1, -1), 2), ("BOTTOMPADDING", (0, 0), (-1, -2), 2),
-        ("LINEABOVE", (0, -1), (-1, -1), 0.75, colors.HexColor("#999999")),
-        ("TOPPADDING", (0, -1), (-1, -1), 5),
+    kolom_kanan = []
+    if ada_reimburse:
+        kolom_kanan.append(("Total Reimburse", _rupiah(reimburse_total)))
+    if ada_kasbon:
+        kolom_kanan.append(("Total Kasbon Dibayar", f"-{_rupiah(kasbon_total)}"))
+    if rincian_service:
+        kolom_kanan.append(("Rekap Service", None))
+        for svc in rincian_service:
+            kolom_kanan.append((svc["nama_service"], str(svc["jumlah"]), "kiri"))
+    if not kolom_kiri:
+        kolom_kiri.append(("-", ""))
+
+    # Lebar tiga kotak + dua celah
+    celah = 8
+    lebar_label_kotak = lebar_total * 0.17
+    lebar_total_kotak = lebar_total * 0.22
+    lebar_tengah = lebar_total - lebar_label_kotak - lebar_total_kotak - 2 * celah
+    pad = 10
+    isi_tengah_w = lebar_tengah - 2 * pad
+    if kolom_kanan:
+        w_kiri, w_kanan = isi_tengah_w * 0.5 - 8, isi_tengah_w * 0.5 - 8
+        tengah = Table([[_daftar(kolom_kiri, w_kiri), _daftar(kolom_kanan, w_kanan)]],
+                       colWidths=[isi_tengah_w * 0.5, isi_tengah_w * 0.5])
+        tengah.setStyle(TableStyle([
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (0, 0), 8),
+            ("LEFTPADDING", (1, 0), (1, 0), 12), ("RIGHTPADDING", (1, 0), (1, 0), 0),
+            ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+            ("LINEAFTER", (0, 0), (0, 0), 0.8, _UNGU_GARIS),
+        ]))
+    else:
+        tengah = _daftar(kolom_kiri, isi_tengah_w * 0.6)
+
+    # Kotak kiri: ikon + "Ringkasan Periode"
+    gaya_judul_blok = ParagraphStyle("kr-judul-blok", fontName=_FB, fontSize=11, leading=14, textColor=_UNGU_GELAP)
+    isi_kiri = Table([[_IkonKalkulator(34), Paragraph("Ringkasan<br/>Periode", gaya_judul_blok)]],
+                     colWidths=[34 + 8, lebar_label_kotak - 2 * pad - 34 - 8])
+    isi_kiri.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+        ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
     ]))
 
-    isi_kotak = [t_kiri]
-    style_kotak = [
-        ("BOX", (0, 0), (-1, -1), 0.75, colors.HexColor("#CCCCCC")),
-        ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("LEFTPADDING", (0, 0), (-1, -1), _PADDING_KOTAK), ("RIGHTPADDING", (0, 0), (-1, -1), _PADDING_KOTAK),
-        ("TOPPADDING", (0, 0), (-1, -1), _PADDING_KOTAK), ("BOTTOMPADDING", (0, 0), (-1, -1), _PADDING_KOTAK),
-        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#FAFAFA")),
-    ]
-    if rincian_service:
-        kanan = [[Paragraph("RINCIAN SERVICE", _SUBHEAD_RINGKASAN_STYLE), ""]]
-        for s in rincian_service:
-            kanan.append([Paragraph(s["nama_service"], _SVC_NAME_RINGKASAN_STYLE),
-                           Paragraph(str(s["jumlah"]), _SVC_QTY_RINGKASAN_STYLE)])
-        t_kanan = Table(kanan, colWidths=[lebar_label, lebar_nilai])
-        t_kanan.setStyle(TableStyle([
-            ("SPAN", (0, 0), (1, 0)),
-            ("TOPPADDING", (0, 0), (-1, -1), 2), ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
-        ]))
-        isi_kotak.append(t_kanan)
-        style_kotak.append(("LINEAFTER", (0, 0), (0, 0), 0.75, colors.HexColor("#CCCCCC")))
+    # Kotak kanan: Total Diterima
+    gaya_total_label = ParagraphStyle("kr-total-label", fontName=_FB, fontSize=11.5, leading=15,
+                                       textColor=_UNGU, alignment=1)
+    gaya_total_nilai = ParagraphStyle("kr-total-nilai", fontName=_FXB, fontSize=17, leading=22,
+                                       textColor=_UNGU_GELAP, alignment=1)
+    isi_total = Table([[Paragraph("Total Diterima", gaya_total_label)], [Paragraph(_rupiah(total_diterima), gaya_total_nilai)]],
+                      colWidths=[lebar_total_kotak - 2 * pad])
+    isi_total.setStyle(TableStyle([
+        ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+        ("TOPPADDING", (0, 0), (-1, -1), 2), ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+    ]))
 
-    kotak = Table([isi_kotak], colWidths=lebar_kolom_kotak)
-    kotak.setStyle(TableStyle(style_kotak))
-    return kotak
+    tinggi = max(_KotakBulat(x, w, colors.white, colors.white, pad=pad).tinggi_isi()
+                 for x, w in ((isi_kiri, lebar_label_kotak), (tengah, lebar_tengah), (isi_total, lebar_total_kotak)))
+    kotak_kiri = _KotakBulat(isi_kiri, lebar_label_kotak, _UNGU_KEPALA, _UNGU_GARIS, tinggi=tinggi, pad=pad)
+    # Daftar total di tengah TANPA kotak (sesuai gambar contoh Owner).
+    kotak_tengah = _KotakBulat(tengah, lebar_tengah, None, None, tinggi=tinggi, pad=pad)
+    kotak_total = _KotakBulat(isi_total, lebar_total_kotak, colors.HexColor("#E4D8FA"), _UNGU_GARIS, tinggi=tinggi, pad=pad)
+
+    strip = Table([[kotak_kiri, "", kotak_tengah, "", kotak_total]],
+                  colWidths=[lebar_label_kotak, celah, lebar_tengah, celah, lebar_total_kotak])
+    strip.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+        ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+    ]))
+    return strip
 
 
 def _bangun_pdf(judul: str, periode: str, dicetak_oleh: str, header_kolom: list, baris: list,
@@ -450,7 +789,7 @@ def _bangun_pdf(judul: str, periode: str, dicetak_oleh: str, header_kolom: list,
         # tampil "full" selebar mungkin -- 8mm masih menyisakan sedikit
         # ruang aman cetak (kebanyakan printer tidak bisa benar-benar cetak
         # sampai tepi kertas 0mm).
-        topMargin=32 * mm, bottomMargin=18 * mm, leftMargin=8 * mm, rightMargin=8 * mm,
+        topMargin=(30 if landscape_page else 46) * mm, bottomMargin=16 * mm, leftMargin=8 * mm, rightMargin=8 * mm,
         title=judul,
     )
     styles = getSampleStyleSheet()
@@ -461,7 +800,7 @@ def _bangun_pdf(judul: str, periode: str, dicetak_oleh: str, header_kolom: list,
     else:
         data_tabel = [[_kepala(h) for h in header_kolom]] + baris
         tabel = Table(data_tabel, colWidths=col_widths, repeatRows=1)
-        gaya = _gaya_tabel()
+        gaya = _gaya_tabel(padat=landscape_page)
         if extra_style:
             for command in extra_style:
                 gaya.add(*command)
@@ -491,7 +830,45 @@ def _bangun_pdf(judul: str, periode: str, dicetak_oleh: str, header_kolom: list,
 # Judul sub-bagian dalam PDF multi-tabel (lihat _bangun_pdf_sections()) --
 # HANYA dipakai halaman Komisi yang punya dua tabel (Riwayat Komisi Dasar +
 # Daftar Penyesuaian) dalam satu PDF, supaya keduanya jelas beda bagian.
-_SUBJUDUL_STYLE = ParagraphStyle("subjudul-laporan", fontName="Helvetica-Bold", fontSize=10, leading=13)
+class _JudulSeksi(Flowable):
+    """Judul seksi ("Rekap Barber"/"Rekap Non-Barber") dengan ikon ungu di
+    kiri -- gunting untuk Barber, dua orang untuk Non-Barber."""
+
+    def __init__(self, teks: str):
+        super().__init__()
+        self.teks = teks
+        self.orang = "Non-Barber" in teks
+
+    def wrap(self, availWidth, availHeight):
+        self.width = availWidth
+        return availWidth, 24
+
+    def draw(self):
+        c = self.canv
+        c.saveState()
+        c.setStrokeColor(_UNGU)
+        c.setLineWidth(1.4)
+        c.setLineCap(1)
+        if self.orang:
+            for dx, r in ((5, 3.0), (14.5, 2.4)):  # dua kepala + bahu
+                c.circle(4 + dx, 14, r, stroke=1, fill=0)
+                p = c.beginPath()
+                p.moveTo(4 + dx - r - 2.5, 4)
+                p.curveTo(4 + dx - r - 2.5, 10.5, 4 + dx + r + 2.5, 10.5, 4 + dx + r + 2.5, 4)
+                c.drawPath(p, stroke=1, fill=0)
+        else:  # gunting
+            c.circle(5, 4.5, 2.6, stroke=1, fill=0)
+            c.circle(15, 4.5, 2.6, stroke=1, fill=0)
+            c.line(6.7, 6.6, 15.5, 17.5)
+            c.line(13.3, 6.6, 4.5, 17.5)
+        c.restoreState()
+        c.setFillColor(_TINTA_KEPALA)
+        c.setFont(_FB, 13)
+        c.drawString(27, 5, self.teks)
+
+
+_SUBJUDUL_STYLE = ParagraphStyle("subjudul-laporan", fontName=_FB, fontSize=11, leading=15,
+                                   textColor=_UNGU_GELAP, spaceBefore=2, spaceAfter=3)
 
 
 def _bangun_pdf_sections(judul: str, periode: str, dicetak_oleh: str, sections: list,
@@ -510,21 +887,24 @@ def _bangun_pdf_sections(judul: str, periode: str, dicetak_oleh: str, sections: 
     buf = BytesIO()
     doc = SimpleDocTemplate(
         buf, pagesize=landscape(A4) if landscape_page else A4,
-        topMargin=32 * mm, bottomMargin=18 * mm, leftMargin=8 * mm, rightMargin=8 * mm,
+        topMargin=(30 if landscape_page else 46) * mm, bottomMargin=16 * mm, leftMargin=8 * mm, rightMargin=8 * mm,
         title=judul,
     )
     styles = getSampleStyleSheet()
     elemen = [Spacer(1, 2 * mm)]
 
     for sec in sections:
-        elemen.append(Paragraph(sec["subjudul"], _SUBJUDUL_STYLE))
+        if sec["subjudul"].startswith("Rekap Barber") or sec["subjudul"].startswith("Rekap Non-Barber"):
+            elemen.append(_JudulSeksi(sec["subjudul"]))
+        else:
+            elemen.append(Paragraph(sec["subjudul"], _SUBJUDUL_STYLE))
         baris = sec["baris"]
         if not baris:
             elemen.append(Paragraph("Tidak ada data pada periode ini.", styles["Normal"]))
         else:
             data_tabel = [[_kepala(h) for h in sec["header"]]] + baris
             tabel = Table(data_tabel, colWidths=sec.get("col_widths"), repeatRows=1)
-            gaya = _gaya_tabel()
+            gaya = _gaya_tabel(padat=landscape_page)
             if sec.get("extra_style"):
                 for command in sec["extra_style"]:
                     gaya.add(*command)
@@ -1008,7 +1388,7 @@ def buat_pdf_rekap_transaksi(tahun: int | None, bulan: int | None, barber_id: in
             tenant_id=tenant_id)
         rincian_service = db.get_rincian_service_periode(barber_id=barber_id, tanggal_mulai=tanggal_mulai,
                                                           tanggal_selesai=tanggal_selesai, tenant_id=tenant_id)
-        periode = _periode_text_rentang(tanggal_mulai, tanggal_selesai)
+        periode = _periode_pendek(tanggal_mulai, tanggal_selesai)
     else:
         data = db.get_rekap_transaksi_list(tahun=tahun, bulan=bulan, barber_id=barber_id, tenant_id=tenant_id)
         data = data_non_barber_db.gabung_ke_rekap_transaksi(data, tahun=tahun, bulan=bulan, barber_id=barber_id,
@@ -1017,7 +1397,7 @@ def buat_pdf_rekap_transaksi(tahun: int | None, bulan: int | None, barber_id: in
             data, tahun=tahun, bulan=bulan, barber_id=barber_id, tenant_id=tenant_id)
         rincian_service = db.get_rincian_service_periode(tahun=tahun, bulan=bulan, barber_id=barber_id,
                                                           tenant_id=tenant_id)
-        periode = _periode_text_opsional(tahun, bulan)
+        periode = _periode_pendek_opsional(tahun, bulan)
 
     if is_barber:
         # Susunan BARU khusus Barber: Komisi ditambahkan setelah Jml
@@ -1039,7 +1419,7 @@ def buat_pdf_rekap_transaksi(tahun: int | None, bulan: int | None, barber_id: in
             komisi = r["pendapatan"] - r["tips"]
             pendapatan_total = r["pendapatan"] + r["uang_harian"] + r.get("reimburse", 0) - r.get("kasbon_dibayar", 0)
             sel = [
-                _sel(r["tanggal"]), _sel(r["nama_barber"]), _sel_service(r["daftar_service"]),
+                _sel(_tgl_tampil(r["tanggal"])), _sel_tebal(r["nama_barber"]), _sel_service(r["daftar_service"]),
                 _sel(str(r["jumlah_service"])), _sel(_rupiah(komisi)),
                 _sel(_rupiah(r["uang_harian"])), _sel(_rupiah(r["tips"])),
             ]
@@ -1047,7 +1427,7 @@ def buat_pdf_rekap_transaksi(tahun: int | None, bulan: int | None, barber_id: in
                 sel.append(_sel(_rupiah(r["reimburse"]) if r["reimburse"] else "-"))
             if ada_kasbon:
                 sel.append(_sel(f"-{_rupiah(r['kasbon_dibayar'])}" if r["kasbon_dibayar"] else "-"))
-            sel.append(_sel(_rupiah(pendapatan_total)))
+            sel.append(_sel_tebal(_rupiah(pendapatan_total)))
             sel.append(_sel_keterangan(r["keterangan"]))
             baris.append(sel)
     else:
@@ -1096,7 +1476,7 @@ def buat_pdf_rekap_transaksi(tahun: int | None, bulan: int | None, barber_id: in
             if r.get("tipe") == "non_barber" or _non_barber_row(r):
                 continue
             sel = [
-                _sel(r["tanggal"]), _sel(r["nama_barber"]), _sel_service(r["daftar_service"]),
+                _sel(_tgl_tampil(r["tanggal"])), _sel_tebal(r["nama_barber"]), _sel_service(r["daftar_service"]),
                 _sel(str(r["jumlah_service"])), _sel(_rupiah(r["uang_harian"])), _sel(_rupiah(r["tips"])),
                 _sel(_rupiah(r["pendapatan"])),
             ]
@@ -1105,7 +1485,7 @@ def buat_pdf_rekap_transaksi(tahun: int | None, bulan: int | None, barber_id: in
             if ada_kasbon:
                 sel.append(_sel(f"-{_rupiah(r['kasbon_dibayar'])}" if r["kasbon_dibayar"] else "-"))
             total_baris = r["pendapatan"] + r["uang_harian"] + r.get("reimburse", 0) - r.get("kasbon_dibayar", 0)
-            sel.append(_sel(_rupiah(total_baris)))
+            sel.append(_sel_tebal(_rupiah(total_baris)))
             sel.append(_sel_keterangan(r["keterangan"]))
             baris.append(sel)
 
@@ -1139,7 +1519,7 @@ def buat_pdf_rekap_transaksi(tahun: int | None, bulan: int | None, barber_id: in
             )
             total_gaji = r["pendapatan"] + reimburse_periode - kasbon_periode
             sel = [
-                _sel(f"{r['tanggal']} s/d {r['tanggal_selesai']}"), _sel(r["nama_barber"]),
+                _sel(f"{_tgl_tampil(r['tanggal'])} s/d {_tgl_tampil(r['tanggal_selesai'])}"), _sel_tebal(r["nama_barber"]),
                 _sel(_label_jabatan(r.get("jabatan"))), _sel(str(r["nb_hari_masuk"])), _sel(str(r["nb_hari_libur"])),
                 _sel(_rupiah(r["nb_gaji_per_hari"])), _sel(_rupiah(r["nb_bonus"]) if r["nb_bonus"] else "-"),
                 _sel(_rupiah(r["nb_potongan"]) if r["nb_potongan"] else "-"),
@@ -1148,7 +1528,7 @@ def buat_pdf_rekap_transaksi(tahun: int | None, bulan: int | None, barber_id: in
                 sel.append(_sel(_rupiah(reimburse_periode) if reimburse_periode else "-"))
             if ada_kasbon:
                 sel.append(_sel(f"-{_rupiah(kasbon_periode)}" if kasbon_periode else "-"))
-            sel.append(_sel(_rupiah(total_gaji)))
+            sel.append(_sel_tebal(_rupiah(total_gaji)))
             sel.append(_sel(r.get("catatan") or "-"))
             baris_nb.append(sel)
 
@@ -1197,7 +1577,7 @@ def buat_pdf_rekap_transaksi(tahun: int | None, bulan: int | None, barber_id: in
         kotak = _bangun_kotak_ringkasan(komisi_total, uang_harian_total, tips_total, non_barber_per_role,
                                          reimburse_total, kasbon_total, ada_reimburse, ada_kasbon, total_diterima,
                                          rincian_service, lebar_total=_LEBAR_HALAMAN_RINGKASAN)
-        return _bangun_pdf("Rekap Transaksi", periode, dicetak_oleh, header, baris,
+        return _bangun_pdf("Rekap Detail", periode, dicetak_oleh, header, baris,
                             col_widths=_LEBAR_KOLOM_REKAP_TRANSAKSI_BARBER[(ada_reimburse, ada_kasbon)],
                             ringkasan_tambahan=[kotak], landscape_page=True, tenant_id=tenant_id)
     # REDESIGN (tabel Non-Barber terpisah): sekarang dicetak LANDSCAPE
@@ -1217,7 +1597,7 @@ def buat_pdf_rekap_transaksi(tahun: int | None, bulan: int | None, barber_id: in
             "subjudul": "Rekap Non-Barber (Kasir / OB / Kru)", "header": header_nb, "baris": baris_nb,
             "col_widths": _LEBAR_KOLOM_REKAP_NONBARBER_DETAIL[(ada_reimburse, ada_kasbon)],
         })
-    return _bangun_pdf_sections("Rekap Transaksi", periode, dicetak_oleh, sections,
+    return _bangun_pdf_sections("Rekap Detail", periode, dicetak_oleh, sections,
                                  ringkasan_tambahan=[kotak], landscape_page=True, tenant_id=tenant_id)
 
 
@@ -1277,7 +1657,7 @@ def _lebar_kolom_ringkasan(kolom: list) -> list:
         # (Catatan + Kasbon + Reimburse + tiap hari Libur) dibanding
         # Service (cuma daftar jenis service), jadi kebagian porsi lebih
         # besar dari sisa lebar.
-        lebar_service = sisa * 0.38
+        lebar_service = sisa * 0.55
         lebar_keterangan = sisa - lebar_service
     elif "Service" in kolom:
         lebar_service, lebar_keterangan = sisa, 0
@@ -1342,7 +1722,7 @@ def buat_pdf_rekap_transaksi_ringkasan(tahun: int | None, bulan: int | None, bar
                                                              tanggal_selesai=tanggal_selesai, tenant_id=tenant_id)
         rincian_service = db.get_rincian_service_periode(barber_id=barber_id, tanggal_mulai=tanggal_mulai,
                                                           tanggal_selesai=tanggal_selesai, tenant_id=tenant_id)
-        periode = _periode_text_rentang(tanggal_mulai, tanggal_selesai)
+        periode = _periode_pendek(tanggal_mulai, tanggal_selesai)
     else:
         data = db.get_rekap_transaksi_list(tahun=tahun, bulan=bulan, barber_id=barber_id, tenant_id=tenant_id)
         data = reimburse_db.gabung_ke_rekap_transaksi(data, tahun=tahun, bulan=bulan, barber_id=barber_id,
@@ -1353,7 +1733,7 @@ def buat_pdf_rekap_transaksi_ringkasan(tahun: int | None, bulan: int | None, bar
                                                              tenant_id=tenant_id)
         rincian_service = db.get_rincian_service_periode(tahun=tahun, bulan=bulan, barber_id=barber_id,
                                                           tenant_id=tenant_id)
-        periode = _periode_text_opsional(tahun, bulan)
+        periode = _periode_pendek_opsional(tahun, bulan)
 
     ringkas = rekap_ringkasan.ringkas_per_karyawan(data)
     ada_reimburse = any(r["reimburse"] for r in ringkas)
@@ -1379,7 +1759,7 @@ def buat_pdf_rekap_transaksi_ringkasan(tahun: int | None, bulan: int | None, bar
     baris = []
     for r in ringkas_barber:
         sel = [
-            _sel(r["nama_barber"]), _sel(str(r["jumlah_service"])),
+            _sel_tebal(r["nama_barber"]), _sel(str(r["jumlah_service"])),
             _sel_service(r["daftar_service"]), _sel(str(r["hari_libur"])), _sel(_rupiah(r["uang_harian"])),
             _sel(_rupiah(r["tips"])), _sel(_rupiah(r["pendapatan"])),
         ]
@@ -1387,7 +1767,7 @@ def buat_pdf_rekap_transaksi_ringkasan(tahun: int | None, bulan: int | None, bar
             sel.append(_sel(_rupiah(r["reimburse"]) if r["reimburse"] else "-"))
         if ada_kasbon:
             sel.append(_sel(f"-{_rupiah(r['kasbon_dibayar'])}" if r["kasbon_dibayar"] else "-"))
-        sel.append(_sel(_rupiah(r["total"])))
+        sel.append(_sel_tebal(_rupiah(r["total"])))
         sel.append(_sel_keterangan(r["keterangan"]))
         baris.append(sel)
 
@@ -1405,7 +1785,7 @@ def buat_pdf_rekap_transaksi_ringkasan(tahun: int | None, bulan: int | None, bar
     baris_nb = []
     for r in ringkas_nb:
         sel = [
-            _sel(r["nama_barber"]), _sel(_label_jabatan(r["jabatan"])),
+            _sel_tebal(r["nama_barber"]), _sel(_label_jabatan(r["jabatan"])),
             _sel(str(r["nb_hari_masuk"])), _sel(str(r["nb_hari_libur"])),
             _sel(_rupiah(r["nb_bonus"]) if r["nb_bonus"] else "-"),
             _sel(_rupiah(r["nb_potongan"]) if r["nb_potongan"] else "-"),
@@ -1414,7 +1794,7 @@ def buat_pdf_rekap_transaksi_ringkasan(tahun: int | None, bulan: int | None, bar
             sel.append(_sel(_rupiah(r["reimburse"]) if r["reimburse"] else "-"))
         if ada_kasbon:
             sel.append(_sel(f"-{_rupiah(r['kasbon_dibayar'])}" if r["kasbon_dibayar"] else "-"))
-        sel.append(_sel(_rupiah(r["total"])))
+        sel.append(_sel_tebal(_rupiah(r["total"])))
         sel.append(_sel_keterangan(r["keterangan"]))
         baris_nb.append(sel)
 
@@ -1465,7 +1845,7 @@ def buat_pdf_rekap_transaksi_ringkasan(tahun: int | None, bulan: int | None, bar
 # lebih sedikit): varian halaman ini menyertakan Hari Libur & Target Bonus
 # persis seperti tabel pages/rekap.js tab Bulanan. Kolom Reimburse (Tahap
 # 12) & Kasbon Dibayar (Tahap 17) ditambahkan sebelum Total.
-_LEBAR_KOLOM_REKAP_BULANAN_HALAMAN = [28 * mm, 18 * mm, 16 * mm, 14 * mm, 18 * mm, 12 * mm, 14 * mm, 14 * mm, 20 * mm, 16 * mm, 24 * mm]
+_LEBAR_KOLOM_REKAP_BULANAN_HALAMAN = [19 * mm, 15 * mm, 20 * mm, 18 * mm, 20 * mm, 12 * mm, 14 * mm, 15 * mm, 19 * mm, 17 * mm, 25 * mm]
 
 
 def buat_pdf_rekap_bulanan(tahun: int, bulan: int, barber_id: int | None, dicetak_oleh: str,
@@ -1485,20 +1865,20 @@ def buat_pdf_rekap_bulanan(tahun: int, bulan: int, barber_id: int | None, diceta
         total_baris = r["total_pendapatan"] + reimburse - kasbon_dibayar
         total_pendapatan += total_baris
         baris.append([
-            _sel(r["nama_barber"]), _sel(str(r["jumlah_service"])), _sel(_rupiah(r["total_komisi"])),
+            _sel_tebal_kiri(r["nama_barber"]), _sel(str(r["jumlah_service"])), _sel(_rupiah(r["total_komisi"])),
             _sel(_rupiah(r["tips"])), _sel(_rupiah(r["uang_harian"])), _sel(str(r["hari_libur"])),
             _sel("Tercapai" if r["target_tercapai"] else "Belum"), _sel(_rupiah(r["bonus_customer"])),
-            _sel(_rupiah(reimburse)), _sel(_rupiah(kasbon_dibayar)), _sel(_rupiah(total_baris)),
+            _sel(_rupiah(reimburse)), _sel(_rupiah(kasbon_dibayar)), _sel_tebal(_rupiah(total_baris)),
         ])
-    ringkasan_tambahan = [f"<b>Total Pendapatan: {_rupiah(total_pendapatan)}</b>"]
-    periode = _periode_text(tahun, bulan)
+    ringkasan_tambahan = [_bar_total("Total Pendapatan Barber", _rupiah(total_pendapatan), _LEBAR_HALAMAN_POTRET)]
+    periode = f"Bulan: {_periode_text(tahun, bulan)}"
     return _bangun_pdf("Rekap Bulanan Barber", periode, dicetak_oleh, header, baris,
                         col_widths=_LEBAR_KOLOM_REKAP_BULANAN_HALAMAN, ringkasan_tambahan=ringkasan_tambahan, tenant_id=tenant_id)
 
 
 # Lebar kolom Rekap Pengeluaran & Laporan Pemasukan/Pengeluaran (mm), total
 # 194mm -- Tanggal/Kategori/Keterangan/Barber/Nominal(/Status).
-_LEBAR_KOLOM_PENGELUARAN_TAB_REKAP = [22 * mm, 30 * mm, 94 * mm, 28 * mm, 20 * mm]
+_LEBAR_KOLOM_PENGELUARAN_TAB_REKAP = [24 * mm, 32 * mm, 78 * mm, 28 * mm, 32 * mm]
 
 
 def buat_pdf_rekap_pengeluaran(tahun: int | None, bulan: int | None, dicetak_oleh: str,
@@ -1506,12 +1886,12 @@ def buat_pdf_rekap_pengeluaran(tahun: int | None, bulan: int | None, dicetak_ole
     data = pengeluaran_db.get_pengeluaran_list(tahun=tahun, bulan=bulan, tenant_id=tenant_id)
     header = ["Tanggal", "Kategori", "Keterangan", "Barber", "Jumlah"]
     baris = [[
-        _sel(p["tanggal"]), _sel(p.get("kategori") or "-"), _sel(p["keterangan"]),
-        _sel(p.get("nama_barber") or "-"), _sel(_rupiah(p["jumlah"])),
+        _sel(_tgl_tampil(p["tanggal"])), _sel_pil(p.get("kategori")), _sel_kiri(p["keterangan"]),
+        _sel(p.get("nama_barber") or "-"), _sel_tebal_kanan(_rupiah(p["jumlah"])),
     ] for p in data]
     total = sum(p["jumlah"] for p in data)
-    ringkasan_tambahan = [f"<b>Total Pengeluaran: {_rupiah(total)}</b>"]
-    periode = _periode_text_opsional(tahun, bulan)
+    ringkasan_tambahan = [_bar_total("Total Pengeluaran", _rupiah(total), _LEBAR_HALAMAN_POTRET)]
+    periode = _periode_pendek_opsional(tahun, bulan)
     return _bangun_pdf("Rekap Pengeluaran", periode, dicetak_oleh, header, baris,
                         col_widths=_LEBAR_KOLOM_PENGELUARAN_TAB_REKAP, ringkasan_tambahan=ringkasan_tambahan, tenant_id=tenant_id)
 
@@ -1739,7 +2119,7 @@ def buat_pdf_absensi_list(tanggal: str | None, tanggal_dari: str | None, tanggal
 # Kategori/Keterangan/Barber/Nominal/Status, mengikuti tabel pages/
 # pemasukan.js & pages/pengeluaran.js apa adanya (BEDA dari
 # _LEBAR_KOLOM_PENGELUARAN_TAB_REKAP di atas yang tidak punya kolom Status).
-_LEBAR_KOLOM_PEMASUKAN_PENGELUARAN_HALAMAN = [20 * mm, 26 * mm, 70 * mm, 26 * mm, 24 * mm, 28 * mm]
+_LEBAR_KOLOM_PEMASUKAN_PENGELUARAN_HALAMAN = [22 * mm, 30 * mm, 64 * mm, 24 * mm, 32 * mm, 22 * mm]
 
 
 def buat_pdf_pemasukan_list(tahun: int, bulan: int, kategori: str | None, cari: str | None, dicetak_oleh: str,
@@ -1748,12 +2128,12 @@ def buat_pdf_pemasukan_list(tahun: int, bulan: int, kategori: str | None, cari: 
                                             tenant_id=tenant_id)
     header = ["Tanggal", "Kategori", "Keterangan", "Barber", "Nominal", "Status"]
     baris = [[
-        _sel(p["tanggal"]), _sel(p.get("kategori") or "-"), _sel(p["keterangan"]),
-        _sel(p.get("nama_barber") or "-"), _sel(_rupiah(p["jumlah"])),
+        _sel(_tgl_tampil(p["tanggal"])), _sel_pil(p.get("kategori")), _sel_kiri(p["keterangan"]),
+        _sel(p.get("nama_barber") or "-"), _sel_tebal_kanan(_rupiah(p["jumlah"])),
         _sel("Aktif" if p.get("aktif") else "Nonaktif"),
     ] for p in data]
     total = sum(p["jumlah"] for p in data)
-    ringkasan_tambahan = [f"<b>Total Pemasukan: {_rupiah(total)}</b>"]
+    ringkasan_tambahan = [_bar_total("Total Pemasukan", _rupiah(total), _LEBAR_HALAMAN_POTRET)]
     periode = _periode_text(tahun, bulan)
     return _bangun_pdf("Laporan Pemasukan", periode, dicetak_oleh, header, baris,
                         col_widths=_LEBAR_KOLOM_PEMASUKAN_PENGELUARAN_HALAMAN, ringkasan_tambahan=ringkasan_tambahan, tenant_id=tenant_id)
@@ -1765,13 +2145,13 @@ def buat_pdf_pengeluaran_list(tahun: int, bulan: int, kategori: str | None, cari
                                                 tenant_id=tenant_id)
     header = ["Tanggal", "Kategori", "Keterangan", "Barber", "Nominal", "Status"]
     baris = [[
-        _sel(p["tanggal"]), _sel(p.get("kategori") or "-"), _sel(p["keterangan"]),
-        _sel(p.get("nama_barber") or "-"), _sel(_rupiah(p["jumlah"])),
+        _sel(_tgl_tampil(p["tanggal"])), _sel_pil(p.get("kategori")), _sel_kiri(p["keterangan"]),
+        _sel(p.get("nama_barber") or "-"), _sel_tebal_kanan(_rupiah(p["jumlah"])),
         _sel("Aktif" if p.get("aktif") else "Nonaktif"),
     ] for p in data]
     total = sum(p["jumlah"] for p in data)
-    ringkasan_tambahan = [f"<b>Total Pengeluaran: {_rupiah(total)}</b>"]
-    periode = _periode_text(tahun, bulan)
+    ringkasan_tambahan = [_bar_total("Total Pengeluaran", _rupiah(total), _LEBAR_HALAMAN_POTRET)]
+    periode = _periode_pendek_opsional(tahun, bulan)
     return _bangun_pdf("Laporan Pengeluaran", periode, dicetak_oleh, header, baris,
                         col_widths=_LEBAR_KOLOM_PEMASUKAN_PENGELUARAN_HALAMAN, ringkasan_tambahan=ringkasan_tambahan, tenant_id=tenant_id)
 

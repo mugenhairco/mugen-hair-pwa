@@ -71,9 +71,9 @@ def test_rekap_detail_total_diterima_termasuk_uang_harian(single_tenant):
     # _kotak_ringkasan_total(), commit "Rapikan PDF Rekap Detail/Ringkasan")
     # -- pypdf mengekstrak isi 2 kolom itu sebagai "Label\n Rp X" (baris
     # baru, bukan titik dua). Test ini tidak pernah ikut diperbarui saat itu.
-    assert f"Komisi Rp {komisi:,}".replace(",", ".") in teks
-    assert f"Uang Harian Rp {uang_harian:,}".replace(",", ".") in teks
-    assert f"Tips Rp {tips:,}".replace(",", ".") in teks
+    assert f"Total Komisi Barber : Rp {komisi:,}".replace(",", ".") in teks
+    assert f"Total Uang Harian : Rp {uang_harian:,}".replace(",", ".") in teks
+    assert f"Total Tips : Rp {tips:,}".replace(",", ".") in teks
     assert f"Total Diterima Rp {total_diterima:,}".replace(",", ".") in teks
     # Dinamis: tidak ada Reimburse/Kasbon sama sekali -> baris itu TIDAK muncul.
     assert "Reimburse:" not in teks
@@ -100,9 +100,9 @@ def test_rekap_detail_dua_transaksi_hari_sama_uang_harian_tidak_dobel(single_ten
     # BUGFIX (test basi -- lihat catatan di
     # test_rekap_detail_total_diterima_termasuk_uang_harian() di atas, alasan
     # sama persis).
-    assert "Uang Harian Rp 50.000" in teks
-    assert "Uang Harian Rp 100.000" not in teks
-    assert "Komisi Rp 80.000" in teks
+    assert "Total Uang Harian : Rp 50.000" in teks
+    assert "Total Uang Harian : Rp 100.000" not in teks
+    assert "Total Komisi Barber : Rp 80.000" in teks
     assert "Total Diterima Rp 130.000" in teks  # 80000 + 50000
 
 
@@ -131,17 +131,17 @@ def test_rekap_detail_dengan_kasbon_dan_reimburse(single_tenant):
     # BUGFIX (test basi -- lihat catatan di
     # test_rekap_detail_total_diterima_termasuk_uang_harian() di atas, alasan
     # sama persis).
-    assert "Komisi Rp 40.000" in teks
-    assert "Reimburse Rp 20.000" in teks
-    assert "Kasbon -Rp 15.000" in teks
+    assert "Total Komisi Barber : Rp 40.000" in teks
+    assert "Total Reimburse : Rp 20.000" in teks
+    assert "Total Kasbon Dibayar : -Rp 15.000" in teks
     assert "Total Diterima Rp 45.000" in teks  # 40000 + 20000 - 15000
     # "Uang Harian"/"Tips" SENGAJA dicek dalam bentuk "Label\n Rp" (bukan
     # cuma substring "Uang Harian"/"Tips" polos) -- keduanya SELALU muncul
     # sebagai HEADER KOLOM tabel transaksi di atasnya terlepas ada datanya
     # atau tidak, jadi substring polos akan selalu lolos (test jadi tidak
     # berarti).
-    assert "Uang Harian Rp" not in teks  # tidak diatur -> 0 -> tidak tampil
-    assert "Tips Rp" not in teks
+    assert "Total Uang Harian :" not in teks  # tidak diatur -> 0 -> tidak tampil
+    assert "Total Tips :" not in teks
 
 
 def test_rekap_detail_hanya_dry_cut_tanpa_service_lain(single_tenant):
@@ -158,7 +158,7 @@ def test_rekap_detail_hanya_dry_cut_tanpa_service_lain(single_tenant):
     # BUGFIX (test basi -- lihat catatan di
     # test_rekap_detail_total_diterima_termasuk_uang_harian() di atas; sama
     # persis tapi untuk kotak "Rincian Service", bukan "Ringkasan Total").
-    assert "MT Dry Cut 2" in teks
+    assert "MT Dry Cut : 2" in teks
     assert "MT Cut & Wash" not in teks
 
 
@@ -191,7 +191,7 @@ def test_rekap_ringkasan_total_diterima_termasuk_uang_harian(single_tenant):
     # BUGFIX (test basi -- lihat catatan di
     # test_rekap_detail_total_diterima_termasuk_uang_harian() di atas, alasan
     # sama persis).
-    assert "Uang Harian Rp 50.000" in teks
+    assert "Total Uang Harian : Rp 50.000" in teks
     assert "Total Diterima Rp 95.000" in teks  # 40000 komisi + 50000 uang harian + 5000 tips
 
 

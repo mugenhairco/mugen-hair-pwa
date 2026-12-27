@@ -40,7 +40,7 @@ def test_pdf_tidak_menyertakan_logo_walau_tenant_sudah_upload_logo(single_tenant
 
     teks = _teks_pdf(konten)
     assert identitas["nama_barbershop"] in teks  # header lain tetap tercetak normal
-    assert "Laporan Kasbon" in teks
+    assert "LAPORAN KASBON" in teks  # judul kop dicetak huruf besar (redesign tampilan PDF)
 
 
 def test_pdf_header_tetap_normal_untuk_tenant_tanpa_logo(single_tenant):
@@ -54,4 +54,4 @@ def test_pdf_header_tetap_normal_untuk_tenant_tanpa_logo(single_tenant):
     konten = laporan_pdf.buat_pdf_kasbon_list(None, None, None, None, "tester", tenant_id=tenant_id)
     teks = _teks_pdf(konten)
     assert identitas["nama_barbershop"] in teks
-    assert "Laporan Kasbon" in teks
+    assert "LAPORAN KASBON" in teks  # judul kop dicetak huruf besar (redesign tampilan PDF)
