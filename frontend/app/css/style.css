@@ -7300,3 +7300,43 @@ button.kw-btn-simpan { min-height: 42px; padding: 0 22px; }
   .kw-saring { justify-content: stretch; }
   .kw-saring .kr-cari, .kw-saring .select-icon-wrap { max-width: none; flex: 1 1 100%; }
 }
+
+/* ===== Pengaturan > Layanan (restyle tampilan; endpoint & aturan tetap) ===== */
+.ly-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (min-width: 1100px) { .ly-grid { grid-template-columns: 340px minmax(0, 1fr); } }
+.ly-kartu { margin: 0; padding: 18px 20px; }
+.ly-form { display: flex; flex-direction: column; gap: 14px; }
+.ly-petunjuk { display: flex; align-items: flex-start; gap: 6px; margin-top: 6px; font-size: 12.5px; color: var(--text-dim); line-height: 1.4; }
+.ly-petunjuk > span { flex: none; display: inline-flex; width: 16px; height: 16px; color: var(--pos-ungu); }
+.ly-petunjuk svg { width: 16px; height: 16px; }
+.ly-estimasi { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 2px 12px; align-items: center; padding: 14px; border-radius: 14px; background: var(--pos-ungu-muda); }
+.ly-estimasi-ikon { grid-row: 1; width: 48px; height: 48px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; background: #fff; color: var(--pos-ungu); }
+.ly-estimasi-ikon svg { width: 28px; height: 28px; }
+.ly-estimasi-judul { font-weight: 800; font-size: 14px; }
+.ly-estimasi-nilai { font-weight: 800; font-size: 26px; color: var(--pos-ungu); line-height: 1.2; }
+.ly-estimasi-ket { grid-column: 1 / -1; margin-top: 6px; font-size: 12.5px; color: var(--text-dim); }
+.ly-tombol { display: flex; gap: 10px; margin-top: 16px; }
+.ly-tombol .kw-btn-simpan { flex: 1; justify-content: center; }
+.ly-daftar-kepala { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
+.ly-daftar-kepala .kw-form-judul { margin-bottom: 0; }
+.ly-info { margin: 0; padding: 10px 14px; font-size: 13.5px; font-weight: 600; max-width: 340px; }
+.ly-daftar { display: flex; flex-direction: column; gap: 10px; }
+.ly-baris { gap: 12px; }
+.ly-baris--mati { opacity: 0.7; }
+.ly-baris--seret { opacity: 0.45; }
+.ly-baris--target { border-color: var(--pos-ungu); box-shadow: 0 0 0 2px var(--pos-ungu-muda); }
+.ly-grip { flex: none; display: inline-flex; width: 22px; height: 22px; color: var(--text-dim); cursor: grab; }
+.ly-grip svg { width: 22px; height: 22px; }
+.ly-nama { flex: 1.5 1 0; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.ly-urutan { display: inline-block; padding: 2px 10px; border-radius: 8px; background: var(--pos-ungu-muda); color: var(--pos-ungu-gelap); font-size: 12px; font-weight: 800; }
+.ly-durasi { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 10px; font-weight: 700; font-size: 13px; white-space: nowrap; }
+.ly-durasi > span { display: inline-flex; width: 16px; height: 16px; color: var(--pos-ungu); }
+.ly-durasi svg { width: 16px; height: 16px; }
+.ly-status { flex: none; }
+.ly-pil-status { padding: 4px 12px; border-radius: 8px; background: #DCFCE7; color: #15803D; font-weight: 800; font-size: 13px; }
+.ly-pil-status--mati { background: rgba(100, 116, 139, 0.15); color: var(--text-dim); }
+@media (max-width: 760px) {
+  .ly-baris { flex-wrap: wrap; position: relative; padding-right: 48px; }
+  .ly-nama { flex: 1 1 calc(100% - 40px); }
+  .ly-info { max-width: none; }
+}

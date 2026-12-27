@@ -1548,10 +1548,16 @@ const PagePengaturan = (() => {
     // Komisi) supaya Owner bisa langsung lihat komisi tiap layanan tanpa
     // hitung manual -- murni tampilan, tidak mengubah data apa pun.
     async function renderLayanan(opts = {}) {
-      const formCard = MugenUI.el("div", { class: "card" });
-      const listCard = MugenUI.el("div", { class: "card" });
-      body.appendChild(formCard);
-      body.appendChild(listCard);
+      // RESTYLE (PERMINTAAN Owner, tampilan): dua kartu berdampingan --
+      // "Tambah Layanan" (isian berikon + kotak Estimasi Komisi Barber
+      // langsung) dan "Daftar Layanan" berbentuk baris (grip seret urutan,
+      // saklar Status, menu aksi). Endpoint & aturan TIDAK berubah.
+      const wadah = MugenUI.el("div", { class: "ly-grid" });
+      const formCard = MugenUI.el("div", { class: "card ly-kartu" });
+      const listCard = MugenUI.el("div", { class: "card ly-kartu" });
+      wadah.appendChild(formCard);
+      wadah.appendChild(listCard);
+      body.appendChild(wadah);
 
       let persentaseKomisi = 0;
       try {
@@ -1568,8 +1574,7 @@ const PagePengaturan = (() => {
       // Interval Slot tenant ini (Setting > Booking, lihat
       // pengaturan_service._validasi_durasi_kelipatan_interval()) -- ambil
       // interval aktif dulu supaya pilihan dropdown-nya mengikuti, default
-      // 60 menit kalau gagal (mis. user tanpa izin Booking) sama seperti
-      // fallback persentaseKomisi di atas, tidak menghalangi CRUD layanan.
+      // 60 menit kalau gagal (tidak menghalangi CRUD layanan).
       let intervalSlot = 60;
       try {
         const bp = await MugenApi.get("/api/booking/pengaturan");
@@ -1589,10 +1594,8 @@ const PagePengaturan = (() => {
         return `${m} menit (${jamStr} jam)`;
       }
       // Dipakai saat render awal (resetForm) MAUPUN saat buka Edit -- layanan
-      // LAMA yang durasinya kebetulan sudah tidak kelipatan interval
-      // sekarang (mis. dibuat sebelum fitur dropdown ini ada) tetap tampil
-      // apa adanya lewat opsi tambahan, TIDAK dipaksa berubah diam-diam
-      // hanya karena form Edit dibuka.
+      // LAMA yang durasinya sudah tidak kelipatan interval sekarang tetap
+      // tampil apa adanya lewat opsi tambahan, TIDAK dipaksa berubah diam-diam.
       function setOpsiDurasi(select, nilaiTerpilih) {
         select.innerHTML = "";
         const standar = opsiDurasiList();
@@ -1606,45 +1609,68 @@ const PagePengaturan = (() => {
         select.value = String(nilaiTerpilih || intervalSlot);
       }
 
+      const lbl = (t, wajib = true) => MugenUI.el("label", { class: "bm-label" }, [t, ...(wajib ? [MugenUI.el("span", { class: "bm-wajib" }, " *")] : [])]);
+      const kolom = (label, isi, ekstra) => MugenUI.el("div", { class: "pa-kolom" }, [label, isi, ...(ekstra ? [ekstra] : [])]);
+      const kepala = (ikon, judul, sub) => MugenUI.el("div", { class: "kw-form-judul" }, [
+        MugenUI.el("span", { class: "lk-ikon", html: ikon }),
+        MugenUI.el("div", {}, [judul, MugenUI.el("div", { class: "subtitle" }, sub)]),
+      ]);
+
       let editingId = null;
-      const formTitle = MugenUI.el("h2", {}, "Tambah Layanan");
-      formCard.appendChild(formTitle);
-      const inputNama = MugenUI.el("input", { type: "text", placeholder: "Nama layanan" });
-      const inputHarga = MugenUI.el("input", { type: "number", min: "0", placeholder: "—" });
-      const inputModal = MugenUI.el("input", { type: "number", min: "0", placeholder: "—" });
+      const formTitle = MugenUI.el("h3", {}, "Tambah Layanan");
+      const inputNama = MugenUI.el("input", { type: "text", placeholder: "Contoh: Dry Cut" });
+      const inputHarga = MugenUI.el("input", { type: "number", min: "0", placeholder: "0" });
+      const inputModal = MugenUI.el("input", { type: "number", min: "0", placeholder: "0" });
       const inputDurasi = MugenUI.el("select", {});
       setOpsiDurasi(inputDurasi, intervalSlot);
-      const btnSubmit = MugenUI.el("button", { class: "btn-primary" }, "Simpan");
-      const btnBatal = MugenUI.el("button", { style: "display:none;" }, "Batal Edit");
+      const btnSubmit = MugenUI.el("button", { type: "button", class: "btn-primary pr-btn-simpan kw-btn-simpan" }, [
+        MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.simpan }), MugenUI.el("span", {}, "Simpan Layanan")]);
+      const btnBatal = MugenUI.el("button", { type: "button", class: "br-btn-abu kw-btn-batal" }, [
+        MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.close }), "Batal"]);
       const formError = MugenUI.el("div", { class: "login-error" });
+      const rp = (input) => MugenUI.el("div", { class: "kw-rp" }, [MugenUI.el("span", {}, "Rp"), input]);
 
-      formCard.appendChild(MugenUI.el("label", {}, "Nama Layanan"));
-      formCard.appendChild(inputNama);
-      formCard.appendChild(MugenUI.el("label", {}, "Harga (Rp)"));
-      formCard.appendChild(inputHarga);
-      formCard.appendChild(MugenUI.el("label", {}, "Harga Modal (Rp, opsional)"));
-      formCard.appendChild(inputModal);
-      formCard.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-top:-6px;" },
-        "Kosongkan/isi 0 kalau layanan ini tidak punya biaya modal. Kalau diisi, nilainya dikurangkan dari " +
-        "Harga sebelum dikali Persentase Komisi (Setting > Komisi)."));
-      formCard.appendChild(MugenUI.el("label", {}, "Durasi"));
-      formCard.appendChild(inputDurasi);
-      formCard.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-top:-6px;" },
-        `Menentukan berapa lama layanan ini memakai slot barber saat Booking -- harus kelipatan Interval ` +
-        `Slot (${intervalSlot} menit, diatur di Setting > Booking), maks 4 jam.`));
+      // Estimasi Komisi Barber -- murni tampilan, rumus SAMA dgn kolom daftar:
+      // (Harga - Modal) x Persentase Komisi (Setting > Komisi).
+      const estimasiNilai = MugenUI.el("div", { class: "ly-estimasi-nilai" }, "Rp 0");
+      const perbaruiEstimasi = () => {
+        estimasiNilai.textContent = MugenUI.formatRupiah(hitungKomisi(inputHarga.value, inputModal.value));
+      };
+      inputHarga.addEventListener("input", perbaruiEstimasi);
+      inputModal.addEventListener("input", perbaruiEstimasi);
+
+      formCard.appendChild(kepala(MugenIcons.plusLingkaran, formTitle, "Buat layanan baru atau tambahkan ke daftar."));
+      formCard.appendChild(MugenUI.el("div", { class: "ly-form" }, [
+        kolom(lbl("Nama Layanan"), inputNama),
+        kolom(lbl("Harga (Rp)"), rp(inputHarga)),
+        kolom(lbl("Harga Modal (Rp)"), rp(inputModal), MugenUI.el("div", { class: "ly-petunjuk" }, [
+          MugenUI.el("span", { html: MugenIcons.infoCircle }),
+          "Isi 0 jika tidak ada biaya modal. Modal dikurangkan dari Harga sebelum dikali Persentase Komisi."])),
+        kolom(lbl("Durasi"), MugenUI.selectIcon(MugenIcons.clock, inputDurasi), MugenUI.el("div", { class: "ly-petunjuk" }, [
+          MugenUI.el("span", { html: MugenIcons.infoCircle }),
+          `Harus kelipatan Interval Slot (${intervalSlot} menit, diatur di Setting > Booking), maks 4 jam.`])),
+        MugenUI.el("div", { class: "ly-estimasi" }, [
+          MugenUI.el("span", { class: "ly-estimasi-ikon", html: MugenIcons.kalkulator }),
+          MugenUI.el("div", {}, [
+            MugenUI.el("div", { class: "ly-estimasi-judul" }, "Estimasi Komisi Barber"),
+            estimasiNilai,
+          ]),
+          MugenUI.el("div", { class: "ly-estimasi-ket" }, `Dihitung otomatis dari (Harga - Modal) × Persentase Komisi (${persentaseKomisi}%).`),
+        ]),
+      ]));
       formCard.appendChild(formError);
-      formCard.appendChild(MugenUI.el("div", { class: "row", style: "flex:none;margin-top:12px;" }, [btnSubmit, btnBatal]));
+      formCard.appendChild(MugenUI.el("div", { class: "ly-tombol" }, [btnBatal, btnSubmit]));
 
       function resetForm() {
         editingId = null;
         formTitle.textContent = "Tambah Layanan";
-        btnSubmit.textContent = "Simpan";
-        btnBatal.style.display = "none";
+        btnSubmit.lastChild.textContent = "Simpan Layanan";
         inputNama.value = "";
         inputHarga.value = "";
         inputModal.value = "";
         setOpsiDurasi(inputDurasi, intervalSlot);
         formError.textContent = "";
+        perbaruiEstimasi();
       }
       btnBatal.addEventListener("click", resetForm);
 
@@ -1658,9 +1684,7 @@ const PagePengaturan = (() => {
         if (modal === null || modal < 0) { formError.textContent = "Harga Modal wajib diisi dan tidak boleh negatif."; return; }
         if (Number.isNaN(durasi_menit) || durasi_menit <= 0) { formError.textContent = "Durasi tidak valid."; return; }
         // Validasi kelipatan interval SENDIRI tetap di backend (sumber
-        // kebenaran) -- pesan error dari sana (lewat catch di bawah) sudah
-        // cukup jelas kalau dropdown ini entah bagaimana terkirim nilai
-        // yang tidak sesuai (mis. opsi "nilai lama" dari layanan lain).
+        // kebenaran) -- pesan errornya tampil lewat catch di bawah.
         try {
           const body2 = { nama: inputNama.value.trim(), harga, modal, durasi_menit };
           await MugenUI.withButtonLoading(btnSubmit, async () => {
@@ -1679,99 +1703,162 @@ const PagePengaturan = (() => {
         }
       });
 
-      listCard.appendChild(MugenUI.el("h2", {}, "Daftar Layanan"));
-      const listBody = MugenUI.el("div");
+      const listBody = MugenUI.el("div", { class: "ly-daftar" });
+      listCard.appendChild(MugenUI.el("div", { class: "ly-daftar-kepala" }, [
+        kepala(MugenIcons.gunting, MugenUI.el("h3", {}, "Daftar Layanan"), "Kelola, ubah, urutkan, dan atur status layanan."),
+        MugenUI.el("div", { class: "bs-info ly-info" }, [
+          MugenUI.el("span", { class: "bs-info-ikon", html: MugenIcons.infoCircle }),
+          MugenUI.el("div", {}, "Komisi dihitung otomatis berdasarkan persentase komisi global."),
+        ]),
+      ]));
       listCard.appendChild(listBody);
 
-      function tabelLayanan(rows) {
-          return MugenUI.buildTable(
-            [
-              { key: "nama", label: "Nama" },
-              { key: "harga", label: "Harga", format: MugenUI.formatRupiah },
-              { key: "modal", label: "Harga Modal", format: (v) => MugenUI.formatRupiah(v || 0) },
-              { key: "durasi_menit", label: "Durasi", format: (v) => `${v || 60} menit` },
-              { key: "nilai_komisi", label: "Nilai Komisi Barber", format: (_, r) => MugenUI.formatRupiah(hitungKomisi(r.harga, r.modal)) },
-              { key: "aktif", label: "Status", format: (v) => MugenUI.el("span", { class: "badge" + (v ? "" : " badge-libur") }, v ? "Aktif" : "Nonaktif") },
-              { key: "urutan", label: "Urutan" },
-              {
-                // PERMINTAAN Owner ("tab Layanan, aksi jadi titik tiga juga"):
-                // lihat catatan lengkap di tabelKaryawan() di atas -- pola
-                // SAMA PERSIS, cuma tanpa item "Ganti Foto".
-                key: "aksi", label: "Aksi", format: (_, r) => {
-                  const idxInList = rows.findIndex((x) => x.id === r.id);
-                  const items = [];
-                  items.push({
-                    label: "Edit", onClick: () => {
-                      editingId = r.id;
-                      formTitle.textContent = `Edit Layanan #${r.id}`;
-                      btnSubmit.textContent = "Simpan Perubahan";
-                      btnBatal.style.display = "";
-                      inputNama.value = r.nama;
-                      inputHarga.value = MugenUI.nilaiTampilAngka(r.harga);
-                      inputModal.value = MugenUI.nilaiTampilAngka(r.modal);
-                      setOpsiDurasi(inputDurasi, r.durasi_menit || intervalSlot);
-                      formError.textContent = "";
-                      formCard.scrollIntoView({ behavior: "smooth" });
-                    },
-                  });
-                  items.push({
-                    label: r.aktif ? "Nonaktifkan" : "Aktifkan",
-                    onClick: async () => {
-                      try {
-                        await MugenApi.put(`/api/pengaturan/service/${r.id}`, { aktif: !r.aktif });
-                        MugenUI.toast(r.aktif ? "Layanan dinonaktifkan." : "Layanan diaktifkan.", "success");
-                        loadList();
-                      } catch (e) { MugenUI.toast(e.message, "error"); }
-                    },
-                  });
-                  if (idxInList > 0) {
-                    items.push({
-                      label: "Naikkan Urutan", onClick: async () => {
-                        const other = rows[idxInList - 1];
-                        try {
-                          await MugenApi.put(`/api/booking/service/${r.id}/urutan`, { urutan: other.urutan || 0 });
-                          await MugenApi.put(`/api/booking/service/${other.id}/urutan`, { urutan: r.urutan || 0 });
-                          loadList();
-                        } catch (e) { MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error"); }
-                      },
-                    });
-                  }
-                  if (idxInList < rows.length - 1) {
-                    items.push({
-                      label: "Turunkan Urutan", onClick: async () => {
-                        const other = rows[idxInList + 1];
-                        try {
-                          await MugenApi.put(`/api/booking/service/${r.id}/urutan`, { urutan: other.urutan || 0 });
-                          await MugenApi.put(`/api/booking/service/${other.id}/urutan`, { urutan: r.urutan || 0 });
-                          loadList();
-                        } catch (e) { MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error"); }
-                      },
-                    });
-                  }
-                  items.push({
-                    label: "Hapus", danger: true, onClick: async () => {
-                      if (!(await MugenUI.confirmModal({ message: `Hapus layanan "${r.nama}"? Hanya bisa dihapus kalau belum pernah dipakai transaksi.`, danger: true }))) return;
-                      try {
-                        await MugenApi.del(`/api/pengaturan/service/${r.id}`);
-                        MugenUI.toast("Layanan dihapus.", "success");
-                        loadList();
-                      } catch (e) {
-                        MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
-                      }
-                    },
-                  });
+      // Simpan urutan baru ke backend: tiap layanan diberi urutan 1..N sesuai
+      // posisi barunya (hanya yang nilainya berubah yang dikirim), memakai
+      // endpoint yang SAMA dengan menu Naikkan/Turunkan Urutan.
+      async function simpanUrutanBaru(rowsBaru) {
+        try {
+          for (let i = 0; i < rowsBaru.length; i++) {
+            const r = rowsBaru[i];
+            if ((r.urutan || 0) !== i + 1) {
+              await MugenApi.put(`/api/booking/service/${r.id}/urutan`, { urutan: i + 1 });
+            }
+          }
+          MugenUI.toast("Urutan layanan diperbarui.", "success");
+        } catch (e) {
+          MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
+        }
+        loadList();
+      }
 
-                  const btnAksi = MugenUI.el("button", { type: "button", class: "aksi-btn", "aria-label": "Aksi", html: MugenIcons.moreVertical });
-                  btnAksi.addEventListener("click", (e) => {
-                    e.stopPropagation();
-                    MugenUI.bukaMenuAksi(btnAksi, items);
-                  });
-                  return btnAksi;
-                },
-              },
-            ],
-            rows,
-          );
+      function barisLayanan(r, rows) {
+        const idxInList = rows.findIndex((x) => x.id === r.id);
+        const items = [];
+        items.push({
+          label: "Edit", onClick: () => {
+            editingId = r.id;
+            formTitle.textContent = `Edit Layanan #${r.id}`;
+            btnSubmit.lastChild.textContent = "Simpan Perubahan";
+            inputNama.value = r.nama;
+            inputHarga.value = MugenUI.nilaiTampilAngka(r.harga);
+            inputModal.value = MugenUI.nilaiTampilAngka(r.modal);
+            setOpsiDurasi(inputDurasi, r.durasi_menit || intervalSlot);
+            formError.textContent = "";
+            perbaruiEstimasi();
+            formCard.scrollIntoView({ behavior: "smooth" });
+          },
+        });
+        if (idxInList > 0) {
+          items.push({
+            label: "Naikkan Urutan", onClick: async () => {
+              const other = rows[idxInList - 1];
+              try {
+                await MugenApi.put(`/api/booking/service/${r.id}/urutan`, { urutan: other.urutan || 0 });
+                await MugenApi.put(`/api/booking/service/${other.id}/urutan`, { urutan: r.urutan || 0 });
+                loadList();
+              } catch (e) { MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error"); }
+            },
+          });
+        }
+        if (idxInList < rows.length - 1) {
+          items.push({
+            label: "Turunkan Urutan", onClick: async () => {
+              const other = rows[idxInList + 1];
+              try {
+                await MugenApi.put(`/api/booking/service/${r.id}/urutan`, { urutan: other.urutan || 0 });
+                await MugenApi.put(`/api/booking/service/${other.id}/urutan`, { urutan: r.urutan || 0 });
+                loadList();
+              } catch (e) { MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error"); }
+            },
+          });
+        }
+        items.push({
+          label: "Hapus", danger: true, onClick: async () => {
+            if (!(await MugenUI.confirmModal({ message: `Hapus layanan "${r.nama}"? Hanya bisa dihapus kalau belum pernah dipakai transaksi.`, danger: true }))) return;
+            try {
+              await MugenApi.del(`/api/pengaturan/service/${r.id}`);
+              MugenUI.toast("Layanan dihapus.", "success");
+              loadList();
+            } catch (e) {
+              MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
+            }
+          },
+        });
+        const btnAksi = MugenUI.el("button", { type: "button", class: "aksi-btn", "aria-label": "Aksi", html: MugenIcons.moreVertical });
+        btnAksi.addEventListener("click", (e) => { e.stopPropagation(); MugenUI.bukaMenuAksi(btnAksi, items); });
+
+        const saklarInput = MugenUI.el("input", { type: "checkbox" });
+        saklarInput.checked = !!r.aktif;
+        saklarInput.addEventListener("change", async () => {
+          const aktifBaru = saklarInput.checked;
+          try {
+            await MugenApi.put(`/api/pengaturan/service/${r.id}`, { aktif: aktifBaru });
+            MugenUI.toast(aktifBaru ? "Layanan diaktifkan." : "Layanan dinonaktifkan.", "success");
+            loadList();
+          } catch (e) {
+            saklarInput.checked = !aktifBaru;
+            MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
+          }
+        });
+        const saklar = MugenUI.el("label", { class: "theme-switch" }, [
+          saklarInput, MugenUI.el("span", { class: "theme-switch-track" }), MugenUI.el("span", { class: "theme-switch-thumb" })]);
+
+        const sel = (label, isi) => MugenUI.el("div", { class: "kw-sel" }, [MugenUI.el("div", { class: "kw-sel-label" }, label), isi]);
+        const grip = MugenUI.el("span", { class: "ly-grip", title: "Seret untuk mengubah urutan", html: MugenIcons.gripTitik });
+        const baris = MugenUI.el("div", { class: "kw-baris ly-baris" + (r.aktif ? "" : " ly-baris--mati") }, [
+          grip,
+          MugenUI.el("div", { class: "ly-nama" }, [
+            MugenUI.el("div", { class: "kw-nama" }, r.nama),
+            MugenUI.el("span", { class: "ly-urutan" }, `Urutan ${r.urutan ?? ""}`),
+          ]),
+          sel("Harga", MugenUI.el("div", { class: "kw-nilai" }, MugenUI.formatRupiah(r.harga))),
+          sel("Modal", MugenUI.el("div", { class: "kw-nilai" }, MugenUI.formatRupiah(r.modal || 0))),
+          MugenUI.el("span", { class: "ly-durasi" }, [
+            MugenUI.el("span", { html: MugenIcons.clock }), `${r.durasi_menit || 60} menit`]),
+          sel("Komisi Barber", MugenUI.el("div", { class: "kw-nilai" }, MugenUI.formatRupiah(hitungKomisi(r.harga, r.modal)))),
+          MugenUI.el("div", { class: "kw-status ly-status" }, [
+            MugenUI.el("span", { class: "ly-pil-status" + (r.aktif ? "" : " ly-pil-status--mati") }, r.aktif ? "Aktif" : "Nonaktif"), saklar]),
+          MugenUI.el("div", { class: "kw-menu" }, [btnAksi]),
+        ]);
+
+        // Seret & lepas (desktop): grip = satu-satunya pegangan seret supaya
+        // klik tombol/saklar di baris tidak memicu seret tak sengaja. Di
+        // layar sentuh urutan tetap bisa diubah lewat menu Naikkan/Turunkan.
+        grip.addEventListener("mousedown", () => { baris.draggable = true; });
+        grip.addEventListener("mouseup", () => { baris.draggable = false; });
+        baris.addEventListener("dragstart", (e) => {
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("text/plain", String(r.id));
+          baris.classList.add("ly-baris--seret");
+        });
+        baris.addEventListener("dragend", () => {
+          baris.draggable = false;
+          baris.classList.remove("ly-baris--seret");
+          listBody.querySelectorAll(".ly-baris--target").forEach((n) => n.classList.remove("ly-baris--target"));
+        });
+        baris.addEventListener("dragover", (e) => { e.preventDefault(); baris.classList.add("ly-baris--target"); });
+        baris.addEventListener("dragleave", () => baris.classList.remove("ly-baris--target"));
+        baris.addEventListener("drop", (e) => {
+          e.preventDefault();
+          baris.classList.remove("ly-baris--target");
+          const asalId = Number(e.dataTransfer.getData("text/plain"));
+          if (!asalId || asalId === r.id) return;
+          const dari = rows.findIndex((x) => x.id === asalId);
+          const ke = rows.findIndex((x) => x.id === r.id);
+          if (dari < 0 || ke < 0) return;
+          const baru = rows.slice();
+          const [dipindah] = baru.splice(dari, 1);
+          baru.splice(ke, 0, dipindah);
+          simpanUrutanBaru(baru);
+        });
+        return baris;
+      }
+
+      function daftarLayanan(rows) {
+        const wrap = MugenUI.el("div", { class: "ly-daftar" });
+        if (!rows.length) { wrap.appendChild(MugenUI.emptyState("Belum ada layanan.")); return wrap; }
+        for (const r of rows) wrap.appendChild(barisLayanan(r, rows));
+        return wrap;
       }
 
       async function loadList(loadOpts = {}) {
@@ -1779,7 +1866,7 @@ const PagePengaturan = (() => {
           const cached = _ambilDariCache("layanan", MugenState.getUser().id);
           if (cached) {
             listBody.innerHTML = "";
-            listBody.appendChild(tabelLayanan(cached));
+            listBody.appendChild(daftarLayanan(cached));
             return;
           }
         }
@@ -1792,7 +1879,7 @@ const PagePengaturan = (() => {
             rows.sort((a, b) => (a.urutan || 0) - (b.urutan || 0) || a.nama.localeCompare(b.nama));
             _simpanKeCache("layanan", MugenState.getUser().id, rows);
             MugenState.tandaiHalamanBersih("pengaturan");
-            return tabelLayanan(rows);
+            return daftarLayanan(rows);
           } catch (e) {
             return MugenUI.errorState(e.message);
           }
