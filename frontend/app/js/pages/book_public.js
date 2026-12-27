@@ -1538,7 +1538,7 @@ const PageBookPublic = (() => {
         const totalDurasi = dipilih.reduce((a, s) => a + s.durasi_menit, 0);
         totalBox.innerHTML = "";
         if (dipilih.length) {
-          totalBox.appendChild(MugenUI.el("div", {}, `${dipilih.length} service(s) selected — Total ${MugenUI.formatRupiah(totalHarga)} (± ${totalDurasi} min)`));
+          totalBox.appendChild(MugenUI.el("div", {}, `${dipilih.length} service(s) selected — Total ${MugenUI.formatRupiah(totalHarga)} (±\u00A0${totalDurasi}\u00A0min)`));
         }
       }
 

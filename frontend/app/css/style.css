@@ -2853,9 +2853,12 @@ body.book-public-active {
 }
 .book-gallery-slide:hover { transform: translateY(-4px) scale(1.015); box-shadow: var(--book-shadow-float); }
 
+/* PERMINTAAN Owner: Visit Us & Opening Hours TANPA kartu -- cukup tulisan
+   (judul + isi) di atas latar halaman, dipisah SATU garis tipis di antara keduanya
+   (garis ada di atas Opening Hours; tanpa kotak/bayangan). */
 .book-visit {
-  text-align: center; background: var(--bg-card); border: 1px solid var(--border);
-  border-radius: var(--book-radius-lg); box-shadow: var(--book-shadow-soft); padding: 28px 22px; margin: 0 20px; width: auto;
+  text-align: center; background: none; border: 0; box-shadow: none;
+  padding: 28px 22px; margin: 0 20px; width: auto;
 }
 .book-maps-embed { width: 100%; height: 220px; border: 0; border-radius: var(--book-radius-md); margin: 12px 0; }
 .book-visit-alamat { color: var(--text-dim); margin-top: 6px; }
@@ -2864,8 +2867,8 @@ body.book-public-active {
 /* Opening Hours -- section tersendiri sekarang (REVISI STRUKTUR WEBSITE
    CONTENT, sebelumnya bagian dari Visit Us). */
 .book-hours {
-  text-align: center; background: var(--bg-card); border: 1px solid var(--border);
-  border-radius: var(--book-radius-lg); box-shadow: var(--book-shadow-soft); padding: 26px 22px; margin: 0 20px; width: auto;
+  text-align: center; background: none; border: 0; border-top: 1px solid var(--border); box-shadow: none;
+  padding: 26px 22px; margin: 0 20px; width: auto;
 }
 .book-hours .subtitle { margin-top: 4px; }
 
@@ -3020,16 +3023,16 @@ body.book-public-active {
    proporsional dengan teks nama tenant di sebelahnya (18px/700). */
 .book-wizard-logo { height: 36px; width: auto; max-width: 120px; object-fit: contain; }
 
-.book-barber-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
+.book-barber-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 22px 16px; padding: 4px 4px 12px; }
+/* PERMINTAAN Owner: pilihan barber TANPA kartu -- foto persegi panjang penuh
+   (rasio 4:3, sesuai 1448x1086 px) tanpa frame, dengan bayangan di belakang
+   foto supaya tampak mengambang; nama di bawahnya sebagai tulisan polos. */
 .book-barber-card {
-  background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--book-radius-md);
-  box-shadow: var(--book-shadow-soft); min-height: auto;
-  padding: 20px 12px; text-align: center; cursor: pointer; color: var(--text);
-  transition: transform var(--dur-base) var(--ease-standard), box-shadow var(--dur-base) var(--ease-standard),
-    border-color var(--dur-base) var(--ease-standard);
+  background: none; border: 0; border-radius: 0; box-shadow: none; min-height: auto;
+  padding: 0; text-align: center; cursor: pointer; color: var(--text);
+  align-self: start; display: block; /* foto selalu rata atas antar kartu di satu baris */
 }
-.book-barber-card:hover:not(.disabled) { border-color: var(--accent); transform: translateY(-4px); box-shadow: var(--book-shadow-float); }
-.book-barber-card:active:not(.disabled) { transform: translateY(-1px) scale(0.98); }
+.book-barber-card:active:not(.disabled) { transform: scale(0.98); }
 .book-barber-card.disabled { opacity: 0.45; cursor: not-allowed; }
 
 /* PR 1 Website Content: grid thumbnail Gallery (Booking > Website Content,
@@ -3045,16 +3048,18 @@ body.book-public-active {
 .website-gallery-item-aksi { display: flex; gap: 4px; margin-top: 6px; }
 .website-gallery-item-aksi button { min-height: 32px; padding: 4px 8px; font-size: 12px; flex: 1; }
 .book-barber-foto {
-  width: 92px; height: 92px; border-radius: 50%; object-fit: cover; margin: 0 auto 10px; display: block;
-  border: 3px solid var(--bg-card); box-shadow: 0 0 0 2px var(--border);
+  width: 100%; aspect-ratio: 4 / 3; height: auto; border-radius: 6px; object-fit: cover; margin: 0 0 12px; display: block;
+  border: 0; box-shadow: 0 10px 22px rgba(15, 23, 42, 0.24), 0 3px 6px rgba(15, 23, 42, 0.12);
   transition: box-shadow var(--dur-base) var(--ease-standard), transform var(--dur-base) var(--ease-standard);
 }
 .book-barber-card:hover:not(.disabled) .book-barber-foto,
-.book-barber-card:hover:not(.disabled) .book-barber-foto-kosong { box-shadow: 0 0 0 2px var(--accent); transform: scale(1.04); }
+.book-barber-card:hover:not(.disabled) .book-barber-foto-kosong {
+  transform: translateY(-4px); box-shadow: 0 16px 30px rgba(15, 23, 42, 0.30), 0 5px 10px rgba(15, 23, 42, 0.14);
+}
 .book-barber-foto-kosong {
-  width: 92px; height: 92px; border-radius: 50%; margin: 0 auto 10px; display: flex; align-items: center;
-  justify-content: center; background: var(--book-grad-primary); color: #fff; font-size: 30px; font-weight: 700;
-  border: 3px solid var(--bg-card); box-shadow: 0 0 0 2px var(--border);
+  width: 100%; aspect-ratio: 4 / 3; border-radius: 6px; margin: 0 0 12px; display: flex; align-items: center;
+  justify-content: center; background: var(--book-grad-primary); color: #fff; font-size: 34px; font-weight: 700;
+  border: 0; box-shadow: 0 10px 22px rgba(15, 23, 42, 0.24), 0 3px 6px rgba(15, 23, 42, 0.12);
   transition: box-shadow var(--dur-base) var(--ease-standard), transform var(--dur-base) var(--ease-standard);
 }
 .book-barber-nama { font-weight: 700; }
@@ -3206,7 +3211,7 @@ body.book-public-active {
    CUMA 2 kolom yang pernah muat di sini (bukan 3+), berapa pun lebar layar
    sungguhannya. */
 .book-service-list {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; /* PERMINTAAN Owner: service satu kolom TANPA kartu, dipisah garis tipis supaya tulisan tampil penuh */
   /* BUGFIX (laporan Owner: scroll "macet/nge-lag" begitu daftar layanan
      mentok atas/bawah) -- lihat catatan lengkap di .pos-service-grid
      (style.css): overscroll-behavior:auto (bukan "contain") supaya scroll
@@ -3214,13 +3219,14 @@ body.book-public-active {
   max-height: 400px; overflow-y: auto; overscroll-behavior: auto; padding: 3px;
 }
 .book-service-row {
-  display: flex; align-items: center; gap: 12px; background: var(--bg-card); border: 1px solid var(--border);
-  border-radius: var(--book-radius-sm); padding: 14px 16px; cursor: pointer;
+  display: flex; align-items: center; gap: 12px; background: none; border: 0; border-bottom: 1px solid var(--border);
+  border-radius: 0; padding: 12px 4px 11px; margin: 0; /* margin:0 -- label global punya margin bawah yang membuat garis tidak di tengah */ cursor: pointer;
   transition: transform var(--dur-fast) var(--ease-standard), box-shadow var(--dur-base) var(--ease-standard),
     border-color var(--dur-fast) var(--ease-standard);
 }
-.book-service-row:hover { border-color: var(--accent); transform: translateY(-2px); box-shadow: var(--book-shadow-soft); }
-.book-service-row:has(input:checked) { border-color: var(--accent); background: rgba(51,65,85,0.05); box-shadow: var(--book-shadow-soft); }
+.book-service-row:last-child { border-bottom: 0; }
+/* Tanpa kartu: sorotan hanya tinta tipis saat hover, pilihan ditandai lewat lingkaran centang. */
+.book-service-row:hover { background: rgba(51,65,85,0.04); }
 /* Checkbox premium: BULAT PENUH (PERMINTAAN Owner, konsisten dengan
    indikator radio Payment Method -- lihat .book-metode-radio) solid saat
    dicentang + micro-pop, TETAP <input type="checkbox"> asli (aksesibilitas/
@@ -3239,9 +3245,16 @@ body.book-public-active {
   content: ""; position: absolute; left: 6px; top: 2px; width: 5px; height: 10px;
   border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg);
 }
+/* PERMINTAAN Owner: kartu service PIPIH -- nama di atas, harga & durasi di
+   BAWAH nama dengan ukuran huruf separuh (50%) dari ukuran nama; warna
+   nama gelap biasa (var(--text)), harga & durasi ABU-ABU (var(--text-dim)). */
+.book-service-info { flex: 1; min-width: 0; }
+.book-service-info > div { color: var(--text); font-weight: 500; font-size: 15px; line-height: 1.3; overflow-wrap: anywhere; }
+.book-service-info > .subtitle { color: var(--text-dim); font-weight: 600; font-size: 7.5px; line-height: 1.3; margin: 1px 0 0; }
 .book-service-total {
-  margin-top: 0; font-weight: 700; padding: 12px 16px; border-radius: var(--book-radius-sm);
-  background: rgba(51,65,85,0.06); border: 1px solid var(--border); color: var(--accent);
+  /* PERMINTAAN Owner: ringkasan "N service(s) selected -- Total ..." TANPA kartu, cukup tulisan. */
+  margin-top: 0; font-weight: 700; padding: 2px 4px; border-radius: 0;
+  background: none; border: 0; color: var(--accent);
   animation: mugen-content-fade-in var(--dur-base) var(--ease-standard) both;
 }
 /* PERMINTAAN Owner: ringkasan total + tombol Continue digabung jadi satu
