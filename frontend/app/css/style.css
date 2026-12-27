@@ -7477,3 +7477,75 @@ button.bl-btn { width: 100%; justify-content: center; display: inline-flex; alig
   .bl-lifetime .bl-sekat { display: none; }
   .bl-lifetime button { width: 100%; justify-content: center; }
 }
+
+/* ===== WhatsApp > Notifikasi Booking (restyle tampilan; endpoint & payload tetap) ===== */
+.wa-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (min-width: 1100px) { .wa-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); } }
+.wa-kolom { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.wa-kartu { margin: 0; padding: 16px 18px; }
+.wa-kepala { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+.wa-kepala .lk-ikon { width: 44px; height: 44px; }
+.wa-kepala-teks { flex: 1 1 180px; min-width: 0; }
+.wa-kepala-teks h3 { margin: 0 0 2px; font-size: 20px; font-weight: 800; }
+.wa-kepala .subtitle { font-size: 13.5px; }
+.wa-pil { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 800; white-space: nowrap; margin-left: 8px; }
+.wa-kepala > .wa-pil { margin-left: 0; }
+.wa-pil--hijau { background: #DCFCE7; color: #15803D; }
+.wa-pil--abu { background: rgba(100, 116, 139, 0.15); color: var(--text-dim); }
+.wa-pil--ungu { background: var(--pos-ungu-muda); color: var(--pos-ungu-gelap); }
+.wa-opsi-grup { display: flex; flex-direction: column; gap: 10px; }
+.wa-opsi { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1.5px solid var(--border); border-radius: 14px; cursor: pointer; margin: 0; background: var(--bg-card, #fff); }
+.wa-opsi--aktif { border-color: var(--pos-ungu); background: var(--pos-ungu-muda); }
+.wa-opsi input { position: absolute; opacity: 0; pointer-events: none; }
+.wa-radio-titik { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--border); background: #fff; }
+.wa-opsi--aktif .wa-radio-titik { border-color: var(--pos-ungu); background: radial-gradient(circle, var(--pos-ungu) 0 45%, #fff 50%); }
+.wa-opsi-ikon { flex: none; display: inline-flex; width: 28px; height: 28px; color: var(--text); }
+.wa-opsi-ikon svg { width: 28px; height: 28px; }
+.wa-opsi-teks { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.wa-opsi-nama { font-weight: 800; font-size: 16px; display: flex; align-items: center; flex-wrap: wrap; }
+.wa-opsi-desk { font-size: 13.5px; color: var(--text-dim); }
+.wa-info { margin-top: 10px; font-size: 13px; }
+.wa-garis { height: 1px; background: var(--border); margin: 14px 0; }
+.wa-token { position: relative; display: flex; align-items: center; }
+.wa-token input { width: 100%; margin: 0; padding-right: 46px; }
+button.wa-mata { position: absolute; right: 6px; width: 36px; height: 36px; min-height: 0; padding: 0; border: 0; background: transparent; box-shadow: none; color: var(--text-dim); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+button.wa-mata svg { width: 22px; height: 22px; }
+.wa-catatan { margin-top: 6px; font-size: 12.5px; color: var(--text-dim); }
+.wa-aksi { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+.wa-aksi--dua { justify-content: space-between; }
+button.wa-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 20px; border-radius: 12px; font-weight: 800; }
+button.wa-btn-kecil { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: 10px; font-size: 13px; font-weight: 800; white-space: nowrap; }
+.wa-tes-baris { display: flex; gap: 10px; align-items: stretch; flex-wrap: wrap; }
+.wa-tes-baris .select-icon-wrap { flex: 1 1 200px; width: auto; }
+.wa-tes-baris input { margin: 0; min-height: 44px; }
+.wa-hasil { display: flex; align-items: flex-start; gap: 10px; margin-top: 12px; padding: 10px 14px; border-radius: 12px; font-size: 13.5px; }
+.wa-hasil--ok { background: #ECFDF3; border: 1px solid #BBF7D0; }
+.wa-hasil--gagal { background: #FEF2F2; border: 1px solid #FECACA; }
+.wa-hasil-ikon { flex: none; display: inline-flex; width: 26px; height: 26px; }
+.wa-hasil-ikon svg { width: 26px; height: 26px; }
+.wa-hasil--ok .wa-hasil-ikon { color: #15803D; }
+.wa-hasil--gagal .wa-hasil-ikon { color: #B91C1C; }
+.wa-hasil-teks { flex: 1; min-width: 0; }
+.wa-hasil-judul { font-weight: 800; font-size: 15px; }
+.wa-hasil-waktu { flex: none; font-size: 12px; color: var(--text-dim); }
+.wa-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+button.wa-chip { min-height: 34px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--pos-ungu-muda); color: var(--pos-ungu-gelap); font-weight: 800; font-size: 14px; cursor: pointer; box-shadow: none; }
+button.wa-chip:hover { background: #DDD0FF; }
+button.wa-tautan { margin-top: 10px; padding: 0; border: 0; background: none; box-shadow: none; min-height: 0; color: var(--pos-ungu); font-weight: 800; font-size: 13px; cursor: pointer; }
+.wa-ket { margin: 8px 0 0; padding-left: 18px; font-size: 13px; color: var(--text-dim); display: flex; flex-direction: column; gap: 4px; }
+.wa-daftar { display: flex; flex-direction: column; gap: 10px; }
+.wa-pesan { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg-card, #fff); }
+.wa-pesan-ikon { flex: none; width: 52px; height: 52px; border-radius: 14px; display: inline-flex; align-items: center; justify-content: center; background: var(--pos-ungu-muda); color: var(--pos-ungu); }
+.wa-pesan-ikon svg { width: 30px; height: 30px; }
+.wa-pesan-teks { flex: 1 1 0; min-width: 0; }
+.wa-pesan-judul { font-weight: 800; font-size: 16px; display: flex; align-items: center; flex-wrap: wrap; }
+.wa-pesan-desk { font-size: 13.5px; color: var(--text-dim); margin-top: 2px; }
+.wa-pesan-aksi { flex: none; display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+button.wa-btn-kecil:disabled { opacity: 0.45; cursor: not-allowed; }
+@media (max-width: 640px) {
+  .wa-pesan { flex-wrap: wrap; }
+  .wa-pesan-aksi { flex-direction: row; width: 100%; }
+  .wa-pesan-aksi button { flex: 1; justify-content: center; }
+  .wa-hasil { flex-wrap: wrap; }
+  .wa-tes-baris button { width: 100%; justify-content: center; }
+}
