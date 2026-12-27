@@ -139,69 +139,6 @@ const PagePengaturan = (() => {
       if (isOwner) await renderHakAksesAdmin(opts);
     }
 
-    // ================= BONUS SERVICE / UANG HARIAN (checklist acuan service) =================
-    // REVISI: dua pengaturan independen menggantikan hardcode lama (Dry Cut +
-    // Cut & Wash) -- SATU helper dipakai di tab Bonus Service dan tab Uang
-    // Harian karena bagian checklist-nya identik (checklist seluruh service +
-    // tombol Simpan), hanya endpoint & teks penjelasannya beda. Masing-masing
-    // tab menambahkan bagian lain SETELAH checklist ini (tier bonus untuk
-    // Bonus Service, target harian untuk Uang Harian -- lihat renderBonusService/
-    // renderUangHarian di bawah).
-    async function renderAcuanServiceChecklist(judul, endpoint, penjelasan, bagian, opts = {}) {
-      const card = MugenUI.el("div", { class: "card" });
-      body.appendChild(card);
-      card.appendChild(MugenUI.el("h2", {}, judul));
-      card.appendChild(MugenUI.el("div", { class: "subtitle" }, penjelasan));
-
-      let services, acuan;
-      const cached = opts.bisaDariCache && !MugenState.halamanPerluRefresh("pengaturan")
-        ? _ambilDariCache(bagian, MugenState.getUser().id)
-        : null;
-      if (cached) {
-        [services, acuan] = cached;
-      } else {
-        try {
-          [services, acuan] = await Promise.all([
-            MugenApi.get("/api/pengaturan/service"),
-            MugenApi.get(endpoint),
-          ]);
-          _simpanKeCache(bagian, MugenState.getUser().id, [services, acuan]);
-          MugenState.tandaiHalamanBersih("pengaturan");
-        } catch (e) {
-          card.appendChild(MugenUI.errorState(e.message));
-          return;
-        }
-      }
-
-      const idAktif = new Set(acuan.service_ids || []);
-      const checkboxes = {};
-      const listBox = MugenUI.el("div", { class: "checklist-service" });
-      for (const s of services) {
-        const cb = MugenUI.el("input", { type: "checkbox" });
-        cb.checked = idAktif.has(s.id);
-        checkboxes[s.id] = cb;
-        listBox.appendChild(MugenUI.el("label", { style: "display:flex;align-items:center;gap:8px;" },
-          [cb, s.nama + (s.aktif ? "" : " (nonaktif)")]));
-      }
-      card.appendChild(listBox);
-
-      const errorBox = MugenUI.el("div", { class: "login-error" });
-      const btnSimpan = MugenUI.el("button", { class: "btn-primary" }, "Simpan");
-      card.appendChild(errorBox);
-      card.appendChild(MugenUI.el("div", { style: "margin-top:12px;" }, btnSimpan));
-
-      btnSimpan.addEventListener("click", async () => {
-        errorBox.textContent = "";
-        const service_ids = Object.entries(checkboxes).filter(([, cb]) => cb.checked).map(([id]) => Number(id));
-        try {
-          await MugenUI.withButtonLoading(btnSimpan, () => MugenApi.put(endpoint, { service_ids }));
-          MugenUI.toast(`Pengaturan ${judul} disimpan.`, "success", { force: true });
-        } catch (e) {
-          errorBox.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message;
-        }
-      });
-    }
-
     // ================= TAB: BRANDING (Phase 2.2: Tenant & Platform Branding) =================
     // Satu tempat untuk seluruh identitas visual toko yang dipakai APLIKASI
     // (bukan halaman publik /book, yang tetap dikelola terpisah di Booking >
@@ -536,8 +473,7 @@ const PagePengaturan = (() => {
       // RESTYLE (PERMINTAAN Owner, tampilan saja): header + tiga kartu
       // berdampingan -- 1. Service Acuan Bonus, 2. Target Bonus Service
       // (tier), 3. Potongan Bonus Akibat Libur. Endpoint, payload, cache,
-      // dan validasi TIDAK berubah (renderAcuanServiceChecklist() bersama
-      // tab Uang Harian TIDAK disentuh).
+      // dan validasi TIDAK berubah.
       const wadah = MugenUI.el("div", { class: "bs3-wadah" });
       body.appendChild(wadah);
       wadah.appendChild(MugenUI.el("div", { class: "br-kepala" }, [
@@ -827,15 +763,39 @@ const PagePengaturan = (() => {
     // Harian, kartu Uang Harian Dinamis) disembunyikan TOTAL dari tab ini --
     // bukan cuma disabled -- karena sudah tidak relevan sama sekali (Uang
     // Harian langsung cair penuh berdasar kehadiran/Check-In).
+    //
+    // RESTYLE (PERMINTAAN Owner, tampilan): empat bagian -- 1 Syarat Uang
+    // Harian (saklar, tersimpan langsung seperti sebelumnya), 2 Syarat
+    // Berdasarkan Service (Acuan + Target), 3 Uang Harian Dinamis Berdasarkan
+    // Absensi, 4 Aturan Tambahan (Kombinasi + Service Rule) -- dan SATU tombol
+    // "Simpan Pengaturan" di bawah yang menyimpan Acuan Service, Target, dan
+    // konfigurasi Dinamis (tiga endpoint lama, dipanggil berurutan). Nilai
+    // Toleransi & Limit TIDAK diubah di sini: tetap diambil dari Absensi >
+    // Pengaturan Absensi (satu sumber kebenaran), hanya ditampilkan read-only.
     async function renderUangHarian(opts = {}) {
-      const toggleCard = MugenUI.el("div", { class: "card" });
-      body.appendChild(toggleCard);
-      toggleCard.appendChild(MugenUI.el("h2", {}, "Uang Harian"));
-      toggleCard.appendChild(MugenUI.el("div", { class: "subtitle" },
-        "Default AKTIF -- Uang Harian memakai syarat di bawah (Acuan Service/Target, dan opsional Uang Harian " +
-        "Dinamis). Matikan untuk Uang Harian cair PENUH (nominal per-barber di Setting > Karyawan) setiap hari " +
-        "barber tercatat Check In (masuk) -- tanpa syarat jumlah service, keterlambatan, atau pulang awal apa pun."));
+      const wadah = MugenUI.el("div", { class: "ud-wadah" });
+      body.appendChild(wadah);
+      wadah.appendChild(MugenUI.el("div", { class: "br-kepala" }, [
+        MugenUI.el("span", { class: "br-kepala-ikon", html: MugenIcons.koin }),
+        MugenUI.el("div", {}, [
+          MugenUI.el("h2", {}, "Uang Harian"),
+          MugenUI.el("div", { class: "subtitle" }, "Atur syarat, perhitungan, dan aturan uang harian barber."),
+        ]),
+      ]));
 
+      const saklar = (checked) => {
+        const input = MugenUI.el("input", { type: "checkbox" });
+        input.checked = !!checked;
+        const label = MugenUI.el("label", { class: "theme-switch" }, [
+          input, MugenUI.el("span", { class: "theme-switch-track" }), MugenUI.el("span", { class: "theme-switch-thumb" })]);
+        return { label, input };
+      };
+      const lbl = (t) => MugenUI.el("label", { class: "bm-label" }, t);
+      const info = (teks) => MugenUI.el("div", { class: "bs-info pa-info" }, [
+        MugenUI.el("span", { class: "bs-info-ikon", html: MugenIcons.infoCircle }), MugenUI.el("span", {}, teks)]);
+      const nomor = (n) => MugenUI.el("span", { class: "ud-nomor" }, String(n));
+
+      // ---------- 1. Syarat Uang Harian ----------
       let syarat;
       const cachedSyarat = opts.bisaDariCache && !MugenState.halamanPerluRefresh("pengaturan")
         ? _ambilDariCache("uang_harian_syarat", MugenState.getUser().id)
@@ -848,25 +808,31 @@ const PagePengaturan = (() => {
           _simpanKeCache("uang_harian_syarat", MugenState.getUser().id, syarat);
           MugenState.tandaiHalamanBersih("pengaturan");
         } catch (e) {
-          toggleCard.appendChild(MugenUI.errorState(e.message));
+          wadah.appendChild(MugenUI.el("div", { class: "card" }, MugenUI.errorState(e.message)));
           return;
         }
       }
-
-      const inToggle = MugenUI.el("input", { type: "checkbox" });
-      inToggle.checked = !!syarat.aktif;
-      const toggleLabel = MugenUI.el("label", { class: "theme-switch" }, [
-        inToggle,
-        MugenUI.el("span", { class: "theme-switch-track" }),
-        MugenUI.el("span", { class: "theme-switch-thumb" }),
-      ]);
-      toggleCard.appendChild(MugenUI.el("div", { class: "theme-switch-row", style: "margin-top:14px;" }, [
-        MugenUI.el("span", {}, "Syarat Uang Harian"),
-        toggleLabel,
+      const sk = saklar(syarat.aktif);
+      wadah.appendChild(MugenUI.el("div", { class: "card ud-kartu" }, [
+        MugenUI.el("div", { class: "ud-baris-atas" }, [
+          MugenUI.el("div", { class: "ud-judul" }, [nomor(1), MugenUI.el("div", {}, [
+            MugenUI.el("h3", {}, "Syarat Uang Harian"),
+            MugenUI.el("div", { class: "subtitle" },
+              "Menentukan apakah uang harian menggunakan persyaratan (service / aturan dinamis) atau dibayarkan penuh saat check in."),
+          ])]),
+          MugenUI.el("div", { class: "ud-saklar-kotak" }, [
+            sk.label,
+            MugenUI.el("div", {}, [
+              MugenUI.el("div", { class: "ud-saklar-judul" }, "Gunakan Syarat Uang Harian"),
+              MugenUI.el("div", { class: "ud-saklar-sub" },
+                "Aktif: uang harian mengikuti pengaturan service dan/atau aturan dinamis. Nonaktif: uang harian dibayarkan penuh (nominal per karyawan di Setting > Karyawan) saat barber check in."),
+            ]),
+          ]),
+        ]),
       ]));
 
-      inToggle.addEventListener("change", async () => {
-        const aktifBaru = inToggle.checked;
+      sk.input.addEventListener("change", async () => {
+        const aktifBaru = sk.input.checked;
         try {
           const r = await MugenApi.put("/api/pengaturan/uang-harian-syarat", { aktif: aktifBaru });
           _simpanKeCache("uang_harian_syarat", MugenState.getUser().id, r);
@@ -876,218 +842,255 @@ const PagePengaturan = (() => {
           body.innerHTML = "";
           await renderUangHarian({ bisaDariCache: true });
         } catch (e) {
-          inToggle.checked = !aktifBaru;
+          sk.input.checked = !aktifBaru;
           MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error", { force: true });
         }
       });
 
       if (!syarat.aktif) return;
 
-      await renderAcuanServiceChecklist("Uang Harian", "/api/pengaturan/uang-harian-acuan",
-        "Pilih service mana saja yang jadi acuan syarat cair Uang Harian (cair kalau total service acuan ini " +
-        "pada satu hari yang sama mencapai target di bawah).", "uang_harian_acuan", opts);
-
-      const targetCard = MugenUI.el("div", { class: "card" });
-      body.appendChild(targetCard);
-      targetCard.appendChild(MugenUI.el("h2", {}, "Target Jumlah Service Harian"));
-      targetCard.appendChild(MugenUI.el("div", { class: "subtitle" },
-        "Uang Harian cair kalau total service acuan (checklist di atas) pada SATU hari yang sama mencapai " +
-        "target ini. Atur bebas sesuai kebijakan toko."));
-
-      let targetSaatIni = 3;
-      const cachedTarget = opts.bisaDariCache && !MugenState.halamanPerluRefresh("pengaturan")
-        ? _ambilDariCache("uang_harian_target", MugenState.getUser().id)
-        : null;
-      if (cachedTarget) {
-        targetSaatIni = cachedTarget.target;
-      } else {
-        try {
+      // ---------- Muat data bagian 2-4 ----------
+      let services, acuan, targetSaatIni = 3, cfg, attSettings;
+      const cAcuan = opts.bisaDariCache && !MugenState.halamanPerluRefresh("pengaturan")
+        ? _ambilDariCache("uang_harian_acuan", MugenState.getUser().id) : null;
+      const cTarget = opts.bisaDariCache && !MugenState.halamanPerluRefresh("pengaturan")
+        ? _ambilDariCache("uang_harian_target", MugenState.getUser().id) : null;
+      const cDin = opts.bisaDariCache && !MugenState.halamanPerluRefresh("pengaturan")
+        ? _ambilDariCache("uang_harian_dinamis", MugenState.getUser().id) : null;
+      try {
+        if (cAcuan) { [services, acuan] = cAcuan; } else {
+          [services, acuan] = await Promise.all([
+            MugenApi.get("/api/pengaturan/service"), MugenApi.get("/api/pengaturan/uang-harian-acuan")]);
+          _simpanKeCache("uang_harian_acuan", MugenState.getUser().id, [services, acuan]);
+        }
+        if (cTarget) { targetSaatIni = cTarget.target; } else {
           const t = await MugenApi.get("/api/pengaturan/uang-harian-target");
           targetSaatIni = t.target;
           _simpanKeCache("uang_harian_target", MugenState.getUser().id, t);
-          MugenState.tandaiHalamanBersih("pengaturan");
-        } catch (e) {
-          targetCard.appendChild(MugenUI.errorState(e.message));
-          return;
         }
-      }
-
-      const inTarget = MugenUI.el("input", { type: "number", min: "1", placeholder: "—", value: MugenUI.nilaiTampilAngka(targetSaatIni) });
-      targetCard.appendChild(MugenUI.el("label", {}, "Target (jumlah service/hari)"));
-      targetCard.appendChild(inTarget);
-      const targetError = MugenUI.el("div", { class: "login-error" });
-      targetCard.appendChild(targetError);
-      const btnSimpanTarget = MugenUI.el("button", { class: "btn-primary" }, "Simpan Target");
-      targetCard.appendChild(MugenUI.el("div", { style: "margin-top:12px;" }, btnSimpanTarget));
-
-      btnSimpanTarget.addEventListener("click", async () => {
-        targetError.textContent = "";
-        const target = MugenUI.bacaAngkaWajib(inTarget);
-        if (target === null || target <= 0) { targetError.textContent = "Target harus lebih dari 0."; return; }
-        try {
-          await MugenUI.withButtonLoading(btnSimpanTarget, () => MugenApi.put("/api/pengaturan/uang-harian-target", { target }));
-          MugenUI.toast("Target Uang Harian disimpan.", "success", { force: true });
-        } catch (e) {
-          targetError.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message;
-        }
-      });
-
-      await renderUangHarianDinamis(opts);
-    }
-
-    // FITUR Uang Harian Dinamis Berdasarkan Absensi: KHUSUS opt-in (default
-    // "aktif" MATI -- Uang Harian tetap sistem lama di atas, "Target Jumlah
-    // Service Harian" TIDAK terpengaruh sama sekali). Begitu diaktifkan,
-    // aturan lama di atas berhenti dipakai, DIGANTIKAN penuh oleh mesin baru
-    // di sini (toleransi/limit Absensi -- keterlambatan & pulang lebih awal
-    // diatur TERPISAH -- + Service Rule, lihat uang_harian_dinamis_db.py
-    // backend untuk konsep lengkap). Toleransi Masuk & kedua Limit bulanan
-    // dipakai APA ADANYA dari kartu Pengaturan Absensi (menu Absensi) --
-    // SATU sumber kebenaran, TIDAK diduplikasi di sini, hanya ditampilkan
-    // read-only sebagai konteks.
-    async function renderUangHarianDinamis(opts = {}) {
-      const card = MugenUI.el("div", { class: "card" });
-      body.appendChild(card);
-      card.appendChild(MugenUI.el("h2", {}, "Uang Harian Dinamis Berdasarkan Absensi"));
-      card.appendChild(MugenUI.el("div", { class: "subtitle" },
-        "Opsional -- kalau diaktifkan, Uang Harian TIDAK LAGI memakai Acuan Service/Target di atas, digantikan " +
-        "penuh oleh aturan Absensi (toleransi harian dan/atau limit bulanan) di bawah ini, digabung dengan " +
-        "Service Rule (opsional) sebagai lapisan tambahan. Kalau dimatikan, Uang Harian kembali ke sistem lama " +
-        "(Acuan Service + Target di atas) tanpa perubahan apa pun."));
-
-      let cfg, attSettings;
-      const cached = opts.bisaDariCache && !MugenState.halamanPerluRefresh("pengaturan")
-        ? _ambilDariCache("uang_harian_dinamis", MugenState.getUser().id)
-        : null;
-      if (cached) {
-        [cfg, attSettings] = cached;
-      } else {
-        try {
+        if (cDin) { [cfg, attSettings] = cDin; } else {
           [cfg, attSettings] = await Promise.all([
-            MugenApi.get("/api/uang-harian-dinamis/config"),
-            MugenApi.get("/api/attendance/settings"),
-          ]);
+            MugenApi.get("/api/uang-harian-dinamis/config"), MugenApi.get("/api/attendance/settings")]);
           _simpanKeCache("uang_harian_dinamis", MugenState.getUser().id, [cfg, attSettings]);
-          MugenState.tandaiHalamanBersih("pengaturan");
-        } catch (e) {
-          card.appendChild(MugenUI.errorState(e.detail && e.detail.detail ? e.detail.detail : e.message));
-          return;
         }
+        MugenState.tandaiHalamanBersih("pengaturan");
+      } catch (e) {
+        wadah.appendChild(MugenUI.el("div", { class: "card" }, MugenUI.errorState(e.detail && e.detail.detail ? e.detail.detail : e.message)));
+        return;
       }
 
-      function checkboxBaris(input, teks) {
-        input.setAttribute("style", "width:auto;");
-        return MugenUI.el("label", { style: "display:flex;align-items:center;gap:8px;margin:8px 0;" },
-          [input, document.createTextNode(teks)]);
+      // ---------- 2. Syarat Berdasarkan Service ----------
+      const idAktif = new Set(acuan.service_ids || []);
+      const checkboxes = {};
+      const listBox = MugenUI.el("div", { class: "bs3-daftar" });
+      for (const sv of services) {
+        const cb = MugenUI.el("input", { type: "checkbox" });
+        cb.checked = idAktif.has(sv.id);
+        checkboxes[sv.id] = cb;
+        listBox.appendChild(MugenUI.el("label", { class: "bs3-service" }, [cb, sv.nama + (sv.aktif ? "" : " (nonaktif)")]));
       }
-
-      const inAktif = MugenUI.el("input", { type: "checkbox" });
-      inAktif.checked = !!cfg.aktif;
-      card.appendChild(checkboxBaris(inAktif, "Aktifkan Uang Harian Dinamis"));
-
-      const isian = MugenUI.el("div", { style: "margin-top:16px;" });
-      card.appendChild(isian);
-
-      function baris(labelTeks, ...anak) {
-        isian.appendChild(MugenUI.el("label", {}, labelTeks));
-        anak.forEach((n) => isian.appendChild(n));
-      }
-
-      isian.appendChild(MugenUI.el("h3", {}, "Keterlambatan"));
-      isian.appendChild(MugenUI.el("div", { class: "subtitle" },
-        `Toleransi Masuk saat ini: ${attSettings.toleransi_menit} menit. Limit Keterlambatan: ` +
-        `${attSettings.batas_menit_terlambat} menit/bulan. Diatur di menu Absensi > Pengaturan Absensi.`));
-      const inKetGunakanToleransi = MugenUI.el("input", { type: "checkbox" });
-      inKetGunakanToleransi.checked = !!cfg.keterlambatan_gunakan_toleransi;
-      isian.appendChild(checkboxBaris(inKetGunakanToleransi, "Gunakan Toleransi Harian"));
-      const inKetGunakanLimit = MugenUI.el("input", { type: "checkbox" });
-      inKetGunakanLimit.checked = !!cfg.keterlambatan_gunakan_limit;
-      isian.appendChild(checkboxBaris(inKetGunakanLimit, "Gunakan Limit Bulanan"));
-      const inKetPotongan = MugenUI.el("input", { type: "number", min: "0", max: "100", placeholder: "—",
-        value: MugenUI.nilaiTampilAngka(cfg.keterlambatan_potongan_persen) });
-      baris("Potongan Uang Harian kalau terpicu (%)", inKetPotongan);
-
-      isian.appendChild(MugenUI.el("h3", { style: "margin-top:20px;" }, "Pulang Lebih Awal"));
-      isian.appendChild(MugenUI.el("div", { class: "subtitle" },
-        `Toleransi Pulang Awal saat ini: ${attSettings.toleransi_pulang_awal_menit ?? 0} menit. Limit Pulang ` +
-        `Lebih Awal: ${attSettings.batas_menit_pulang_awal} menit/bulan. Diatur di menu Absensi > Pengaturan Absensi.`));
-      const inPaGunakanToleransi = MugenUI.el("input", { type: "checkbox" });
-      inPaGunakanToleransi.checked = !!cfg.pulang_awal_gunakan_toleransi;
-      isian.appendChild(checkboxBaris(inPaGunakanToleransi, "Gunakan Toleransi Harian"));
-      const inPaGunakanLimit = MugenUI.el("input", { type: "checkbox" });
-      inPaGunakanLimit.checked = !!cfg.pulang_awal_gunakan_limit;
-      isian.appendChild(checkboxBaris(inPaGunakanLimit, "Gunakan Limit Bulanan"));
-      const inPaPotongan = MugenUI.el("input", { type: "number", min: "0", max: "100", placeholder: "—",
-        value: MugenUI.nilaiTampilAngka(cfg.pulang_awal_potongan_persen) });
-      baris("Potongan Uang Harian kalau terpicu (%)", inPaPotongan);
-
-      isian.appendChild(MugenUI.el("h3", { style: "margin-top:20px;" }, "Kombinasi Toleransi + Limit"));
-      isian.appendChild(MugenUI.el("div", { class: "subtitle" },
-        "Kalau Toleransi DAN Limit sama-sama dipakai untuk satu jenis (Keterlambatan/Pulang Awal) di atas: " +
-        "OR = salah satu dilanggar sudah cukup memicu potongan. AND = keduanya harus dilanggar bersamaan."));
-      const selKombinasi = MugenUI.el("select", {}, [
-        MugenUI.el("option", { value: "OR" }, "OR (salah satu dilanggar)"),
-        MugenUI.el("option", { value: "AND" }, "AND (harus keduanya dilanggar)"),
+      const inTarget = MugenUI.el("input", { type: "number", min: "1", placeholder: "—", value: MugenUI.nilaiTampilAngka(targetSaatIni) });
+      const kartuService = MugenUI.el("div", { class: "card ud-kartu" }, [
+        MugenUI.el("div", { class: "ud-judul" }, [nomor(2), MugenUI.el("div", {}, [
+          MugenUI.el("h3", {}, "Syarat Berdasarkan Service"),
+          MugenUI.el("div", { class: "subtitle" }, "Atur layanan acuan dan target minimal service harian."),
+        ])]),
+        MugenUI.el("div", { class: "ud-dua-kolom" }, [
+          MugenUI.el("div", {}, [
+            MugenUI.el("h4", { class: "ud-sub" }, "Acuan Service"),
+            MugenUI.el("div", { class: "ud-sub-ket" }, "Pilih layanan yang dihitung."),
+            listBox,
+          ]),
+          MugenUI.el("span", { class: "tp-sekat" }),
+          MugenUI.el("div", {}, [
+            MugenUI.el("h4", { class: "ud-sub" }, "Target Jumlah Service Harian"),
+            MugenUI.el("div", { class: "ud-sub-ket" }, "Minimal jumlah service acuan yang harus dicapai per hari."),
+            MugenUI.el("div", { class: "kp-input" }, [inTarget, MugenUI.el("span", { class: "kp-satuan ud-satuan" }, "service / hari")]),
+            info("Berlaku jika Uang Harian Dinamis belum diaktifkan. Jika dinamis aktif, target ini tidak dipakai sebagai perhitungan utama (daftar Acuan Service tetap dipakai oleh Service Rule)."),
+          ]),
+        ]),
       ]);
-      selKombinasi.value = cfg.kombinasi_metode || "OR";
-      baris("Metode Kombinasi", MugenUI.selectIcon(MugenIcons.filter, selKombinasi));
 
-      isian.appendChild(MugenUI.el("h3", { style: "margin-top:20px;" }, "Service Rule"));
-      isian.appendChild(MugenUI.el("div", { class: "subtitle" },
-        "Opsional -- pakai jumlah service acuan (checklist Acuan Service di atas) sebagai lapisan tambahan. " +
-        "\"Sebagai Syarat\": tidak tercapai = Uang Harian Rp0 mutlak (potongan Absensi diabaikan). \"Sebagai " +
-        "Potongan\": tidak tercapai = potongan sendiri, digabung dengan potongan Absensi (dipakai yang TERBESAR, " +
-        "bukan dijumlahkan)."));
-      const selServiceMode = MugenUI.el("select", {}, [
-        MugenUI.el("option", { value: "TIDAK_DIGUNAKAN" }, "Tidak Digunakan"),
-        MugenUI.el("option", { value: "SYARAT" }, "Sebagai Syarat"),
-        MugenUI.el("option", { value: "POTONGAN" }, "Sebagai Potongan"),
+      // ---------- 3. Uang Harian Dinamis Berdasarkan Absensi ----------
+      const skDin = saklar(cfg.aktif);
+      const pilDin = MugenUI.el("span", { class: "tp-pil" }, "Aktif");
+      const segarkanPilDin = () => {
+        pilDin.textContent = skDin.input.checked ? "Aktif" : "Nonaktif";
+        pilDin.classList.toggle("tp-pil--mati", !skDin.input.checked);
+      };
+      const nilaiTerbaca = (v, satuan) => MugenUI.el("div", { class: "ud-baca" }, `${v ?? 0} ${satuan}`);
+      const persen = (nilai) => {
+        const input = MugenUI.el("input", { type: "number", min: "0", max: "100", placeholder: "—", value: MugenUI.nilaiTampilAngka(nilai) });
+        return { input, kotak: MugenUI.el("div", { class: "kp-input ud-persen" }, [input, MugenUI.el("span", { class: "kp-satuan" }, "%")]) };
+      };
+      const baris = (ikon, nama, prefix, toleransi, limit, potongan) => {
+        const skT = saklar(cfg[`${prefix}_gunakan_toleransi`]);
+        const skL = saklar(cfg[`${prefix}_gunakan_limit`]);
+        const pot = persen(potongan);
+        const el = MugenUI.el("div", { class: "ud-jenis" }, [
+          MugenUI.el("div", { class: "ud-jenis-nama" }, [MugenUI.el("span", { class: "ud-jenis-ikon", html: ikon }), nama]),
+          MugenUI.el("div", { class: "ud-jenis-kol" }, [
+            lbl("Toleransi Harian"), nilaiTerbaca(toleransi, "menit"),
+            MugenUI.el("label", { class: "ud-pakai" }, [skT.label, "Gunakan"]),
+          ]),
+          MugenUI.el("div", { class: "ud-jenis-kol" }, [
+            lbl("Limit Bulanan"), nilaiTerbaca(limit, "menit/bulan"),
+            MugenUI.el("label", { class: "ud-pakai" }, [skL.label, "Gunakan"]),
+          ]),
+          MugenUI.el("div", { class: "ud-jenis-kol" }, [lbl("Potongan"), pot.kotak]),
+        ]);
+        return { el, skT, skL, pot };
+      };
+      const jenisTerlambat = baris(MugenIcons.clock, "Keterlambatan", "keterlambatan",
+        attSettings.toleransi_menit, attSettings.batas_menit_terlambat, cfg.keterlambatan_potongan_persen);
+      const jenisPulang = baris(MugenIcons.logout, "Pulang Lebih Awal", "pulang_awal",
+        attSettings.toleransi_pulang_awal_menit ?? 0, attSettings.batas_menit_pulang_awal, cfg.pulang_awal_potongan_persen);
+      const isiDinamis = MugenUI.el("div", {}, [
+        jenisTerlambat.el, jenisPulang.el,
+        MugenUI.el("div", { class: "ud-sub-ket", style: "margin-top:10px;" },
+          "Nilai Toleransi dan Limit diatur di menu Absensi > Pengaturan Absensi (satu sumber) dan hanya ditampilkan di sini. Di sini Anda memilih apakah dipakai (Gunakan) dan besar potongannya."),
       ]);
-      selServiceMode.value = cfg.service_rule_mode || "TIDAK_DIGUNAKAN";
-      baris("Mode", MugenUI.selectIcon(MugenIcons.filter, selServiceMode));
-      const inServiceMinimal = MugenUI.el("input", { type: "number", min: "0", placeholder: "—",
-        value: MugenUI.nilaiTampilAngka(cfg.service_rule_minimal) });
-      baris("Minimal Service/Hari", inServiceMinimal);
-      const inServicePotongan = MugenUI.el("input", { type: "number", min: "0", max: "100", placeholder: "—",
-        value: MugenUI.nilaiTampilAngka(cfg.service_rule_potongan_persen) });
-      baris("Potongan kalau Service Rule Mode = Sebagai Potongan (%)", inServicePotongan);
+      const kartuDinamis = MugenUI.el("div", { class: "card ud-kartu" }, [
+        MugenUI.el("div", { class: "ud-baris-atas" }, [
+          MugenUI.el("div", { class: "ud-judul" }, [
+            MugenUI.el("span", { class: "ud-judul-ikon", html: MugenIcons.calendar }),
+            MugenUI.el("div", {}, [
+              MugenUI.el("h3", {}, "Uang Harian Dinamis Berdasarkan Absensi"),
+              MugenUI.el("div", { class: "subtitle" }, "Hitung uang harian berdasarkan data absensi (keterlambatan & pulang lebih awal)."),
+            ]),
+          ]),
+          MugenUI.el("div", { class: "ud-saklar-ringkas" }, [skDin.label, pilDin]),
+        ]),
+        isiDinamis,
+      ]);
 
+      // ---------- 4. Aturan Tambahan ----------
+      let kombinasi = cfg.kombinasi_metode || "OR";
+      let modeService = cfg.service_rule_mode || "TIDAK_DIGUNAKAN";
+      const kartuRadio = (nama, nilaiTerpilih, pilihan, onUbah) => {
+        const wrap = MugenUI.el("div", { class: "ud-radio-grup" });
+        const refresh = () => wrap.querySelectorAll(".ud-radio").forEach((r) => r.classList.toggle("ud-radio--aktif", r.dataset.nilai === nilaiTerpilih()));
+        for (const [nilai, judul, ket] of pilihan) {
+          const r = MugenUI.el("label", { class: "ud-radio", "data-nilai": nilai }, [
+            MugenUI.el("input", { type: "radio", name: nama, value: nilai }),
+            MugenUI.el("span", { class: "ud-radio-titik" }),
+            MugenUI.el("span", { class: "ud-radio-teks" }, [MugenUI.el("b", {}, judul), ` — ${ket}`]),
+          ]);
+          r.querySelector("input").checked = nilai === nilaiTerpilih();
+          r.querySelector("input").addEventListener("change", () => { onUbah(nilai); refresh(); });
+          wrap.appendChild(r);
+        }
+        refresh();
+        return wrap;
+      };
+      const inServiceMinimal = MugenUI.el("input", { type: "number", min: "0", placeholder: "—", value: MugenUI.nilaiTampilAngka(cfg.service_rule_minimal) });
+      const potService = persen(cfg.service_rule_potongan_persen);
+      const kartuAturan = MugenUI.el("div", { class: "card ud-kartu" }, [
+        MugenUI.el("div", { class: "ud-judul" }, [nomor(4), MugenUI.el("div", {}, [
+          MugenUI.el("h3", {}, "Aturan Tambahan"),
+          MugenUI.el("div", { class: "subtitle" }, "Atur kombinasi toleransi & limit, serta aturan service pada sistem dinamis."),
+        ])]),
+        MugenUI.el("div", { class: "ud-aturan-grid" }, [
+          MugenUI.el("div", {}, [
+            MugenUI.el("h4", { class: "ud-sub" }, "Kombinasi Toleransi & Limit"),
+            MugenUI.el("div", { class: "ud-sub-ket" }, "Menentukan bagaimana toleransi harian dan limit bulanan digunakan dalam pemotongan uang harian."),
+            kartuRadio("ud-kombinasi", () => kombinasi, [
+              ["OR", "OR", "Salah satu dilanggar sudah memicu potongan"],
+              ["AND", "AND", "Keduanya harus dilanggar bersamaan"],
+            ], (v) => { kombinasi = v; }),
+          ]),
+          MugenUI.el("div", {}, [
+            MugenUI.el("h4", { class: "ud-sub" }, "Service Rule (pada sistem dinamis)"),
+            MugenUI.el("div", { class: "ud-sub-ket" }, "Atur peran service dalam perhitungan uang harian (memakai daftar Acuan Service)."),
+            kartuRadio("ud-service", () => modeService, [
+              ["TIDAK_DIGUNAKAN", "Tidak Digunakan", "Service tidak memengaruhi uang harian"],
+              ["SYARAT", "Sebagai Syarat", "Jika minimal service tidak tercapai, uang harian Rp0"],
+              ["POTONGAN", "Sebagai Potongan", "Jika minimal service tidak tercapai, berlaku potongan"],
+            ], (v) => { modeService = v; }),
+          ]),
+          MugenUI.el("div", { class: "ud-service-angka" }, [
+            MugenUI.el("div", { class: "pa-kolom" }, [lbl("Minimal Service / Hari"),
+              MugenUI.el("div", { class: "kp-input" }, [inServiceMinimal, MugenUI.el("span", { class: "kp-satuan ud-satuan" }, "service")])]),
+            MugenUI.el("div", { class: "pa-kolom" }, [lbl("Persentase Potongan"), potService.kotak]),
+          ]),
+        ]),
+      ]);
+
+      // Redupkan bagian dinamis/aturan saat saklar Dinamis mati (tetap bisa diedit).
+      const redupkan = () => {
+        isiDinamis.classList.toggle("ud-redup", !skDin.input.checked);
+        kartuAturan.classList.toggle("ud-redup", !skDin.input.checked);
+        segarkanPilDin();
+      };
+      skDin.input.addEventListener("change", redupkan);
+      redupkan();
+
+      const baris12 = MugenUI.el("div", { class: "ud-baris-2" }, [kartuService, kartuDinamis]);
+      wadah.appendChild(baris12);
+      wadah.appendChild(kartuAturan);
+
+      // ---------- Catatan Penting + Simpan ----------
       const errorBox = MugenUI.el("div", { class: "login-error" });
-      const btnSimpan = MugenUI.el("button", { class: "btn-primary" }, "Simpan Uang Harian Dinamis");
-      card.appendChild(errorBox);
-      card.appendChild(MugenUI.el("div", { style: "margin-top:16px;" }, btnSimpan));
+      const btnSimpan = MugenUI.el("button", { type: "button", class: "btn-primary pr-btn-simpan ud-btn-simpan" }, [
+        MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.simpan }), "Simpan Pengaturan"]);
+      wadah.appendChild(MugenUI.el("div", { class: "ud-bawah" }, [
+        MugenUI.el("div", { class: "bs-info pa-info ud-catatan" }, [
+          MugenUI.el("span", { class: "bs-info-ikon", html: MugenIcons.infoCircle }),
+          MugenUI.el("div", {}, [
+            MugenUI.el("b", {}, "Catatan Penting"),
+            MugenUI.el("ul", {}, [
+              MugenUI.el("li", {}, "Potongan keterlambatan dan pulang lebih awal tidak dijumlahkan; sistem mengambil potongan terbesar."),
+              MugenUI.el("li", {}, "Potongan Service Rule dan potongan absensi juga menggunakan persentase terbesar."),
+              MugenUI.el("li", {}, "Jika memakai mode \"Sebagai Syarat\" dan target tidak tercapai, uang harian menjadi Rp0."),
+              MugenUI.el("li", {}, "Jika dinamis aktif, absensi harus lengkap (check in & check out). Jika tidak lengkap, uang harian Rp0 (kecuali ada koreksi yang disetujui)."),
+            ]),
+          ]),
+        ]),
+        MugenUI.el("div", { class: "ud-simpan-kol" }, [errorBox, btnSimpan]),
+      ]));
 
       btnSimpan.addEventListener("click", async () => {
         errorBox.textContent = "";
+        const target = MugenUI.bacaAngkaWajib(inTarget);
+        if (target === null || target <= 0) { errorBox.textContent = "Target harus lebih dari 0."; return; }
         // PERMINTAAN Owner ("nilai kosong tidak otomatis dianggap 0"):
         // tolak submit kalau salah satu field persen/minimal dikosongkan,
         // bukan diam-diam terkirim sebagai 0.
-        const ketPotongan = MugenUI.bacaAngkaWajib(inKetPotongan);
-        const paPotongan = MugenUI.bacaAngkaWajib(inPaPotongan);
+        const ketPotongan = MugenUI.bacaAngkaWajib(jenisTerlambat.pot.input);
+        const paPotongan = MugenUI.bacaAngkaWajib(jenisPulang.pot.input);
         const serviceMinimal = MugenUI.bacaAngkaWajib(inServiceMinimal);
-        const servicePotongan = MugenUI.bacaAngkaWajib(inServicePotongan);
+        const servicePotongan = MugenUI.bacaAngkaWajib(potService.input);
         if (ketPotongan === null || paPotongan === null || serviceMinimal === null || servicePotongan === null) {
           errorBox.textContent = "Semua field persen/minimal wajib diisi.";
           return;
         }
-        const payload = {
-          aktif: inAktif.checked,
-          keterlambatan_gunakan_toleransi: inKetGunakanToleransi.checked,
-          keterlambatan_gunakan_limit: inKetGunakanLimit.checked,
+        const service_ids = Object.entries(checkboxes).filter(([, cb]) => cb.checked).map(([id]) => Number(id));
+        const payloadDinamis = {
+          aktif: skDin.input.checked,
+          keterlambatan_gunakan_toleransi: jenisTerlambat.skT.input.checked,
+          keterlambatan_gunakan_limit: jenisTerlambat.skL.input.checked,
           keterlambatan_potongan_persen: ketPotongan,
-          pulang_awal_gunakan_toleransi: inPaGunakanToleransi.checked,
-          pulang_awal_gunakan_limit: inPaGunakanLimit.checked,
+          pulang_awal_gunakan_toleransi: jenisPulang.skT.input.checked,
+          pulang_awal_gunakan_limit: jenisPulang.skL.input.checked,
           pulang_awal_potongan_persen: paPotongan,
-          kombinasi_metode: selKombinasi.value,
-          service_rule_mode: selServiceMode.value,
+          kombinasi_metode: kombinasi,
+          service_rule_mode: modeService,
           service_rule_minimal: serviceMinimal,
           service_rule_potongan_persen: servicePotongan,
         };
+        let bagian = "";
         try {
-          await MugenUI.withButtonLoading(btnSimpan, () => MugenApi.put("/api/uang-harian-dinamis/config", payload));
-          MugenUI.toast("Uang Harian Dinamis disimpan.", "success", { force: true });
+          await MugenUI.withButtonLoading(btnSimpan, async () => {
+            bagian = "Acuan Service";
+            await MugenApi.put("/api/pengaturan/uang-harian-acuan", { service_ids });
+            bagian = "Target Jumlah Service Harian";
+            await MugenApi.put("/api/pengaturan/uang-harian-target", { target });
+            bagian = "Uang Harian Dinamis";
+            await MugenApi.put("/api/uang-harian-dinamis/config", payloadDinamis);
+          });
+          MugenUI.toast("Pengaturan Uang Harian disimpan.", "success", { force: true });
         } catch (e) {
-          errorBox.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message;
+          errorBox.textContent = `Gagal menyimpan ${bagian}: ${e.detail && e.detail.detail ? e.detail.detail : e.message}`;
         }
       });
     }

@@ -7166,3 +7166,58 @@ button.bs3-btn-tier:hover { background: #E2D4FF; }
 .bs3-kartu .pa-dua { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .bs3-kartu .pa-kolom input { min-height: 44px; font-weight: 700; }
 .bs3-kartu .pa-garis { margin: 4px 0; }
+
+/* ===== Setting: tab Uang Harian (restyle empat bagian) ===== */
+.ud-wadah { display: flex; flex-direction: column; gap: 14px; }
+.ud-kartu { margin: 0; padding: 16px 20px; }
+.ud-baris-atas { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.ud-judul { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 4px; min-width: 0; }
+.ud-judul h3 { margin: 0 0 2px; font-size: 20px; font-weight: 800; }
+.ud-judul .subtitle { font-size: 14px; }
+.ud-nomor { flex: none; width: 34px; height: 34px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--pos-ungu); color: #fff; font-weight: 800; }
+.ud-judul-ikon { flex: none; width: 38px; height: 38px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; background: var(--pos-ungu-muda); color: var(--pos-ungu); }
+.ud-judul-ikon svg { width: 22px; height: 22px; }
+.ud-saklar-kotak { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-radius: 12px; background: var(--pos-ungu-muda); flex: 1 1 320px; max-width: 640px; }
+.ud-saklar-judul { font-weight: 800; }
+.ud-saklar-sub { font-size: 13px; color: var(--text-dim); line-height: 1.4; }
+.ud-saklar-ringkas { display: flex; align-items: center; gap: 12px; }
+.ud-baris-2 { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
+@media (min-width: 1100px) { .ud-baris-2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); } }
+.ud-dua-kolom { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 16px; margin-top: 10px; }
+.ud-sub { margin: 0; font-size: 16px; font-weight: 800; }
+.ud-sub-ket { font-size: 13.5px; color: var(--text-dim); margin: 2px 0 8px; line-height: 1.4; }
+.ud-kartu .bs3-daftar { max-height: 230px; }
+.ud-satuan { width: auto; padding: 0 14px; font-size: 14px; white-space: nowrap; }
+.ud-kartu .kp-input input { min-height: 46px; font-size: 20px; }
+.ud-jenis { display: grid; grid-template-columns: 1.1fr 1fr 1fr 0.9fr; gap: 12px; align-items: start; padding: 12px; margin-top: 10px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg-card, #fff); }
+.ud-jenis-nama { display: flex; align-items: center; gap: 10px; font-weight: 800; align-self: center; }
+.ud-jenis-ikon { width: 40px; height: 40px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; background: var(--pos-ungu-muda); color: var(--pos-ungu); }
+.ud-jenis-ikon svg { width: 22px; height: 22px; }
+.ud-jenis-kol .bm-label { display: block; font-size: 13px; font-weight: 700; margin: 0 0 4px; }
+.ud-baca { padding: 9px 12px; border-radius: 10px; background: var(--pos-ungu-muda); font-weight: 800; }
+.ud-pakai { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; font-size: 13px; font-weight: 700; cursor: pointer; }
+.ud-persen { max-width: 160px; }
+.ud-persen input { font-size: 18px; min-height: 42px; }
+.ud-persen .kp-satuan { width: 44px; font-size: 18px; }
+.ud-redup { opacity: 0.5; }
+.ud-aturan-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 10px; }
+@media (min-width: 1100px) { .ud-aturan-grid { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.5fr) minmax(0, 0.6fr); } }
+.ud-radio-grup { display: flex; flex-direction: column; gap: 8px; }
+.ud-radio { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; font-size: 13.5px; margin: 0; }
+.ud-radio input { position: absolute; opacity: 0; pointer-events: none; }
+.ud-radio-titik { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--border); }
+.ud-radio--aktif { background: var(--pos-ungu-muda); border-color: var(--pos-ungu); }
+.ud-radio--aktif .ud-radio-titik { border-color: var(--pos-ungu); background: radial-gradient(circle, var(--pos-ungu) 0 45%, transparent 50%); }
+.ud-service-angka { display: flex; flex-direction: column; gap: 12px; }
+.ud-bawah { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: end; }
+@media (min-width: 1000px) { .ud-bawah { grid-template-columns: minmax(0, 1.8fr) minmax(220px, 0.7fr); } }
+.ud-catatan { margin: 0; font-size: 13.5px; }
+.ud-catatan ul { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 2px; }
+.ud-simpan-kol { display: flex; flex-direction: column; gap: 8px; }
+button.ud-btn-simpan { width: 100%; justify-content: center; }
+@media (max-width: 900px) {
+  .ud-dua-kolom { grid-template-columns: 1fr; }
+  .ud-dua-kolom .tp-sekat { display: none; }
+  .ud-jenis { grid-template-columns: 1fr 1fr; }
+  .ud-jenis-nama { grid-column: 1 / -1; }
+}
