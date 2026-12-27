@@ -931,6 +931,59 @@ def ada_transaksi_belum_diupload(tenant_id: int, tanggal: str) -> bool:
         return ada_booking is not None
 
 
+def ringkasan_belum_diupload(tenant_id: int, tanggal: str) -> dict:
+    """Ringkasan APA YANG AKAN diupload begitu Kasir menekan "Upload ke Rekap"
+    (PERMINTAAN Owner: dialog konfirmasi Upload Rekap menampilkan jumlah
+    Transaksi POS, Booking Terverifikasi, Barber Terkait, dan Total
+    Transaksi) -- scope SAMA PERSIS dengan rekap_gabungan_db.
+    upload_transaksi_hari_ini(): hanya pos_transaksi 'lunas' dan bookings
+    'terverifikasi'+'aktif' tanggal ini yang `diupload_ke_rekap = 0`.
+    `barber_terkait` = barber yang punya kontribusi di baris-baris itu
+    (service, tips, atau booking); `total_nominal` = jumlah total_harga POS +
+    total_harga booking pada baris-baris itu. Murni baca, tidak mengubah apa pun."""
+    with get_conn() as conn:
+        pos = conn.execute(
+            "SELECT COUNT(*) AS n, COALESCE(SUM(total_harga), 0) AS total FROM pos_transaksi "
+            "WHERE tenant_id = ? AND tanggal = ? AND status = 'lunas' AND diupload_ke_rekap = 0",
+            (tenant_id, tanggal),
+        ).fetchone()
+        booking = conn.execute(
+            "SELECT COUNT(*) AS n, COALESCE(SUM(total_harga), 0) AS total FROM bookings "
+            "WHERE tenant_id = ? AND tanggal = ? AND status_pembayaran = 'terverifikasi' "
+            "AND status_booking = 'aktif' AND diupload_ke_rekap = 0",
+            (tenant_id, tanggal),
+        ).fetchone()
+        barber_ids = set()
+        for r in conn.execute(
+            "SELECT DISTINCT pts.barber_id FROM pos_transaksi_service pts "
+            "JOIN pos_transaksi pt ON pt.id = pts.pos_transaksi_id "
+            "WHERE pt.tenant_id = ? AND pt.tanggal = ? AND pt.status = 'lunas' "
+            "AND pt.diupload_ke_rekap = 0 AND pts.barber_id IS NOT NULL",
+            (tenant_id, tanggal),
+        ).fetchall():
+            barber_ids.add(r["barber_id"])
+        for r in conn.execute(
+            "SELECT DISTINCT ptbt.barber_id FROM pos_transaksi_barber_tips ptbt "
+            "JOIN pos_transaksi pt ON pt.id = ptbt.pos_transaksi_id "
+            "WHERE pt.tenant_id = ? AND pt.tanggal = ? AND pt.status = 'lunas' AND pt.diupload_ke_rekap = 0",
+            (tenant_id, tanggal),
+        ).fetchall():
+            barber_ids.add(r["barber_id"])
+        for r in conn.execute(
+            "SELECT DISTINCT barber_id FROM bookings WHERE tenant_id = ? AND tanggal = ? "
+            "AND status_pembayaran = 'terverifikasi' AND status_booking = 'aktif' AND diupload_ke_rekap = 0",
+            (tenant_id, tanggal),
+        ).fetchall():
+            if r["barber_id"] is not None:
+                barber_ids.add(r["barber_id"])
+    return {
+        "transaksi_pos": int(pos["n"]),
+        "booking_terverifikasi": int(booking["n"]),
+        "barber_terkait": len(barber_ids),
+        "total_nominal": int(pos["total"]) + int(booking["total"]),
+    }
+
+
 def reset_hari_pos(tenant_id: int, tanggal: str) -> None:
     """Dipanggil manual_customer_db.reset_hari() (tombol "Reset Semua
     Transaksi Hari Ini") kalau mode tanggal ini == "pos" -- hapus SELURUH
@@ -1252,4 +1305,6 @@ def get_transaksi_hari_ini(tenant_id: int, tanggal: str) -> dict:
         # centang) -- True kalau MASIH ADA transaksi lunas/terverifikasi
         # hari ini yang belum pernah ditandai diupload.
         "ada_belum_diupload": ada_transaksi_belum_diupload(tenant_id, tanggal),
+        # Isi dialog konfirmasi "Upload ke Rekap" (jumlah yang AKAN diupload).
+        "belum_diupload": ringkasan_belum_diupload(tenant_id, tanggal),
     }

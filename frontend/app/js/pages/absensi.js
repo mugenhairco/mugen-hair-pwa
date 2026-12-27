@@ -2179,8 +2179,60 @@ const PageAbsensi = (() => {
     let semuaKoreksi = [];
     let statusPilihanKoreksi = "pending"; // "" = Semua Status (valid), jadi tidak boleh dipakai `||`
 
+    const HARI_KOREKSI = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+    const tglKoreksiHari = (iso) => {
+      if (!iso) return "-";
+      const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+      return `${HARI_KOREKSI[new Date(y, m - 1, d).getDay()]}, ${tglKoreksi(iso)}`;
+    };
+
+    // Dialog "Setujui Koreksi Absensi" (PERMINTAAN Owner; menggantikan
+    // prompt() bawaan browser). Promise<string|null>: catatan persetujuan
+    // (boleh kosong) kalau Setujui diklik, null kalau Batal/X/klik di luar.
+    function dialogSetujuiKoreksi(r) {
+      return new Promise((resolve) => {
+        let selesai = false;
+        const akhiri = (nilai) => { if (selesai) return; selesai = true; resolve(nilai); };
+        const catatan = MugenUI.el("textarea", { class: "kd-catatan", rows: "3", placeholder: "Tulis catatan jika diperlukan...", maxlength: "500" });
+        const btnSetujui = MugenUI.el("button", { type: "button", class: "btn-primary pr-btn-simpan kd-btn-setujui" }, [
+          MugenUI.el("span", { class: "kd-btn-ikon", html: MugenIcons.centang }), MugenUI.el("span", {}, "Setujui")]);
+        const btnBatal = MugenUI.el("button", { type: "button", class: "br-btn-garis kd-btn-batal" }, "Batal");
+        const modal = MugenUI.infoModal({
+          body: MugenUI.el("div", { class: "kd-wrap" }, [
+            MugenUI.el("div", { class: "kd-kepala" }, [
+              MugenUI.el("span", { class: "kd-ikon", html: MugenIcons.centang }),
+              MugenUI.el("h3", { class: "kd-judul" }, "Setujui Koreksi Absensi"),
+            ]),
+            MugenUI.el("div", { class: "kd-info" }, [
+              MugenUI.el("span", { class: "kd-avatar", html: MugenIcons.user }),
+              MugenUI.el("div", {}, [
+                MugenUI.el("div", { class: "kd-nama" }, r.nama_barber || "-"),
+                MugenUI.el("div", { class: "kd-tgl" }, `Koreksi: ${tglKoreksiHari(r.tanggal)}`),
+              ]),
+            ]),
+            MugenUI.el("div", { class: "kd-garis" }),
+            MugenUI.el("div", { class: "kd-label" }, ["Catatan Persetujuan ", MugenUI.el("span", {}, "(Opsional)")]),
+            catatan,
+            MugenUI.el("div", { class: "kd-hint" }, [MugenUI.el("span", { html: MugenIcons.infoCircle }), "Catatan boleh dikosongkan."]),
+            MugenUI.el("div", { class: "kd-aksi" }, [btnBatal, btnSetujui]),
+          ]),
+          onClose: () => akhiri(null),
+        });
+        btnSetujui.addEventListener("click", () => { akhiri(catatan.value.trim()); modal.close(); });
+        btnBatal.addEventListener("click", () => modal.close());
+        setTimeout(() => catatan.focus(), 50);
+      });
+    }
+
     async function ubahStatusKoreksi(btn, id, status) {
-      const catatan = prompt(status === "ditolak" ? "Alasan penolakan (opsional):" : "Catatan approval (opsional):") || "";
+      let catatan;
+      if (status === "disetujui") {
+        const barisKoreksi = semuaKoreksi.find((x) => x.id === id) || {};
+        catatan = await dialogSetujuiKoreksi(barisKoreksi);
+        if (catatan === null) return;
+      } else {
+        catatan = prompt("Alasan penolakan (opsional):") || "";
+      }
       // REVISI (permintaan Owner): tombol Setujui/Tolak menunggu server
       // (spinner di tombol lewat withButtonLoading) -- begitu sukses, kartu
       // INI SAJA yang berubah/hilang. Daftar Absensi & kartu Limit TETAP

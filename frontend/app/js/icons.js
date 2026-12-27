@@ -209,6 +209,10 @@ const MugenIcons = (() => {
     // icon-only di kartu Detail (pages/pos.js).
     upload: `<svg ${S}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>`,
 
+    // PERMINTAAN Owner (dialog "Konfirmasi Upload Rekap"): ikon awan + panah
+    // ke atas (glyph Lucide cloud-upload) -- lambang upload ke cloud/Rekap.
+    cloudUpload: `<svg ${S}><path d="M4 14.9A7 7 0 1 1 15.7 8h1.8a4.5 4.5 0 0 1 2.5 8.2"/><path d="M12 12v9"/><path d="m16 16-4-4-4 4"/></svg>`,
+
     // FITUR BARU Dukungan Gambar Masuk Live Chat (PERMINTAAN Owner): ikon
     // download polos (tray + panah ke BAWAH, kebalikan `upload` di atas)
     // untuk tombol di tengah thumbnail -- gambar resolusi penuh baru

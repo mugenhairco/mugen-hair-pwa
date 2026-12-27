@@ -7589,3 +7589,47 @@ button.wa-btn-kecil:disabled { opacity: 0.45; cursor: not-allowed; }
 
 /* Web booking: latar html juga putih (area overscroll/bounce tidak berwarna lain). */
 html:has(body.book-public-active) { background: #FFFFFF; }
+
+/* Dialog "Konfirmasi Upload Rekap" (Detail Transaksi POS) -- prefix pu-. */
+.modal-box:has(.pu-wrap) { max-width: 440px; width: calc(100% - 32px); padding: 24px 24px 22px; border-radius: 20px; }
+.pu-wrap { display: flex; flex-direction: column; gap: 0; text-align: left; }
+.pu-ikon { width: 52px; height: 52px; border-radius: 14px; background: var(--pos-ungu-muda); color: var(--pos-ungu); display: inline-flex; align-items: center; justify-content: center; margin-bottom: 14px; }
+.pu-ikon svg { width: 26px; height: 26px; }
+.pu-judul { margin: 0 0 6px; font-size: 20px; font-weight: 800; color: var(--text); }
+.pu-deskripsi { margin: 0 0 16px; font-size: 13.5px; line-height: 1.5; color: var(--text-muted, #64748b); }
+.pu-ringkasan { border: 1px solid var(--border); border-radius: 14px; padding: 6px 14px 14px; margin-bottom: 18px; }
+.pu-baris { display: flex; align-items: center; gap: 10px; padding: 10px 0; font-size: 14px; color: var(--text); }
+.pu-baris-ikon { display: inline-flex; color: var(--pos-ungu); }
+.pu-baris-ikon svg { width: 18px; height: 18px; }
+.pu-baris-label { flex: 1; }
+.pu-baris-nilai { font-weight: 800; }
+.pu-garis { height: 1px; background: var(--border); margin: 4px 0 12px; }
+.pu-total { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-radius: 12px; background: var(--pos-ungu-muda); color: var(--pos-ungu-gelap); font-weight: 800; font-size: 14.5px; }
+:root[data-theme="dark"] .pu-total { color: var(--pos-ungu); }
+.pu-aksi { display: flex; flex-direction: column; gap: 10px; }
+.pu-aksi button { width: 100%; justify-content: center; min-height: 46px; border-radius: 12px; font-size: 15px; }
+.pu-btn-ikon { display: inline-flex; }
+.pu-btn-ikon svg { width: 18px; height: 18px; }
+
+/* Dialog "Setujui Koreksi Absensi" (Absensi > Koreksi) -- prefix kd-. */
+.modal-box:has(.kd-wrap) { max-width: 460px; width: calc(100% - 32px); padding: 22px 22px 20px; border-radius: 20px; }
+.kd-kepala { display: flex; align-items: center; gap: 12px; padding-right: 36px; margin-bottom: 16px; }
+.kd-ikon { flex: none; width: 46px; height: 46px; border-radius: 13px; background: var(--pos-ungu-muda); color: var(--pos-ungu); display: inline-flex; align-items: center; justify-content: center; }
+.kd-ikon svg { width: 24px; height: 24px; stroke-width: 2.6; }
+.kd-judul { margin: 0; font-size: 19px; font-weight: 800; color: var(--text); }
+.kd-info { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; background: var(--pos-ungu-muda); }
+.kd-avatar { flex: none; width: 42px; height: 42px; border-radius: 12px; background: rgba(255,255,255,.6); color: var(--text); display: inline-flex; align-items: center; justify-content: center; }
+.kd-avatar svg { width: 22px; height: 22px; }
+.kd-nama { font-weight: 800; font-size: 15.5px; color: var(--text); }
+.kd-tgl { font-size: 13.5px; color: var(--text-muted, #64748b); margin-top: 2px; }
+.kd-garis { height: 1px; background: var(--border); margin: 16px 0; }
+.kd-label { font-weight: 800; font-size: 14.5px; margin-bottom: 8px; color: var(--text); }
+.kd-label span { font-weight: 400; color: var(--text-muted, #64748b); }
+textarea.kd-catatan { width: 100%; min-height: 84px; resize: vertical; border: 1.5px solid var(--pos-ungu-terang); border-radius: 12px; padding: 10px 12px; font: inherit; font-size: 14px; background: var(--bg-card, #fff); color: var(--text); box-sizing: border-box; }
+textarea.kd-catatan:focus { outline: none; box-shadow: 0 0 0 3px var(--pos-ungu-muda); }
+.kd-hint { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 13px; color: var(--text-muted, #64748b); }
+.kd-hint svg { width: 16px; height: 16px; }
+.kd-aksi { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; }
+.kd-aksi button { justify-content: center; min-height: 46px; border-radius: 12px; font-size: 15px; width: 100%; }
+.kd-btn-ikon { display: inline-flex; }
+.kd-btn-ikon svg { width: 18px; height: 18px; stroke-width: 2.6; }
