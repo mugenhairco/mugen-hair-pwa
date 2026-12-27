@@ -2040,16 +2040,10 @@ const PagePengaturan = (() => {
       }
       btnReset.addEventListener("click", resetFormUser);
 
-      const btnBukaForm = MugenUI.el("button", { type: "button", class: "btn-primary pr-btn-simpan uh-btn-tambah" }, [
-        MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.plus }), "Tambah User"]);
-      const panelForm = MugenUI.el("div", { class: "uh-panel", style: "display:none;" });
-      btnBukaForm.addEventListener("click", () => {
-        const buka = panelForm.style.display === "none";
-        panelForm.style.display = buka ? "" : "none";
-        if (buka) inputUsername.focus();
-      });
+      // Form Tambah User SELALU terbuka (tanpa tombol pembuka).
+      const panelForm = MugenUI.el("div", { class: "uh-panel" });
 
-      formCard.appendChild(kepalaU(MugenIcons.penggunaGanda, "User", "Kelola akun login untuk mengakses sistem.", btnBukaForm));
+      formCard.appendChild(kepalaU(MugenIcons.penggunaGanda, "User", "Kelola akun login untuk mengakses sistem."));
       // REVISI Hak Akses (hapus Role "Admin" bawaan): kalau belum ada Role
       // SAMA SEKALI, Owner belum bisa membuat akun Admin baru -- arahkan ke
       // Hak Akses User dulu.
@@ -2089,7 +2083,6 @@ const PagePengaturan = (() => {
           }));
           MugenUI.toast(inputEmail.value.trim() ? "User ditambahkan, email undangan terkirim." : "User ditambahkan.", "success");
           resetFormUser();
-          panelForm.style.display = "none";
           loadList();
         } catch (e) {
           formError.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message;
@@ -2526,15 +2519,12 @@ const PagePengaturan = (() => {
       wadah.appendChild(card);
       wadah.appendChild(izinCard);
 
-      const btnBukaTambah = MugenUI.el("button", { type: "button", class: "btn-primary pr-btn-simpan uh-btn-tambah" }, [
-        MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.plus }), "Tambah Role"]);
       card.appendChild(MugenUI.el("div", { class: "uh-kepala" }, [
         MugenUI.el("span", { class: "lk-ikon", html: MugenIcons.perisai }),
         MugenUI.el("div", { class: "uh-kepala-teks" }, [
           MugenUI.el("h3", {}, "Hak Akses User"),
           MugenUI.el("div", { class: "subtitle" }, "Atur role dan hak akses untuk setiap role."),
         ]),
-        btnBukaTambah,
       ]));
       card.appendChild(MugenUI.el("div", { class: "bs-info pa-info uh-info" }, [
         MugenUI.el("span", { class: "bs-info-ikon", html: MugenIcons.infoCircle }),
@@ -2542,22 +2532,17 @@ const PagePengaturan = (() => {
           "Owner selalu memiliki akses penuh, dan Barber memakai akses self-service sendiri -- keduanya tidak perlu diatur di sini."),
       ]));
 
-      // Panel "Tambah Role" -- muncul di bawah header saat tombol ditekan.
+      // Form "Tambah Role" -- SELALU terbuka (tanpa tombol pembuka).
       const inputNama = MugenUI.el("input", { type: "text", placeholder: "Nama Role (mis. Staff, Kasir)" });
       const btnTambah = MugenUI.el("button", { type: "button", class: "btn-primary pr-btn-simpan kw-btn-simpan" }, [
         MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.simpan }), MugenUI.el("span", {}, "Simpan")]);
       const errTambah = MugenUI.el("div", { class: "login-error" });
-      const panelTambah = MugenUI.el("div", { class: "uh-panel", style: "display:none;" }, [
+      const panelTambah = MugenUI.el("div", { class: "uh-panel" }, [
         MugenUI.el("h4", { class: "uh-panel-judul" }, "Form Tambah Role"),
         MugenUI.el("div", { class: "uh-baris-input" }, [inputNama, btnTambah]),
         errTambah,
       ]);
       card.appendChild(panelTambah);
-      btnBukaTambah.addEventListener("click", () => {
-        const buka = panelTambah.style.display === "none";
-        panelTambah.style.display = buka ? "" : "none";
-        if (buka) inputNama.focus();
-      });
 
       const listBody = MugenUI.el("div");
       card.appendChild(listBody);
@@ -2687,7 +2672,6 @@ const PagePengaturan = (() => {
           await MugenUI.withButtonLoading(btnTambah, () => MugenApi.post("/api/pengaturan/user-roles", { nama: inputNama.value.trim() }));
           MugenUI.toast("Role ditambahkan.", "success");
           inputNama.value = "";
-          panelTambah.style.display = "none";
           segarkanSemua();
         } catch (e) {
           errTambah.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message;
