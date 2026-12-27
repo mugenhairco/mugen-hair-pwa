@@ -4862,24 +4862,6 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
   .jk-card-simple { padding: 12px; }
 }
 
-/* REDESIGN Dashboard Absensi "Modern -- Colorful Professional" (referensi
-   desain dari Owner): kartu ringkasan kehadiran + progress bar di atas
-   grid kartu statistik berwarna (.card--blue/green/orange/purple/red/teal
-   di atas). Data TIDAK berubah (GET /api/attendance/dashboard sama persis
-   seperti sebelumnya) -- murni redesain tampilan. */
-.ab-dash-summary-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.ab-dash-summary-label { font-size: 14px; color: var(--text-dim); font-weight: 600; display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
-.ab-dash-summary-icon { width: 48px; height: 48px; border-radius: 14px; }
-.ab-dash-summary-icon svg { width: 24px; height: 24px; }
-.ab-dash-progress {
-  margin-top: 14px; height: 9px; border-radius: 999px; background: var(--bg-input);
-  overflow: hidden;
-}
-.ab-dash-progress-fill {
-  height: 100%; border-radius: 999px; background: var(--success);
-  transition: width var(--dur-base) var(--ease-standard);
-}
-
 /* FITUR BARU Live Chat (Inbox WhatsApp customer, lihat pages/live_chat.js):
    layout 2 kolom (daftar kontak + thread chat kontak aktif). */
 .live-chat-layout { display: flex; gap: 0; padding: 0; overflow: hidden; height: 560px; }
