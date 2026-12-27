@@ -2,45 +2,14 @@
 <html lang="id">
 <head>
 <meta charset="UTF-8" />
-<!-- Domain lama Render (*.onrender.com) -> domain produksi: Render Static
-     Site TIDAK punya redirect berbasis Host header di level platform (rule
-     redirect/rewrite di render.yaml/dashboard hanya cocok berdasar PATH,
-     SAMA persis untuk domain APA PUN yang mengarah ke situs statis yang
-     sama -- kalau dipaksa redirect semua path ke rivoirsett.com, domain
-     rivoirsett.com sendiri ikut kena redirect ke dirinya sendiri terus-
-     menerus/infinite loop). Situs statis juga tidak bisa menjalankan kode
-     server yang membaca Host header (lihat backend/app/main.py untuk
-     redirect HTTP 308 sungguhan di sisi backend, yang PUNYA kode server).
-     SATU-SATUNYA cara aman untuk domain statis ini: script sedini mungkin
-     di sini, SEBELUM resource lain apa pun dimuat, cek location.hostname
-     lalu location.replace() (bukan location.href, supaya domain lama tidak
-     ikut masuk riwayat back-button) ke path+query+hash yang sama persis di
-     domain produksi. -->
 <script>
   if (location.hostname === "mugenhairco.onrender.com") {
     location.replace("https://rivoirsett.com" + location.pathname + location.search + location.hash);
   }
 </script>
-<!-- FITUR Subdomain Otomatis per Tenant: situs statis ini SATU deployment
-     yang sama untuk root "/" (Landing Page SaaS, halaman ini) MAUPUN "/app/"
-     (Dashboard PWA -- Login/Booking/dst) -- begitu wildcard DNS
-     (*.rivoirsett.com) membawa trafik <slug>.rivoirsett.com KE SINI juga
-     (root, path "/"), pengunjung yang membuka bare subdomain tenant
-     seharusnya langsung melihat Login/Booking toko itu, BUKAN Landing Page
-     marketing platform umum ini -- redirect SEDINI mungkin (pola sama
-     dengan blok onrender.com di atas) ke /app/ (yang PUNYA pengecekan
-     sungguhan lewat backend apakah slug-nya benar valid, lihat
-     app/js/tenant_guard.js -- kalau tidak valid, /app/ sendiri yang
-     menampilkan "Tenant Tidak Ditemukan", BUKAN blok ini). Domain root/www
-     dan label sistem murni (api/app/mail/ftp) TIDAK ikut redirect.
-     HOTFIX Migrasi Subdomain: "admin" SENGAJA ikut redirect ke /app/ juga
-     (beda dari sebelumnya) -- spesifikasi arsitektur eksplisit meminta
-     "admin.{domain} -> Super Admin", jadi bare admin.rivoirsett.com harus
-     langsung ke Login Super Admin, bukan Landing Page marketing. Ini TIDAK
-     mengubah tenant_guard.js/tenant_middleware.py::LABEL_BUKAN_TENANT --
-     "admin" tetap TIDAK PERNAH dianggap slug tenant di situ, murni array
-     RESERVED di sini (kontrol redirect halaman ini saja) yang berubah. -->
 <script>
+  /* Subdomain tenant (<slug>.rivoirsett.com) langsung ke /app/ -- logika sama
+     dengan landing lama; label sistem (www/api/app/mail/ftp) tidak ikut. */
   (function () {
     var BASE_DOMAIN = "rivoirsett.com";
     var RESERVED = ["www", "api", "app", "mail", "ftp"];
@@ -54,911 +23,133 @@
   })();
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Rivoir — Bukan Sekadar POS, Setiap Barber Punya Aplikasi Sendiri</title>
-<meta name="description" content="Rivoir adalah platform manajemen barbershop yang memberi setiap barber aplikasinya sendiri -- booking pelanggan masuk real-time ke jadwal, komisi, dan pendapatan pribadi barber, sementara Owner tetap punya satu dashboard terpusat. Coba gratis 30 hari." />
+<title>Rivoir — Kelola Barbershop Lebih Simpel, Terintegrasi, dan Profesional</title>
+<meta name="description" content="Booking online, POS, manajemen tim, komisi, hingga laporan bisnis — semua dalam satu platform untuk barbershop Anda. Coba gratis 30 hari." />
 <link rel="canonical" href="https://rivoirsett.com/" />
-
-<!-- Open Graph -->
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="Rivoir" />
-<meta property="og:title" content="Rivoir — Bukan Sekadar POS, Setiap Barber Punya Aplikasi Sendiri" />
-<meta property="og:description" content="Booking pelanggan masuk real-time ke aplikasi pribadi tiap barber -- jadwal, komisi, pendapatan. Owner tetap satu dashboard terpusat. Coba gratis 30 hari." />
+<meta property="og:title" content="Rivoir — Kelola Barbershop Lebih Simpel, Terintegrasi, dan Profesional" />
+<meta property="og:description" content="Booking online, POS, manajemen tim, komisi, hingga laporan bisnis — semua dalam satu platform untuk barbershop Anda. Coba gratis 30 hari." />
 <meta property="og:url" content="https://rivoirsett.com/" />
 <meta property="og:image" content="https://rivoirsett.com/icons/icon-512.png" />
 <meta property="og:locale" content="id_ID" />
-
-<!-- Twitter Card -->
 <meta name="twitter:card" content="summary_large_image" />
-<meta name="twitter:title" content="Rivoir — Bukan Sekadar POS, Setiap Barber Punya Aplikasi Sendiri" />
-<meta name="twitter:description" content="Booking pelanggan masuk real-time ke aplikasi pribadi tiap barber -- jadwal, komisi, pendapatan. Owner tetap satu dashboard terpusat. Coba gratis 30 hari." />
+<meta name="twitter:title" content="Rivoir — Kelola Barbershop Lebih Simpel, Terintegrasi, dan Profesional" />
+<meta name="twitter:description" content="Booking online, POS, manajemen tim, komisi, hingga laporan bisnis — semua dalam satu platform untuk barbershop Anda. Coba gratis 30 hari." />
 <meta name="twitter:image" content="https://rivoirsett.com/icons/icon-512.png" />
-
-<meta name="theme-color" content="#F5F7FA" />
-<link rel="manifest" href="manifest.json" />
-<link rel="icon" type="image/x-icon" href="icons/favicon.ico" />
-<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
-
-<!-- Structured Data (JSON-LD): Organization + SoftwareApplication, dipakai
-     mesin pencari untuk rich snippet (bukan visual apa pun di halaman). -->
+<meta name="theme-color" content="#0C0820" />
+<link rel="manifest" href="/manifest.json" />
+<link rel="icon" type="image/x-icon" href="/icons/favicon.ico" />
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
 <script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "Organization",
-  "name": "Rivoir",
-  "url": "https://rivoirsett.com/",
-  "logo": "https://rivoirsett.com/icons/icon-512.png"
-}
+{ "@context": "https://schema.org", "@type": "Organization", "name": "Rivoir", "url": "https://rivoirsett.com/", "logo": "https://rivoirsett.com/icons/icon-512.png" }
 </script>
 <script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "SoftwareApplication",
-  "name": "Rivoir",
-  "applicationCategory": "BusinessApplication",
-  "operatingSystem": "Web",
-  "description": "Platform manajemen barbershop yang memberi setiap barber aplikasinya sendiri, tersinkron real-time dengan dashboard Owner -- booking online, jadwal, komisi, pendapatan, dan laporan."
-}
+{ "@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Rivoir", "applicationCategory": "BusinessApplication", "operatingSystem": "Web", "description": "Platform manajemen barbershop: booking online, POS, manajemen tim, komisi, dan laporan bisnis dalam satu platform." }
 </script>
-
-<link rel="stylesheet" href="css/landing.css?v=30" />
+<link rel="stylesheet" href="/css/site.css?v=31" />
 </head>
-<body>
-
-<header class="lp-navbar" id="lp-navbar">
-  <div class="lp-container lp-navbar-inner">
-    <a class="lp-brand" href="#hero">
-      <span class="lp-brand-logo-shine">
-        <img src="icons/logo-rivoir.png" alt="Rivoir" class="lp-brand-logo-full" />
-      </span>
-    </a>
-    <nav class="lp-nav-links" id="lp-nav-links">
-      <a href="#differentiator">Kenapa Rivoir</a>
-      <a href="#features">Features</a>
-      <a href="#pricing">Pricing</a>
-      <a href="#faq">FAQ</a>
-      <a href="#contact">Contact</a>
-      <a href="/app/#/login" class="lp-nav-login">Login</a>
-      <a href="/app/#/register" class="lp-btn lp-btn-primary lp-nav-cta lp-pulse">Mulai Free Trial</a>
-    </nav>
-    <button class="lp-hamburger" id="lp-hamburger" type="button" aria-label="Buka menu">
-      <span></span><span></span><span></span>
-    </button>
+<body class="rv-dark">
+<header class="rv-nav">
+  <div class="rv-wrap rv-nav-in">
+    <a class="rv-brand" href="/" aria-label="Rivoir"><img src="/icons/rivoir-mark.svg" alt="" width="36" height="36" /><span>Rivoir</span></a>
+    <nav class="rv-links" aria-label="Menu utama"><a href="/" class=on aria-current=page>Beranda</a><a href="/fitur/">Fitur</a><a href="/solusi/">Solusi</a><a href="/harga/">Harga</a><a href="/bantuan/">Bantuan</a></nav>
+    <div class="rv-nav-act">
+      <a class="rv-btn rv-btn-outline rv-btn-sm" href="/app/#/login">Masuk</a>
+      <a class="rv-btn rv-btn-primary rv-btn-sm" href="/app/#/register">Mulai Gratis</a>
+    </div>
+    <button class="rv-burger" type="button" aria-label="Buka menu" aria-expanded="false"><svg class="rv-i " aria-hidden="true"><use href="/icons/sprite.svg#i-menu"/></svg></button>
   </div>
 </header>
+<main>
 
-<main id="hero">
-
-  <!-- 2. Hero -->
-  <section class="lp-hero">
-    <div class="lp-container lp-hero-inner">
-      <div class="lp-hero-copy lp-fade-in">
-        <span class="lp-hero-badge"><span class="lp-dot"></span> Bukan Sekadar Aplikasi Kasir Biasa</span>
-        <h1>Bukan Sekadar POS. <span class="lp-accent">Setiap Barber Punya Aplikasi Sendiri.</span></h1>
-        <p class="lp-hero-desc">Booking pelanggan langsung masuk real-time ke aplikasi pribadi barber yang bersangkutan — jadwal, komisi, pendapatan, dan riwayat layanan mereka sendiri. Owner tetap memegang kendali penuh lewat satu dashboard terpusat. Inilah yang membedakan Rivoir dari sekadar aplikasi kasir atau booking biasa.</p>
-        <div class="lp-hero-actions">
-          <a href="/app/#/register" class="lp-btn lp-btn-primary lp-btn-lg lp-pulse">Mulai Free Trial 30 Hari</a>
-          <a href="#pricing" class="lp-btn lp-btn-outline lp-btn-lg">Lihat Paket</a>
-        </div>
-        <div class="lp-hero-note">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
-          Coba semua fitur gratis 30 hari, tanpa kartu kredit
-        </div>
+<section class="rv-dhero">
+  <div class="rv-wrap rv-dhero-in">
+    <div class="rv-dhero-copy">
+      <span class="rv-dpill">Satu Platform untuk Operasional Barbershop</span>
+      <h1>Kelola <em>Barbershop Lebih Simpel, Terintegrasi,</em> dan Profesional</h1>
+      <p class="rv-lead">Booking online, POS, manajemen tim, komisi, hingga laporan bisnis — semua dalam satu platform.</p>
+      <div class="rv-dcta">
+        <a class="rv-btn rv-btn-primary" href="/app/#/register">Coba Gratis 30 Hari <svg class="rv-i " aria-hidden="true"><use href="/icons/sprite.svg#i-arrow-right"/></svg></a>
+        <a class="rv-btn rv-btn-outline" href="/fitur/">Lihat Fitur</a>
       </div>
-      <div class="lp-hero-mockup lp-fade-in-delay" aria-hidden="true">
-        <div class="lp-mockup-frame">
-          <div class="lp-mockup-topbar"><span></span><span></span><span></span><span class="lp-mockup-topbar-title">Dashboard — Rivoir</span></div>
-          <div class="lp-mockup-body">
-            <div class="lp-mockup-kpis">
-              <div class="lp-mockup-kpi"><div class="lp-mockup-kpi-label">Booking Hari Ini</div><div class="lp-mockup-kpi-value" id="lp-hero-booking-count">18</div></div>
-              <div class="lp-mockup-kpi"><div class="lp-mockup-kpi-label">Pendapatan</div><div class="lp-mockup-kpi-value lp-up" id="lp-hero-pendapatan">Rp 4,85jt</div></div>
-              <div class="lp-mockup-kpi"><div class="lp-mockup-kpi-label">Pelanggan Baru</div><div class="lp-mockup-kpi-value" id="lp-hero-pelanggan-baru">11</div></div>
-            </div>
-            <div class="lp-mockup-chart" id="lp-hero-chart" role="img" aria-label="Grafik pendapatan mingguan">
-              <span data-target="38" style="height:38%"></span><span data-target="62" style="height:62%"></span><span data-target="48" style="height:48%"></span>
-              <span data-target="80" style="height:80%"></span><span data-target="56" style="height:56%"></span><span data-target="94" style="height:94%"></span><span data-target="70" style="height:70%"></span>
-            </div>
-            <div class="lp-mockup-list">
-              <div class="lp-mockup-list-row">
-                <div class="lp-mockup-avatar">AL</div>
-                <div class="lp-mockup-list-text"><div class="lp-mockup-list-title">Ali — Haircut + Beard</div><div class="lp-mockup-list-sub">14:00 · Dimas</div></div>
-                <span class="lp-mockup-badge lp-mockup-badge-success">Selesai</span>
-              </div>
-              <div class="lp-mockup-list-row">
-                <div class="lp-mockup-avatar">BU</div>
-                <div class="lp-mockup-list-text"><div class="lp-mockup-list-title">Budi — Fade</div><div class="lp-mockup-list-sub">15:30 · Yoga</div></div>
-                <span class="lp-mockup-badge lp-mockup-badge-warning">Menunggu</span>
-              </div>
-            </div>
-          </div>
-        </div>
-        <!-- REVISI Hero: mockup Aplikasi Barber kecil menimpa sudut kiri-bawah
-             mockup Dashboard (menggantikan badge pendapatan polos) --
-             langsung memvisualkan pembeda utama Rivoir ("Owner Dashboard +
-             Aplikasi Barber") sejak Hero, meniru komposisi "mockup besar +
-             mockup kecil menimpa" pada referensi. Konten sengaja dipadatkan
-             (satu KPI saja) supaya tetap ringkas di ruang sekecil ini. -->
-        <div class="lp-hero-float-phone lp-fade-in-delay-2" aria-hidden="true">
-          <div class="lp-phone-frame">
-            <div class="lp-phone-notch"></div>
-            <div class="lp-phone-screen">
-              <div class="lp-phone-header">Halo, Dimas 👋</div>
-              <div class="lp-mockup-kpi lp-phone-kpi"><div class="lp-mockup-kpi-label">Komisi Saya</div><div class="lp-mockup-kpi-value lp-up">Rp 4,9jt</div></div>
-            </div>
-          </div>
-        </div>
+      <div class="rv-dmini">
+        <div class="rv-dmini-item"><span class="rv-ico-tile"><svg class="rv-i " aria-hidden="true"><use href="/icons/sprite.svg#i-calendar"/></svg></span>Booking<br />Online</div>
+        <div class="rv-dmini-item"><span class="rv-ico-tile"><svg class="rv-i " aria-hidden="true"><use href="/icons/sprite.svg#i-pos"/></svg></span>POS &amp;<br />Penjualan</div>
+        <div class="rv-dmini-item"><span class="rv-ico-tile"><svg class="rv-i " aria-hidden="true"><use href="/icons/sprite.svg#i-users"/></svg></span>Manajemen<br />Tim</div>
+        <div class="rv-dmini-item"><span class="rv-ico-tile"><svg class="rv-i " aria-hidden="true"><use href="/icons/sprite.svg#i-chart"/></svg></span>Laporan<br />Bisnis</div>
       </div>
     </div>
-  </section>
-
-  <!-- 3. Differentiator: Owner Dashboard + Barber App (pembeda utama Rivoir,
-       lihat spesifikasi item 1 -- menggantikan section Statistik lama). -->
-  <section class="lp-section lp-differentiator" id="differentiator">
-    <div class="lp-container">
-      <span class="lp-section-eyebrow lp-reveal">Yang Membedakan Kami</span>
-      <h2 class="lp-section-title lp-reveal">Satu Sistem untuk Owner. <span class="lp-accent">Satu Aplikasi untuk Setiap Barber.</span></h2>
-      <p class="lp-section-sub lp-reveal">Saat pelanggan booking, jadwalnya langsung masuk real-time ke aplikasi pribadi barber yang bersangkutan — bukan sekadar catatan di dashboard Owner. Setiap barber punya akses sendiri ke jadwal, komisi, dan pendapatannya.</p>
-
-      <div class="lp-diff-showcase">
-        <div class="lp-diff-card lp-reveal lp-reveal-1">
-          <div class="lp-diff-card-head">
-            <span class="lp-diff-icon">🖥️</span>
-            <div>
-              <h3>Dashboard Owner</h3>
-              <p>Kendali penuh atas seluruh operasional toko</p>
-            </div>
-          </div>
-          <div class="lp-mockup-frame lp-diff-mockup lp-pulse">
-            <div class="lp-mockup-topbar"><span></span><span></span><span></span><span class="lp-mockup-topbar-title">Dashboard Owner</span></div>
-            <div class="lp-mockup-body">
-              <div class="lp-mockup-kpis">
-                <div class="lp-mockup-kpi"><div class="lp-mockup-kpi-label">Booking Hari Ini</div><div class="lp-mockup-kpi-value" id="lp-diff-booking-count">18</div></div>
-                <div class="lp-mockup-kpi"><div class="lp-mockup-kpi-label">Pendapatan</div><div class="lp-mockup-kpi-value lp-up" id="lp-diff-pendapatan-owner">Rp 20,5jt</div></div>
-                <div class="lp-mockup-kpi"><div class="lp-mockup-kpi-label">Barber Aktif</div><div class="lp-mockup-kpi-value" id="lp-diff-barber-aktif">5</div></div>
-              </div>
-              <div class="lp-mockup-hbars">
-                <div class="lp-mockup-hbar-row"><span class="lp-mockup-hbar-name">Dimas</span><div class="lp-mockup-hbar-track"><div class="lp-mockup-hbar-fill" id="lp-diff-bar-dimas" style="width:20%"></div></div><span class="lp-mockup-hbar-value" id="lp-diff-val-dimas">Rp 3,8jt</span></div>
-                <div class="lp-mockup-hbar-row"><span class="lp-mockup-hbar-name">Yoga</span><div class="lp-mockup-hbar-track"><div class="lp-mockup-hbar-fill" id="lp-diff-bar-yoga" style="width:15%"></div></div><span class="lp-mockup-hbar-value" id="lp-diff-val-yoga">Rp 2,2jt</span></div>
+    <div class="rv-laptop-wrap" aria-hidden="true">
+      <div class="rv-laptop">
+        <div class="rv-lap-screen">
+          <div class="rv-dash">
+            <div class="rv-dash-side"><b>Rivoir</b><div class="on">Dashboard</div><div>Booking</div><div>POS</div><div>Tim</div><div>Laporan</div><div>Pengaturan</div></div>
+            <div class="rv-dash-main">
+              <div class="rv-dash-top"><div><b>Monthly Business Report</b><small>Contoh tampilan dashboard</small></div></div>
+              <div class="rv-dash-chart"><small>Pendapatan</small><div class="amt">Rp 42.750.000<i>▲ 12,4%</i></div><div class="rv-bars"><span style="height:22%"></span><span style="height:30%"></span><span style="height:26%"></span><span style="height:38%"></span><span style="height:34%"></span><span style="height:48%"></span><span style="height:42%"></span><span style="height:56%"></span><span style="height:50%"></span><span style="height:64%"></span><span style="height:60%"></span><span style="height:74%"></span><span style="height:68%"></span><span style="height:82%"></span><span style="height:76%"></span><span style="height:90%"></span><span style="height:84%"></span><span style="height:96%"></span></div></div>
+              <div class="rv-dash-kpis">
+                <div class="rv-kpi"><small>Total Service</small><b>286</b></div>
+                <div class="rv-kpi"><small>Rata-rata / Hari</small><b>9,5</b></div>
+                <div class="rv-kpi"><small>Barber Aktif</small><b>5</b></div>
               </div>
             </div>
           </div>
-          <ul class="lp-diff-list">
-            <li>Jadwal &amp; booking seluruh barber</li>
-            <li>Laporan pendapatan &amp; komisi toko</li>
-            <li>Kelola barber, layanan, dan harga</li>
-            <li>Data tersinkron real-time</li>
-          </ul>
         </div>
-
-        <div class="lp-diff-connector" aria-hidden="true">
-          <span class="lp-diff-connector-line"></span>
-          <span class="lp-diff-connector-badge">⚡ Sinkron Real-time</span>
-          <span class="lp-diff-connector-line"></span>
-        </div>
-
-        <div class="lp-diff-card lp-diff-card-phone lp-reveal lp-reveal-2">
-          <div class="lp-diff-card-head">
-            <span class="lp-diff-icon">📱</span>
-            <div>
-              <h3>Aplikasi Barber</h3>
-              <p>Akses pribadi untuk setiap barber</p>
-            </div>
-          </div>
-          <div class="lp-phone-frame lp-pulse">
-            <div class="lp-phone-notch"></div>
-            <div class="lp-phone-screen">
-              <div class="lp-phone-header">Halo, Dimas <span class="lp-diff-wave">👋</span></div>
-              <div class="lp-mockup-kpi lp-phone-kpi"><div class="lp-mockup-kpi-label">Pendapatan Bulan Ini</div><div class="lp-mockup-kpi-value lp-up" id="lp-diff-pendapatan-barber">Rp 12,4jt</div></div>
-              <div class="lp-mockup-kpi lp-phone-kpi"><div class="lp-mockup-kpi-label">Komisi Saya</div><div class="lp-mockup-kpi-value" id="lp-diff-komisi-barber">Rp 4,9jt</div></div>
-              <div class="lp-mockup-list">
-                <div class="lp-mockup-list-row">
-                  <div class="lp-mockup-avatar">AL</div>
-                  <div class="lp-mockup-list-text"><div class="lp-mockup-list-title">Ali — Haircut + Beard</div><div class="lp-mockup-list-sub">14:00 Hari Ini</div></div>
-                  <span class="lp-mockup-badge lp-mockup-badge-info">Baru</span>
-                </div>
-                <div class="lp-mockup-list-row">
-                  <div class="lp-mockup-avatar">BU</div>
-                  <div class="lp-mockup-list-text"><div class="lp-mockup-list-title">Budi — Fade</div><div class="lp-mockup-list-sub">15:30 Hari Ini</div></div>
-                  <span class="lp-mockup-badge lp-mockup-badge-warning">Menunggu</span>
-                </div>
-              </div>
-            </div>
-          </div>
-          <ul class="lp-diff-list">
-            <li>Jadwal booking &amp; booking baru</li>
-            <li>Pendapatan pribadi &amp; komisi</li>
-            <li>Riwayat layanan</li>
-            <li>Jadwal kerja</li>
-          </ul>
-        </div>
-      </div>
-
-      <!-- FITUR unggulan TAMBAHAN, berdiri sendiri (bukan poin di daftar
-           kartu Owner/Barber di atas) -- baris kedua supaya kartu utama
-           (Dashboard Owner <-> Aplikasi Barber, dengan connector "Sinkron
-           Real-time") tidak berdesakan. Notifikasi WhatsApp & Absensi
-           Karyawan sama-sama dikerjakan LEWAT Aplikasi Barber, jadi
-           ditempatkan tepat di bawahnya. -->
-      <div class="lp-diff-extra-grid">
-        <div class="lp-diff-card lp-diff-card-wa lp-reveal lp-reveal-3">
-          <div class="lp-diff-card-head">
-            <span class="lp-diff-icon">💬</span>
-            <div>
-              <h3>Notifikasi WhatsApp</h3>
-              <p>Pesan otomatis ke pelanggan dari nomor toko sendiri</p>
-            </div>
-          </div>
-          <div class="lp-phone-frame lp-wa-phone lp-pulse">
-            <div class="lp-phone-notch"></div>
-            <div class="lp-wa-screen">
-              <div class="lp-wa-chat-header">
-                <span class="lp-wa-chat-avatar">✂️</span>
-                <span class="lp-wa-chat-name">Rivoir Barbershop</span>
-              </div>
-              <div class="lp-wa-chat-body" id="lp-diff-wa-body">
-                <div class="lp-wa-bubble" id="lp-diff-wa-bubble-1" data-text="Halo Budi, terima kasih sudah booking. Silakan selesaikan pembayaran |Rp 150.000| lewat QRIS ya 🙏"></div>
-                <div class="lp-wa-bubble" id="lp-diff-wa-bubble-2" data-text="Pembayaran Anda telah kami terima &amp; verifikasi. Sampai jumpa! ✅"></div>
-              </div>
-            </div>
-          </div>
-          <ul class="lp-diff-list">
-            <li>Reminder otomatis saat pelanggan pilih QRIS</li>
-            <li>Konfirmasi otomatis saat pembayaran diverifikasi</li>
-            <li>Notifikasi otomatis saat booking dibatalkan</li>
-            <li>Dikirim dari nomor &amp; isi pesan toko sendiri</li>
-          </ul>
-        </div>
-
-        <!-- FITUR Absensi Karyawan (GPS Geofencing): kartu BERDIRI SENDIRI,
-             permintaan eksplisit Owner -- barber Check In/Out lewat
-             Aplikasi Barber sendiri, jarak ke toko dihitung otomatis. -->
-        <div class="lp-diff-card lp-diff-card-absensi lp-reveal lp-reveal-4">
-          <div class="lp-diff-card-head">
-            <span class="lp-diff-icon">📍</span>
-            <div>
-              <h3>Absensi Karyawan</h3>
-              <p>Check In/Out otomatis berbasis jarak lewat Aplikasi Barber</p>
-            </div>
-          </div>
-          <div class="lp-phone-frame lp-absensi-phone lp-pulse">
-            <div class="lp-phone-notch"></div>
-            <div class="lp-phone-screen">
-              <div class="lp-phone-header">Absensi</div>
-              <div class="lp-absensi-map" id="lp-diff-absensi-map">
-                <div class="lp-absensi-map-radius" id="lp-diff-absensi-radius"></div>
-                <span class="lp-absensi-map-pin" id="lp-diff-absensi-pin">📍</span>
-                <span class="lp-absensi-map-badge">Dalam radius</span>
-              </div>
-              <div class="lp-mockup-kpi lp-phone-kpi"><div class="lp-mockup-kpi-label">Status Hari Ini</div><div class="lp-mockup-kpi-value lp-up">Tepat Waktu</div></div>
-              <div class="lp-mockup-kpi lp-phone-kpi"><div class="lp-mockup-kpi-label">Jarak dari Toko</div><div class="lp-mockup-kpi-value" id="lp-diff-absensi-jarak">70 meter</div></div>
-            </div>
-          </div>
-          <ul class="lp-diff-list">
-            <li>Barber Check In/Out sendiri lewat Aplikasi Barber</li>
-            <li>Lokasi &amp; jarak ke toko diverifikasi otomatis (GPS)</li>
-            <li>Terlambat/tidak Check In-Out otomatis terdeteksi</li>
-            <li>Owner pantau kehadiran seluruh barber dari satu dashboard</li>
-          </ul>
-        </div>
+        <div class="rv-lap-base"></div>
       </div>
     </div>
-  </section>
+  </div>
+</section>
+<div class="rv-wave" aria-hidden="true"><svg viewBox="0 0 1440 70" preserveAspectRatio="none"><path d="M0 60C320 0 1100 0 1440 50" fill="none" stroke="rgba(167,139,250,.45)" stroke-width="1.5"/></svg></div>
 
-  <!-- 3.5 Booking Tutorial: simulasi visual customer booking journey (Choose
-       Barber -> ... -> Confirmation), BUKAN dokumentasi teknis payment
-       gateway. Tenant contoh SENGAJA generik ("Barber Shop Indonesia"),
-       bukan tenant nyata mana pun -- lihat catatan CSS di landing.css.
-       Metode pembayaran (Virtual Account/QRIS/E-Wallet/Debit) ditampilkan
-       sebagai CONTOH ilustratif saja, TIDAK mengklaim salah satu sudah
-       aktif/production untuk tenant mana pun. -->
-  <section class="lp-section" id="booking-tutorial">
-    <div class="lp-container">
-      <span class="lp-section-eyebrow lp-reveal">Booking Pelanggan</span>
-      <h2 class="lp-section-title lp-reveal">Booking Semudah Ini untuk Pelanggan Anda</h2>
-      <p class="lp-section-sub lp-reveal">Dari memilih barber sampai booking terkonfirmasi — semuanya selesai dalam beberapa langkah sederhana, langsung dari HP pelanggan.</p>
-      <span class="lp-tut-demo-tag lp-reveal">Simulasi tampilan booking — <b>Barber Shop Indonesia</b> (data demo)</span>
-
-      <div class="lp-carousel lp-reveal" id="lp-booking-tutorial">
-        <div class="lp-carousel-track">
-
-          <div class="lp-tut-step">
-            <span class="lp-tut-num">01</span>
-            <div class="lp-mock-phone"><div class="lp-mock-notch"></div>
-              <div class="lp-mock-screen">
-                <div class="lp-mock-header"><div class="lp-mock-logo">R</div><div class="lp-mock-brand">Barber Shop Indonesia</div></div>
-                <div class="lp-mock-body">
-                  <div class="lp-mock-h2">Choose Barber</div>
-                  <div class="lp-tut-grid2">
-                    <div class="lp-tut-barber lp-tut-sel"><div class="lp-mockup-avatar">DI</div><div class="lp-tut-barber-name">Dimas</div></div>
-                    <div class="lp-tut-barber"><div class="lp-mockup-avatar">YO</div><div class="lp-tut-barber-name">Yoga</div></div>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <h3 class="lp-tut-title">Choose Barber</h3>
-            <p class="lp-tut-desc">Pilih barber yang tersedia untuk jadwal Anda.</p>
-          </div>
-
-          <span class="lp-tut-arrow" aria-hidden="true">→</span>
-
-          <div class="lp-tut-step">
-            <span class="lp-tut-num">02</span>
-            <div class="lp-mock-phone"><div class="lp-mock-notch"></div>
-              <div class="lp-mock-screen">
-                <div class="lp-mock-header"><div class="lp-mock-logo">R</div><div class="lp-mock-brand">Barber Shop Indonesia</div></div>
-                <div class="lp-mock-body">
-                  <div class="lp-mock-h2">Choose Service</div>
-                  <div class="lp-tut-rows">
-                    <div class="lp-tut-row lp-tut-sel"><span class="lp-tut-row-check"></span><div class="lp-tut-row-text"><div class="lp-tut-row-title">Haircut</div><div class="lp-tut-row-sub">Rp 50.000</div></div></div>
-                    <div class="lp-tut-row lp-tut-sel"><span class="lp-tut-row-check"></span><div class="lp-tut-row-text"><div class="lp-tut-row-title">Hair Wash</div><div class="lp-tut-row-sub">Rp 20.000</div></div></div>
-                    <div class="lp-tut-row"><span class="lp-tut-row-check"></span><div class="lp-tut-row-text"><div class="lp-tut-row-title">Hair Coloring</div><div class="lp-tut-row-sub">Rp 150.000</div></div></div>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <h3 class="lp-tut-title">Choose Service</h3>
-            <p class="lp-tut-desc">Pilih layanan, lengkap dengan harga.</p>
-          </div>
-
-          <span class="lp-tut-arrow" aria-hidden="true">→</span>
-
-          <div class="lp-tut-step">
-            <span class="lp-tut-num">03</span>
-            <div class="lp-mock-phone"><div class="lp-mock-notch"></div>
-              <div class="lp-mock-screen">
-                <div class="lp-mock-header"><div class="lp-mock-logo">R</div><div class="lp-mock-brand">Barber Shop Indonesia</div></div>
-                <div class="lp-mock-body">
-                  <div class="lp-mock-h2">Select Date</div>
-                  <div class="lp-tut-daygrid">
-                    <span class="lp-tut-day">8</span><span class="lp-tut-day">9</span><span class="lp-tut-day">10</span><span class="lp-tut-day">11</span><span class="lp-tut-day lp-tut-sel">12</span><span class="lp-tut-day">13</span><span class="lp-tut-day">14</span>
-                    <span class="lp-tut-day">15</span><span class="lp-tut-day">16</span><span class="lp-tut-day">17</span><span class="lp-tut-day">18</span><span class="lp-tut-day">19</span><span class="lp-tut-day">20</span><span class="lp-tut-day">21</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <h3 class="lp-tut-title">Select Date</h3>
-            <p class="lp-tut-desc">Pilih tanggal booking dari kalender yang tersedia.</p>
-          </div>
-
-          <span class="lp-tut-arrow" aria-hidden="true">→</span>
-
-          <div class="lp-tut-step">
-            <span class="lp-tut-num">04</span>
-            <div class="lp-mock-phone"><div class="lp-mock-notch"></div>
-              <div class="lp-mock-screen">
-                <div class="lp-mock-header"><div class="lp-mock-logo">R</div><div class="lp-mock-brand">Barber Shop Indonesia</div></div>
-                <div class="lp-mock-body">
-                  <div class="lp-mock-h2">Select Time</div>
-                  <div class="lp-tut-slots">
-                    <span class="lp-tut-slot">10:00</span><span class="lp-tut-slot lp-tut-sel">10:30</span>
-                    <span class="lp-tut-slot lp-tut-full">11:00</span><span class="lp-tut-slot">13:00</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <h3 class="lp-tut-title">Select Time</h3>
-            <p class="lp-tut-desc">Pilih slot waktu yang masih kosong.</p>
-          </div>
-
-          <span class="lp-tut-arrow" aria-hidden="true">→</span>
-
-          <div class="lp-tut-step">
-            <span class="lp-tut-num">05</span>
-            <div class="lp-mock-phone"><div class="lp-mock-notch"></div>
-              <div class="lp-mock-screen">
-                <div class="lp-mock-header"><div class="lp-mock-logo">R</div><div class="lp-mock-brand">Barber Shop Indonesia</div></div>
-                <div class="lp-mock-body">
-                  <div class="lp-mock-h2">Your Details</div>
-                  <div class="lp-tut-field-label">Name</div>
-                  <div class="lp-tut-field">Budi Hartono</div>
-                  <div class="lp-tut-field-label">WhatsApp Number</div>
-                  <div class="lp-tut-field">+62 812-3456-7890</div>
-                </div>
-              </div>
-            </div>
-            <h3 class="lp-tut-title">Your Details</h3>
-            <p class="lp-tut-desc">Isi nama dan nomor WhatsApp.</p>
-          </div>
-
-          <span class="lp-tut-arrow" aria-hidden="true">→</span>
-
-          <div class="lp-tut-step">
-            <span class="lp-tut-num">06</span>
-            <div class="lp-mock-phone"><div class="lp-mock-notch"></div>
-              <div class="lp-mock-screen">
-                <div class="lp-mock-header"><div class="lp-mock-logo">R</div><div class="lp-mock-brand">Barber Shop Indonesia</div></div>
-                <div class="lp-mock-body">
-                  <div class="lp-mock-h2">Booking Summary</div>
-                  <div class="lp-tut-rows">
-                    <div class="lp-tut-row"><div class="lp-tut-row-text"><div class="lp-tut-row-sub">Barber</div><div class="lp-tut-row-title">Dimas</div></div></div>
-                    <div class="lp-tut-row"><div class="lp-tut-row-text"><div class="lp-tut-row-sub">Tanggal &amp; Jam</div><div class="lp-tut-row-title">12 Sep, 10:30</div></div></div>
-                    <div class="lp-tut-row"><div class="lp-tut-row-text"><div class="lp-tut-row-sub">Total</div><div class="lp-tut-row-title">Rp 70.000</div></div></div>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <h3 class="lp-tut-title">Booking Summary</h3>
-            <p class="lp-tut-desc">Periksa kembali detail booking sebelum lanjut.</p>
-          </div>
-
-          <span class="lp-tut-arrow" aria-hidden="true">→</span>
-
-          <div class="lp-tut-step">
-            <span class="lp-tut-num">07</span>
-            <div class="lp-mock-phone"><div class="lp-mock-notch"></div>
-              <div class="lp-mock-screen">
-                <div class="lp-mock-header"><div class="lp-mock-logo">R</div><div class="lp-mock-brand">Barber Shop Indonesia</div></div>
-                <div class="lp-mock-body">
-                  <div class="lp-mock-h2">Payment</div>
-                  <div class="lp-tut-pay-grid">
-                    <div class="lp-tut-pay-chip"><span>💳</span>Virtual Account</div>
-                    <div class="lp-tut-pay-chip"><span>▦</span>QRIS</div>
-                    <div class="lp-tut-pay-chip"><span>👛</span>E-Wallet</div>
-                    <div class="lp-tut-pay-chip"><span>🏦</span>Debit</div>
-                  </div>
-                  <div class="lp-tut-pay-note">Opsi pembayaran fleksibel</div>
-                </div>
-              </div>
-            </div>
-            <h3 class="lp-tut-title">Payment</h3>
-            <p class="lp-tut-desc">Pilih metode pembayaran yang tersedia.</p>
-          </div>
-
-          <span class="lp-tut-arrow" aria-hidden="true">→</span>
-
-          <div class="lp-tut-step">
-            <span class="lp-tut-num">08</span>
-            <div class="lp-mock-phone"><div class="lp-mock-notch"></div>
-              <div class="lp-mock-screen">
-                <div class="lp-mock-header"><div class="lp-mock-logo">R</div><div class="lp-mock-brand">Barber Shop Indonesia</div></div>
-                <div class="lp-mock-body" style="align-items:center;justify-content:center;">
-                  <div class="lp-tut-confirm">
-                    <div class="lp-tut-confirm-icon">✓</div>
-                    <div class="lp-tut-confirm-title">Booking Confirmed</div>
-                  </div>
-                  <div class="lp-wa-phone"><div class="lp-phone-notch"></div>
-                    <div class="lp-wa-screen">
-                      <div class="lp-wa-chat-header"><span class="lp-wa-chat-avatar">✂️</span><span class="lp-wa-chat-name">Barber Shop Indonesia</span></div>
-                      <div class="lp-wa-chat-body">
-                        <div class="lp-wa-bubble">Booking Anda di Barber Shop Indonesia sudah dikonfirmasi ✅ Sampai jumpa!</div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <h3 class="lp-tut-title">Confirmation</h3>
-            <p class="lp-tut-desc">Booking berhasil, konfirmasi otomatis terkirim ke WhatsApp.</p>
-          </div>
-
-        </div>
+<section class="rv-dsec">
+  <div class="rv-wrap">
+    <h2>Fitur Unggulan <em>Rivoir</em></h2>
+    <p>Semua kebutuhan operasional barbershop dalam satu sistem.</p>
+    <div class="rv-dgrid">
+      <a class="rv-dcard" href="/fitur/#operasional"><svg class="rv-i " aria-hidden="true"><use href="/icons/sprite.svg#i-calendar"/></svg><h3>Booking Online</h3><p>Atur jadwal, pembayaran online, dan notifikasi otomatis.</p></a>
+      <a class="rv-dcard" href="/fitur/#operasional"><svg class="rv-i " aria-hidden="true"><use href="/icons/sprite.svg#i-pos"/></svg><h3>POS &amp; Penjualan</h3><p>Transaksi cepat, kelola produk, dan pantau penjualan harian.</p></a>
+      <a class="rv-dcard" href="/fitur/#tim"><svg class="rv-i " aria-hidden="true"><use href="/icons/sprite.svg#i-users"/></svg><h3>Manajemen Tim</h3><p>Absensi, komisi, uang harian, izin, dan tugas kru.</p></a>
+      <a class="rv-dcard" href="/fitur/#laporan"><svg class="rv-i " aria-hidden="true"><use href="/icons/sprite.svg#i-chart"/></svg><h3>Laporan Bisnis</h3><p>Pantau omzet, jumlah service, performa barber, dan tren harian/bulanan.</p></a>
+    </div>
+    <div class="rv-dban">
+      <div class="rv-dphone" aria-hidden="true"><img src="/icons/rivoir-mark.svg" alt="" /></div>
+      <div class="rv-dban-txt">
+        <span class="rv-dtag">Keunggulan Rivoir</span>
+        <h3>Setiap Barber Punya Aplikasi Sendiri</h3>
+        <p>Barber dapat mengelola jadwal, melihat booking, absensi, komisi, dan performa pribadinya kapan saja di aplikasi Rivoir.</p>
       </div>
-      <p class="lp-carousel-hint">Geser untuk melihat langkah berikutnya →</p>
+      <ul class="rv-checks"><li><span class="rv-chk"><svg class="rv-i " aria-hidden="true"><use href="/icons/sprite.svg#i-check"/></svg></span>Akses khusus untuk setiap barber</li><li><span class="rv-chk"><svg class="rv-i " aria-hidden="true"><use href="/icons/sprite.svg#i-check"/></svg></span>Pantau jadwal dan booking pribadi</li><li><span class="rv-chk"><svg class="rv-i " aria-hidden="true"><use href="/icons/sprite.svg#i-check"/></svg></span>Lihat komisi &amp; performa secara real-time</li></ul>
     </div>
-  </section>
-
-  <!-- 3.6 Attendance Tutorial: simulasi visual Absensi Karyawan (GPS
-       Geofencing) -- BERBEDA dari Booking Tutorial di atas, fitur ini
-       SUDAH AKTIF di produksi (bukan prototype), jadi boleh diklaim penuh.
-       Frame telepon "dynamic island" (.lp-mock-phone/.lp-mock-notch) SENGAJA
-       berbeda dari .lp-phone-frame yang dipakai section lain -- meniru
-       gaya mockup PDF "Absensi GPS Geofencing" yang sudah disetujui Owner
-       ("Hp nya benar gambar hp/iphone"). Tenant contoh tetap generik
-       ("Barber Shop Indonesia", barber Dimas/Yoga) mengikuti pola section
-       lain -- data DEMO, bukan data tenant nyata. -->
-  <section class="lp-section lp-section-alt" id="attendance-tutorial">
-    <div class="lp-container">
-      <span class="lp-section-eyebrow lp-reveal">Absensi Karyawan</span>
-      <h2 class="lp-section-title lp-reveal">Check In yang Tidak Bisa Dibohongi GPS Palsu</h2>
-      <p class="lp-section-sub lp-reveal">Barber Check In &amp; Check Out langsung dari HP — lokasi diverifikasi otomatis secara real-time, bukan sekadar tap tombol.</p>
-      <span class="lp-tut-demo-tag lp-reveal">Simulasi tampilan Absensi — <b>Barber Shop Indonesia</b> (data demo)</span>
-
-      <div class="lp-carousel lp-reveal" id="lp-absensi-tutorial">
-        <div class="lp-carousel-track">
-
-          <div class="lp-tut-step">
-            <span class="lp-tut-num">01</span>
-            <div class="lp-mock-phone"><div class="lp-mock-notch"></div>
-              <div class="lp-mock-screen">
-                <div class="lp-mock-header"><div class="lp-mock-logo">R</div><div class="lp-mock-brand">Barber Shop Indonesia</div></div>
-                <div class="lp-mock-body">
-                  <div class="lp-mock-h2">Absensi Hari Ini</div>
-                  <div class="lp-att-card"><div class="lp-att-status-row">
-                    <div class="lp-att-status-icon idle">&#9679;</div>
-                    <div class="lp-att-status-info"><div class="lbl">Status</div><div class="val">Belum Check In</div></div>
-                  </div></div>
-                  <div class="lp-att-btn-row"><div class="lp-att-btn">Check In</div><div class="lp-att-btn lp-att-btn-ghost">Check Out</div></div>
-                </div>
-              </div>
-            </div>
-            <h3 class="lp-tut-title">Absensi Hari Ini</h3>
-            <p class="lp-tut-desc">Barber melihat status Check In/Out hari ini dalam satu tampilan.</p>
-          </div>
-
-          <span class="lp-tut-arrow" aria-hidden="true">→</span>
-
-          <div class="lp-tut-step">
-            <span class="lp-tut-num">02</span>
-            <div class="lp-mock-phone"><div class="lp-mock-notch"></div>
-              <div class="lp-mock-screen">
-                <div class="lp-mock-header"><div class="lp-mock-logo">R</div><div class="lp-mock-brand">Barber Shop Indonesia</div></div>
-                <div class="lp-att-modal"><div class="lp-att-modal-box">
-                  <h4>Konfirmasi Check In</h4>
-                  <p>Anda akan Check In sekarang menggunakan lokasi perangkat ini. Lanjutkan?</p>
-                  <div class="lp-att-btn-row"><div class="lp-att-btn lp-att-btn-ghost">Batal</div><div class="lp-att-btn">Check In</div></div>
-                </div></div>
-              </div>
-            </div>
-            <h3 class="lp-tut-title">Tekan Check In</h3>
-            <p class="lp-tut-desc">Konfirmasi dulu sebelum lokasi perangkat diambil.</p>
-          </div>
-
-          <span class="lp-tut-arrow" aria-hidden="true">→</span>
-
-          <div class="lp-tut-step">
-            <span class="lp-tut-num">03</span>
-            <div class="lp-mock-phone"><div class="lp-mock-notch"></div>
-              <div class="lp-mock-screen">
-                <div class="lp-mock-header"><div class="lp-mock-logo">R</div><div class="lp-mock-brand">Barber Shop Indonesia</div></div>
-                <div class="lp-mock-body">
-                  <div class="lp-mock-h2">Memvalidasi…</div>
-                  <div class="lp-att-map"><div class="lp-att-map-radius"></div><span class="lp-att-map-pin">📍</span><span class="lp-att-map-badge">Dalam radius</span></div>
-                  <div class="lp-att-row"><span class="lbl">Jarak ke toko</span><span class="val">180 m</span></div>
-                </div>
-              </div>
-            </div>
-            <h3 class="lp-tut-title">Verifikasi Lokasi</h3>
-            <p class="lp-tut-desc">Jarak ke toko dihitung ulang oleh sistem, real-time.</p>
-          </div>
-
-          <span class="lp-tut-arrow" aria-hidden="true">→</span>
-
-          <div class="lp-tut-step">
-            <span class="lp-tut-num">04</span>
-            <div class="lp-mock-phone"><div class="lp-mock-notch"></div>
-              <div class="lp-mock-screen">
-                <div class="lp-mock-header"><div class="lp-mock-logo">R</div><div class="lp-mock-brand">Barber Shop Indonesia</div></div>
-                <div class="lp-mock-body" style="align-items:center;text-align:center;">
-                  <div class="lp-att-status-icon work" style="margin:4px auto 2px;">&#10003;</div>
-                  <div class="lp-att-badge lp-att-badge-work">Tepat Waktu</div>
-                  <div class="lp-att-row" style="width:100%;"><span class="lbl">Jam Masuk</span><span class="val">09:00</span></div>
-                </div>
-              </div>
-            </div>
-            <h3 class="lp-tut-title">Tepat Waktu / Terlambat</h3>
-            <p class="lp-tut-desc">Status ketepatan waktu tercatat otomatis sejak Check In.</p>
-          </div>
-
-          <span class="lp-tut-arrow" aria-hidden="true">→</span>
-
-          <div class="lp-tut-step">
-            <span class="lp-tut-num">05</span>
-            <div class="lp-mock-phone"><div class="lp-mock-notch"></div>
-              <div class="lp-mock-screen">
-                <div class="lp-mock-header"><div class="lp-mock-logo">R</div><div class="lp-mock-brand">Barber Shop Indonesia</div></div>
-                <div class="lp-mock-body">
-                  <div class="lp-mock-h2">Absensi Hari Ini</div>
-                  <div class="lp-att-card"><div class="lp-att-status-row">
-                    <div class="lp-att-status-icon work" style="position:relative;">&#9679;<div class="lp-att-pulse"></div></div>
-                    <div class="lp-att-status-info"><div class="lbl">Status</div><div class="val">Sedang Bekerja</div></div>
-                  </div></div>
-                </div>
-              </div>
-            </div>
-            <h3 class="lp-tut-title">Sedang Bekerja</h3>
-            <p class="lp-tut-desc">Status berjalan real-time sepanjang shift.</p>
-          </div>
-
-          <span class="lp-tut-arrow" aria-hidden="true">→</span>
-
-          <div class="lp-tut-step">
-            <span class="lp-tut-num">06</span>
-            <div class="lp-mock-phone"><div class="lp-mock-notch"></div>
-              <div class="lp-mock-screen">
-                <div class="lp-mock-header"><div class="lp-mock-logo">R</div><div class="lp-mock-brand">Barber Shop Indonesia</div></div>
-                <div class="lp-mock-body" style="align-items:center;text-align:center;">
-                  <div class="lp-att-status-icon done" style="margin:4px auto 2px;">&#10003;</div>
-                  <div class="lp-att-badge lp-att-badge-idle">Sudah Check Out</div>
-                  <div class="lp-att-row" style="width:100%;"><span class="lbl">Durasi Kerja</span><span class="val">10j 43m</span></div>
-                </div>
-              </div>
-            </div>
-            <h3 class="lp-tut-title">Check Out</h3>
-            <p class="lp-tut-desc">Selesai shift, Check Out sekali tap.</p>
-          </div>
-
-          <span class="lp-tut-arrow" aria-hidden="true">→</span>
-
-          <div class="lp-tut-step">
-            <span class="lp-tut-num">07</span>
-            <div class="lp-mock-phone"><div class="lp-mock-notch"></div>
-              <div class="lp-mock-screen">
-                <div class="lp-mock-header"><div class="lp-mock-logo">R</div><div class="lp-mock-brand">Barber Shop Indonesia</div></div>
-                <div class="lp-mock-body">
-                  <div class="lp-mock-h2">Sisa Limit Bulan Ini</div>
-                  <div class="lp-att-ring-row">
-                    <div class="lp-att-ring"><div style="width:38px;height:38px;border-radius:50%;background:conic-gradient(var(--success) 0 70%, var(--bg-alt) 70% 100%);display:flex;align-items:center;justify-content:center;"><div style="width:26px;height:26px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;font-size:6px;font-weight:800;">84m</div></div><div class="lp-att-ring-lbl">Terlambat</div></div>
-                    <div class="lp-att-ring"><div style="width:38px;height:38px;border-radius:50%;background:conic-gradient(var(--success) 0 90%, var(--bg-alt) 90% 100%);display:flex;align-items:center;justify-content:center;"><div style="width:26px;height:26px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;font-size:6px;font-weight:800;">108m</div></div><div class="lp-att-ring-lbl">Pulang Awal</div></div>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <h3 class="lp-tut-title">Riwayat &amp; Sisa Limit</h3>
-            <p class="lp-tut-desc">Barber melihat riwayat &amp; anggaran bulanan sendiri.</p>
-          </div>
-
-          <span class="lp-tut-arrow" aria-hidden="true">→</span>
-
-          <div class="lp-tut-step">
-            <span class="lp-tut-num">08</span>
-            <div class="lp-mock-phone"><div class="lp-mock-notch"></div>
-              <div class="lp-mock-screen">
-                <div class="lp-mock-header"><div class="lp-mock-logo">R</div><div class="lp-mock-brand">Barber Shop Indonesia</div></div>
-                <div class="lp-mock-body">
-                  <div class="lp-mock-h2">Dashboard Absensi</div>
-                  <table class="lp-att-table"><tr><th>Barber</th><th>Status</th></tr>
-                    <tr><td><span class="lp-att-avatar">DI</span> Dimas</td><td><span class="lp-att-badge lp-att-badge-work">Bekerja</span></td></tr>
-                    <tr><td><span class="lp-att-avatar">YO</span> Yoga</td><td><span class="lp-att-badge lp-att-badge-warn">Terlambat</span></td></tr>
-                  </table>
-                </div>
-              </div>
-            </div>
-            <h3 class="lp-tut-title">Dashboard Owner</h3>
-            <p class="lp-tut-desc">Owner memantau semua barber dalam satu layar.</p>
-          </div>
-
-        </div>
-      </div>
-      <p class="lp-carousel-hint">Geser untuk melihat langkah berikutnya →</p>
+    <div class="rv-dfinal">
+      <h2>Siap Merapikan Operasional Barbershop Anda?</h2>
+      <p>Coba Rivoir gratis 30 hari — seluruh fitur bisa dicoba tanpa kartu kredit.</p>
+      <div class="rv-dcta"><a class="rv-btn rv-btn-primary" href="/app/#/register">Mulai Gratis <svg class="rv-i " aria-hidden="true"><use href="/icons/sprite.svg#i-arrow-right"/></svg></a><a class="rv-btn rv-btn-outline" href="/harga/">Lihat Paket</a></div>
     </div>
-  </section>
-
-  <!-- 4. Features -->
-  <section class="lp-section" id="features">
-    <div class="lp-container">
-      <span class="lp-section-eyebrow lp-reveal">Fitur</span>
-      <h2 class="lp-section-title lp-reveal">Semua yang Dibutuhkan Barbershop Modern</h2>
-      <p class="lp-section-sub lp-reveal">Satu platform untuk operasional harian, dari booking pelanggan sampai laporan keuangan.</p>
-      <div class="lp-slider lp-reveal" id="lp-features-slider">
-        <div class="lp-slider-viewport">
-          <div class="lp-slider-track" tabindex="0" aria-label="Daftar fitur, geser untuk melihat lebih banyak"></div>
-          <button type="button" class="lp-slider-arrow lp-slider-arrow-prev" aria-label="Fitur sebelumnya">‹</button>
-          <button type="button" class="lp-slider-arrow lp-slider-arrow-next" aria-label="Fitur berikutnya">›</button>
-        </div>
-        <div class="lp-slider-dots"></div>
-      </div>
-    </div>
-  </section>
-
-  <!-- 5. Workflow -->
-  <section class="lp-section lp-section-alt">
-    <div class="lp-container">
-      <span class="lp-section-eyebrow lp-reveal">Cara Kerja</span>
-      <h2 class="lp-section-title lp-reveal">Mulai dalam Hitungan Menit</h2>
-      <ol class="lp-timeline" id="lp-timeline">
-        <li class="lp-reveal"><span class="lp-timeline-num">1</span><div><h3>Register</h3><p>Daftarkan barbershop Anda lewat form singkat.</p></div></li>
-        <li class="lp-reveal"><span class="lp-timeline-num">2</span><div><h3>Choose Package</h3><p>Pilih paket sesuai kebutuhan toko Anda.</p></div></li>
-        <li class="lp-reveal"><span class="lp-timeline-num">3</span><div><h3>Payment</h3><p>Bayar aman lewat QRIS, Virtual Account, atau kartu (Payment Gateway).</p></div></li>
-        <li class="lp-reveal"><span class="lp-timeline-num">4</span><div><h3>Tenant Activated</h3><p>Toko Anda otomatis aktif begitu pembayaran berhasil.</p></div></li>
-        <li class="lp-reveal"><span class="lp-timeline-num">5</span><div><h3>Login</h3><p>Masuk ke dashboard toko Anda sendiri.</p></div></li>
-        <li class="lp-reveal"><span class="lp-timeline-num">6</span><div><h3>Start Using System</h3><p>Kelola booking, barber, dan laporan sehari-hari.</p></div></li>
-      </ol>
-    </div>
-  </section>
-
-  <!-- 6. Pricing -->
-  <section class="lp-section" id="pricing">
-    <div class="lp-container">
-      <span class="lp-section-eyebrow lp-reveal">Harga</span>
-      <h2 class="lp-section-title lp-reveal">Pilih Paket yang Sesuai</h2>
-      <p class="lp-section-sub lp-reveal">Mulai dengan Free Trial 30 hari, lalu pilih paket Basic, Pro, atau Enterprise. Harga & fitur di bawah diatur langsung oleh penyedia layanan — selalu up to date.</p>
-      <div class="lp-cycle-toggle lp-reveal" id="lp-cycle-toggle" role="tablist" aria-label="Siklus langganan">
-        <button type="button" class="lp-cycle-btn lp-cycle-active" data-siklus="bulanan" role="tab" aria-selected="true">Bulanan</button>
-        <button type="button" class="lp-cycle-btn" data-siklus="6bulan" role="tab" aria-selected="false">6 Bulan <span class="lp-cycle-save-badge lp-pulse">Hemat Lebih Banyak</span></button>
-        <button type="button" class="lp-cycle-btn" data-siklus="tahunan" role="tab" aria-selected="false">Tahunan <span class="lp-cycle-save-badge lp-pulse">⭐ Paling Hemat</span></button>
-      </div>
-      <div class="lp-slider lp-reveal" id="lp-pricing-slider">
-        <div class="lp-slider-viewport">
-          <div class="lp-slider-track" tabindex="0" aria-label="Daftar paket harga, geser untuk melihat lebih banyak">
-            <p class="lp-loading">Memuat paket…</p>
-          </div>
-          <button type="button" class="lp-slider-arrow lp-slider-arrow-prev" aria-label="Paket sebelumnya">‹</button>
-          <button type="button" class="lp-slider-arrow lp-slider-arrow-next" aria-label="Paket berikutnya">›</button>
-        </div>
-        <div class="lp-slider-dots"></div>
-      </div>
-    </div>
-  </section>
-
-  <!-- 7. Screenshots -->
-  <section class="lp-section" id="screenshots">
-    <div class="lp-container">
-      <span class="lp-section-eyebrow lp-reveal">Produk</span>
-      <h2 class="lp-section-title lp-reveal">Lihat Rivoir Beraksi</h2>
-      <p class="lp-section-sub lp-reveal">Tampilan dashboard, booking, kalender, dan laporan — dengan data contoh untuk gambaran alur kerja sehari-hari.</p>
-      <div class="lp-carousel" id="lp-screenshots" aria-hidden="true">
-        <div class="lp-carousel-track">
-
-          <div class="lp-shot lp-reveal">
-            <div class="lp-shot-frame">
-              <div class="lp-mockup-topbar"><span></span><span></span><span></span></div>
-              <div class="lp-mockup-kpis">
-                <div class="lp-mockup-kpi"><div class="lp-mockup-kpi-label">Booking</div><div class="lp-mockup-kpi-value">18</div></div>
-                <div class="lp-mockup-kpi"><div class="lp-mockup-kpi-label">Omzet</div><div class="lp-mockup-kpi-value lp-up">4,85jt</div></div>
-                <div class="lp-mockup-kpi"><div class="lp-mockup-kpi-label">Baru</div><div class="lp-mockup-kpi-value">6</div></div>
-              </div>
-              <div class="lp-mockup-chart" style="height:60px;margin-top:10px;">
-                <span style="height:40%"></span><span style="height:65%"></span><span style="height:50%"></span>
-                <span style="height:85%"></span><span style="height:58%"></span><span style="height:95%"></span>
-              </div>
-            </div>
-            <div class="lp-shot-label">Dashboard</div>
-          </div>
-
-          <div class="lp-shot lp-reveal">
-            <div class="lp-shot-frame">
-              <div class="lp-mockup-topbar"><span></span><span></span><span></span></div>
-              <div class="lp-mockup-list" style="margin-top:8px;">
-                <div class="lp-mockup-list-row">
-                  <div class="lp-mockup-avatar">RS</div>
-                  <div class="lp-mockup-list-text"><div class="lp-mockup-list-title">Rangga — Haircut</div><div class="lp-mockup-list-sub">09:00 · Dimas</div></div>
-                  <span class="lp-mockup-badge lp-mockup-badge-success">Selesai</span>
-                </div>
-                <div class="lp-mockup-list-row">
-                  <div class="lp-mockup-avatar">IP</div>
-                  <div class="lp-mockup-list-text"><div class="lp-mockup-list-title">Ilham — Beard Trim</div><div class="lp-mockup-list-sub">10:30 · Yoga</div></div>
-                  <span class="lp-mockup-badge lp-mockup-badge-warning">Menunggu</span>
-                </div>
-                <div class="lp-mockup-list-row">
-                  <div class="lp-mockup-avatar">SN</div>
-                  <div class="lp-mockup-list-text"><div class="lp-mockup-list-title">Sandi — Fade + Wash</div><div class="lp-mockup-list-sub">11:15 · Dimas</div></div>
-                  <span class="lp-mockup-badge lp-mockup-badge-info">Dikonfirmasi</span>
-                </div>
-              </div>
-            </div>
-            <div class="lp-shot-label">Booking</div>
-          </div>
-
-          <div class="lp-shot lp-reveal">
-            <div class="lp-shot-frame">
-              <div class="lp-mockup-topbar"><span></span><span></span><span></span></div>
-              <div class="lp-mockup-cal" style="margin-top:8px;height:150px;">
-                <div class="lp-mockup-cal-day"><div class="lp-mockup-cal-head">Sen</div><div class="lp-mockup-cal-cell"></div><div class="lp-mockup-cal-cell lp-busy"></div><div class="lp-mockup-cal-cell"></div><div class="lp-mockup-cal-cell"></div></div>
-                <div class="lp-mockup-cal-day"><div class="lp-mockup-cal-head">Sel</div><div class="lp-mockup-cal-cell"></div><div class="lp-mockup-cal-cell"></div><div class="lp-mockup-cal-cell lp-busy-2"></div><div class="lp-mockup-cal-cell"></div></div>
-                <div class="lp-mockup-cal-day"><div class="lp-mockup-cal-head">Rab</div><div class="lp-mockup-cal-cell lp-busy"></div><div class="lp-mockup-cal-cell"></div><div class="lp-mockup-cal-cell"></div><div class="lp-mockup-cal-cell"></div></div>
-                <div class="lp-mockup-cal-day"><div class="lp-mockup-cal-head">Kam</div><div class="lp-mockup-cal-cell"></div><div class="lp-mockup-cal-cell lp-busy"></div><div class="lp-mockup-cal-cell lp-busy-2"></div><div class="lp-mockup-cal-cell"></div></div>
-                <div class="lp-mockup-cal-day"><div class="lp-mockup-cal-head">Jum</div><div class="lp-mockup-cal-cell"></div><div class="lp-mockup-cal-cell"></div><div class="lp-mockup-cal-cell"></div><div class="lp-mockup-cal-cell lp-busy"></div></div>
-                <div class="lp-mockup-cal-day"><div class="lp-mockup-cal-head">Sab</div><div class="lp-mockup-cal-cell lp-busy-2"></div><div class="lp-mockup-cal-cell lp-busy"></div><div class="lp-mockup-cal-cell"></div><div class="lp-mockup-cal-cell lp-busy"></div></div>
-                <div class="lp-mockup-cal-day"><div class="lp-mockup-cal-head">Min</div><div class="lp-mockup-cal-cell"></div><div class="lp-mockup-cal-cell"></div><div class="lp-mockup-cal-cell"></div><div class="lp-mockup-cal-cell"></div></div>
-              </div>
-            </div>
-            <div class="lp-shot-label">Calendar</div>
-          </div>
-
-          <div class="lp-shot lp-reveal">
-            <div class="lp-shot-frame">
-              <div class="lp-mockup-topbar"><span></span><span></span><span></span></div>
-              <div class="lp-mockup-hbars" style="margin-top:10px;">
-                <div class="lp-mockup-hbar-row"><span class="lp-mockup-hbar-name">Dimas</span><div class="lp-mockup-hbar-track"><div class="lp-mockup-hbar-fill" style="width:88%"></div></div><span class="lp-mockup-hbar-value">Rp 12,4jt</span></div>
-                <div class="lp-mockup-hbar-row"><span class="lp-mockup-hbar-name">Yoga</span><div class="lp-mockup-hbar-track"><div class="lp-mockup-hbar-fill" style="width:66%"></div></div><span class="lp-mockup-hbar-value">Rp 9,1jt</span></div>
-                <div class="lp-mockup-hbar-row"><span class="lp-mockup-hbar-name">Rendra</span><div class="lp-mockup-hbar-track"><div class="lp-mockup-hbar-fill" style="width:48%"></div></div><span class="lp-mockup-hbar-value">Rp 6,7jt</span></div>
-                <div class="lp-mockup-hbar-row"><span class="lp-mockup-hbar-name">Fajar</span><div class="lp-mockup-hbar-track"><div class="lp-mockup-hbar-fill" style="width:32%"></div></div><span class="lp-mockup-hbar-value">Rp 4,2jt</span></div>
-                <div class="lp-mockup-total"><span>Total Bulan Ini</span><span>Rp 32,4jt</span></div>
-              </div>
-            </div>
-            <div class="lp-shot-label">Report</div>
-          </div>
-
-          <div class="lp-shot lp-reveal">
-            <div class="lp-shot-frame">
-              <div class="lp-mockup-topbar"><span></span><span></span><span></span></div>
-              <div class="lp-mockup-barbers" style="margin-top:8px;">
-                <div class="lp-mockup-barber-row"><div class="lp-mockup-avatar">DI</div><div><div class="lp-mockup-barber-name">Dimas</div><div class="lp-mockup-barber-tag">Senin–Sabtu</div></div><span class="lp-mockup-stars">★★★★★</span></div>
-                <div class="lp-mockup-barber-row"><div class="lp-mockup-avatar">YO</div><div><div class="lp-mockup-barber-name">Yoga</div><div class="lp-mockup-barber-tag">Selasa–Minggu</div></div><span class="lp-mockup-stars">★★★★☆</span></div>
-                <div class="lp-mockup-barber-row"><div class="lp-mockup-avatar">RE</div><div><div class="lp-mockup-barber-name">Rendra</div><div class="lp-mockup-barber-tag">Senin–Jumat</div></div><span class="lp-mockup-stars">★★★★★</span></div>
-              </div>
-            </div>
-            <div class="lp-shot-label">Barber</div>
-          </div>
-
-          <div class="lp-shot lp-reveal">
-            <div class="lp-shot-frame">
-              <div class="lp-mockup-topbar"><span></span><span></span><span></span></div>
-              <div style="margin-top:8px;">
-                <div class="lp-mockup-field-label">Nama Barbershop</div>
-                <div class="lp-mockup-field">Rivoir Barbershop — Kelapa Gading</div>
-                <div class="lp-mockup-toggle-row"><span>Notifikasi Booking Baru</span><span class="lp-mockup-toggle lp-on"></span></div>
-                <div class="lp-mockup-toggle-row"><span>Konfirmasi Otomatis</span><span class="lp-mockup-toggle lp-on"></span></div>
-                <div class="lp-mockup-toggle-row"><span>Mode Uji Coba</span><span class="lp-mockup-toggle"></span></div>
-              </div>
-            </div>
-            <div class="lp-shot-label">Settings</div>
-          </div>
-
-        </div>
-      </div>
-      <p class="lp-carousel-hint">Geser untuk melihat lebih banyak →</p>
-    </div>
-  </section>
-
-  <!-- 8. FAQ -->
-  <section class="lp-section" id="faq">
-    <div class="lp-container lp-container-narrow">
-      <span class="lp-section-eyebrow lp-reveal">FAQ</span>
-      <h2 class="lp-section-title lp-reveal">Pertanyaan yang Sering Diajukan</h2>
-      <div class="lp-faq-list" id="lp-faq-list"><p class="lp-loading">Memuat FAQ…</p></div>
-    </div>
-  </section>
-
-  <!-- 9. Contact -->
-  <section class="lp-section lp-section-alt" id="contact">
-    <div class="lp-container lp-container-narrow">
-      <span class="lp-section-eyebrow lp-reveal">Kontak</span>
-      <h2 class="lp-section-title lp-reveal">Hubungi Kami</h2>
-      <div class="lp-contact-grid" id="lp-contact-grid"><p class="lp-loading">Memuat kontak…</p></div>
-    </div>
-  </section>
-
-  <!-- 10. CTA -->
-  <section class="lp-cta">
-    <div class="lp-container">
-      <div class="lp-cta-box lp-reveal">
-        <h2>Siap Memberi Setiap Barber Aplikasinya Sendiri?</h2>
-        <p>Coba Rivoir gratis 30 hari — seluruh fitur bisa dicoba tanpa kartu kredit. Setelah trial berakhir, pilih paket Basic, Pro, atau Enterprise yang sesuai kebutuhan toko Anda.</p>
-        <div class="lp-cta-actions">
-          <a href="/app/#/register" class="lp-btn lp-btn-primary lp-btn-lg lp-pulse">Mulai Free Trial 30 Hari</a>
-          <a href="#pricing" class="lp-btn lp-btn-outline lp-btn-lg">Lihat Paket</a>
-        </div>
-      </div>
-    </div>
-  </section>
+  </div>
+</section>
 
 </main>
-
-<!-- 11. Footer -->
-<footer class="lp-footer">
-  <div class="lp-container">
-    <div class="lp-footer-grid">
+<footer class="rv-foot">
+  <div class="rv-wrap">
+    <div class="rv-foot-grid">
       <div>
-        <div class="lp-footer-brand">
-          <span class="lp-brand-logo-shine">
-            <img src="icons/logo-rivoir.png" alt="Rivoir" class="lp-brand-logo-full lp-brand-logo-footer" />
-          </span>
-        </div>
-        <p class="lp-footer-tagline" id="lp-footer-tagline">Platform manajemen barbershop all-in-one: booking online, jadwal barber, pembayaran, dan laporan dalam satu dashboard.</p>
+        <a class="rv-brand" href="/"><img src="/icons/rivoir-mark.svg" alt="" width="36" height="36" /><span>Rivoir</span></a>
+        <p class="rv-foot-tag" id="rv-foot-tag">Platform manajemen barbershop all-in-one: booking online, jadwal barber, pembayaran, dan laporan dalam satu dashboard.</p>
       </div>
-      <div>
-        <p class="lp-footer-col-title">Produk</p>
-        <div class="lp-footer-col-links">
-          <a href="#features">Features</a>
-          <a href="#pricing">Pricing</a>
-          <a href="#screenshots">Lihat Rivoir Beraksi</a>
-        </div>
-      </div>
-      <div>
-        <p class="lp-footer-col-title">Perusahaan</p>
-        <div class="lp-footer-col-links">
-          <a href="#faq">FAQ</a>
-          <a href="#contact">Contact</a>
-        </div>
-      </div>
-      <div>
-        <p class="lp-footer-col-title">Akun</p>
-        <div class="lp-footer-col-links">
-          <a href="/app/#/login">Login</a>
-          <a href="/app/#/register">Daftar Toko Baru</a>
-        </div>
-      </div>
+      <div><h4>Produk</h4><div class="rv-foot-links"><a href="/fitur/">Fitur</a><a href="/solusi/">Solusi</a><a href="/harga/">Harga</a></div></div>
+      <div><h4>Perusahaan</h4><div class="rv-foot-links"><a href="/bantuan/">Bantuan</a><a href="/bantuan/#mulai">Panduan</a></div></div>
+      <div><h4>Akun</h4><div class="rv-foot-links"><a href="/app/#/login">Masuk</a><a href="/app/#/register">Daftar Toko Baru</a></div></div>
     </div>
-    <div class="lp-footer-bottom">
-      <span class="lp-footer-legal">&copy; <span id="lp-year"></span> Rivoir. All rights reserved.</span>
-      <span class="lp-footer-badge"><span class="lp-dot"></span> Dibangun untuk barbershop Indonesia</span>
+    <div class="rv-foot-bot">
+      <span>&copy; <span id="rv-year"></span> Rivoir. All rights reserved.</span>
+      <span>Dibangun untuk barbershop Indonesia</span>
     </div>
   </div>
 </footer>
-
-<script src="config.js"></script>
-<script src="js/lp-slider.js?v=30"></script>
-<script src="js/landing.js?v=30"></script>
+<script src="/config.js"></script>
+<script src="/js/site.js?v=31"></script>
 </body>
 </html>

@@ -1,9 +1,14 @@
 User-agent: *
 Allow: /$
 Allow: /index.html
+Allow: /fitur/
+Allow: /solusi/
+Allow: /harga/
+Allow: /bantuan/
 Allow: /css/
-Allow: /js/landing.js
+Allow: /js/site.js
 Allow: /icons/
+Allow: /img/
 Disallow: /app/
 Disallow: /api/
 
