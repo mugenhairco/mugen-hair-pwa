@@ -1502,8 +1502,11 @@ const PageBookPublic = (() => {
           b.foto_url
             ? MugenUI.el("img", { src: MUGEN_API_BASE + b.foto_url, class: "book-barber-foto", alt: b.nama })
             : MugenUI.el("div", { class: "book-barber-foto book-barber-foto-kosong" }, b.nama.charAt(0).toUpperCase()),
-          MugenUI.el("div", { class: "book-barber-nama" }, b.nama),
-          b.libur_hari_ini ? MugenUI.el("div", { class: "book-barber-status" }, "Off today") : null,
+          // PERMINTAAN Owner: keterangan libur di SAMPING nama -- "Mifta (off today)".
+          MugenUI.el("div", { class: "book-barber-nama" }, [
+            b.nama,
+            ...(b.libur_hari_ini ? [MugenUI.el("span", { class: "book-barber-status" }, " (off\u00A0today)")] : []),
+          ]),
         ]);
         card.addEventListener("click", () => {
           state.barberId = b.id;
