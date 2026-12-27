@@ -264,7 +264,9 @@ def _sel_service(daftar_service: str) -> Paragraph:
             diformat.append(f"{nama} ×{jumlah}")
         else:
             diformat.append(b)
-    return Paragraph("<br/>".join(diformat), _SEL_STYLE)
+    # Sesuai gambar contoh Owner: SATU baris dipisah koma ("Dry Cut, Cut & Wash"),
+    # membungkus otomatis kalau kolom sempit.
+    return Paragraph(", ".join(diformat), _SEL_STYLE)
 
 
 # REDESIGN Rapikan PDF Rekap Detail/Ringkasan (contoh gambar disetujui
@@ -528,7 +530,7 @@ def _header_footer_factory(judul: str, periode: str, dicetak_oleh: str, tenant_i
     return _on_page
 
 
-def _gaya_tabel() -> TableStyle:
+def _gaya_tabel(padat: bool = False) -> TableStyle:
     """Gaya dasar tabel SEMUA laporan (REDESIGN sesuai gambar contoh Owner):
     sudut tabel membulat, header lavender dengan huruf tebal gelap, isi putih
     dengan garis pemisah tipis ungu muda."""
@@ -545,7 +547,7 @@ def _gaya_tabel() -> TableStyle:
         ("LINEBELOW", (0, 0), (-1, -2), 0.6, _UNGU_GARIS),
         ("BOX", (0, 0), (-1, -1), 0.9, _UNGU_GARIS),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("TOPPADDING", (0, 0), (-1, -1), 7), ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+        ("TOPPADDING", (0, 0), (-1, -1), 4 if padat else 7), ("BOTTOMPADDING", (0, 0), (-1, -1), 4 if padat else 7),
         ("LEFTPADDING", (0, 0), (-1, -1), 5), ("RIGHTPADDING", (0, 0), (-1, -1), 5),
     ])
 
@@ -610,10 +612,11 @@ class _KotakBulat(Flowable):
 
     def draw(self):
         c = self.canv
-        c.setFillColor(self.latar)
-        c.setStrokeColor(self.tepi)
-        c.setLineWidth(0.9)
-        c.roundRect(0, 0, self.width, self.height, self.radius, stroke=1, fill=1)
+        if self.latar is not None:  # latar None = tanpa kotak (hanya menata isi)
+            c.setFillColor(self.latar)
+            c.setStrokeColor(self.tepi)
+            c.setLineWidth(0.9)
+            c.roundRect(0, 0, self.width, self.height, self.radius, stroke=1, fill=1)
         self.isi.drawOn(c, self.pad, (self.height - self._ih) / 2)
 
 
@@ -658,24 +661,27 @@ def _bangun_kotak_ringkasan(komisi_total: int, uang_harian_total: int, tips_tota
     dikirim -- urusan pemanggil."""
     gaya_label = ParagraphStyle("kr-label", fontName=_FM, fontSize=8.5, leading=12.5, textColor=_TINTA)
     gaya_nilai = ParagraphStyle("kr-nilai", fontName=_FB, fontSize=8.5, leading=12.5, textColor=_TINTA, alignment=2)
+    gaya_nilai_kiri = ParagraphStyle("kr-nilai-kiri", parent=gaya_nilai, alignment=0)
     gaya_judul_kecil = ParagraphStyle("kr-judul-kecil", fontName=_FB, fontSize=8.5, leading=12.5, textColor=_TINTA)
 
     def _daftar(baris, lebar):
         """Tabel 3 kolom: label | ':' | nilai (rata kanan)."""
         data = []
-        for label, nilai in baris:
+        for item in baris:
+            label, nilai = item[0], item[1]
             if nilai is None:  # sub-judul tanpa nilai (mis. "Rekap Service")
                 data.append([Paragraph(label, gaya_judul_kecil), "", ""])
             else:
-                data.append([Paragraph(label, gaya_label), Paragraph(":", gaya_label), Paragraph(nilai, gaya_nilai)])
+                gaya_n = gaya_nilai_kiri if len(item) > 2 else gaya_nilai
+                data.append([Paragraph(label, gaya_label), Paragraph(":", gaya_label), Paragraph(nilai, gaya_n)])
         t = Table(data, colWidths=[lebar * 0.60, lebar * 0.06, lebar * 0.34])
         gaya = [
             ("TOPPADDING", (0, 0), (-1, -1), 1.2), ("BOTTOMPADDING", (0, 0), (-1, -1), 1.2),
             ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
             ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ]
-        for i, (_, nilai) in enumerate(baris):
-            if nilai is None:
+        for i, item in enumerate(baris):
+            if item[1] is None:
                 gaya += [("SPAN", (0, i), (2, i)), ("TOPPADDING", (0, i), (-1, i), 4)]
         t.setStyle(TableStyle(gaya))
         return t
@@ -699,7 +705,7 @@ def _bangun_kotak_ringkasan(komisi_total: int, uang_harian_total: int, tips_tota
     if rincian_service:
         kolom_kanan.append(("Rekap Service", None))
         for svc in rincian_service:
-            kolom_kanan.append((svc["nama_service"], str(svc["jumlah"])))
+            kolom_kanan.append((svc["nama_service"], str(svc["jumlah"]), "kiri"))
     if not kolom_kiri:
         kolom_kiri.append(("-", ""))
 
@@ -749,7 +755,8 @@ def _bangun_kotak_ringkasan(komisi_total: int, uang_harian_total: int, tips_tota
     tinggi = max(_KotakBulat(x, w, colors.white, colors.white, pad=pad).tinggi_isi()
                  for x, w in ((isi_kiri, lebar_label_kotak), (tengah, lebar_tengah), (isi_total, lebar_total_kotak)))
     kotak_kiri = _KotakBulat(isi_kiri, lebar_label_kotak, _UNGU_KEPALA, _UNGU_GARIS, tinggi=tinggi, pad=pad)
-    kotak_tengah = _KotakBulat(tengah, lebar_tengah, colors.HexColor("#FBF9FF"), _UNGU_GARIS, tinggi=tinggi, pad=pad)
+    # Daftar total di tengah TANPA kotak (sesuai gambar contoh Owner).
+    kotak_tengah = _KotakBulat(tengah, lebar_tengah, None, None, tinggi=tinggi, pad=pad)
     kotak_total = _KotakBulat(isi_total, lebar_total_kotak, colors.HexColor("#E4D8FA"), _UNGU_GARIS, tinggi=tinggi, pad=pad)
 
     strip = Table([[kotak_kiri, "", kotak_tengah, "", kotak_total]],
@@ -793,7 +800,7 @@ def _bangun_pdf(judul: str, periode: str, dicetak_oleh: str, header_kolom: list,
     else:
         data_tabel = [[_kepala(h) for h in header_kolom]] + baris
         tabel = Table(data_tabel, colWidths=col_widths, repeatRows=1)
-        gaya = _gaya_tabel()
+        gaya = _gaya_tabel(padat=landscape_page)
         if extra_style:
             for command in extra_style:
                 gaya.add(*command)
@@ -897,7 +904,7 @@ def _bangun_pdf_sections(judul: str, periode: str, dicetak_oleh: str, sections: 
         else:
             data_tabel = [[_kepala(h) for h in sec["header"]]] + baris
             tabel = Table(data_tabel, colWidths=sec.get("col_widths"), repeatRows=1)
-            gaya = _gaya_tabel()
+            gaya = _gaya_tabel(padat=landscape_page)
             if sec.get("extra_style"):
                 for command in sec["extra_style"]:
                     gaya.add(*command)
@@ -1650,7 +1657,7 @@ def _lebar_kolom_ringkasan(kolom: list) -> list:
         # (Catatan + Kasbon + Reimburse + tiap hari Libur) dibanding
         # Service (cuma daftar jenis service), jadi kebagian porsi lebih
         # besar dari sisa lebar.
-        lebar_service = sisa * 0.38
+        lebar_service = sisa * 0.55
         lebar_keterangan = sisa - lebar_service
     elif "Service" in kolom:
         lebar_service, lebar_keterangan = sisa, 0
