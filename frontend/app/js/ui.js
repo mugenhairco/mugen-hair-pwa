@@ -494,28 +494,17 @@ const MugenUI = (() => {
   // tidak pernah "berbohong" seolah hampir selesai.
   function skeleton(kind, opts = {}) {
     const spinner = (ukuran) => loadingRing(ukuran).el;
+    // PERMINTAAN Owner: loading TANPA KARTU/tabel -- cukup tiga bola di tengah
+    // area (tinggi minimum diperkirakan dari rows/lines supaya layout tidak
+    // melonjak saat data asli masuk). Bentuk `kind` dipertahankan untuk
+    // ~90 pemanggil, hasilnya sama-sama bola polos.
     if (kind === "table") {
-      const { cols = 4, rows = 4 } = opts;
-      const wrap = el("div", { class: "table-wrap" });
-      const table = el("table", { class: "data-table" });
-      const tbody = el("tbody");
-      const tr = el("tr");
-      const td = el(
-        "td",
-        { colspan: String(cols) },
-        el("div", { class: "content-spinner-wrap", style: `min-height:${Math.max(rows, 2) * 38}px;` }, spinner(64)),
-      );
-      tr.appendChild(td);
-      tbody.appendChild(tr);
-      table.appendChild(tbody);
-      wrap.appendChild(table);
-      return wrap;
+      const { rows = 4 } = opts;
+      return el("div", { class: "content-spinner-wrap", style: `min-height:${Math.max(rows, 2) * 38}px;` }, spinner(64));
     }
     if (kind === "card") {
       const { lines = 3 } = opts;
-      const card = el("div", { class: "card" });
-      card.appendChild(el("div", { class: "content-spinner-wrap", style: `min-height:${Math.max(lines, 1) * 22 + 20}px;` }, spinner(64)));
-      return card;
+      return el("div", { class: "content-spinner-wrap", style: `min-height:${Math.max(lines, 1) * 22 + 20}px;` }, spinner(64));
     }
     return el("div", { class: "content-spinner-wrap content-spinner-wrap-inline" }, spinner(28));
   }
