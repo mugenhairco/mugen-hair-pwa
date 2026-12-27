@@ -44,7 +44,15 @@ const PageLogin = (() => {
     // lihat style.css ".login-logo") jadi satu-satunya identitas visual di
     // sini, dengan fallback logo bawaan Rivoir kalau tenant belum upload
     // logo sendiri (lihat brand.js::LOGO_FALLBACK_RIVOIR).
-    card.appendChild(MugenUI.el("img", { class: "brand-logo login-logo", style: "display:none;", alt: "Logo" }));
+    // PERMINTAAN Owner: di login platform (domain utama) tampilkan "R Rivoir"
+    // (logo R + tulisan Rivoir), BUKAN logo besar saja. Di subdomain tenant,
+    // logo toko yang diupload tetap dipakai; kalau tenant belum punya logo,
+    // brand.js menampilkan "R Rivoir" yang sama (lihat data-lockup).
+    if (adaSlugTenantDariSubdomain) {
+      card.appendChild(MugenUI.el("img", { class: "brand-logo login-logo", "data-lockup": "1", style: "display:none;", alt: "Logo" }));
+    } else {
+      card.appendChild(MugenBrand.buatLockupRivoir());
+    }
     card.appendChild(MugenUI.el("div", { class: "subtitle" }, "Masuk ke akun Anda"));
     if (adaSlugTenantDariSubdomain) {
       // REVISI: terapkan dulu dari cache localStorage (lewat applyToDom(),
