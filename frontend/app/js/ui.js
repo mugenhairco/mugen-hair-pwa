@@ -217,9 +217,8 @@ const MugenUI = (() => {
   // RESTYLE (PERMINTAAN Owner): kartu putih dengan ubin ikon berwarna, judul,
   // tombol tutup (X), dan BAR PROGRES waktu yang menyusut sampai toast hilang.
   // Bar berhenti saat kursor di atas toast (pesan tidak hilang saat dibaca).
-  // Durasi: sukses/info 3 dtk, gagal/perhatian 5 dtk (pesan error perlu
-  // dibaca lebih lama). Signature toast(message, type, opts) TIDAK berubah.
-  const _TOAST_DURASI = { success: 3000, info: 3000, error: 5000, warning: 5000 };
+  // Durasi: SEMUA jenis 2,3 dtk (PERMINTAAN Owner). Signature toast(message, type, opts) TIDAK berubah.
+  const _TOAST_DURASI = { success: 2300, info: 2300, error: 2300, warning: 2300 }; // PERMINTAAN Owner: semua jenis 2,3 detik
   function toast(message, type = "info", { force = false } = {}) {
     const varian = _TOAST_VARIAN[type] || _TOAST_VARIAN.info;
     const durasi = _TOAST_DURASI[type] || 3000;
@@ -251,7 +250,7 @@ const MugenUI = (() => {
         toastEl.remove();
         _tumpukToast = _tumpukToast.filter((t) => t !== toastEl);
         _aturPosisiTumpukanToast();
-      }, 230);
+      }, 300);
     }
     btnTutup.addEventListener("click", tutup);
     // Toast hilang saat bar progres habis (animationend) -- ikut berhenti
@@ -416,24 +415,21 @@ const MugenUI = (() => {
   // Transaksi: spinner pindah ke samping lewat pindahkanLoadingKeSamping()
   // lalu selesaikan() melepasnya begitu data bertahap lengkap).
   function loadingRing(ukuran = 72, { hitam = false } = {}) {
-    // `hitam`: spinner HITAM (dipakai khusus Web Booking publik, tanpa kartu).
-    const wrap = el("div", { class: "mugen-loading-ring" + (hitam ? " mugen-loading-ring--hitam mugen-loading-ring--titik" : ""), role: "status", "aria-label": "Memuat" });
-    if (hitam) {
-      // Varian Web Booking (PERMINTAAN Owner, "seperti loading Claude"): TIGA
-      // BOLA hitam yang bergantian naik-turun & membesar-mengecil (CSS
-      // animation murni, lihat .mugen-titik di style.css).
-      wrap.innerHTML = '<span class="mugen-titik"></span><span class="mugen-titik"></span><span class="mugen-titik"></span>';
-    }
+    // PERMINTAAN Owner: loading SELURUH aplikasi = TIGA BOLA yang bergantian
+    // naik-turun & membesar-mengecil (sebelumnya khusus Web Booking; spinner
+    // di dalam TOMBOL tetap spinner, lihat withButtonLoading()). `hitam`
+    // memaksa bola hitam pekat (Web Booking, latar putih); tanpa itu bola
+    // mengikuti warna teks tema (gelap di mode terang, terang di mode gelap).
+    const wrap = el("div", {
+      class: "mugen-loading-ring mugen-loading-ring--titik" + (hitam ? " mugen-loading-ring--hitam" : ""),
+      role: "status", "aria-label": "Memuat",
+    });
+    wrap.innerHTML = '<span class="mugen-titik"></span><span class="mugen-titik"></span><span class="mugen-titik"></span>';
     function aturUkuran(u) {
+      // lebar kelompok = u, diameter bola ~ u/5, tinggi sedikit lebih besar agar ada ruang lompat
       wrap.style.width = `${u}px`;
-      if (hitam) {
-        // tiga bola: lebar kelompok = u, diameter bola ~ u/5, tinggi sedikit lebih besar agar ada ruang lompat
-        wrap.style.height = `${Math.round(u * 0.5)}px`;
-        wrap.style.setProperty("--d", `${Math.max(6, Math.round(u * 0.2))}px`);
-      } else {
-        wrap.style.height = `${u}px`;
-        wrap.style.borderWidth = `${Math.max(2.5, Math.round(u * 0.085))}px`;
-      }
+      wrap.style.height = `${Math.round(u * 0.5)}px`;
+      wrap.style.setProperty("--d", `${Math.max(6, Math.round(u * 0.2))}px`);
     }
     aturUkuran(ukuran);
     return {
@@ -497,28 +493,17 @@ const MugenUI = (() => {
   // tidak pernah "berbohong" seolah hampir selesai.
   function skeleton(kind, opts = {}) {
     const spinner = (ukuran) => loadingRing(ukuran).el;
+    // PERMINTAAN Owner: loading TANPA KARTU/tabel -- cukup tiga bola di tengah
+    // area (tinggi minimum diperkirakan dari rows/lines supaya layout tidak
+    // melonjak saat data asli masuk). Bentuk `kind` dipertahankan untuk
+    // ~90 pemanggil, hasilnya sama-sama bola polos.
     if (kind === "table") {
-      const { cols = 4, rows = 4 } = opts;
-      const wrap = el("div", { class: "table-wrap" });
-      const table = el("table", { class: "data-table" });
-      const tbody = el("tbody");
-      const tr = el("tr");
-      const td = el(
-        "td",
-        { colspan: String(cols) },
-        el("div", { class: "content-spinner-wrap", style: `min-height:${Math.max(rows, 2) * 38}px;` }, spinner(64)),
-      );
-      tr.appendChild(td);
-      tbody.appendChild(tr);
-      table.appendChild(tbody);
-      wrap.appendChild(table);
-      return wrap;
+      const { rows = 4 } = opts;
+      return el("div", { class: "content-spinner-wrap", style: `min-height:${Math.max(rows, 2) * 38}px;` }, spinner(64));
     }
     if (kind === "card") {
       const { lines = 3 } = opts;
-      const card = el("div", { class: "card" });
-      card.appendChild(el("div", { class: "content-spinner-wrap", style: `min-height:${Math.max(lines, 1) * 22 + 20}px;` }, spinner(64)));
-      return card;
+      return el("div", { class: "content-spinner-wrap", style: `min-height:${Math.max(lines, 1) * 22 + 20}px;` }, spinner(64));
     }
     return el("div", { class: "content-spinner-wrap content-spinner-wrap-inline" }, spinner(28));
   }
@@ -1138,7 +1123,7 @@ const MugenUI = (() => {
       return;
     }
     _loadingMsgEl = el("div", { class: "loading-message" }, message || "");
-    _loadingEl = el("div", { class: "loading-overlay" }, [el("div", { class: "loading-spinner" }), _loadingMsgEl]);
+    _loadingEl = el("div", { class: "loading-overlay" }, [loadingRing(56).el, _loadingMsgEl]);
     document.body.appendChild(_loadingEl);
   }
 
