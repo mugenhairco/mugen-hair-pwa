@@ -1,7 +1,7 @@
 // pages/absensi.js — Modul BARU: Absensi (GPS Check In/Out Geofencing).
 // Berdiri sendiri -- TIDAK terhubung ke Izin & Cuti/Barber Holiday sama
 // sekali (keputusan eksplisit Owner). Barber: self-service Check In/Out +
-// riwayat sendiri (lihat renderBarberView). Owner/Admin: Dashboard + daftar
+// riwayat sendiri (lihat renderBarberView). Owner/Admin: daftar
 // semua barber + Laporan (Export PDF/Excel) + Log Audit (investigasi Fake
 // GPS) -- lihat renderAdminView. Perlindungan sebenarnya tetap di backend
 // (routers/attendance.py) -- "Semua validasi dilakukan di backend. Frontend
@@ -33,15 +33,15 @@ const PageAbsensi = (() => {
   // BUGFIX (dilaporkan Owner: "Dashboard Absensi tidak menyuntikkan data
   // diam-diam, Hadir masih 0 walau sudah ada yang Check In, harus refresh
   // penuh baru muncul"): cache DOM di atas membuat render() TIDAK PERNAH
-  // memanggil ulang loadDashboard()/loadList() begitu adminRoot sudah
+  // memanggil ulang loadList() begitu adminRoot sudah
   // pernah dibangun sekali -- cocok untuk tab Pengaturan/Kuota Cuti/Log
   // Audit (jarang berubah), TAPI salah untuk kartu "Hadir/Belum Hadir/dst"
   // (dashboard) dan tabel "Daftar Absensi" -- keduanya agregat lintas
   // SEMUA barber, berubah tiap kali ada yang Check In/Out dari device lain
   // (BUKAN cuma reaksi atas aksi akun yang login sendiri, beda dari kasus
   // _cacheBarberDom di bawah yang memang cuma data MILIK SATU barber).
-  // Disimpan di sini oleh renderAdminView() (closure atas loadDashboard()/
-  // loadList() miliknya) supaya render() bisa memanggilnya ulang SETIAP
+  // Disimpan di sini oleh renderAdminView() (closure atas loadList()
+  // miliknya) supaya render() bisa memanggilnya ulang SETIAP
   // kali cache dipakai ulang, tanpa membangun ulang seluruh DOM.
   let _cacheAdminRefresh = null;
 
@@ -1693,7 +1693,7 @@ const PageAbsensi = (() => {
     });
   }
 
-  // ================= OWNER/ADMIN: Dashboard + Daftar + Laporan + Audit =================
+  // ================= OWNER/ADMIN: Daftar + Laporan + Audit =================
   async function renderAdminView(root) {
     // AUDIT Hak Akses Menu (permintaan Owner): "Tidak Ada Akses" -- HANYA
     // pesan kosong, tanpa dashboard/riwayat/pengaturan apa pun.
@@ -1733,13 +1733,12 @@ const PageAbsensi = (() => {
       }
     }
     // ---- Tab menu (diminta Owner -- sebelumnya SEMUA card ditumpuk satu
-    // halaman panjang): 6 kelompok terpisah, TIDAK saling memuat ulang data
+    // halaman panjang): kelompok terpisah, TIDAK saling memuat ulang data
     // saat pindah tab (semua dimuat SEKALI di awal seperti sebelumnya, tab
     // tinggal menyembunyikan/menampilkan panel via display:none -- murni
     // perubahan TATA LETAK, bukan logika pemuatan data). "Pengaturan" HANYA
     // muncul untuk yang boleh (bolehAturSettings, sama seperti sebelumnya).
     const tabItems = [
-      { key: "dashboard", label: "Dashboard" },
       { key: "daftar", label: "Daftar Absensi" },
       { key: "limit-kuota", label: "Sisa Limit & Kuota" },
       { key: "koreksi", label: "Pengajuan Koreksi" },
@@ -1767,90 +1766,6 @@ const PageAbsensi = (() => {
     if (bolehAturKuotaCuti) {
       await renderKuotaCuti(panels["kuota-cuti"]);
     }
-
-    // ---- Dashboard ringkasan ----
-    // REDESIGN "Modern Dashboard -- Colorful Professional" (permintaan
-    // Owner, referensi desain dari luar): kartu ringkasan kehadiran +
-    // progress bar paling atas, lalu grid kartu statistik berwarna
-    // (reuse .card--blue/green/orange/purple yang sudah ada di style.css
-    // tapi belum pernah dipakai + 2 warna baru .card--red/.card--teal).
-    // Data SAMA PERSIS seperti sebelumnya (GET /api/attendance/dashboard,
-    // field tidak berubah) -- murni redesain tampilan. "Total Barber"
-    // dilebur ke ringkasan atas ("X dari Y"), "Sudah Check Out" tidak
-    // ditampilkan lagi sebagai kartu terpisah (mengikuti referensi desain
-    // persis -- datanya tetap ada di response kalau suatu saat dibutuhkan
-    // lagi).
-    const dashSummary = MugenUI.el("div", { class: "card ab-dash-summary" });
-    panels.dashboard.appendChild(dashSummary);
-    const dashGrid = MugenUI.el("div", { class: "grid-cards" });
-    panels.dashboard.appendChild(dashGrid);
-
-    const STAT_KARTU_ABSENSI = [
-      { key: "hadir", label: "Hadir", warna: "green", warnaTeks: "#047857", icon: MugenIcons.statusCheck, pct: true },
-      { key: "belum_hadir", label: "Belum Hadir", warna: "red", warnaTeks: "#B91C1C", icon: MugenIcons.personX },
-      { key: "terlambat", label: "Terlambat", warna: "orange", warnaTeks: "#C2410C", icon: MugenIcons.absensi },
-      { key: "sedang_bekerja", label: "Sedang Bekerja", warna: "blue", warnaTeks: "#1D4ED8", icon: MugenIcons.service },
-      { key: "tidak_check_in", label: "Tidak Check In", warna: "purple", warnaTeks: "#6D28D9", icon: MugenIcons.login },
-      { key: "tidak_check_out", label: "Tidak Check Out", warna: "teal", warnaTeks: "#0F766E", icon: MugenIcons.logout },
-    ];
-
-    async function loadDashboard() {
-      // REVISI UI/UX Premium (fix posisi scroll): refreshInto() menggantikan
-      // pola innerHTML="";...skeleton manual -- lihat catatan di load() di
-      // atas. dashSummary/dashGrid dipakai berulang (dashboard dibuka
-      // ulang, bukan cuma sekali), jadi keduanya rawan kena bug yang sama.
-      // Dikembalikan sebagai DocumentFragment (bukan satu div wrapper)
-      // supaya tidak menambah elemen pembungkus baru yang bisa mengganggu
-      // CSS grid (.grid-cards) atau flex (.ab-dash-summary) yang sudah ada.
-      let ringkasan;
-      try {
-        ringkasan = await MugenApi.get("/api/attendance/dashboard");
-      } catch (e) {
-        dashSummary.innerHTML = "";
-        await MugenUI.refreshInto(dashGrid, async () => MugenUI.errorState(e.detail && e.detail.detail ? e.detail.detail : e.message),
-          { skeleton: { kind: "card", lines: 1 } });
-        return;
-      }
-      const total = ringkasan.total_barber ?? 0;
-      const hadir = ringkasan.hadir ?? 0;
-      const pct = total > 0 ? Math.round((hadir / total) * 100) : 0;
-
-      await MugenUI.refreshInto(dashSummary, async () => {
-        const frag = document.createDocumentFragment();
-        frag.appendChild(MugenUI.el("div", { class: "ab-dash-summary-top" }, [
-          MugenUI.el("div", {}, [
-            MugenUI.el("div", { class: "ab-dash-summary-label" }, [
-              document.createTextNode("Absensi"),
-              MugenUI.el("span", { class: "badge badge-success" }, "Hari ini"),
-            ]),
-            MugenUI.el("div", { class: "big-number" }, `${hadir} dari ${total}`),
-            MugenUI.el("div", { class: "subtitle" }, "Barber telah hadir"),
-          ]),
-          MugenUI.el("div", { class: "page-title-icon icon-chip--accent ab-dash-summary-icon", html: MugenIcons.karyawan }),
-        ]));
-        frag.appendChild(MugenUI.el("div", { class: "ab-dash-progress" }, [
-          MugenUI.el("div", { class: "ab-dash-progress-fill", style: `width:${pct}%;` }),
-        ]));
-        return frag;
-      });
-
-      await MugenUI.refreshInto(dashGrid, async () => {
-        const frag = document.createDocumentFragment();
-        for (const s of STAT_KARTU_ABSENSI) {
-          const head = MugenUI.el("div", { style: "display:flex;align-items:center;justify-content:space-between;" }, [
-            MugenUI.el("div", { class: `page-title-icon icon-chip--${s.warna}2`, html: s.icon }),
-          ]);
-          if (s.pct) head.appendChild(MugenUI.el("span", { class: "badge badge-success" }, `${pct}%`));
-          frag.appendChild(MugenUI.el("div", { class: `card card--${s.warna}` }, [
-            head,
-            MugenUI.el("div", { class: "big-number", style: `color:${s.warnaTeks};margin-top:10px;` }, String(ringkasan[s.key] ?? 0)),
-            MugenUI.el("div", { style: `color:${s.warnaTeks};font-weight:600;font-size:13px;margin-top:2px;` }, s.label),
-          ]));
-        }
-        return frag;
-      }, { skeleton: { kind: "card", lines: 1 } });
-    }
-    loadDashboard();
 
     // ---- Tab "Sisa Limit & Kuota" (RESTYLE, PERMINTAAN Owner, tampilan saja):
     // header halaman + dua kartu berdampingan (Sisa Limit Bulan Ini | Sisa
@@ -2137,11 +2052,10 @@ const PageAbsensi = (() => {
 
     // BUGFIX (lihat catatan _cacheAdminRefresh di awal file): disimpan di
     // sini (BUKAN di akhir fungsi) supaya tetap persis sejajar dengan
-    // loadDashboard()/loadList() yang DIPANGGIL di baris ini -- render()
-    // memanggil ulang keduanya SETIAP KALI cache adminRoot dipakai ulang,
-    // supaya kartu Hadir/Belum Hadir dan tabel Daftar Absensi tidak pernah
-    // basi walau DOM-nya tidak dibangun ulang dari nol.
-    _cacheAdminRefresh = () => { loadDashboard(); loadList(); };
+    // loadList() yang DIPANGGIL di baris ini -- render() memanggilnya ulang
+    // SETIAP KALI cache adminRoot dipakai ulang, supaya tabel Daftar Absensi
+    // tidak pernah basi walau DOM-nya tidak dibangun ulang dari nol.
+    _cacheAdminRefresh = () => { loadList(); };
 
     // ---- Pengajuan Koreksi Absensi (barber lupa Check In/Check Out) ----
     // RESTYLE (PERMINTAAN Owner, tampilan saja): header halaman, baris filter
