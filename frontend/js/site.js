@@ -70,9 +70,20 @@
   // ---------- Solusi: kartu pilihan ----------
   function initSolusi() {
     const cards = document.querySelectorAll(".rv-sol-card");
-    cards.forEach((c) => c.addEventListener("click", () => {
-      cards.forEach((x) => x.classList.toggle("on", x === c));
-    }));
+    if (!cards.length) return;
+    function pilih(k, dariHash) {
+      if (!Array.from(cards).some((c) => c.dataset.sol === k)) k = cards[0].dataset.sol;
+      cards.forEach((c) => {
+        const on = c.dataset.sol === k;
+        c.classList.toggle("on", on);
+        c.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+      document.querySelectorAll("[data-solpanel]").forEach((p) => p.classList.toggle("on", p.dataset.solpanel === k));
+      if (!dariHash && history.replaceState) history.replaceState(null, "", "#" + k);
+    }
+    cards.forEach((c) => c.addEventListener("click", () => pilih(c.dataset.sol)));
+    pilih((location.hash || "").replace("#", ""), true);
+    window.addEventListener("hashchange", () => pilih((location.hash || "").replace("#", ""), true));
   }
 
   // ---------- Harga ----------
