@@ -137,6 +137,35 @@ const PageAbsensi = (() => {
     return `${jam}j ${sisa}m`;
   }
 
+  // RESTYLE tabel Daftar Absensi Owner/Admin: "Sel, 26 Des 2026" dan
+  // "9 jam 59 menit" (helper TERPISAH -- durasiText()/formatTanggal() di atas
+  // dipakai juga oleh tampilan lain dan TIDAK diubah).
+  function _tglSingkatHari(iso) {
+    if (!iso) return "-";
+    const [y, m, d] = iso.split("-").map(Number);
+    const HARI = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
+    const BLN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+    const dt = new Date(y, m - 1, d, 12);
+    return `${HARI[dt.getDay()]}, ${String(d).padStart(2, "0")} ${BLN[m - 1]} ${y}`;
+  }
+  function durasiPanjang(menit) {
+    if (menit === null || menit === undefined) return "-";
+    const jam = Math.floor(menit / 60), sisa = menit % 60;
+    return jam ? `${jam} jam ${sisa} menit` : `${sisa} menit`;
+  }
+  function pilStatusAbsensi(row) {
+    const status = row.status;
+    let tingkat = "abu";
+    let ikon = MugenIcons.clock;
+    if (status === "sedang_bekerja") { tingkat = "hijau"; ikon = MugenIcons.putarLingkaran; }
+    else if (status === "sudah_check_out") { tingkat = "hijau"; ikon = MugenIcons.statusCheck; }
+    else if (status === "tidak_check_in" || status === "tidak_check_out") { tingkat = "merah"; ikon = MugenIcons.xCircle; }
+    let label = LABEL_STATUS[status] || status || "-";
+    if (status === "sedang_bekerja" && row.check_in_status) label += ` (${LABEL_KETEPATAN[row.check_in_status] || row.check_in_status})`;
+    return MugenUI.el("span", { class: `ab-pil ab-pil--${tingkat}` }, [
+      MugenUI.el("span", { class: "ab-pil-ikon", html: ikon }), label]);
+  }
+
   // FITUR Limit Keterlambatan & Pulang Lebih Awal (120 menit/bulan,
   // masing-masing) -- sisa limit <= ambang_peringatan_menit (dari API,
   // default 40) ditampilkan ikon warning + teks merah (badge-danger,
@@ -1695,43 +1724,40 @@ const PageAbsensi = (() => {
 
   // ================= OWNER/ADMIN: Daftar + Laporan + Audit =================
   async function renderAdminView(root) {
+    // PERFORMA (PERMINTAAN Owner: "menu Absensi loading terasa lama"): dulu
+    // semua prasyarat di bawah di-await BERURUTAN (izin menu, export, kuota
+    // cuti, daftar karyawan, hak akses) PLUS isi tab Pengaturan & Kuota Cuti
+    // dibangun penuh -- baru setelah itu Daftar Absensi (tab yang langsung
+    // terlihat) mulai diambil. Sekarang: prasyarat diambil PARALEL, daftar
+    // karyawan (hanya untuk dropdown filter) tidak ditunggu, Daftar Absensi
+    // (data HARI INI) diambil lebih dulu, dan data tab lain dimuat diam-diam
+    // sesudahnya (atau seketika saat tab-nya dibuka).
+    const userAktif = MugenState.getUser();
+    const isOwnerAktif = userAktif.role === "admin";
+    // Owner selalu boleh mengatur Pengaturan Absensi; staff HANYA kalau diberi
+    // izin_absensi_pengaturan lewat Setting > Hak Akses User.
+    const izinSettingsPromise = isOwnerAktif
+      ? Promise.resolve(true)
+      : MugenApi.get("/api/pengaturan/hak-akses-admin").then((izin) => !!izin.izin_absensi_pengaturan).catch(() => false);
+    const barbersPromise = MugenApi.get("/api/input-data/karyawan", { useCache: true }).catch(() => []);
+    const [levelAbsensi, bolehExportExcel, bolehAturKuotaCuti, bolehAturSettings] = await Promise.all([
+      MugenMenuAccess.get("absensi"),
+      // REVISI Hak Akses (sub-item BARU izin_absensi_export_excel) -- dipakai
+      // tombolExport() di bawah, SELAIN gate paket "export_excel".
+      MugenMenuAccess.has("izin_absensi_export_excel"),
+      // PERMINTAAN OWNER: gate tab "Kuota Cuti & Libur" SAMA seperti wewenang
+      // approve/tolak pengajuan Izin & Cuti (izin_cuti_karyawan).
+      MugenMenuAccess.has("izin_cuti_karyawan"),
+      izinSettingsPromise,
+    ]);
+    root.innerHTML = ""; // buang skeleton sementara dari render()
     // AUDIT Hak Akses Menu (permintaan Owner): "Tidak Ada Akses" -- HANYA
-    // pesan kosong, tanpa dashboard/riwayat/pengaturan apa pun.
-    const levelAbsensi = await MugenMenuAccess.get("absensi");
+    // pesan kosong, tanpa riwayat/pengaturan apa pun.
     if (levelAbsensi === "none") {
       root.appendChild(MugenUI.emptyState("Anda tidak memiliki akses ke menu ini."));
       return;
     }
-    // REVISI Hak Akses (sub-item BARU, lihat permissions.py::
-    // PERMISSION_TREE izin_absensi_export_excel) -- dipakai tombolExport()
-    // di bawah, SELAIN gate paket "export_excel" yang sudah ada.
-    const bolehExportExcel = await MugenMenuAccess.has("izin_absensi_export_excel");
-    // PERMINTAAN OWNER: gate tab "Kuota Cuti & Libur" SAMA seperti wewenang
-    // approve/tolak pengajuan Izin & Cuti (izin_cuti_karyawan) -- backend
-    // endpoint GET/PUT /api/izin-cuti/pengaturan menegakkan permission yang
-    // sama, jadi tidak perlu permission baru.
-    const bolehAturKuotaCuti = await MugenMenuAccess.has("izin_cuti_karyawan");
 
-    let barbers = [];
-    try {
-      barbers = await MugenApi.get("/api/input-data/karyawan", { useCache: true });
-    } catch (e) { /* opsional */ }
-
-    // ---- Pengaturan Absensi (lihat renderPengaturanAbsensi() di atas) ----
-    // Owner selalu boleh; staff HANYA kalau diberi izin_absensi_pengaturan
-    // lewat Setting > Hak Akses Admin (sama seperti sebelumnya saat ini
-    // masih jadi tab Setting > Absensi).
-    const userAktif = MugenState.getUser();
-    const isOwnerAktif = userAktif.role === "admin";
-    let bolehAturSettings = isOwnerAktif;
-    if (!isOwnerAktif) {
-      try {
-        const izinAdmin = await MugenApi.get("/api/pengaturan/hak-akses-admin");
-        bolehAturSettings = !!izinAdmin.izin_absensi_pengaturan;
-      } catch (e) {
-        bolehAturSettings = false;
-      }
-    }
     // ---- Tab menu (diminta Owner -- sebelumnya SEMUA card ditumpuk satu
     // halaman panjang): kelompok terpisah, TIDAK saling memuat ulang data
     // saat pindah tab (semua dimuat SEKALI di awal seperti sebelumnya, tab
@@ -1751,21 +1777,34 @@ const PageAbsensi = (() => {
     for (const item of tabItems) {
       panels[item.key] = MugenUI.el("div", { style: item.key === tabItems[0].key ? "" : "display:none;" });
     }
+    // Pemuat data per tab (diisi di bawah): dijalankan SEKALI -- diam-diam
+    // setelah Daftar Absensi tampil, atau seketika kalau tab-nya dibuka lebih
+    // dulu oleh user.
+    const pemuatTab = {};
+    const tabSudahMulai = new Set();
+    function muatTab(key) {
+      if (tabSudahMulai.has(key) || !pemuatTab[key]) return;
+      tabSudahMulai.add(key);
+      for (const f of pemuatTab[key]) {
+        try {
+          const hasil = f();
+          if (hasil && hasil.catch) hasil.catch(() => {});
+        } catch (e) { /* tiap pemuat menangani errornya sendiri */ }
+      }
+    }
     const tabsWidget = MugenUI.tabs(tabItems, {
       onChange: (key) => {
         for (const k in panels) panels[k].style.display = k === key ? "" : "none";
+        muatTab(key);
       },
     });
     root.appendChild(tabsWidget.bar);
     for (const item of tabItems) root.appendChild(panels[item.key]);
     tabsWidget.moveIndicator();
 
-    if (bolehAturSettings) {
-      await renderPengaturanAbsensi(panels.pengaturan);
-    }
-    if (bolehAturKuotaCuti) {
-      await renderKuotaCuti(panels["kuota-cuti"]);
-    }
+    // Isi tab Pengaturan & Kuota Cuti dibangun DIAM-DIAM (lihat pemuatTab).
+    if (bolehAturSettings) pemuatTab.pengaturan = [() => renderPengaturanAbsensi(panels.pengaturan)];
+    if (bolehAturKuotaCuti) pemuatTab["kuota-cuti"] = [() => renderKuotaCuti(panels["kuota-cuti"])];
 
     // ---- Tab "Sisa Limit & Kuota" (RESTYLE, PERMINTAAN Owner, tampilan saja):
     // header halaman + dua kartu berdampingan (Sisa Limit Bulan Ini | Sisa
@@ -1833,7 +1872,7 @@ const PageAbsensi = (() => {
         ], "Belum ada barber aktif.");
       }, { skeleton: { kind: "table", cols: 3, rows: 3 } });
     }
-    loadLimit();
+    pemuatTab["limit-kuota"] = [loadLimit];
 
     // ---- KOREKSI Owner: ringkasan Sisa Kuota Izin, Cuti & Libur semua
     // barber sekaligus -- pola SAMA seperti "Sisa Limit Bulan Ini" di
@@ -1865,18 +1904,26 @@ const PageAbsensi = (() => {
         }, "Belum ada barber aktif.");
       }, { skeleton: { kind: "table", cols: 3, rows: 3 } });
     }
-    loadRingkasanKuota();
+    pemuatTab["limit-kuota"].push(loadRingkasanKuota);
 
     // ---- Filter & Daftar Absensi ----
-    const filterCard = MugenUI.el("div", { class: "card" });
-    const listCard = MugenUI.el("div", { class: "card" });
+    // RESTYLE (PERMINTAAN Owner, tampilan): kartu "Filter Daftar Absensi"
+    // (Karyawan / Status / Periode berlabel, tombol Cetak PDF & Export Excel
+    // di kanan atas) dan kartu "Daftar Absensi" berisi tabel berkepala
+    // lavender, avatar nama, pil status berikon, tombol Lihat Detail.
+    // Data, endpoint, dan filter TIDAK berubah.
+    const filterCard = MugenUI.el("div", { class: "card uh-kartu" });
+    const listCard = MugenUI.el("div", { class: "card uh-kartu" });
     panels.daftar.appendChild(filterCard);
     panels.daftar.appendChild(listCard);
 
-    filterCard.appendChild(MugenUI.el("h2", {}, "Filter"));
     const filBarber = MugenUI.el("select");
-    filBarber.appendChild(MugenUI.el("option", { value: "" }, "Semua Barber"));
-    for (const b of barbers) filBarber.appendChild(MugenUI.el("option", { value: String(b.id) }, b.nama));
+    filBarber.appendChild(MugenUI.el("option", { value: "" }, "Semua Karyawan"));
+    // Daftar karyawan hanya untuk dropdown filter -- TIDAK ditunggu sebelum
+    // Daftar Absensi diambil; opsinya menyusul begitu datanya tiba.
+    barbersPromise.then((barbers) => {
+      for (const b of barbers) filBarber.appendChild(MugenUI.el("option", { value: String(b.id) }, b.nama));
+    });
     const filStatus = MugenUI.el("select", {}, [
       MugenUI.el("option", { value: "" }, "Semua Status"),
       MugenUI.el("option", { value: "belum_check_in" }, "Belum Check In"),
@@ -1892,10 +1939,11 @@ const PageAbsensi = (() => {
       MugenUI.el("option", { value: "rentang" }, "Rentang Tanggal"),
     ]);
     const today = MugenUI.isoHariIniWib();
-    const inputDari = MugenUI.el("input", { type: "date", value: today, style: "display:none;" });
-    const inputSampai = MugenUI.el("input", { type: "date", value: today, style: "display:none;" });
-    filterCard.appendChild(MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;flex:none;gap:10px;" },
-      [MugenUI.selectIcon(MugenIcons.karyawan, filBarber), MugenUI.selectIcon(MugenIcons.statusCheck, filStatus), MugenUI.selectIcon(MugenIcons.calendar, filPeriode), inputDari, inputSampai]));
+    const inputDari = MugenUI.el("input", { type: "date", value: today });
+    const inputSampai = MugenUI.el("input", { type: "date", value: today });
+    const kolomDari = MugenUI.el("div", { class: "pa-kolom", style: "display:none;" }, [MugenUI.el("label", { class: "bm-label" }, "Dari Tanggal"), inputDari]);
+    const kolomSampai = MugenUI.el("div", { class: "pa-kolom", style: "display:none;" }, [MugenUI.el("label", { class: "bm-label" }, "Sampai Tanggal"), inputSampai]);
+    const kolomFilter = (label, isi) => MugenUI.el("div", { class: "pa-kolom" }, [MugenUI.el("label", { class: "bm-label" }, label), isi]);
 
     function rentangPeriode() {
       // BUGFIX (audit): dulu `new Date()` (waktu lokal BROWSER, belum tentu
@@ -1915,8 +1963,8 @@ const PageAbsensi = (() => {
 
     filPeriode.addEventListener("change", () => {
       const rentang = filPeriode.value === "rentang";
-      inputDari.style.display = rentang ? "" : "none";
-      inputSampai.style.display = rentang ? "" : "none";
+      kolomDari.style.display = rentang ? "" : "none";
+      kolomSampai.style.display = rentang ? "" : "none";
       loadList();
     });
 
@@ -1936,11 +1984,12 @@ const PageAbsensi = (() => {
     // tombol Excel yang selalu gagal 403. Sekarang tiap tombol dicek
     // fiturnya SENDIRI-SENDIRI, sesuai gate backend masing-masing.
     function tombolExport() {
-      const wrap = MugenUI.el("div", { class: "row", style: "flex:none;gap:10px;margin-top:10px;" });
+      const wrap = MugenUI.el("div", { class: "ab-aksi-ekspor" });
       const adaFitur = typeof MugenFeature === "undefined" || MugenFeature.has("export_pdf");
       const adaFiturExcel = bolehExportExcel && (typeof MugenFeature === "undefined" || MugenFeature.has("export_excel"));
       if (adaFitur) {
-        const btnPdf = MugenUI.el("button", {}, "Cetak PDF");
+        const btnPdf = MugenUI.el("button", { type: "button", class: "br-btn-garis" }, [
+          MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.pdf }), "Cetak PDF"]);
         btnPdf.addEventListener("click", () => {
           const qs = new URLSearchParams(paramsAktif());
           MugenPdfPreview.open({
@@ -1951,7 +2000,8 @@ const PageAbsensi = (() => {
         wrap.appendChild(btnPdf);
       }
       if (adaFiturExcel) {
-        const btnExcel = MugenUI.el("button", {}, "Export Excel");
+        const btnExcel = MugenUI.el("button", { type: "button", class: "btn-primary pr-btn-simpan ab-btn-excel" }, [
+          MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.excel }), MugenUI.el("span", {}, "Export Excel")]);
         btnExcel.addEventListener("click", async () => {
           try {
             const qs = new URLSearchParams(paramsAktif());
@@ -1968,9 +2018,28 @@ const PageAbsensi = (() => {
       }
       return wrap;
     }
-    filterCard.appendChild(tombolExport());
+    filterCard.appendChild(MugenUI.el("div", { class: "uh-kepala" }, [
+      MugenUI.el("span", { class: "lk-ikon", html: MugenIcons.filter }),
+      MugenUI.el("div", { class: "uh-kepala-teks" }, [
+        MugenUI.el("h3", {}, "Filter Daftar Absensi"),
+        MugenUI.el("div", { class: "subtitle" }, "Tentukan karyawan, status, dan periode untuk menampilkan data."),
+      ]),
+      tombolExport(),
+    ]));
+    filterCard.appendChild(MugenUI.el("div", { class: "ab-filter-grid" }, [
+      kolomFilter("Karyawan", MugenUI.selectIcon(MugenIcons.karyawan, filBarber)),
+      kolomFilter("Status", MugenUI.selectIcon(MugenIcons.statusCheck, filStatus)),
+      kolomFilter("Periode", MugenUI.selectIcon(MugenIcons.calendar, filPeriode)),
+      kolomDari, kolomSampai,
+    ]));
 
-    listCard.appendChild(MugenUI.el("h2", {}, "Daftar Absensi"));
+    listCard.appendChild(MugenUI.el("div", { class: "uh-kepala" }, [
+      MugenUI.el("span", { class: "lk-ikon", html: MugenIcons.daftar }),
+      MugenUI.el("div", { class: "uh-kepala-teks" }, [
+        MugenUI.el("h3", {}, "Daftar Absensi"),
+        MugenUI.el("div", { class: "subtitle" }, "Menampilkan data absensi sesuai filter yang dipilih."),
+      ]),
+    ]));
     const listBody = MugenUI.el("div");
     listCard.appendChild(listBody);
 
@@ -2016,39 +2085,50 @@ const PageAbsensi = (() => {
         } catch (e) {
           return MugenUI.errorState(e.detail && e.detail.detail ? e.detail.detail : e.message);
         }
-        return MugenUI.buildTable([
+        const tabel = MugenUI.buildTable([
           // BUGFIX (PERMINTAAN Owner): tabel ini SEBELUMNYA tidak punya
           // kolom Tanggal sama sekali -- tidak kentara selama filter
-          // Periode default "Hari Ini" (semua baris otomatis satu tanggal
-          // yang sama), tapi begitu diganti "Minggu Ini"/"Bulan Ini"/
-          // "Rentang Tanggal" (bisa banyak baris per barber lintas hari),
-          // tidak ada cara tahu baris mana untuk tanggal mana TANPA buka
-          // "Lihat Detail" satu per satu. `r.tanggal` sudah selalu ada di
-          // data (dipakai juga oleh bukaDetail() di atas), tinggal
-          // ditampilkan.
-          { key: "tanggal", label: "Tanggal", format: MugenUI.formatTanggal },
-          { key: "nama_barber", label: "Nama" },
+          // Periode default "Hari Ini", tapi begitu diganti ke rentang
+          // (banyak baris per barber lintas hari) tidak ada cara tahu baris
+          // mana untuk tanggal mana. `r.tanggal` sudah selalu ada di data.
+          { key: "tanggal", label: "Tanggal", format: _tglSingkatHari },
+          {
+            key: "nama_barber", label: "Nama", format: (v) => MugenUI.el("div", { class: "ab-nama" }, [
+              MugenUI.el("span", { class: "ab-avatar" }, String(v || "?").charAt(0).toUpperCase()), MugenUI.el("span", {}, v)]),
+          },
           { key: "check_in_at", label: "Check In", format: jamDariIso },
           { key: "check_out_at", label: "Check Out", format: jamDariIso },
-          { key: "status", label: "Status", format: (_, r) => badgeStatus(r) },
-          { key: "durasi_kerja_menit", label: "Durasi Kerja", format: durasiText },
+          { key: "status", label: "Status", format: (_, r) => pilStatusAbsensi(r) },
+          { key: "durasi_kerja_menit", label: "Durasi Kerja", format: durasiPanjang },
           { key: "keterangan", label: "Keterangan", format: keteranganText },
           {
             key: "aksi", label: "Detail", format: (_, r) => {
               if (!r.id) return MugenUI.el("span", { class: "subtitle" }, "-");
-              const btn = MugenUI.el("button", {}, "Lihat Detail");
+              const btn = MugenUI.el("button", { type: "button", class: "br-btn-garis ab-btn-detail" }, [
+                MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.mata }), "Lihat Detail"]);
               btn.addEventListener("click", () => bukaDetail(r));
               return btn;
             },
           },
         ], rows, { emptyText: "Belum ada data absensi pada periode ini." });
+        if (!rows.length) return tabel;
+        return MugenUI.el("div", { class: "uh-tabel ab-tabel" }, [
+          tabel,
+          MugenUI.el("div", { class: "uh-kaki" }, [MugenUI.el("span", {}, `Menampilkan 1 – ${rows.length} dari ${rows.length} data`)]),
+        ]);
       }, { skeleton: { kind: "table", cols: 7, rows: 4 } });
     }
     filBarber.addEventListener("change", loadList);
     filStatus.addEventListener("change", loadList);
     inputDari.addEventListener("change", loadList);
     inputSampai.addEventListener("change", loadList);
-    loadList();
+    // Daftar Absensi (data HARI INI -- filter default) diambil PERTAMA; data
+    // tab lain (limit, kuota, koreksi, audit, pengaturan, kuota cuti) dimuat
+    // diam-diam begitu daftar ini selesai, satu per satu supaya tidak
+    // berebut koneksi dengan permintaan yang sedang terlihat user.
+    loadList().finally(() => {
+      Object.keys(pemuatTab).forEach((key, i) => setTimeout(() => muatTab(key), i * 150));
+    });
 
     // BUGFIX (lihat catatan _cacheAdminRefresh di awal file): disimpan di
     // sini (BUKAN di akhir fungsi) supaya tetap persis sejajar dengan
@@ -2254,7 +2334,7 @@ const PageAbsensi = (() => {
     kFilBulan.addEventListener("change", renderKoreksi);
     kFilBarber.addEventListener("change", renderKoreksi);
     kCari.addEventListener("input", renderKoreksi);
-    loadKoreksi();
+    pemuatTab.koreksi = [loadKoreksi];
 
     // ---- Log Audit (investigasi Fake GPS/Mock Location) ----
     const auditCard = MugenUI.el("div", { class: "card" });
@@ -2290,7 +2370,7 @@ const PageAbsensi = (() => {
         ], rows, { emptyText: "Belum ada percobaan Check In/Out." });
       }, { skeleton: { kind: "table", cols: 9, rows: 4 } });
     }
-    loadAudit();
+    pemuatTab.audit = [loadAudit];
 
     // ---- Hapus Riwayat Absensi Karyawan (mengantisipasi data menumpuk) ----
     // BEDA dari Hapus Log Audit di atas: ini menghapus attendance_logs
@@ -2367,8 +2447,11 @@ const PageAbsensi = (() => {
       return;
     }
     const adminRoot = MugenUI.el("div");
-    await renderAdminView(adminRoot);
+    // PERFORMA: pasang kerangka SEKARANG (tab + skeleton terlihat langsung),
+    // isinya terisi bertahap -- jangan tunggu renderAdminView() selesai.
+    adminRoot.appendChild(MugenUI.skeleton("table", { cols: 7, rows: 4 }));
     root.appendChild(adminRoot);
+    await renderAdminView(adminRoot);
     _cacheAdminDom = adminRoot;
     _cacheUserId = user.id;
   }
