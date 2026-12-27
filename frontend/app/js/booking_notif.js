@@ -368,6 +368,23 @@ const MugenBookingNotif = (() => {
     }, REMINDER_MS);
   }
 
+  // Aplikasi desktop (Electron): tidak ada Web Push, jadi tampilkan
+  // pemberitahuan sistem lewat Notification API lokal begitu booking baru
+  // terdeteksi (aplikasi harus terbuka). Di browser/HP perilaku TIDAK berubah.
+  async function _pemberitahuanDesktop(selisih) {
+    try {
+      if (typeof MugenPushNotif === "undefined" || !MugenPushNotif.isDesktopApp()) return;
+      if (!("Notification" in window)) return;
+      if (Notification.permission === "default") await Notification.requestPermission();
+      if (Notification.permission !== "granted") return;
+      const n = new Notification("Booking baru", {
+        body: selisih > 1 ? `${selisih} booking baru menunggu konfirmasi.` : "Ada booking baru menunggu konfirmasi.",
+        icon: "../icons/icon-192.png",
+      });
+      n.onclick = () => { try { window.focus(); location.hash = "#/booking"; } catch (e) { /* abaikan */ } };
+    } catch (e) { /* pemberitahuan bersifat tambahan, jangan ganggu polling */ }
+  }
+
   async function _poll() {
     if (!_bolehPoll()) {
       _nonaktifkanMekanismeSuara();
@@ -386,6 +403,7 @@ const MugenBookingNotif = (() => {
       // "booking baru" walau kebetulan sudah ada tunggakan booking lama.
       if (lastCount !== null && jumlah > lastCount) {
         playChime();
+        _pemberitahuanDesktop(jumlah - lastCount);
       }
       lastCount = jumlah;
       if (jumlah > 0) _mulaiReminder();
