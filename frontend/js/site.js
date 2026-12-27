@@ -101,6 +101,20 @@
     let siklus = "bulanan";
     let paket = [];
 
+    // Daftar fitur bertingkat: paket di atasnya cukup menulis "Semua fitur <paket sebelumnya>"
+    // lalu hanya fitur tambahan -- kartu jadi ringkas dan sama dengan pola mockup.
+    const URUTAN = ["free", "basic", "pro", "enterprise"];
+    function fiturKartu(kode) {
+      const penuh = MARKETING_FITUR[kode] || [];
+      const i = URUTAN.indexOf(kode);
+      if (i <= 0) return penuh;
+      const sebelum = paket.find((x) => x.kode === URUTAN[i - 1]);
+      const dasar = MARKETING_FITUR[URUTAN[i - 1]];
+      if (!sebelum || !dasar) return penuh;
+      const tambahan = penuh.filter((f) => dasar.indexOf(f) === -1);
+      return ["Semua fitur " + sebelum.nama, ...tambahan];
+    }
+
     function render() {
       grid.innerHTML = "";
       paket.forEach((p) => {
@@ -124,9 +138,8 @@
           card.appendChild(el("div", { class: "rv-pnote" }, `Setara ${formatRupiah(Math.round(p.harga_tahunan / 12))}/bulan`));
           card.appendChild(el("div", { class: "rv-pnote" }, "Hemat dengan pembayaran tahunan"));
         }
-        const fitur = MARKETING_FITUR[p.kode] || [];
-        card.appendChild(el("ul", { class: "rv-checks" }, fitur.map((t) =>
-          el("li", {}, [el("span", { class: "rv-chk", html: icon("check") }), t]))));
+        card.appendChild(el("ul", { class: "rv-checks" }, fiturKartu(p.kode).map((t, i) =>
+          el("li", { class: t.indexOf("Semua fitur ") === 0 ? "rv-inherit" : "" }, [el("span", { class: "rv-chk", html: icon("check") }), t]))));
         const btn = el("a", { href: "/app/#/register", class: "rv-btn" }, "Pilih Paket");
         btn.addEventListener("click", () => {
           try {

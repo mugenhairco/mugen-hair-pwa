@@ -471,3 +471,11 @@ body.rv-dark .rv-foot h4 { color: #A79BCF; }
 body.rv-dark .rv-brand img { background: #fff; border-radius: 10px; padding: 3px; box-shadow: 0 0 0 1px rgba(167, 139, 250, 0.35); }
 .rv-brand img { object-fit: contain; }
 .rv-dphone img { width: 64px; height: 64px; background: #fff; border-radius: 16px; padding: 6px; object-fit: contain; }
+
+/* Kartu paket: tinggi mengikuti isi, jarak rapat */
+.rv-price-grid { align-items: stretch; }
+.rv-price { gap: 12px; }
+.rv-price .rv-checks { flex: 0 0 auto; margin-bottom: 8px; }
+.rv-price .rv-btn { margin-top: auto; }
+.rv-price .rv-checks li.rv-inherit { font-weight: 700; }
+.rv-price:not(.hot) .rv-checks li.rv-inherit { color: var(--p-dark); }
