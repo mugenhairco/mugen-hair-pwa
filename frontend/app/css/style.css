@@ -7827,3 +7827,44 @@ button.rf-btn-utama:disabled, button.rf-btn-sekunder:disabled { opacity: 0.5; cu
 button.rf-btn-sekunder.rf-btn-detail { min-height: 0; padding: 6px 14px; font-size: 13px; }
 :root[data-theme="dark"] button.rf-btn-utama, :root[data-theme="dark"] button.rf-btn-sekunder { background: rgba(124,58,237,0.18); border-color: rgba(124,58,237,0.4); color: #DDD6FE; }
 :root[data-theme="dark"] button.rf-btn-utama:hover:not(:disabled), :root[data-theme="dark"] button.rf-btn-sekunder:hover:not(:disabled) { background: rgba(124,58,237,0.28); }
+
+/* --- Transfer ke Tenant (Super Admin) --- */
+.rf-judul-halaman { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
+.rf-judul-halaman h2 { margin: 0; font-size: 24px; }
+.rf-judul-ikon { flex: none; display: inline-flex; width: 48px; height: 48px; align-items: center; justify-content: center; border-radius: 14px; background: #EDE9FE; color: #5B21B6; }
+.rf-judul-ikon svg { width: 24px; height: 24px; }
+:root[data-theme="dark"] .rf-judul-ikon { background: rgba(124,58,237,0.22); color: #DDD6FE; }
+.rf-banner-info { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 14px; background: #F5F3FF; border: 1px solid #E4DDFB; color: var(--text); font-size: 14px; line-height: 1.45; margin-bottom: 14px; }
+.rf-banner-ikon { flex: none; display: inline-flex; color: #6D28D9; }
+.rf-banner-ikon svg { width: 22px; height: 22px; }
+:root[data-theme="dark"] .rf-banner-info { background: rgba(124,58,237,0.14); border-color: rgba(124,58,237,0.35); }
+.rf-tiles--transfer { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.rf-tile--transfer { background: var(--bg-card); border-color: var(--border); }
+.rf-tile--transfer .rf-tile-ikon { background: #EDE9FE; color: #5B21B6; }
+.rf-tile--transfer .rf-tile-label { font-weight: 600; color: var(--text-dim); }
+.rf-tile--transfer .rf-tile-angka { font-size: 26px; }
+.rf-tile--sorot { background: linear-gradient(135deg, #5B21B6, #7C3AED); border-color: #5B21B6; }
+.rf-tile--sorot .rf-tile-ikon { background: rgba(255,255,255,0.2); color: #fff; }
+.rf-tile--sorot .rf-tile-label, .rf-tile--sorot .rf-tile-angka { color: #fff; }
+:root[data-theme="dark"] .rf-tile--transfer .rf-tile-ikon { background: rgba(124,58,237,0.25); color: #DDD6FE; }
+.rf-kartu-transfer { margin-top: 4px; padding: 16px; border-radius: 16px; border: 1px solid var(--border); background: var(--bg-card); }
+.rf-kartu-transfer h2 { margin: 0 0 12px; font-size: 20px; }
+.rf-tabel-transfer table.data-table th { text-align: center; vertical-align: middle; }
+.rf-tabel-transfer table.data-table th.rf-th-grup { border-bottom: 1px solid #DDD6FE; }
+.rf-tabel-transfer table.data-table td { vertical-align: middle; font-size: 13.5px; }
+.rf-tabel-transfer .rf-kosong { text-align: center; color: var(--text-dim); padding: 18px; }
+.rf-ungu { color: #5B21B6; font-size: 15px; }
+:root[data-theme="dark"] .rf-ungu { color: #C4B5FD; }
+.rf-modal { max-width: 520px; width: calc(100% - 32px); }
+.rf-modal-kepala { display: flex; align-items: flex-start; gap: 14px; margin-bottom: 14px; }
+.rf-modal-kepala h3 { margin: 0 0 4px; font-size: 20px; }
+.rf-modal-kepala .rf-tutup { margin-left: auto; }
+.rf-modal-detail { border: 1px solid var(--border); border-radius: 14px; padding: 12px 16px; display: grid; gap: 6px; font-size: 14px; }
+.rf-modal-detail hr { width: 100%; border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
+.rf-modal-baris, .rf-modal-total { display: grid; grid-template-columns: 150px 14px 1fr; align-items: center; }
+.rf-modal-titik { text-align: center; }
+.rf-modal-total { background: #EDE9FE; border-radius: 10px; padding: 8px 10px; font-weight: 800; color: #4C1D95; font-size: 15px; margin: 4px -6px 0; grid-template-columns: 150px 14px 1fr; }
+.rf-modal-total strong { font-size: 18px; }
+:root[data-theme="dark"] .rf-modal-total { background: rgba(124,58,237,0.25); color: #EDE9FE; }
+.rf-modal-aksi { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+@media (max-width: 520px) { .rf-modal-baris, .rf-modal-total { grid-template-columns: 120px 10px 1fr; } }

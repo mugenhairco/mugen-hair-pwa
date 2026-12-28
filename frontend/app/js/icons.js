@@ -53,6 +53,8 @@ const MugenIcons = (() => {
     // FITUR BARU (PERMINTAAN Owner, redesign kartu Payment Method
     // book_public.js): ikon "bank klasik" untuk opsi Virtual Account --
     // atap segitiga + kolom + alas, gaya outline sama seperti ikon lain.
+    persen: `<svg ${S}><path d="M19 5 5 19"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/></svg>`,
+    tukar: `<svg ${S}><path d="M7 4 3 8l4 4"/><path d="M3 8h14"/><path d="m17 20 4-4-4-4"/><path d="M21 16H7"/></svg>`,
     bank: `<svg ${S}><path d="M12 3 21 9H3Z"/><path d="M5 9v9M9.5 9v9M14.5 9v9M19 9v9"/><path d="M3 21h18"/></svg>`,
     bayarNanti: `<svg ${S}><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5l3.3 1.8"/></svg>`,
     // FITUR BARU E-Wallet via Direct Debit (ShopeePay/DANA/OVO) -- ikon
