@@ -608,6 +608,28 @@ def _keterangan_item(item: dict, transaksi: dict | None, waktu_closing) -> str:
     return ""
 
 
+def _keterangan_singkat(item: dict) -> str:
+    """Keterangan SANGAT singkat (2-3 kata) untuk tabel rincian pemilik toko, supaya
+    muat di kolom tetap tanpa terpotong. Penjelasan lengkapnya tetap ada di
+    `keterangan` (dipakai Super Admin dan tooltip). Kosong untuk transaksi
+    berhasil / masih menunggu."""
+    h1 = item.get("h1_match_status")
+    status = item["status_pembayaran"]
+    if h1 == H1_DIBAYAR_TERLAMBAT or _dibayar_setelah_ditutup(item):
+        return "Uang sudah masuk"
+    if h1 in (H1_BELUM_TERCATAT, H1_STATUS_MISMATCH, H1_AMOUNT_MISMATCH, H1_REFERENCE_MISMATCH):
+        return "Sedang diperiksa"
+    if _kategori_item(item) in (KATEGORI_BERHASIL, KATEGORI_MENUNGGU):
+        return ""
+    if status == "EXPIRED" or h1 == H1_DIPASTIKAN_TIDAK_DIBAYAR:
+        return "Tidak ada pembayaran"
+    if status == "FAILED":
+        return "Pembayaran gagal"
+    if status == "CANCELLED":
+        return "Batal sebelum bayar"
+    return ""
+
+
 def _keterangan_status(settlement: dict, kode: str, perlu_tindakan: int, mismatch_lain: int, belum_final: int,
                        tidak_bisa: int = 0) -> str:
     if kode == "menunggu_pemeriksaan" and not settlement.get("h1_dijalankan_at"):
@@ -718,6 +740,7 @@ def _perkaya_settlement(settlement: dict, transaksi_map: dict, booking_map: dict
         item["metode_label"] = LABEL_METODE.get(item.get("payment_method"), (item.get("payment_method") or "-").upper())
         trx = transaksi_map.get(item["snap_transaction_id"])
         item["keterangan"] = _keterangan_item(item, trx, waktu_closing)
+        item["keterangan_singkat"] = _keterangan_singkat(item)
         item.update(_referensi_item(trx, item, booking_map or {}, pos_map or {}))
         item["waktu_wib"] = _waktu_wib(trx.get("created_at") if trx else item.get("timestamp_transaksi"))
         item["ada_perbedaan"] = item.get("h1_match_status") not in (None, *H1_AMAN) or _dibayar_setelah_ditutup(item)
