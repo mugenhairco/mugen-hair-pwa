@@ -88,7 +88,8 @@ def test_buat_booking_multi_service_total_tetap_benar_setelah_batch(single_tenan
         tenant_id=tenant_id,
     )
     assert booking["total_harga"] == 50000 + 51000 + 52000 + 50000
-    assert len(booking["daftar_service"]) == 4
+    # daftar_service = teks nama service dipisah koma (satu per unit, id yang sama muncul dua kali)
+    assert len(booking["daftar_service"].split(", ")) == 4
 
 
 def test_buat_booking_service_tidak_aktif_tetap_ditolak(single_tenant):

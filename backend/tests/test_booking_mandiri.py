@@ -337,7 +337,9 @@ def test_get_booking_id_tidak_membayangi_route_satu_segmen_lain(single_tenant):
     (kode spesifik tiap endpoint boleh beda -- 200/404/dst -- yang penting
     bukan 422 "tidak bisa konversi ke int")."""
     client, headers = single_tenant["client"], single_tenant["headers"]
-    for path in ["/belum-dikonfirmasi", "/transactions", "/pengaturan", "/booking-slug",
+    # "/transactions" (daftar Riwayat Transaksi owner) sudah dihapus -- tersisa hanya
+    # "/transactions/{id}" (dua segmen), jadi tidak ikut dicek di sini.
+    for path in ["/belum-dikonfirmasi", "/pengaturan", "/booking-slug",
                  "/toko-libur", "/mine", "/closed-slot"]:
         r = client.get(f"/api/booking{path}", headers=headers)
         assert r.status_code != 422, f"{path} tertimpa route /{{booking_id}} (dapat 422): {r.text}"

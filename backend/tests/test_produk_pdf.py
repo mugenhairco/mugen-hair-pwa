@@ -2,9 +2,10 @@
 test_produk_pdf.py — Booking UI/UX #1 lanjutan (Branding Rivoir): Cetak PDF Produk
 =============================================================================
 Cakupan:
-1. get_mutasi_produk_list() menyertakan kolom `sisa_stok` (stok TERKINI
-   produk itu, bukan saldo berjalan -- sama seperti kolom "Sisa Stok" di
-   get_produk_list(), lihat docstring-nya).
+1. get_mutasi_produk_list() menyertakan kolom `sisa_stok` = saldo stok TEPAT
+   SETELAH mutasi baris itu (saldo berjalan, lihat
+   test_produk_mutasi_saldo_berjalan.py) -- BUKAN stok terkini yang diulang
+   di semua baris.
 2. GET /api/produk/mutasi/pdf menghasilkan PDF dengan kolom Tanggal/Produk/
    Tipe/Jumlah/Sisa Stok/Catatan, isinya SAMA PERSIS dengan data tabel
    (diverifikasi dengan membaca teks PDF asli, pola sama seperti
@@ -37,7 +38,7 @@ def _mutasi_lama(produk_id, tanggal, tipe, jumlah, catatan=None):
         )
 
 
-def test_mutasi_produk_list_sisa_stok_stok_terkini(single_tenant):
+def test_mutasi_produk_list_sisa_stok_saldo_berjalan(single_tenant):
     tenant_id = single_tenant["tenant_id"]
     produk_id = db.tambah_produk("MT Sampo", 10000, 20000, tenant_id=tenant_id)
 
@@ -47,9 +48,10 @@ def test_mutasi_produk_list_sisa_stok_stok_terkini(single_tenant):
     mutasi = db.get_mutasi_produk_list(produk_id=produk_id, tenant_id=tenant_id)
     stok_terkini = db.get_stok_produk(produk_id)
     assert stok_terkini == 40
-    # SEMUA baris (restock maupun jual) menampilkan stok TERKINI yang sama,
-    # bukan saldo berjalan pada tanggal masing-masing baris.
-    assert all(m["sisa_stok"] == stok_terkini for m in mutasi)
+    # Hasil terbaru dulu: jual (sisa 40 = stok terkini) lalu restock (sisa 50 saat itu) --
+    # tiap baris menampilkan saldo SETELAH mutasinya, bukan stok terkini yang sama.
+    assert [m["sisa_stok"] for m in mutasi] == [40, 50]
+    assert mutasi[0]["sisa_stok"] == stok_terkini
 
 
 def test_mutasi_produk_list_sisa_stok_per_produk_terpisah(single_tenant):

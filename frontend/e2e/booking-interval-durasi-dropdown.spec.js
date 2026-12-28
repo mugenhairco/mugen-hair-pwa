@@ -34,7 +34,7 @@ test.describe("Interval Slot & Durasi Layanan -- dropdown kelipatan interval", (
     await login(page, "e2eowner", "e2eowner12345");
     await bukaTab(page, "Booking", "Booking Settings");
 
-    const selInterval = page.locator("label:text-is('Interval Slot (menit)') + select");
+    const selInterval = page.locator("label:text-is('Interval Slot (menit)') + .select-icon-wrap select");
     await expect(selInterval).toBeVisible();
     const nilaiOpsi = await selInterval.locator("option").evaluateAll((els) => els.map((e) => e.value));
     // TIDAK ada input number bebas lagi di field ini (dulu min=5 step=5) --
@@ -49,7 +49,7 @@ test.describe("Interval Slot & Durasi Layanan -- dropdown kelipatan interval", (
 
     // ---- Set interval ke 30 menit dulu ----
     await bukaTab(page, "Booking", "Booking Settings");
-    const selInterval = page.locator("label:text-is('Interval Slot (menit)') + select");
+    const selInterval = page.locator("label:text-is('Interval Slot (menit)') + .select-icon-wrap select");
     await selInterval.selectOption("30");
     // Match PERSIS "Simpan" (bukan substring) -- kartu "Alamat Booking" di
     // atas kartu ini punya tombol "Simpan Alamat Booking" yang juga
@@ -59,7 +59,7 @@ test.describe("Interval Slot & Durasi Layanan -- dropdown kelipatan interval", (
 
     // ---- Dropdown Durasi di tab Layanan harus mengikuti interval 30 ----
     await bukaTab(page, "Setting", "Layanan");
-    const selDurasi = page.locator("label:text-is('Durasi') + select");
+    const selDurasi = page.locator("label:text-is('Durasi') + .select-icon-wrap select");
     await expect(selDurasi).toBeVisible();
     const opsiDurasi = await selDurasi.locator("option").evaluateAll((els) => els.map((e) => e.value));
     expect(opsiDurasi).toEqual(["30", "60", "90", "120", "150", "180", "210", "240"]);
@@ -68,21 +68,21 @@ test.describe("Interval Slot & Durasi Layanan -- dropdown kelipatan interval", (
     // bukan kelipatan 60) ----
     const inputNama = page.locator("input[placeholder='Nama layanan']");
     await inputNama.fill("E2E Coloring 90mnt");
-    const inputHarga = page.locator("label:text-is('Harga (Rp)') + input");
+    const inputHarga = page.locator(".ly-form .kw-rp input").nth(0);
     await inputHarga.fill("150000");
     // Harga Modal WAJIB diisi (boleh 0) -- bacaAngkaWajib() menolak field
     // kosong sebagai null, bukan diam-diam dianggap 0 (lihat ui.js).
-    const inputModal = page.locator("label:text-is('Harga Modal (Rp, opsional)') + input");
+    const inputModal = page.locator(".ly-form .kw-rp input").nth(1);
     await inputModal.fill("0");
     await selDurasi.selectOption("90");
-    await page.locator("button", { hasText: "Simpan" }).first().click();
+    await page.locator("button", { hasText: "Simpan Layanan" }).first().click();
     await page.waitForTimeout(800);
     await expect(page.locator("td", { hasText: "E2E Coloring 90mnt" }).first()).toBeVisible();
 
     // ---- Ganti interval ke 60 HARUS ditolak (layanan di atas jadi tidak
     // kelipatan 60) -- pesan error backend (nama layanan) harus tampil. ----
     await bukaTab(page, "Booking", "Booking Settings");
-    await page.locator("label:text-is('Interval Slot (menit)') + select").selectOption("60");
+    await page.locator("label:text-is('Interval Slot (menit)') + .select-icon-wrap select").selectOption("60");
     await kartuIntervalSlot(page).locator("button", { hasText: /^Simpan$/ }).click();
     await page.waitForTimeout(800);
     await expect(page.locator(".login-error", { hasText: "E2E Coloring 90mnt" })).toBeVisible();
@@ -91,6 +91,6 @@ test.describe("Interval Slot & Durasi Layanan -- dropdown kelipatan interval", (
     await page.waitForTimeout(600);
     await page.locator(".mugen-tabs button", { hasText: "Booking Settings" }).click();
     await page.waitForTimeout(600);
-    await expect(page.locator("label:text-is('Interval Slot (menit)') + select")).toHaveValue("30");
+    await expect(page.locator("label:text-is('Interval Slot (menit)') + .select-icon-wrap select")).toHaveValue("30");
   });
 });

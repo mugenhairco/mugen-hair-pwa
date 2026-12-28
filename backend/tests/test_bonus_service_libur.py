@@ -40,11 +40,14 @@ def test_komisi_sekarang_murni_persentase_komisi(single_tenant):
     client, headers = single_tenant["client"], single_tenant["headers"]
     r = client.put("/api/pengaturan/komisi", json={"persentase_komisi": 35}, headers=headers)
     assert r.status_code == 200, r.text
-    assert r.json() == {"persentase_komisi": 35}
+    # nilai setting disimpan sebagai teks ("35.0") -- bandingkan sebagai angka
+    assert list(r.json().keys()) == ["persentase_komisi"]
+    assert float(r.json()["persentase_komisi"]) == 35
 
     r2 = client.get("/api/pengaturan/komisi", headers=headers)
     assert r2.status_code == 200
-    assert r2.json() == {"persentase_komisi": 35}
+    assert list(r2.json().keys()) == ["persentase_komisi"]
+    assert float(r2.json()["persentase_komisi"]) == 35
     assert "maksimal_hari_libur_bonus_customer" not in r2.json()
     assert "potongan_bonus_customer_persen" not in r2.json()
 
@@ -55,11 +58,16 @@ def test_bonus_service_libur_simpan_dan_baca(single_tenant):
         "maksimal_hari_libur_bonus_customer": 4, "potongan_bonus_customer_persen": 25,
     }, headers=headers)
     assert r.status_code == 200, r.text
-    assert r.json() == {"maksimal_hari_libur_bonus_customer": 4, "potongan_bonus_customer_persen": 25}
+    # nilai setting disimpan sebagai teks ("4.0") -- bandingkan sebagai angka
+    assert {k: float(v) for k, v in r.json().items()} == {
+        "maksimal_hari_libur_bonus_customer": 4, "potongan_bonus_customer_persen": 25,
+    }
 
     r2 = client.get("/api/pengaturan/bonus-service-libur", headers=headers)
     assert r2.status_code == 200
-    assert r2.json() == {"maksimal_hari_libur_bonus_customer": 4, "potongan_bonus_customer_persen": 25}
+    assert {k: float(v) for k, v in r2.json().items()} == {
+        "maksimal_hari_libur_bonus_customer": 4, "potongan_bonus_customer_persen": 25,
+    }
 
 
 def test_bonus_service_libur_nilai_negatif_ditolak(single_tenant):
