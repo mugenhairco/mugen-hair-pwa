@@ -41,7 +41,7 @@ const DETAIL_TINDAKAN = {
 };
 
 async function pasangMock(page) {
-  await page.route("**/api/settlement-faspay", (r) =>
+  await page.route("**/api/settlement-faspay?*", (r) =>
     r.fulfill({ status: 200, contentType: "application/json", headers: CORS, body: JSON.stringify([RINGKAS]) }));
   await page.route("**/api/settlement-faspay/7", (r) =>
     r.fulfill({ status: 200, contentType: "application/json", headers: CORS, body: JSON.stringify(DETAIL) }));
@@ -50,7 +50,7 @@ async function pasangMock(page) {
 async function pasangMockTindakan(page) {
   const ringkas = { ...DETAIL_TINDAKAN };
   delete ringkas.items;
-  await page.route("**/api/settlement-faspay", (r) =>
+  await page.route("**/api/settlement-faspay?*", (r) =>
     r.fulfill({ status: 200, contentType: "application/json", headers: CORS, body: JSON.stringify([ringkas]) }));
   await page.route("**/api/settlement-faspay/8", (r) =>
     r.fulfill({ status: 200, contentType: "application/json", headers: CORS, body: JSON.stringify(DETAIL_TINDAKAN) }));
@@ -64,6 +64,25 @@ async function bukaHalaman(page) {
 }
 
 test.describe("Rekap Pembayaran Faspay (tenant)", () => {
+  test("Tampil per hari: awalnya tanggal terbaru, ganti tanggal memanggil API satu hari saja", async ({ page }) => {
+    const diminta = [];
+    await page.route("**/api/settlement-faspay?*", (r) => {
+      const tgl = new URL(r.request().url()).searchParams.get("tanggal");
+      diminta.push(tgl);
+      const body = tgl === "2026-12-20" ? [] : [RINGKAS];
+      r.fulfill({ status: 200, contentType: "application/json", headers: CORS, body: JSON.stringify(body) });
+    });
+    await bukaHalaman(page);
+    await expect(page.getByText("Rekap Pembayaran").first()).toBeVisible();
+    await expect.poll(() => diminta[0]).toBe("terbaru");
+    const input = page.locator('input[type="date"]');
+    await expect(input).toHaveValue(RINGKAS.tanggal);          // diisi dari rekap terbaru
+    await input.fill("2026-12-20");
+    await page.getByRole("button", { name: "Tampilkan" }).click();
+    await expect.poll(() => diminta[diminta.length - 1]).toBe("2026-12-20");
+    await expect(page.getByText("Tidak ada rekap pada tanggal ini")).toBeVisible();
+  });
+
   test("Bahasa biasa, kotak ringkasan, dan tidak ada tombol submit", async ({ page }) => {
     await pasangMock(page);
     await bukaHalaman(page);

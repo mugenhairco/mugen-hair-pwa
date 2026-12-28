@@ -192,3 +192,19 @@ def test_transaksi_gagal_terbit_tidak_ikut_rekap(single_tenant):
     ids = {it["snap_transaction_id"] for it in s["items"]}
     assert ids == {ditolak_bank, paid}
     assert tak_terbit["id"] not in ids
+
+
+def test_daftar_rekap_per_satu_hari_dan_terbaru(single_tenant):
+    tid = single_tenant["tenant_id"]
+    _buat(tid, status="PAID")
+    s1 = _settlement(tid)                                          # tanggal TGL
+    with get_conn() as conn:                                       # rekap hari lain
+        conn.execute("UPDATE faspay_settlements SET tanggal = '2026-08-20' WHERE id = ?", (s1["id"],))
+    s2 = _settlement(tid)
+    hasil = faspay_settlement_db.list_settlements(tenant_id=tid, tanggal=TGL)
+    assert [r["id"] for r in hasil] == [s2["id"]]
+    assert [r["id"] for r in faspay_settlement_db.list_settlements(tenant_id=tid, tanggal="2026-08-20")] == [s1["id"]]
+    assert [r["id"] for r in faspay_settlement_db.list_settlements(tenant_id=tid, tanggal="terbaru")] == [s2["id"]]
+    assert faspay_settlement_db.list_settlements(tenant_id=tid, tanggal="2026-01-01") == []
+    # tanpa parameter tanggal: perilaku lama (semua)
+    assert len(faspay_settlement_db.list_settlements(tenant_id=tid)) == 2

@@ -2,6 +2,7 @@
 uang masuk (booking + POS lewat Payment Gateway, PAID), potongan persen
 dinamis per tenant, filter tanggal WIB, hak akses, dan audit."""
 
+from datetime import datetime
 from decimal import Decimal
 
 import pytest
@@ -38,7 +39,12 @@ def _trx(tenant_id, jenis, amount, status="PAID", created_at=None, entity=1):
 
 
 def _item(data, tenant_id):
-    return next(i for i in data["items"] if i["tenant_id"] == tenant_id)
+    """Gabungan semua baris (per hari) milik satu tenant; nol kalau tidak ada."""
+    baris = [i for i in data["items"] if i["tenant_id"] == tenant_id]
+    gabung = {k: sum(b[k] for b in baris) for k in
+              ("jumlah_transaksi", "uang_masuk", "uang_masuk_booking", "uang_masuk_pos", "nominal_potongan", "harus_ditransfer")}
+    gabung["potongan_persen"] = baris[0]["potongan_persen"] if baris else transfer_tenant_db.get_semua_potongan().get(tenant_id, 0)
+    return gabung
 
 
 def test_uang_masuk_hanya_booking_dan_pos_yang_paid(single_tenant):
@@ -133,3 +139,133 @@ def test_owner_tenant_tidak_boleh_mengakses(single_tenant):
     assert client.get("/api/superadmin/transfer-tenant", headers=headers).status_code in (401, 403)
     assert client.put(f"/api/superadmin/transfer-tenant/{tid}/potongan", json={"persen": 0}, headers=headers).status_code in (401, 403)
     assert client.get("/api/superadmin/transfer-tenant").status_code in (401, 403)
+
+
+# ----------------------------- tandai sudah ditransfer -----------------------------
+
+def test_tandai_ditransfer_menyimpan_snapshot_dan_mengosongkan_daftar(single_tenant):
+    tid = single_tenant["tenant_id"]
+    _trx(tid, "BOOKING", 100000, entity=1)
+    _trx(tid, "POS", 100000, entity=2)
+    transfer_tenant_db.set_potongan_persen(tid, 5, "sa")
+    log = transfer_tenant_db.tandai_ditransfer(tid, "sa", uang_masuk_diharapkan=200000, persen_diharapkan=5)
+    assert (log["jumlah_transaksi"], log["uang_masuk"], log["uang_masuk_booking"], log["uang_masuk_pos"]) == (2, 200000, 100000, 100000)
+    assert (log["potongan_persen"], log["nominal_potongan"], log["jumlah_transfer"]) == (5.0, 10000, 190000)
+    assert log["ditandai_oleh"] == "sa"
+    it = _item(transfer_tenant_db.hitung_per_tenant(), tid)
+    assert (it["uang_masuk"], it["harus_ditransfer"]) == (0, 0)
+    assert transfer_tenant_db.riwayat_transfer(tid)[0]["jumlah_transfer"] == 190000
+    # tidak ada lagi yang bisa ditandai
+    with pytest.raises(ValueError):
+        transfer_tenant_db.tandai_ditransfer(tid, "sa")
+
+
+def test_perubahan_persen_tidak_mengubah_transfer_yang_sudah_tersimpan(single_tenant):
+    tid = single_tenant["tenant_id"]
+    _trx(tid, "BOOKING", 100000, entity=1)
+    transfer_tenant_db.set_potongan_persen(tid, 10, "sa")
+    log = transfer_tenant_db.tandai_ditransfer(tid, "sa")
+    transfer_tenant_db.set_potongan_persen(tid, 50, "sa")           # persen diubah SESUDAH transfer
+    tersimpan = transfer_tenant_db.get_transfer(log["id"])
+    assert (tersimpan["potongan_persen"], tersimpan["nominal_potongan"], tersimpan["jumlah_transfer"]) == (10.0, 10000, 90000)
+    assert transfer_tenant_db.riwayat_transfer(tid)[0]["jumlah_transfer"] == 90000
+    # uang masuk BARU setelahnya memakai persen terkini
+    _trx(tid, "BOOKING", 100000, entity=2)
+    it = _item(transfer_tenant_db.hitung_per_tenant(), tid)
+    assert (it["uang_masuk"], it["potongan_persen"], it["nominal_potongan"], it["harus_ditransfer"]) == (100000, 50.0, 50000, 50000)
+
+
+def test_persen_di_daftar_belum_ditransfer_ikut_berubah(single_tenant):
+    tid = single_tenant["tenant_id"]
+    _trx(tid, "BOOKING", 100000)
+    transfer_tenant_db.set_potongan_persen(tid, 5, "sa")
+    assert _item(transfer_tenant_db.hitung_per_tenant(), tid)["harus_ditransfer"] == 95000
+    transfer_tenant_db.set_potongan_persen(tid, 20, "sa")
+    assert _item(transfer_tenant_db.hitung_per_tenant(), tid)["harus_ditransfer"] == 80000
+
+
+def test_tandai_hanya_dalam_filter_tanggal(single_tenant):
+    tid = single_tenant["tenant_id"]
+    _trx(tid, "BOOKING", 10000, created_at="2026-08-22T20:00:00", entity=1)   # 23 Agu WIB
+    _trx(tid, "BOOKING", 20000, created_at="2026-08-23T18:00:00", entity=2)   # 24 Agu WIB
+    log = transfer_tenant_db.tandai_ditransfer(tid, "sa", tanggal_mulai="2026-08-23", tanggal_selesai="2026-08-23")
+    assert log["uang_masuk"] == 10000
+    assert (log["transaksi_pertama"], log["transaksi_terakhir"]) == ("2026-08-23", "2026-08-23")
+    assert _item(transfer_tenant_db.hitung_per_tenant(), tid)["uang_masuk"] == 20000
+
+
+def test_tandai_ditolak_kalau_angka_di_layar_sudah_berubah(single_tenant):
+    tid = single_tenant["tenant_id"]
+    _trx(tid, "BOOKING", 100000, entity=1)
+    transfer_tenant_db.set_potongan_persen(tid, 5, "sa")
+    _trx(tid, "BOOKING", 50000, entity=2)                  # transaksi baru masuk setelah halaman dimuat
+    with pytest.raises(transfer_tenant_db.DataBerubahError):
+        transfer_tenant_db.tandai_ditransfer(tid, "sa", uang_masuk_diharapkan=100000, persen_diharapkan=5)
+    with pytest.raises(transfer_tenant_db.DataBerubahError):
+        transfer_tenant_db.tandai_ditransfer(tid, "sa", uang_masuk_diharapkan=150000, persen_diharapkan=7)
+    assert _item(transfer_tenant_db.hitung_per_tenant(), tid)["uang_masuk"] == 150000     # belum ada yang tertandai
+
+
+def test_satu_transaksi_tidak_bisa_masuk_dua_transfer(single_tenant):
+    tid = single_tenant["tenant_id"]
+    trx = _trx(tid, "BOOKING", 100000)
+    transfer_tenant_db.tandai_ditransfer(tid, "sa")
+    with get_conn() as conn:
+        import db_compat
+        with pytest.raises(db_compat.IntegrityError):
+            conn.execute("INSERT INTO tenant_transfer_items (transfer_id, snap_transaction_id) VALUES (999, ?)", (trx,))
+
+
+def test_endpoint_tandai_ditransfer_riwayat_dan_potongan_map(single_tenant):
+    client, tid = single_tenant["client"], single_tenant["tenant_id"]
+    _trx(tid, "BOOKING", 200000)
+    headers = _login_superadmin(client)
+    assert client.put(f"/api/superadmin/transfer-tenant/{tid}/potongan", json={"persen": 10}, headers=headers).status_code == 200
+    assert client.get("/api/superadmin/transfer-tenant/potongan", headers=headers).json()[str(tid)] == 10.0
+    # angka layar basi -> 409
+    r = client.post(f"/api/superadmin/transfer-tenant/{tid}/tandai-ditransfer",
+                    json={"uang_masuk_diharapkan": 1, "potongan_persen_diharapkan": 10}, headers=headers)
+    assert r.status_code == 409
+    r = client.post(f"/api/superadmin/transfer-tenant/{tid}/tandai-ditransfer",
+                    json={"uang_masuk_diharapkan": 200000, "potongan_persen_diharapkan": 10}, headers=headers)
+    assert r.status_code == 200 and r.json()["jumlah_transfer"] == 180000
+    riwayat = client.get("/api/superadmin/transfer-tenant/riwayat", headers=headers).json()
+    assert riwayat[0]["tenant_id"] == tid and riwayat[0]["jumlah_transfer"] == 180000
+    # kosong -> 422, toko tidak ada -> 404
+    assert client.post(f"/api/superadmin/transfer-tenant/{tid}/tandai-ditransfer", json={}, headers=headers).status_code == 422
+    assert client.post("/api/superadmin/transfer-tenant/99999/tandai-ditransfer", json={}, headers=headers).status_code == 404
+    import superadmin_audit_db
+    assert any(l["aksi"] == "tandai_transfer_tenant" and l["tenant_id"] == tid for l in superadmin_audit_db.list_log())
+
+
+def test_owner_tenant_tidak_boleh_tandai_atau_lihat_riwayat(single_tenant):
+    client, tid, headers = single_tenant["client"], single_tenant["tenant_id"], single_tenant["headers"]
+    assert client.post(f"/api/superadmin/transfer-tenant/{tid}/tandai-ditransfer", json={}, headers=headers).status_code in (401, 403)
+    assert client.get("/api/superadmin/transfer-tenant/riwayat", headers=headers).status_code in (401, 403)
+    assert client.get("/api/superadmin/transfer-tenant/potongan", headers=headers).status_code in (401, 403)
+
+
+def test_daftar_dipecah_per_hari_transaksi_wib(single_tenant):
+    tid = single_tenant["tenant_id"]
+    _trx(tid, "BOOKING", 10000, created_at="2026-08-22T20:00:00", entity=1)   # 23 Agu WIB
+    _trx(tid, "POS", 5000, created_at="2026-08-22T21:00:00", entity=2)        # 23 Agu WIB
+    _trx(tid, "BOOKING", 20000, created_at="2026-08-23T18:00:00", entity=3)   # 24 Agu WIB
+    baris = [i for i in transfer_tenant_db.hitung_per_tenant()["items"] if i["tenant_id"] == tid]
+    assert [(b["tanggal"], b["uang_masuk"], b["jumlah_transaksi"]) for b in baris] == [
+        ("2026-08-24", 20000, 1), ("2026-08-23", 15000, 2)]          # terbaru di atas
+
+
+def test_tandai_satu_hari_tidak_menyentuh_hari_lain_dan_mencatat_tanggal(single_tenant):
+    tid = single_tenant["tenant_id"]
+    _trx(tid, "BOOKING", 10000, created_at="2026-08-22T20:00:00", entity=1)   # 23 Agu WIB
+    _trx(tid, "BOOKING", 20000, created_at="2026-08-23T18:00:00", entity=2)   # 24 Agu WIB
+    log = transfer_tenant_db.tandai_ditransfer(tid, "sa", tanggal_mulai="2026-08-24", tanggal_selesai="2026-08-24",
+                                                uang_masuk_diharapkan=20000)
+    assert (log["transaksi_pertama"], log["transaksi_terakhir"], log["uang_masuk"]) == ("2026-08-24", "2026-08-24", 20000)
+    assert log["ditandai_at"][:10] == datetime.now(transfer_tenant_db.faspay_settlement_db.WIB).date().isoformat()
+    sisa = [i for i in transfer_tenant_db.hitung_per_tenant()["items"] if i["tenant_id"] == tid]
+    assert [(b["tanggal"], b["uang_masuk"]) for b in sisa] == [("2026-08-23", 10000)]
+
+
+def test_toko_tanpa_uang_masuk_tidak_muncul_di_daftar(single_tenant):
+    assert [i for i in transfer_tenant_db.hitung_per_tenant()["items"] if i["tenant_id"] == single_tenant["tenant_id"]] == []

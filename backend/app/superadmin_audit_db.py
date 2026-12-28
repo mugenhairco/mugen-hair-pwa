@@ -61,7 +61,7 @@ AKSI_VALID = {
     # Migrasi Faspay SNAP Advance: provider BARU (TERPISAH dari Xpress v4 di
     # atas, lihat routers/snap_advance.py, snap_advance_db.py) -- SATU
     # konfigurasi dipakai untuk Booking Payment Tenant & SaaS Billing.
-    "ubah_config_snap_advance", "ubah_potongan_transfer_tenant",
+    "ubah_config_snap_advance", "ubah_potongan_transfer_tenant", "tandai_transfer_tenant",
     # Alat Uji Sertifikasi Faspay (SEMENTARA, lihat snap_advance_diagnostic.py)
     # -- mengirim request sengaja rusak ke sandbox Faspay, dicatat di sini
     # supaya SIAPA yang menjalankannya tetap tercatat, sama seperti

@@ -1447,6 +1447,29 @@ CREATE TABLE IF NOT EXISTS tenant_transfer_config (
     updated_at       TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS tenant_transfer_log (
+    id                  SERIAL PRIMARY KEY,
+    tenant_id           INTEGER NOT NULL,
+    tenant_nama         TEXT NOT NULL,
+    jumlah_transaksi    INTEGER NOT NULL,
+    uang_masuk          INTEGER NOT NULL,
+    uang_masuk_booking  INTEGER NOT NULL,
+    uang_masuk_pos      INTEGER NOT NULL,
+    potongan_persen     TEXT NOT NULL,
+    nominal_potongan    INTEGER NOT NULL,
+    jumlah_transfer     INTEGER NOT NULL,
+    transaksi_pertama   TEXT,
+    transaksi_terakhir  TEXT,
+    catatan             TEXT,
+    ditandai_oleh       TEXT NOT NULL,
+    ditandai_at         TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS tenant_transfer_items (
+    transfer_id          INTEGER NOT NULL,
+    snap_transaction_id  INTEGER NOT NULL UNIQUE
+);
+
 CREATE TABLE IF NOT EXISTS faspay_settlement_items (
     id                      SERIAL PRIMARY KEY,
     settlement_id           INTEGER NOT NULL,

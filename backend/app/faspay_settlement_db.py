@@ -666,10 +666,25 @@ def _perkaya_settlement(settlement: dict, transaksi_map: dict, booking_map: dict
 
 
 def list_settlements(tenant_id: int = None, status: str = None,
-                      tanggal_mulai: str = None, tanggal_selesai: str = None) -> list:
+                      tanggal_mulai: str = None, tanggal_selesai: str = None, tanggal: str = None) -> list:
     """`tenant_id=None` -- SELURUH tenant (khusus Super Admin, lihat
     routers/faspay_settlement_superadmin.py). Diisi -- hanya tenant itu
-    (endpoint tenant-login, isolasi WAJIB)."""
+    (endpoint tenant-login, isolasi WAJIB).
+
+    `tanggal` = SATU hari saja ('YYYY-MM-DD'), atau "terbaru" = tanggal
+    terbaru yang punya rekap (untuk tampilan awal, jadi layar tidak memuat
+    semua hari sekaligus). Kalau diisi, tanggal_mulai/selesai diabaikan."""
+    if tanggal == "terbaru":
+        with get_conn() as conn:
+            if tenant_id is not None:
+                row = conn.execute("SELECT MAX(tanggal) AS t FROM faspay_settlements WHERE tenant_id = ?", (tenant_id,)).fetchone()
+            else:
+                row = conn.execute("SELECT MAX(tanggal) AS t FROM faspay_settlements").fetchone()
+        tanggal = row["t"] if row and row["t"] else None
+        if tanggal is None:
+            return []
+    if tanggal:
+        tanggal_mulai = tanggal_selesai = tanggal
     q = "SELECT * FROM faspay_settlements WHERE 1=1"
     params = []
     if tenant_id is not None:

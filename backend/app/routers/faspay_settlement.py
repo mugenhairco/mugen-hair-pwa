@@ -27,9 +27,10 @@ def preview_settlement(tanggal: str, user: dict = Depends(require_menu_read("set
 
 @router.get("")
 def list_settlement(status: str = None, tanggal_mulai: str = None, tanggal_selesai: str = None,
-                     user: dict = Depends(require_menu_read("settlement_faspay"))):
+                     tanggal: str = None, user: dict = Depends(require_menu_read("settlement_faspay"))):
     return faspay_settlement_db.list_settlements(
         tenant_id=user["tenant_id"], status=status, tanggal_mulai=tanggal_mulai, tanggal_selesai=tanggal_selesai,
+        tanggal=tanggal,
     )
 
 

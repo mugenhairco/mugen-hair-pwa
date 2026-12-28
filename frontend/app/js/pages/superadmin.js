@@ -467,13 +467,16 @@ const PageSuperadmin = (() => {
     async function loadTenantList() {
       await MugenUI.refreshInto(listBody, async () => {
         try {
-          const [tenants, subs] = await Promise.all([
+          const [tenants, subs, potonganMap] = await Promise.all([
             MugenApi.get("/api/superadmin/tenants"),
             MugenApi.get("/api/superadmin/subscriptions"),
+            MugenApi.get("/api/superadmin/transfer-tenant/potongan").catch(() => ({})),
           ]);
           const subsByTenantId = {};
           for (const s of subs) subsByTenantId[s.tenant_id] = s;
-          tenantList = tenants.map((t) => ({ ...t, subscription: subsByTenantId[t.id] || null }));
+          tenantList = tenants.map((t) => ({
+            ...t, subscription: subsByTenantId[t.id] || null, potongan_transfer_persen: potonganMap[String(t.id)] || 0,
+          }));
           renderDashboardSummary();
           return MugenUI.buildTable(
           [
@@ -555,6 +558,9 @@ const PageSuperadmin = (() => {
                 class: "badge" + (v === "aktif" ? "" : " badge-libur"),
               }, v === "aktif" ? "Aktif" : "Nonaktif"),
             },
+            // Potongan transfer ke toko (persen dari uang masuk Payment Gateway):
+            // dipakai tab Keuangan > Transfer ke Tenant. Boleh beda tiap toko.
+            { key: "potongan_transfer_persen", label: "Potongan Transfer (%)", format: trfKolomPotongan },
             {
               key: "subscription", label: "Subscription",
               format: (v) => v
@@ -2384,16 +2390,18 @@ const PageSuperadmin = (() => {
       MugenUI.el("option", { value: "sesuai" }, "Sesuai"),
       MugenUI.el("option", { value: "ada_perbedaan" }, "Ada Perbedaan"),
     ]);
-    const stlInputMulai = MugenUI.el("input", { type: "date" });
-    const stlInputSelesai = MugenUI.el("input", { type: "date" });
-    const stlBtnFilter = MugenUI.el("button", { class: "btn-primary" }, "Terapkan Filter");
+    // Tampil PER HARI saja: awalnya tanggal terbaru yang punya rekap.
+    const stlInputTanggal = MugenUI.el("input", { type: "date" });
+    const stlBtnTerbaru = MugenUI.el("button", { type: "button" }, "Tanggal Terbaru");
+    let stlPakaiTerbaru = true;
+    const stlBtnFilter = MugenUI.el("button", { class: "btn-primary" }, "Tampilkan");
     const stlBtnSusulan = MugenUI.el("button", { type: "button" }, "Periksa Semua yang Belum Diperiksa");
     settlementCard.appendChild(MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;gap:8px;align-items:flex-end;" }, [
       MugenUI.el("div", {}, [MugenUI.el("label", {}, "Toko"), MugenUI.selectIcon(MugenIcons.filter, stlSelTenant)]),
       MugenUI.el("div", {}, [MugenUI.el("label", {}, "Status"), MugenUI.selectIcon(MugenIcons.statusCheck, stlSelStatus)]),
-      MugenUI.el("div", {}, [MugenUI.el("label", {}, "Dari Tanggal"), stlInputMulai]),
-      MugenUI.el("div", {}, [MugenUI.el("label", {}, "Sampai Tanggal"), stlInputSelesai]),
+      MugenUI.el("div", {}, [MugenUI.el("label", {}, "Tanggal"), stlInputTanggal]),
       stlBtnFilter,
+      stlBtnTerbaru,
       stlBtnSusulan,
     ]));
 
@@ -2469,9 +2477,10 @@ const PageSuperadmin = (() => {
       try {
         const params = new URLSearchParams();
         if (stlSelTenant.value) params.set("tenant_id", stlSelTenant.value);
-        if (stlInputMulai.value) params.set("tanggal_mulai", stlInputMulai.value);
-        if (stlInputSelesai.value) params.set("tanggal_selesai", stlInputSelesai.value);
+        params.set("tanggal", stlPakaiTerbaru || !stlInputTanggal.value ? "terbaru" : stlInputTanggal.value);
         let data = await MugenApi.get(`/api/superadmin/settlement-faspay?${params.toString()}`);
+        if (data[0] && data[0].tanggal) stlInputTanggal.value = data[0].tanggal;
+        stlPakaiTerbaru = false;
         if (stlSelStatus.value) data = data.filter((x) => x.status_tampil === stlSelStatus.value);
         return MugenRekapFaspay.tabelRiwayat(data, {
           tampilkanToko: true,
@@ -2485,6 +2494,7 @@ const PageSuperadmin = (() => {
       }, { skeleton: { kind: "table", cols: 8, rows: 4 } });
     }
     stlBtnFilter.addEventListener("click", muatSettlement);
+    stlBtnTerbaru.addEventListener("click", () => { stlPakaiTerbaru = true; muatSettlement(); });
 
     // ---------------------------------------------------------------
     // 13c. TRANSFER KE TENANT -- uang yang masuk lewat Payment Gateway
@@ -2494,7 +2504,7 @@ const PageSuperadmin = (() => {
     // ---------------------------------------------------------------
     transferCard.appendChild(MugenUI.el("h2", {}, "Transfer ke Tenant"));
     transferCard.appendChild(MugenUI.el("div", { class: "subtitle" },
-      "Jumlah yang harus ditransfer ke tiap toko = uang masuk dari pembayaran online customer (booking dan kasir yang dibayar lewat Payment Gateway, status berhasil) dikurangi potongan. Persen potongan bisa berbeda tiap toko: isi lalu tekan Simpan. Pembayaran langganan toko ke Rivoir tidak dihitung."));
+      "Uang masuk yang BELUM ditransfer ke tiap toko, dipecah per hari transaksi (pembayaran online customer lewat Payment Gateway: booking dan kasir, status berhasil) dikurangi potongan. Persen potongan diatur per toko di menu Manajemen Tenant (kolom Potongan Transfer) dan langsung mengubah angka di sini. Setelah transfer dilakukan, tekan Tandai Sudah Ditransfer pada baris hari itu: tanggal transfer langsung dicatat dan angkanya tersimpan di Riwayat Transfer dan tidak berubah lagi walau persen diubah. Pembayaran langganan toko ke Rivoir tidak dihitung."));
     const trfInputMulai = MugenUI.el("input", { type: "date" });
     const trfInputSelesai = MugenUI.el("input", { type: "date" });
     const trfBtnFilter = MugenUI.el("button", { class: "btn-primary" }, "Tampilkan");
@@ -2504,26 +2514,59 @@ const PageSuperadmin = (() => {
       trfBtnFilter,
     ]));
     transferCard.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-top:4px;" },
-      "Kosongkan tanggal untuk menghitung seluruh waktu. Tanggal mengikuti hari WIB saat transaksi dibuat."));
+      "Kosongkan tanggal untuk menampilkan semua hari yang belum ditransfer. Tanggal transaksi mengikuti hari WIB."));
     const trfBody = MugenUI.el("div", { style: "margin-top:12px;" });
     transferCard.appendChild(trfBody);
+    const riwayatTransferCard = MugenUI.el("div", { class: "card" });
+    riwayatTransferCard.appendChild(MugenUI.el("h2", {}, "Riwayat Transfer ke Tenant"));
+    riwayatTransferCard.appendChild(MugenUI.el("div", { class: "subtitle" },
+      "Catatan transfer yang sudah ditandai. Angkanya tersimpan apa adanya saat ditandai dan tidak ikut berubah kalau persen potongan toko diubah kemudian."));
+    const trfRiwayatBody = MugenUI.el("div", { style: "margin-top:8px;" });
+    riwayatTransferCard.appendChild(trfRiwayatBody);
+    trxSubTransfer.appendChild(riwayatTransferCard);
 
+    // Editor persen potongan (dipakai kolom di Manajemen Tenant). `row` bisa
+    // baris tenant (id) -- tampilkan input + Simpan.
     function trfKolomPotongan(persen, row) {
-      const input = MugenUI.el("input", { type: "number", min: "0", max: "100", step: "0.01", value: String(persen),
-        style: "width:90px;", "aria-label": `Potongan persen ${row.nama_barbershop}` });
+      const input = MugenUI.el("input", { type: "number", min: "0", max: "100", step: "0.01", value: String(persen || 0),
+        style: "width:90px;", "aria-label": `Potongan transfer ${row.nama_barbershop}` });
       const btn = MugenUI.el("button", { type: "button" }, "Simpan");
       const err = MugenUI.el("div", { class: "error-text" });
       btn.addEventListener("click", async () => {
         err.textContent = "";
         try {
-          await MugenUI.withButtonLoading(btn, () => MugenApi.put(`/api/superadmin/transfer-tenant/${row.tenant_id}/potongan`, { persen: Number(input.value) }));
+          await MugenUI.withButtonLoading(btn, () => MugenApi.put(`/api/superadmin/transfer-tenant/${row.id}/potongan`, { persen: Number(input.value) }));
           MugenUI.toast(`Potongan ${row.nama_barbershop} disimpan.`, "success");
-          await muatTransfer();
+          if (_kelompokDimuat.has("keuangan")) await muatTransfer();
         } catch (e) { err.textContent = e.message; }
       });
       return MugenUI.el("div", {}, [
         MugenUI.el("div", { style: "display:flex;align-items:center;gap:6px;" }, [input, MugenUI.el("span", {}, "%"), btn]), err,
       ]);
+    }
+
+    async function tandaiDitransfer(row, tombol) {
+      const ok = await MugenUI.confirmModal({
+        title: `Tandai sudah ditransfer: ${row.nama_barbershop} (${row.tanggal})`,
+        message: [
+          `Transaksi tanggal ${row.tanggal}: uang masuk ${MugenUI.formatRupiah(row.uang_masuk)} (${row.jumlah_transaksi} transaksi), potongan ${row.potongan_persen}% = ${MugenUI.formatRupiah(row.nominal_potongan)}.`,
+          `Jumlah yang ditransfer: ${MugenUI.formatRupiah(row.harus_ditransfer)}.`,
+          "Setelah ditandai, angka ini tersimpan dan tidak berubah walau persen potongan toko diubah lagi. Transaksi tersebut tidak dihitung lagi di daftar ini.",
+        ],
+        confirmText: "Ya, sudah ditransfer",
+      });
+      if (!ok) return;
+      try {
+        await MugenUI.withButtonLoading(tombol, () => MugenApi.post(`/api/superadmin/transfer-tenant/${row.tenant_id}/tandai-ditransfer`, {
+          // satu hari transaksi per baris: ditandai hanya untuk tanggal itu
+          tanggal_mulai: row.tanggal, tanggal_selesai: row.tanggal,
+          uang_masuk_diharapkan: row.uang_masuk, potongan_persen_diharapkan: row.potongan_persen,
+        }));
+        MugenUI.toast(`Transfer ke ${row.nama_barbershop} dicatat.`, "success");
+      } catch (e) {
+        MugenUI.toast(e.message, "error");
+      }
+      await muatTransfer();
     }
 
     async function muatTransfer() {
@@ -2543,21 +2586,50 @@ const PageSuperadmin = (() => {
             MugenUI.el("div", { class: "sp-stat-value" }, MugenUI.formatRupiah(nilai)),
           ]))));
           wrap.appendChild(MugenUI.buildTable([
+            { key: "tanggal", label: "Tanggal Transaksi" },
             { key: "nama_barbershop", label: "Toko" },
             { key: "jumlah_transaksi", label: "Transaksi" },
             { key: "uang_masuk", label: "Uang Masuk", format: (v, r) => MugenUI.el("div", {}, [
               MugenUI.el("div", {}, MugenUI.formatRupiah(v)),
               MugenUI.el("div", { class: "subtitle" }, `Booking ${MugenUI.formatRupiah(r.uang_masuk_booking)} | Kasir ${MugenUI.formatRupiah(r.uang_masuk_pos)}`),
             ]) },
-            { key: "potongan_persen", label: "Potongan (%)", format: trfKolomPotongan },
+            { key: "potongan_persen", label: "Potongan", format: (v) => `${v}%` },
             { key: "nominal_potongan", label: "Nominal Potongan", format: (v) => MugenUI.formatRupiah(v) },
             { key: "harus_ditransfer", label: "Harus Ditransfer", format: (v) => MugenUI.el("strong", {}, MugenUI.formatRupiah(v)) },
-          ], data.items, { emptyText: "Belum ada toko." }));
+            { key: "tenant_id", label: "Aksi", format: (v, r) => {
+              if (!r.uang_masuk) return MugenUI.el("span", { class: "subtitle" }, "-");
+              const btn = MugenUI.el("button", { type: "button", class: "btn-primary" }, "Tandai Sudah Ditransfer");
+              btn.addEventListener("click", () => tandaiDitransfer(r, btn));
+              return btn;
+            } },
+          ], data.items, { emptyText: "Tidak ada uang masuk yang belum ditransfer." }));
           return wrap;
         } catch (e) {
           return MugenUI.errorState(e.message);
         }
       }, { skeleton: { kind: "table", cols: 6, rows: 4 } });
+      await muatRiwayatTransfer();
+    }
+    async function muatRiwayatTransfer() {
+      await MugenUI.refreshInto(trfRiwayatBody, async () => {
+        try {
+          const data = await MugenApi.get("/api/superadmin/transfer-tenant/riwayat");
+          return MugenUI.buildTable([
+            { key: "ditandai_at", label: "Tanggal Transfer", format: (v, r) => MugenUI.el("div", {}, [
+              MugenUI.el("div", {}, String(v).replace("T", " ").slice(0, 16)),
+              MugenUI.el("div", { class: "subtitle" }, `oleh ${r.ditandai_oleh}`),
+            ]) },
+            { key: "transaksi_pertama", label: "Tanggal Transaksi", format: (v, r) => v ? (v === r.transaksi_terakhir ? v : `${v} s/d ${r.transaksi_terakhir}`) : "-" },
+            { key: "tenant_nama", label: "Toko" },
+            { key: "jumlah_transaksi", label: "Transaksi" },
+            { key: "uang_masuk", label: "Uang Masuk", format: (v) => MugenUI.formatRupiah(v) },
+            { key: "potongan_persen", label: "Potongan", format: (v, r) => `${v}% (${MugenUI.formatRupiah(r.nominal_potongan)})` },
+            { key: "jumlah_transfer", label: "Ditransfer", format: (v) => MugenUI.el("strong", {}, MugenUI.formatRupiah(v)) },
+          ], data, { emptyText: "Belum ada transfer yang ditandai." });
+        } catch (e) {
+          return MugenUI.errorState(e.message);
+        }
+      }, { skeleton: { kind: "table", cols: 7, rows: 3 } });
     }
     trfBtnFilter.addEventListener("click", muatTransfer);
 
