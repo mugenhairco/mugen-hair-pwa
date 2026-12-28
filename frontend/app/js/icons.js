@@ -47,6 +47,8 @@ const MugenIcons = (() => {
 
     // ---- Lain-lain ----
     emptyBox: `<svg ${S}><path d="M3 9.5 12 5l9 4.5V18L12 22l-9-4.5Z"/><path d="M3 9.5 12 14l9-4.5"/><path d="M12 14v8"/></svg>`,
+    // Logo QRIS (vektor, sudut tajam, dengan garis siku di kiri atas dan kanan bawah) -- mengikuti warna teks (currentColor)
+    logoQris: `<svg viewBox="21 20 193 78" fill="currentColor" fill-rule="evenodd" aria-hidden="true" focusable="false"><path d="M80.25 95.25L80.25 71L68.25 71L68.25 95.25ZM62 82.5L62 71L44.25 71L44.25 35.25L35.2 35.25A3.2 3.2 0 0 0 32 38.45L32 79.3A3.2 3.2 0 0 0 35.2 82.5ZM98 82.5L98 65L116.5 82.5L132.5 82.5L115 65L132.5 65L132.5 35.25L85.75 35.25L85.75 47L120.75 47L120.75 53.25L85.75 53.25L85.75 82.5ZM150.5 82.5L150.5 35.25L138.25 35.25L138.25 82.5ZM203 82.5L203 53.25L171.25 53.25L171.25 47L203 47L203 35.25L155.75 35.25L155.75 65L187.75 65L187.75 71L155.75 71L155.75 82.5ZM62 65L62 53.25L50.5 53.25L50.5 65ZM80.25 65L80.25 38.45A3.2 3.2 0 0 0 77.05 35.25L50.5 35.25L50.5 47L68.25 47L68.25 65ZM54 61.25L54 56.25L58.75 56.25L58.75 61.25ZM23.9 46.9V27Q23.9 22.7 28.2 22.7H47.9V25.6H28.3Q26.9 25.6 26.9 27V46.9ZM211.3 71.1V91.1Q211.3 95.4 207 95.4H187.2V92.5H206.9Q208.3 92.5 208.3 91.1V71.1Z"/></svg>`,
     qris: `<svg ${S}><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM19 14h2M14 19h2M19 19h2"/></svg>`,
     cash: `<svg ${S}><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 10v4M18 10v4"/></svg>`,
     gateway: `<svg ${S}><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 9.5h20"/><path d="M6 14h4"/></svg>`,
