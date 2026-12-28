@@ -8212,3 +8212,45 @@ button.rf-btn-kecil.rf-btn-pekat { min-height: 0; padding: 4px 12px; }
 .rf-tbl-rincian table.data-table th:nth-child(4) { width: 150px; }
 .rf-tbl-rincian table.data-table th:nth-child(5) { width: 94px; }
 .rf-tbl-rincian table.data-table th:nth-child(6) { width: 122px; }
+
+/* ===== Rekap Payment Gateway (owner): kolom Status Rekap berwarna + keterangan status di bawah tabel ===== */
+.rf-titik { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #7C3AED; flex: none; }
+.rf-tbl-riwayat table.data-table th:nth-child(1) { width: 27%; }
+.rf-tbl-riwayat table.data-table th:nth-child(2) { width: 17%; }
+.rf-tbl-riwayat table.data-table th:nth-child(3) { width: 24%; }
+.rf-tbl-riwayat table.data-table th:nth-child(4) { width: 26%; }
+.rf-tbl-riwayat table.data-table th:nth-child(5) { width: 6%; }
+.rf-tbl-riwayat table.data-table th:nth-child(3), .rf-tbl-riwayat table.data-table td:nth-child(3) { text-align: right; }
+.rf-tbl-riwayat table.data-table th:nth-child(4), .rf-tbl-riwayat table.data-table td:nth-child(4) { text-align: center; }
+.rf-tbl-riwayat table.data-table th:nth-child(5), .rf-tbl-riwayat table.data-table td:nth-child(5) { text-align: right; padding-left: 0; }
+.rf-tbl-riwayat table.data-table td { white-space: nowrap; }
+.rf-tbl-riwayat .rf-pill { padding: 4px 10px; font-size: 12.5px; }
+.rf-tbl-riwayat .rf-pill-ikon svg { width: 14px; height: 14px; }
+.rf-tbl-riwayat .rf-info-ikon { display: inline-flex; vertical-align: middle; margin-left: 5px; color: #64748B; cursor: help; }
+.rf-tbl-riwayat .rf-info-ikon svg { width: 15px; height: 15px; }
+.rf-tbl-riwayat .rf-chevron { display: inline-flex; color: #334155; }
+.rf-tbl-riwayat .rf-chevron svg { width: 18px; height: 18px; stroke-width: 2.4; }
+.rf-legenda { list-style: none; margin: 14px 0 0; padding: 14px 4px 0; border-top: 1px solid var(--border); display: grid; gap: 10px; }
+.rf-legenda-baris { display: flex; align-items: center; gap: 10px; font-size: 13.5px; line-height: 1.35; color: var(--text); }
+.rf-legenda-baris b { font-weight: 800; }
+.rf-legenda-ikon { flex: none; width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; }
+.rf-legenda-ikon svg { width: 20px; height: 20px; stroke-width: 2.2; }
+.rf-legenda-ikon .rf-titik { width: 10px; height: 10px; }
+.rf-legenda--selesai { color: #059669; }
+.rf-legenda--diperiksa { color: #D97706; }
+.rf-legenda--tindakan { color: #DC2626; }
+/* kartu riwayat dilebarkan supaya kolom Status Rekap (pil berwarna + panah) muat utuh */
+.rf-owner-grid { grid-template-columns: minmax(520px, 38%) minmax(0, 1fr); }
+@media (max-width: 1559px) { .rf-owner-grid { grid-template-columns: minmax(0, 1fr); } }
+.rf-tbl-riwayat table.data-table th, .rf-tbl-riwayat table.data-table td { padding-left: 8px; padding-right: 8px; }
+.rf-tbl-riwayat table.data-table td { font-size: 15px; }
+.rf-tbl-riwayat table.data-table td:nth-child(1) .rf-sel-utama { font-size: 15px; }
+.rf-tbl-riwayat table.data-table th:nth-child(1) { width: 26%; }
+.rf-tbl-riwayat table.data-table th:nth-child(2) { width: 15%; }
+.rf-tbl-riwayat table.data-table th:nth-child(3) { width: 25%; }
+.rf-tbl-riwayat table.data-table th:nth-child(4) { width: 29%; }
+.rf-tbl-riwayat table.data-table th:nth-child(5) { width: 5%; }
+.rf-tbl-riwayat table.data-table th:nth-child(1) { width: 25%; }
+.rf-tbl-riwayat table.data-table th:nth-child(2) { width: 14%; }
+.rf-tbl-riwayat table.data-table th:nth-child(4) { width: 32%; }
+.rf-tbl-riwayat table.data-table td:nth-child(4) { padding-right: 14px; }

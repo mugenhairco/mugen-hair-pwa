@@ -87,8 +87,51 @@ const MugenRekapFaspay = (() => {
     return MugenUI.el("div", { class: "rf-tiles" }, kotak);
   }
 
+  // "Status Rekap" per hari (versi pemilik toko): 4 keadaan berwarna, sama dengan keterangan
+  // di bawah tabel (lihat keteranganStatusRekap). `belum_direkap` = transaksi hari berjalan.
+  const STATUS_REKAP_OWNER = {
+    berjalan: { kelas: "rf-pill--ungu", ikon: null, label: "Transaksi Berjalan" },
+    selesai: { kelas: "rf-pill--hijau", ikon: "centang", label: "Selesai" },
+    diperiksa: { kelas: "rf-pill--kuning", ikon: "clock", label: "Sedang Diperiksa" },
+    tindakan: { kelas: "rf-pill--merah", ikon: "alertTriangle", label: "Perlu Tindakan" },
+  };
+  function kodeStatusRekapOwner(r) {
+    if (r.belum_direkap) return "berjalan";
+    if (r.status_tampil === "sesuai") return "selesai";
+    if (r.status_tampil === "perlu_tindakan" || r.status_tampil === "ada_perbedaan") return "tindakan";
+    return "diperiksa";
+  }
+  function statusRekapPillOwner(r) {
+    const p = STATUS_REKAP_OWNER[kodeStatusRekapOwner(r)];
+    const pil = MugenUI.el("span", { class: "rf-pill " + p.kelas }, [
+      p.ikon ? _ikon(p.ikon) : MugenUI.el("span", { class: "rf-titik" }),
+      p.label,
+    ]);
+    pil.title = p.label;
+    return pil;
+  }
+
+  // Penjelasan arti tiap Status Rekap (ditampilkan di bawah tabel riwayat, pemilik toko).
+  function keteranganStatusRekap() {
+    const baris = [
+      ["berjalan", "Transaksi Berjalan", "transaksi hari ini, belum direkap."],
+      ["selesai", "Selesai", "rekap sudah dibuat dan diperiksa."],
+      ["diperiksa", "Sedang Diperiksa", "proses pemeriksaan ke Payment Gateway."],
+      ["tindakan", "Perlu Tindakan", "ada transaksi yang perlu ditangani."],
+    ];
+    return MugenUI.el("ul", { class: "rf-legenda" }, baris.map(([kode, judul, arti]) => {
+      const p = STATUS_REKAP_OWNER[kode];
+      return MugenUI.el("li", { class: "rf-legenda-baris" }, [
+        kode === "berjalan"
+          ? MugenUI.el("span", { class: "rf-legenda-ikon rf-legenda--ungu" }, [MugenUI.el("span", { class: "rf-titik" })])
+          : MugenUI.el("span", { class: "rf-legenda-ikon rf-legenda--" + kode, html: (MugenIcons && MugenIcons[kode === "selesai" ? "checkCircle" : kode === "diperiksa" ? "clock" : "alertCircle"]) || "" }),
+        MugenUI.el("span", {}, [MugenUI.el("b", {}, judul + ":"), " " + arti]),
+      ]);
+    }));
+  }
+
   // Tabel riwayat rekap. `tampilkanToko`: kolom nama toko (Super Admin).
-  // `gaya: "owner"`: kolom ringkas (Tanggal, Transaksi, Total Nominal); baris diklik untuk
+  // `gaya: "owner"`: kolom ringkas (Tanggal, Transaksi, Total Nominal, Status Rekap); baris diklik untuk
   // membuka rincian harinya. Rincian status (Berhasil/Menunggu/Tidak Dibayar/Perlu Tindakan)
   // ada di pil di atas tabel rincian.
   function tabelRiwayat(data, { onDetail, tampilkanToko = false, idAktif = null, tanggalAktif = null, emptyText, gaya = "ringkas" } = {}) {
@@ -98,11 +141,20 @@ const MugenRekapFaspay = (() => {
         { key: "tanggal", label: "Tanggal", format: (v) => MugenUI.el("span", { class: "rf-sel-utama" }, tanggalSingkat(v)) },
         { key: "jumlah_transaksi", label: "Transaksi", format: (v) => MugenUI.el("span", { class: "rf-angka-biasa" }, String(v ?? 0)) },
         { key: "total_nominal", label: "Total Nominal", format: (v) => MugenUI.el("span", { class: "rf-angka-biasa" }, MugenUI.formatRupiah(v)) },
+        { key: "status_tampil", label: "Status Rekap", format: (_, r) => statusRekapPillOwner(r) },
+        { key: "_buka", label: "", format: () => MugenUI.el("span", { class: "rf-chevron", html: (MugenIcons && MugenIcons.chevronKanan) || "" }) },
       ], data, {
         emptyText: emptyText || "Belum ada rekap pembayaran.",
         rowClass: (r) => (tanggalAktif != null && r.tanggal === tanggalAktif ? "rf-baris-aktif" : ""),
         onRowClick: (r, tr) => onDetail && onDetail(r, tr),
       });
+      // ikon info di kepala "Status Rekap": arti tiap status ada di keterangan bawah tabel
+      const kepalaStatus = tabel.querySelector("thead th:nth-child(4)");
+      if (kepalaStatus) {
+        const info = MugenUI.el("span", { class: "rf-info-ikon", html: (MugenIcons && MugenIcons.infoCircle) || "" });
+        info.title = "Arti status ada di keterangan di bawah tabel";
+        kepalaStatus.appendChild(info);
+      }
       // baris bisa dipilih dengan klik maupun keyboard (Enter / spasi)
       const barisData = [...tabel.querySelectorAll("tbody tr")];
       if (data && data.length) {
@@ -314,7 +366,7 @@ const MugenRekapFaspay = (() => {
     return wadah;
   }
 
-  return { statusPill, statusTransaksiPill, kotakRingkasan, tabelRiwayat, rincian, tanggalSingkat, unduhCsv };
+  return { statusPill, statusRekapPillOwner, keteranganStatusRekap, statusTransaksiPill, kotakRingkasan, tabelRiwayat, rincian, tanggalSingkat, unduhCsv };
 })();
 
 window.MugenRekapFaspay = MugenRekapFaspay;
