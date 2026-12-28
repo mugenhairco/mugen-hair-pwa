@@ -8357,6 +8357,8 @@ table.data-table tr.rf-baris-aktif td { background: #EDE7FF; }
 .rf-tbl-riwayat table.data-table tr.rf-baris-aktif td:first-child,
 .rf-tbl-riwayat table.data-table tr.rf-baris-aktif td:last-child { border-radius: 0; }
 .rf-owner-kiri table.data-table, .rf-owner-kanan table.data-table { border-collapse: separate; border-spacing: 0; }
-.rf-owner-kiri table.data-table thead th, .rf-owner-kanan table.data-table thead th {
-  border-bottom: 10px solid var(--bg-card); background-clip: padding-box;
+/* jarak header -> baris pertama dibuat di sisi baris (bukan di header) supaya sudut header tetap bulat penuh */
+.rf-owner-kiri table.data-table tbody tr:first-child td, .rf-owner-kanan table.data-table tbody tr:first-child td {
+  border-top: 10px solid var(--bg-card); background-clip: padding-box;
 }
+.rf-owner-kiri table.data-table thead th, .rf-owner-kanan table.data-table thead th { border-bottom: none; }
