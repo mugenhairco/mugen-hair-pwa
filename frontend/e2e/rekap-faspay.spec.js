@@ -126,7 +126,11 @@ test.describe("Rekap Payment Gateway (tenant)", () => {
     expect(Math.abs(bn.y - bk.y)).toBeLessThan(4);       // sejajar di baris yang sama
     // layar laptop sempit: kartu bertumpuk (rincian di bawah riwayat) supaya tabel tidak sesak
     await page.setViewportSize({ width: 1280, height: 900 });
-    await expect.poll(async () => (await kanan.boundingBox()).y).toBeGreaterThan(bk.y + bk.height - 1);
+    await expect.poll(async () => {
+      const k = await kiri.boundingBox();
+      const n = await kanan.boundingBox();
+      return n.y - (k.y + k.height);   // rincian berada di bawah riwayat (selisih >= 0)
+    }).toBeGreaterThanOrEqual(0);
     await page.setViewportSize({ width: 1600, height: 900 });
     // rincian tampil otomatis (tanpa klik), tab memuat jumlahnya
     await expect(kanan.locator("tbody tr")).toHaveCount(3);
