@@ -5911,7 +5911,8 @@ button.pos-uang-chip.selected { border-color: var(--pos-ungu); color: var(--pos-
 .pos-qris-logo svg { display: block; height: 72px; height: 23.4cqw; width: auto; shape-rendering: geometricPrecision; }
 /* kode QR TANPA bingkai/garis tepi (permintaan Owner), tetapi dengan ruang kosong putih di sekelilingnya (10% lebar tiap sisi)
    supaya jarak ke tepi kartu lega dan QR mudah dipindai, berapa pun margin bawaan gambar dari penyedia */
-.pos-qris-gateway-qr { background: #fff; padding: 10%; box-sizing: border-box; border: 0; border-radius: 0; box-shadow: none; outline: 0; width: 100%; }
+/* atas/bawah 10% tetap; kiri/kanan dikurangi 38% (10% -> 6,2%). Lebar kotak 92,4% supaya gambar QR tetap 80% lebar blok (ukuran QR tidak berubah) */
+.pos-qris-gateway-qr { background: #fff; padding: 10% 6.2%; box-sizing: border-box; border: 0; border-radius: 0; box-shadow: none; outline: 0; width: 92.4%; }
 .pos-qris-gateway-qr img { display: block; width: 100%; max-width: none; height: auto; border: 0; border-radius: 0; }
 .pos-aman-baris {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; padding: 8px 12px;
@@ -8381,16 +8382,17 @@ table.data-table tr.rf-baris-aktif td { background: #EDE7FF; }
 .pos-qris-blok { transition: opacity 0.35s ease; cursor: zoom-in; user-select: none; -webkit-user-select: none; }
 .pos-qris-tunggu .pos-qris-blok { opacity: 0; }
 /* selama menunggu gambar QR termuat, ruang seukuran kode QR tetap disisakan (kartu tidak menyusut lalu melompat) */
-.pos-qris-tunggu .pos-qris-gateway-qr { aspect-ratio: 1 / 1; }
+.pos-qris-tunggu .pos-qris-gateway-qr { aspect-ratio: 0.924 / 1; }
 .pos-qris-tunggu-cincin { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
 /* redupnya SAMA dengan redup saat sidebar melebar di HP (.sidebar-backdrop): warna & kecepatan transisi yang sama */
 .pos-sorot { position: fixed; inset: 0; z-index: 3000; background: rgba(15, 23, 42, 0.35); opacity: 0; transition: opacity 300ms cubic-bezier(0.16, 1, 0.3, 1); }
 .pos-sorot.tampil { opacity: 1; }
 .pos-sorot-panel {
-  position: fixed; z-index: 3001; box-sizing: border-box; padding: 10px; background: #fff; border-radius: 22px; cursor: pointer;
+  position: fixed; z-index: 3001; box-sizing: border-box; padding: 10px 6.2px; background: #fff; border-radius: 14px; cursor: pointer;
   box-shadow: 0 24px 70px rgba(0, 0, 0, 0.45); color: #0F172A; transform-origin: center center; display: flex; justify-content: center; align-items: center;
 }
 /* membesar pelan dan halus (tanpa pantulan) supaya tidak mengejutkan */
+.pos-sorot-panel > .pos-qris-blok { flex: none; }   /* lebar blok tetap (ukuran QR & logo tidak berubah) meski kartu putih lebih sempit */
 .pos-sorot-panel.zoom { transition: transform 0.95s cubic-bezier(0.25, 0.8, 0.25, 1); }
 /* menutup: kembali mulus ke ukuran & tempat semula, tanpa pantulan */
 .pos-sorot-panel.menutup { background-color: transparent; box-shadow: 0 0 0 rgba(0, 0, 0, 0);
@@ -8400,6 +8402,6 @@ table.data-table tr.rf-baris-aktif td { background: #EDE7FF; }
 .pos-sorot.menutup { transition: opacity 0.6s cubic-bezier(0.4, 0, 0.2, 1); }
 .pos-sorot-panel .pos-qris-gateway { padding: 0; }
 .pos-sorot-panel .pos-qris-logo, .pos-sorot-panel .pos-qris-merchant { color: #0F172A; }
-.pos-sorot-petunjuk { position: fixed; z-index: 3001; left: 0; right: 0; bottom: 18px; text-align: center; font-size: 13px; color: rgba(255, 255, 255, 0.85); opacity: 0; transition: opacity 0.4s ease 0.3s; pointer-events: none; }
+.pos-sorot-petunjuk { position: fixed; z-index: 3001; transform: translateX(-50%); white-space: nowrap; text-align: center; font-size: 13px; color: rgba(255, 255, 255, 0.85); opacity: 0; transition: opacity 0.4s ease 0.3s; pointer-events: none; }
 .pos-sorot-petunjuk.tampil { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .pos-sorot { transition: none; } }

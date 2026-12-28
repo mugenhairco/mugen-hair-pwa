@@ -1007,14 +1007,22 @@ const PagePos = (() => {
       aktif = true; bukaPada = Date.now();
       blok.scrollIntoView({ block: "center" });
       const r = blok.getBoundingClientRect();
-      const PAD = 10;   // sama dengan padding .pos-sorot-panel di CSS (tipis: jarak QR ke tepi panel putih)
-      const skala = Math.max(1, Math.min(1.25, (window.innerHeight - 2 * PAD - 48) / (r.height + 2 * PAD), (window.innerWidth - 24) / (r.width + 2 * PAD)));
+      // sama dengan padding .pos-sorot-panel di CSS: atas/bawah 10px; kiri/kanan 6,2px (dikurangi 38%). Kotak QR selebar
+      // 92,4% blok (gambar QR tetap 80% lebar blok), jadi kartu putih lebih sempit daripada blok tetapi QR & logo tidak berubah.
+      const PAD = 10, PAD_X = 6.2, LEBAR_KOTAK = 0.924;
+      const lebarPanel = r.width * LEBAR_KOTAK + 2 * PAD_X, tinggiPanel = r.height + 2 * PAD;
+      const kiriPanel = (b) => b.left + (b.width - lebarPanel) / 2;   // panel berada di tengah blok
+      const skala = Math.max(1, Math.min(1.25, (window.innerHeight - 2 * PAD - 48) / tinggiPanel, (window.innerWidth - 24) / lebarPanel));
       const lapis = MugenUI.el("div", { class: "pos-sorot" });
       const salinan = blok.cloneNode(true);
       salinan.style.width = r.width + "px";
       const panel = MugenUI.el("div", { class: "pos-sorot-panel", role: "dialog", "aria-label": "Kode QRIS" }, [salinan]);
-      panel.style.cssText = `left:${r.left - PAD}px;top:${r.top - PAD}px;width:${r.width + 2 * PAD}px;height:${r.height + 2 * PAD}px;`;
+      panel.style.cssText = `left:${kiriPanel(r)}px;top:${r.top - PAD}px;width:${lebarPanel}px;height:${tinggiPanel}px;`;
       const petunjuk = MugenUI.el("div", { class: "pos-sorot-petunjuk" }, "Ketuk kartu QRIS untuk menutup");
+      // tulisan petunjuk persis di bawah kartu yang sudah membesar (tengah kartu, 12px di bawah tepi bawahnya)
+      const bawahKartu = (r.top - PAD) + tinggiPanel / 2 + (tinggiPanel * skala) / 2;
+      petunjuk.style.left = (r.left + r.width / 2) + "px";
+      petunjuk.style.top = (bawahKartu + 12) + "px";
       document.body.append(lapis, panel, petunjuk);
       blok.style.visibility = "hidden";
       let tertutup = false;
@@ -1032,7 +1040,7 @@ const PagePos = (() => {
         // kartu kembali ke posisi & ukuran semula (posisi dihitung ulang kalau halaman sempat bergeser), layar kembali terang
         const r2 = blok.getBoundingClientRect();
         panel.classList.add("menutup");
-        panel.style.left = (r2.left - PAD) + "px"; panel.style.top = (r2.top - PAD) + "px";
+        panel.style.left = kiriPanel(r2) + "px"; panel.style.top = (r2.top - PAD) + "px";
         panel.style.transform = "scale(1)";
         lapis.classList.add("menutup"); lapis.classList.remove("tampil"); petunjuk.classList.remove("tampil");
         setTimeout(bersihkan, 680);

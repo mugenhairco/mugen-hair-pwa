@@ -109,6 +109,18 @@ test.describe("POS: layar QRIS gateway (memuat + sorotan)", () => {
     const skala = await panel.evaluate((e) => new DOMMatrix(getComputedStyle(e).transform).a);
     expect(skala).toBeGreaterThan(1.2);
     expect(skala).toBeLessThan(1.27);
+    expect(await panel.evaluate((e) => getComputedStyle(e).borderTopLeftRadius)).toBe("14px");   // lengkung sudut kartu dikurangi sedikit (22px -> 14px)
+    // kartu putih lebih sempit (kiri/kanan dikurangi 38%), tinggi tetap; tulisan petunjuk persis di bawah kartu
+    const geo = await page.evaluate(() => {
+      const p = document.querySelector(".pos-sorot-panel").getBoundingClientRect(), t = document.querySelector(".pos-sorot-petunjuk").getBoundingClientRect();
+      const b = document.querySelector(".pos-qris-blok").getBoundingClientRect();
+      return { pw: p.width, ph: p.height, pcx: p.left + p.width / 2, pb: p.bottom, tcx: t.left + t.width / 2, tt: t.top, bw: b.width, bh: b.height };
+    });
+    expect(Math.abs(geo.pw / skala - (0.924 * geo.bw + 12.4))).toBeLessThan(1.5);              // lebar kartu = kotak 92,4% blok + 2 x 6,2px
+    expect(Math.abs(geo.ph / skala - (geo.bh + 20))).toBeLessThan(1.5);                         // tinggi kartu tidak berubah
+    expect(Math.abs(geo.tcx - geo.pcx)).toBeLessThan(2);                                        // petunjuk di tengah kartu
+    expect(geo.tt - geo.pb).toBeGreaterThan(5);                                                 // tepat di bawah kartu (bukan di tepi layar)
+    expect(geo.tt - geo.pb).toBeLessThan(22);
     // gerakan membesar pelan (bukan kilat yang mengejutkan)
     expect(await panel.evaluate((e) => parseFloat(getComputedStyle(e).transitionDuration))).toBeGreaterThanOrEqual(0.8);                                                         // membesar 1/4
     expect(await page.locator(".pos-sorot").evaluate((e) => getComputedStyle(e).opacity)).toBe("1");
