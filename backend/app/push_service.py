@@ -28,6 +28,7 @@ import json
 import logging
 import os
 
+import desktop_stream
 import push_db
 
 logger = logging.getLogger("mugen.push")
@@ -150,6 +151,18 @@ def kirim_ke_barber(barber_id: int, title: str, body: str, url: str = None, jeni
 def kirim_ke_role(tenant_id: int, roles: list, title: str, body: str, url: str = None, jenis: str = None,
                    data: dict = None, notifikasi_sistem: bool = True) -> int:
     """Kirim ke SEMUA akun tenant ini yang role-nya termasuk `roles` (mis.
-    Booking Baru/Pengajuan Izin -> ["admin", "staff"])."""
+    Booking Baru/Pengajuan Izin -> ["admin", "staff"]).
+
+    Aplikasi desktop (Electron, tanpa Web Push) menerima kejadian yang SAMA
+    lewat SSE -- lihat desktop_stream.py. Tanpa sambungan desktop = tidak
+    melakukan apa-apa, dan tidak bergantung VAPID_* terkonfigurasi atau
+    tidak."""
+    if jenis:
+        event = {"type": "push-notifikasi", "title": title, "body": body, "url": url or "/app/", "jenis": jenis}
+        if data is not None:
+            event["data"] = data
+        if not notifikasi_sistem:
+            event["notifikasi_sistem"] = False
+        desktop_stream.publish(tenant_id, roles, event)
     return _kirim_ke_daftar_subscription(push_db.get_subscriptions_untuk_role(tenant_id, roles), title, body, url, jenis,
                                           data, notifikasi_sistem)

@@ -17,13 +17,18 @@ async function mockVapidAktif(page) {
     r.fulfill({
       status: 200,
       contentType: "application/json",
+      headers: { "access-control-allow-origin": "*" },
       body: JSON.stringify({ enabled: true, public_key: "BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U" }),
     })
   );
 }
 
 async function bukaKartuNotif(page) {
-  await page.goto("/app/#/pengaturan");
+  // tunggu shell + dashboard selesai dirender dulu, baru pindah menu lewat
+  // hash (goto hash langsung bisa "ditimpa" redirect dashboard setelah login)
+  await expect(page.locator(".sidebar")).toBeVisible();
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => { location.hash = "#/pengaturan"; });
   await page.locator('.mugen-tabs button:has-text("Tampilan & Profil")').click();
   const judul = page.locator("h3", { hasText: "Notifikasi Push" });
   await expect(judul).toBeVisible();
@@ -52,7 +57,7 @@ test.describe("Aplikasi desktop (Electron) — notifikasi", () => {
     });
     let jumlah = 1;
     await page.route("**/api/booking/belum-dikonfirmasi", (r) =>
-      r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ jumlah }) })
+      r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ jumlah }) })
     );
     await login(page, "e2eowner", "e2eowner12345");
     await page.waitForTimeout(1500);
@@ -80,7 +85,7 @@ test.describe("Browser biasa — notifikasi tidak berubah", () => {
     });
     let jumlah = 1;
     await page.route("**/api/booking/belum-dikonfirmasi", (r) =>
-      r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ jumlah }) })
+      r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ jumlah }) })
     );
     await login(page, "e2eowner", "e2eowner12345");
     await page.waitForTimeout(1500);

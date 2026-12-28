@@ -11,6 +11,18 @@ const API_LOCAL = "http://127.0.0.1:8031";
 const test = base.test.extend({
   page: async ({ page }, use) => {
     await page.route("https://api.rivoirsett.com/**", async (route) => {
+      // Sambungan SSE aplikasi desktop (GET /api/desktop/stream, hanya dibuka
+      // kalau userAgent memuat "Electron/") TIDAK pernah selesai sendiri --
+      // route.fetch() menunggu seluruh body sehingga akan menggantung. Jawab
+      // dengan SSE kosong; spec yang menguji SSE memasang route-nya sendiri
+      // (route yang dipasang belakangan didahulukan).
+      if (route.request().url().includes("/api/desktop/stream")) {
+        await route.fulfill({
+          status: 200, contentType: "text/event-stream",
+          headers: { "access-control-allow-origin": "*" }, body: ": terhubung\n\n",
+        });
+        return;
+      }
       const newUrl = route.request().url().replace("https://api.rivoirsett.com", API_LOCAL);
       const response = await route.fetch({ url: newUrl });
       await route.fulfill({ response });
