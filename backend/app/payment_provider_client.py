@@ -89,7 +89,7 @@ def _urutan_channel_qris(channel_code: str | None) -> list:
 
 
 def _buat_qris_dengan_alternatif(payment_reference: str, amount: int, customer_details: dict,
-                                  channel_code: str | None) -> dict:
+                                  channel_code: str | None, masa_berlaku_menit: int | None = None) -> dict:
     """Generate QRIS dengan cadangan otomatis: kalau penyedia QRIS utama
     gangguan (Faspay MEMBALAS menolak -> GatewayRequestError, QR tidak
     terbit), coba penyedia QRIS lain. Hasilnya memuat `channel_code` yang
@@ -101,8 +101,9 @@ def _buat_qris_dengan_alternatif(payment_reference: str, amount: int, customer_d
     error_terakhir = None
     for kode in _urutan_channel_qris(channel_code):
         try:
+            opsi_masa = {"masa_berlaku_menit": masa_berlaku_menit} if masa_berlaku_menit is not None else {}
             return snap_advance_client.buat_transaksi_qris(payment_reference, amount, customer_details,
-                                                             channel_code=kode)
+                                                             channel_code=kode, **opsi_masa)
         except gateway_client_base.GatewayRequestError as e:
             error_terakhir = e
             _logger.warning("QRIS channel %s gagal terbit (%s) -- mencoba penyedia QRIS lain", kode, e)
@@ -110,7 +111,7 @@ def _buat_qris_dengan_alternatif(payment_reference: str, amount: int, customer_d
 
 
 def buat_transaksi(channel: str, payment_reference: str, amount: int, customer_details: dict,
-                    channel_code: str | None = None) -> dict:
+                    channel_code: str | None = None, jenis: str | None = None) -> dict:
     """Dispatch MURNI berdasarkan channel -- mengembalikan bentuk generik
     {va_number, qr_content, qr_url, provider_transaction_id, expired_at,
     provider_response} (subset field terisi tergantung channel), SUDAH
@@ -126,14 +127,20 @@ def buat_transaksi(channel: str, payment_reference: str, amount: int, customer_d
     memutuskan fallback ke config kalau kosong (lihat docstring di sana).
     Pemanggil yang SUDAH snapshot channel_code QRIS ke DB (routers/booking.py/
     routers/billing.py) WAJIB mengisi parameter ini supaya nilai yang
-    disimpan ke DB SAMA PERSIS dengan yang dikirim ke Faspay."""
+    disimpan ke DB SAMA PERSIS dengan yang dikirim ke Faspay.
+
+    `jenis` ('booking' | 'pos' | 'billing'): menentukan masa berlaku VA/QRIS di
+    Payment Gateway (expiredDate/validityPeriod), diatur Super Admin -- lihat
+    snap_advance_db.masa_berlaku_menit(). Kosong = sampai akhir hari (perilaku lama)."""
+    masa_berlaku = snap_advance_db.masa_berlaku_menit(jenis) if jenis else None
+    opsi_masa = {"masa_berlaku_menit": masa_berlaku} if masa_berlaku is not None else {}
     if channel == "va":
         if not channel_code:
             raise ValueError("channel_code (bank VA) wajib diisi untuk channel='va'.")
         return snap_advance_client.buat_transaksi_va(payment_reference, amount, customer_details,
-                                                       channel_code=channel_code)
+                                                       channel_code=channel_code, **opsi_masa)
     if channel == "qris":
-        return _buat_qris_dengan_alternatif(payment_reference, amount, customer_details, channel_code)
+        return _buat_qris_dengan_alternatif(payment_reference, amount, customer_details, channel_code, masa_berlaku)
     if channel == "direct_debit":
         # REVISI (PERMINTAAN Owner): dibuka TERBATAS ke 3 channel E-Wallet
         # yang dokumen resmi Faspay TIDAK sebutkan butuh bankCardToken/

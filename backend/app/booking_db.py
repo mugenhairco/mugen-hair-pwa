@@ -193,7 +193,19 @@ METODE_VALID = {"qris", "gateway", "cash"}
 # ini, KITA sendiri berhenti menghormati transaksi itu: booking dibatalkan
 # & slot dibebaskan, QR disembunyikan total dari layar. Lihat
 # batalkan_booking_gateway_kedaluwarsa()/_gateway_detik_tersisa() di bawah.
-GATEWAY_EXPIRE_MENIT = 15
+GATEWAY_EXPIRE_MENIT = 15   # nilai bawaan; yang berlaku diatur Super Admin, lihat gateway_expire_menit()
+
+
+def gateway_expire_menit() -> int:
+    """Batas waktu bayar booking (menit) yang berlaku SAAT INI: diatur Super Admin
+    (snap_advance_db.masa_berlaku_menit('booking')), jatuh ke GATEWAY_EXPIRE_MENIT
+    kalau belum diatur. Nilai yang sama dikirim ke Payment Gateway sebagai masa
+    berlaku QR/VA, jadi QR/VA mati di waktu yang sama dengan pembatalan otomatis."""
+    try:
+        import snap_advance_db
+        return snap_advance_db.masa_berlaku_menit("booking")
+    except Exception:
+        return GATEWAY_EXPIRE_MENIT
 
 # PENYEMPURNAAN FORM BOOKING: hari dalam seminggu (index Python-style,
 # senin=0 .. minggu=6, sama seperti datetime.weekday()) yang toko buka.
@@ -2061,7 +2073,7 @@ def _gateway_detik_tersisa(transaksi_created_at: str) -> int:
     audit WIB sebelumnya di proyek ini)."""
     dibuat = datetime.fromisoformat(transaksi_created_at)
     berlalu_detik = (datetime.now() - dibuat).total_seconds()
-    return max(0, int(GATEWAY_EXPIRE_MENIT * 60 - berlalu_detik))
+    return max(0, int(gateway_expire_menit() * 60 - berlalu_detik))
 
 
 def batalkan_booking_gateway_kedaluwarsa(tenant_id: int = None, barber_id: int = None,
@@ -2105,7 +2117,7 @@ def batalkan_booking_gateway_kedaluwarsa(tenant_id: int = None, barber_id: int =
     TETAP kedaluwarsa seperti biasa -- TIDAK ADA perubahan perilaku untuk
     kasus itu."""
     import snap_webhook  # import lokal: hindari import siklik (snap_webhook -> booking_db)
-    batas = (datetime.now() - timedelta(minutes=GATEWAY_EXPIRE_MENIT)).isoformat(timespec="seconds")
+    batas = (datetime.now() - timedelta(minutes=gateway_expire_menit())).isoformat(timespec="seconds")
     q = ("SELECT s.id AS snap_id FROM snap_payment_transactions s "
          "JOIN bookings b ON b.id = s.booking_id "
          "WHERE s.transaction_type = ? AND s.status IN (?, ?) AND s.created_at < ? "

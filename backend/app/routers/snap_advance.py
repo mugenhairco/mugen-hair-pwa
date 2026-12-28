@@ -88,6 +88,9 @@ class ConfigBody(BaseModel):
     qris_channel_code: str | None = None
     qris_channel_aktif: list[str] | None = None
     direct_debit_ewallet_aktif: list[str] | None = None
+    masa_berlaku_booking_menit: int | None = None
+    masa_berlaku_pos_menit: int | None = None
+    masa_berlaku_billing_menit: int | None = None
 
 
 @router.put("/config")
@@ -107,11 +110,16 @@ def ubah_config(body: ConfigBody, user: dict = Depends(require_superadmin)):
             channel_id=body.channel_id, va_bank_aktif=body.va_bank_aktif,
             qris_channel_code=body.qris_channel_code, qris_channel_aktif=body.qris_channel_aktif,
             direct_debit_ewallet_aktif=body.direct_debit_ewallet_aktif,
+            masa_berlaku_booking_menit=body.masa_berlaku_booking_menit,
+            masa_berlaku_pos_menit=body.masa_berlaku_pos_menit,
+            masa_berlaku_billing_menit=body.masa_berlaku_billing_menit,
         )
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
     superadmin_audit_db.catat(user["username"], "ubah_config_snap_advance",
-                               detail=f"environment={hasil['snap_environment']}, channel_aktif={hasil['snap_channel_aktif']}")
+                               detail=(f"environment={hasil['snap_environment']}, channel_aktif={hasil['snap_channel_aktif']}, "
+                                       f"masa_berlaku(booking/pos/billing)={hasil['snap_masa_berlaku_booking_menit']}/"
+                                       f"{hasil['snap_masa_berlaku_pos_menit']}/{hasil['snap_masa_berlaku_billing_menit']}"))
     return hasil
 
 

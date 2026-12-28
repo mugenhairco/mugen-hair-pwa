@@ -431,7 +431,18 @@ KATEGORI_LABEL = {
 LABEL_METODE = {"va": "Virtual Account", "qris": "QRIS", "direct_debit": "Direct Debit", "ewallet": "E-Wallet"}
 _TIDAK_DIBAYAR = {"EXPIRED", "FAILED", "CANCELLED"}
 # Batas waktu pembayaran yang dihormati aplikasi (booking_db/pos_db.GATEWAY_EXPIRE_MENIT).
+# Nilai bawaan; yang berlaku diatur Super Admin per jenis transaksi (lihat _batas_waktu_menit()).
 BATAS_WAKTU_MENIT = 15
+
+
+def _batas_waktu_menit(item: dict) -> int:
+    """Batas waktu bayar (menit) untuk transaksi `item`: POS memakai pengaturan POS,
+    selain itu pengaturan booking. Jatuh ke BATAS_WAKTU_MENIT kalau config tidak terbaca."""
+    try:
+        import snap_advance_db
+        return snap_advance_db.masa_berlaku_menit("pos" if item.get("pos_transaksi_id") else "booking")
+    except Exception:
+        return BATAS_WAKTU_MENIT
 
 
 def _dibayar_setelah_ditutup(item: dict) -> bool:
@@ -555,14 +566,16 @@ def _sebab_tidak_bisa_dicek(detail: str) -> str:
     return "sebab teknis"
 
 
-def _keterangan_pemeriksaan(item: dict):
+def _keterangan_pemeriksaan(item: dict, batas_menit: int = None):
     """Keterangan singkat HANYA kalau pemeriksaan ke Payment Gateway
     menemukan data yang berbeda / uang yang perlu ditindaklanjuti; None
     kalau tidak ada (belum diperiksa / cocok / dipastikan tidak dibayar --
     ditangani _keterangan_item)."""
     h1 = item.get("h1_match_status")
+    if batas_menit is None:
+        batas_menit = _batas_waktu_menit(item)
     if h1 == H1_DIBAYAR_TERLAMBAT or _dibayar_setelah_ditutup(item):
-        return (f"Dibayar setelah booking dibatalkan atau melewati batas waktu {BATAS_WAKTU_MENIT} menit: uang sudah "
+        return (f"Dibayar setelah booking dibatalkan atau melewati batas waktu {batas_menit} menit: uang sudah "
                 "masuk, tetapi booking tidak aktif. Hubungi pelanggan untuk booking ulang atau pengembalian dana.")
     # data berbeda antara Rivoir dan Payment Gateway (termasuk pembayaran yang belum tercatat)
     if h1 in (H1_BELUM_TERCATAT, H1_STATUS_MISMATCH, H1_AMOUNT_MISMATCH, H1_REFERENCE_MISMATCH):
@@ -577,7 +590,8 @@ def _keterangan_item(item: dict, transaksi: dict | None, waktu_closing) -> str:
     Kalau pengecekan ke Payment Gateway gagal untuk transaksi yang tidak
     berhasil, sebabnya ditambahkan di belakang kalimat utamanya."""
     status = item["status_pembayaran"]
-    perhatian = _keterangan_pemeriksaan(item)
+    batas = _batas_waktu_menit(transaksi or item)
+    perhatian = _keterangan_pemeriksaan(item, batas)
     if perhatian:
         return perhatian
     h1 = item.get("h1_match_status")
@@ -596,8 +610,8 @@ def _keterangan_item(item: dict, transaksi: dict | None, waktu_closing) -> str:
 
     if status == "EXPIRED":
         if dipastikan:
-            return f"Pelanggan tidak membayar sampai batas waktu {BATAS_WAKTU_MENIT} menit, jadi transaksi otomatis dibatalkan."
-        return (f"Tidak ada pembayaran sampai batas waktu {BATAS_WAKTU_MENIT} menit. "
+            return f"Pelanggan tidak membayar sampai batas waktu {batas} menit, jadi transaksi otomatis dibatalkan."
+        return (f"Tidak ada pembayaran sampai batas waktu {batas} menit. "
                 + (sufiks or "Akan dipastikan ke Payment Gateway."))
     if h1 == H1_DIPASTIKAN_TIDAK_DIBAYAR:
         return "Pelanggan tidak membayar sampai batas waktu habis (sudah dipastikan Payment Gateway)."

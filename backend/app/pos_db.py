@@ -68,7 +68,19 @@ METODE_VALID = {"qris", "gateway", "cash"}
 
 # PERMINTAAN Owner: sama persis booking_db.GATEWAY_EXPIRE_MENIT -- lihat
 # batalkan_pos_gateway_kedaluwarsa() di bawah.
-GATEWAY_EXPIRE_MENIT = 15
+GATEWAY_EXPIRE_MENIT = 15   # nilai bawaan; yang berlaku diatur Super Admin, lihat gateway_expire_menit()
+
+
+def gateway_expire_menit() -> int:
+    """Batas waktu bayar transaksi POS via Payment Gateway (menit) yang berlaku SAAT INI:
+    diatur Super Admin (snap_advance_db.masa_berlaku_menit('pos')), jatuh ke
+    GATEWAY_EXPIRE_MENIT kalau belum diatur. Dikirim juga ke Payment Gateway sebagai
+    masa berlaku QR/VA."""
+    try:
+        import snap_advance_db
+        return snap_advance_db.masa_berlaku_menit("pos")
+    except Exception:
+        return GATEWAY_EXPIRE_MENIT
 
 _logger = logging.getLogger("mugen.pos")
 
@@ -339,7 +351,7 @@ def sisa_detik_gateway(pos: dict, sekarang: datetime = None) -> int | None:
     except (TypeError, ValueError):
         return None
     now = sekarang or (datetime.now(dibuat.tzinfo) if dibuat.tzinfo else datetime.now())
-    sisa = GATEWAY_EXPIRE_MENIT * 60 - (now - dibuat).total_seconds()
+    sisa = gateway_expire_menit() * 60 - (now - dibuat).total_seconds()
     return max(0, int(sisa))
 
 
@@ -520,6 +532,7 @@ def buat_transaksi(tenant_id: int, jasa_items: list = None, produk_items: list =
         hasil = payment_provider_client.buat_transaksi(
             channel, snap_row["payment_reference"], total, customer_details,
             channel_code=bank_code if channel == "va" else None,
+            jenis="pos",
         )
     except ValueError:
         # BUGFIX (laporan Owner: POS #161/#163 macet 'menunggu' selamanya,
@@ -662,7 +675,7 @@ def batalkan_pos_gateway_kedaluwarsa(tenant_id: int = None, payment_reference: s
       2. routers/pos.py::ambil_pengaturan() -- scoped tenant_id, SETIAP
          kali Kasir membuka/pindah ke tab Kasir POS."""
     import snap_webhook  # import lokal: hindari import siklik (snap_webhook -> pos_db)
-    batas = (datetime.now() - timedelta(minutes=GATEWAY_EXPIRE_MENIT)).isoformat(timespec="seconds")
+    batas = (datetime.now() - timedelta(minutes=gateway_expire_menit())).isoformat(timespec="seconds")
     q = ("SELECT s.id AS snap_id FROM snap_payment_transactions s "
          "JOIN pos_transaksi p ON p.id = s.pos_transaksi_id "
          "WHERE s.transaction_type = ? AND s.status IN (?, ?) AND s.created_at < ? "
