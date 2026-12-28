@@ -107,16 +107,11 @@ const MugenNav = (() => {
       // tampil kalau salah satu dari `izin`/`izinAlt` dimiliki.
       { hash: "#/keuangan/kas-pengeluaran", label: "Kas & Pengeluaran", roles: ["admin", "staff"],
         izin: "izin_uang_kas_lihat", izinAlt: "izin_pengeluaran_lihat" },
-      // Implementasi Payment Gateway & Riwayat Transaksi Multi-Tenant:
-      // riwayat transaksi Payment Gateway booking milik toko ini sendiri
-      // (lihat pages/riwayat_transaksi.js). Label diperjelas (PERMINTAAN
-      // OWNER) supaya tidak tertukar dengan tab "Transaksi" di menu Rekap.
-      { hash: "#/keuangan/riwayat-transaksi", label: "Riwayat Transaksi (Payment Gateway)", roles: ["admin", "staff"],
-        izin: "izin_riwayat_transaksi_lihat" },
-      // Settlement Faspay per Terminal (Tenant): closing harian transaksi
-      // Faspay SNAP Advance toko ini sendiri (lihat pages/settlement_faspay.js).
-      { hash: "#/settlement-faspay", label: "Rekap Payment Gateway", roles: ["admin", "staff"], izin: "izin_settlement_faspay_lihat" },
     ]},
+    // Rekap Payment Gateway: menu UTAMA (bukan lagi sub-menu Keuangan) -- rekap harian
+    // transaksi pembayaran online toko ini sendiri (lihat pages/settlement_faspay.js).
+    { hash: "#/settlement-faspay", label: "Rekap Payment Gateway", roles: ["admin", "staff"],
+      izin: "izin_settlement_faspay_lihat", icon: MugenIcons.gateway },
     // Modul Karyawan -- Fase 1: Slip Gaji, Fase 2: Kasbon, Fase 3: Komisi,
     // Fase 4: Reimburse, Fase 5: Izin & Cuti. `children` dirender sebagai
     // grup expand/collapse KALAU child yang lolos filter role >= 2 (kondisi
@@ -168,7 +163,7 @@ const MugenNav = (() => {
   const BAGIAN_MENU = {
     "Dashboard": [0, 0], "Point of Sale": [0, 1], "Booking": [0, 2], "Rekap": [0, 3], "Input Data": [0, 4],
     "Karyawan": [1, 0], "Absensi": [1, 1], "Operasional Kru": [1, 2], "Produk": [1, 3],
-    "Keuangan": [2, 0],
+    "Keuangan": [2, 0], "Rekap Payment Gateway": [2, 1],
     "WhatsApp": [3, 0], "Billing": [3, 1], "Setting": [3, 2],
   };
 

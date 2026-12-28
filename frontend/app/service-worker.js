@@ -2292,7 +2292,7 @@
 // live_chat*.py/baileys-service/index.js -- field/endpoint BARU murni
 // tambahan (opsional, default None/null), TIDAK mengubah mekanisme pesan
 // biasa/notifikasi/unread badge/webhook/polling yang sudah ada.
-const ASSET_VERSION = "614";
+const ASSET_VERSION = "615";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
@@ -2389,7 +2389,6 @@ const _APP_SHELL_BER_VERSI = [
   // catatan page_loader.js soal file lazy-load tetap wajib masuk APP_SHELL).
   "/app/js/pages/whatsapp.js",
   "/app/js/pages/book_public.js",
-  "/app/js/pages/riwayat_transaksi.js",
   "/app/js/pages/settlement_faspay.js",
   "/app/js/pages/superadmin.js",
   // FITUR Program Afiliasi Sales/Marketing: Portal Sales (role 'sales'),

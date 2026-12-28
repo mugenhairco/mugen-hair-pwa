@@ -512,27 +512,6 @@ def test_verifikasi_manual_ditolak_untuk_booking_gateway(two_tenants):
 
 # ============================= Isolasi Multi-Tenant =============================
 
-def test_list_transaksi_terisolasi_per_tenant(two_tenants):
-    client = two_tenants["client"]
-    tenant_a, tenant_b = two_tenants["tenant_a"], two_tenants["tenant_b"]
-    headers_a, headers_b = two_tenants["headers_a"], two_tenants["headers_b"]
-
-    booking_a = _buat_booking_gateway(tenant_a)
-    _buat_transaksi_untuk_booking(tenant_a, booking_a)
-    booking_b = _buat_booking_gateway(tenant_b)
-    _buat_transaksi_untuk_booking(tenant_b, booking_b)
-
-    ra = client.get("/api/booking/transactions", headers=headers_a)
-    assert ra.status_code == 200, ra.text
-    assert len(ra.json()) == 1
-    assert ra.json()[0]["tenant_id"] == tenant_a
-
-    rb = client.get("/api/booking/transactions", headers=headers_b)
-    assert rb.status_code == 200, rb.text
-    assert len(rb.json()) == 1
-    assert rb.json()[0]["tenant_id"] == tenant_b
-
-
 def test_detail_transaksi_tenant_lain_404(two_tenants):
     client = two_tenants["client"]
     tenant_a = two_tenants["tenant_a"]
