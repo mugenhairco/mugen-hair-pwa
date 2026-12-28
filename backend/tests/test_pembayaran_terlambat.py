@@ -128,3 +128,27 @@ def test_rekap_tersimpan_dan_daftar_rekap_menghitung_dibayar_terlambat(single_te
     assert daftar[0]["jumlah_perlu_tindakan"] == 1
     assert daftar[0]["nominal_perlu_tindakan"] == 75000
     assert daftar[0]["jumlah_tidak_dibayar"] == 0
+
+
+def test_keterangan_singkat_dua_tiga_kata_untuk_pemilik_toko(single_tenant, monkeypatch):
+    _push_ditangkap(monkeypatch)
+    tid = single_tenant["tenant_id"]
+    expired = _buat(tid, status="EXPIRED")
+    gagal = _buat(tid, status="FAILED")
+    batal = _buat(tid, status="CANCELLED")
+    lunas = _buat(tid, status="PAID")
+    menunggu = _buat(tid, status="PENDING")
+    terlambat = _buat(tid, status="CANCELLED")
+    snap_webhook.terapkan_status_transaksi(snap_payment_db.get_transaksi(terlambat), "PAID", sumber="webhook")
+
+    items = {i["snap_transaction_id"]: i for i in faspay_settlement_db.preview_hari_berjalan(tid)["items"]}
+    assert items[expired]["keterangan_singkat"] == "Tidak ada pembayaran"
+    assert items[gagal]["keterangan_singkat"] == "Pembayaran gagal"
+    assert items[batal]["keterangan_singkat"] == "Batal sebelum bayar"
+    assert items[terlambat]["keterangan_singkat"] == "Uang sudah masuk"
+    assert items[lunas]["keterangan_singkat"] == ""
+    assert items[menunggu]["keterangan_singkat"] == ""
+    for i in items.values():
+        assert len(i["keterangan_singkat"].split()) <= 3
+    # penjelasan lengkap tetap tersedia (Super Admin / tooltip)
+    assert items[expired]["keterangan"].startswith("Tidak ada pembayaran sampai batas waktu 15 menit")

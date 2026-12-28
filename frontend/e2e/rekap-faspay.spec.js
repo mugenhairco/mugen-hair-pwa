@@ -26,6 +26,7 @@ const DETAIL = {
       status_transaksi_label: "Menunggu Konfirmasi", status_transaksi_warna: "kuning" },
     { id: 3, order_id: "ORD-003", waktu_wib: "09:10", no_transaksi: "Booking #13", jenis_label: "Booking", customer: "Ani", info_tambahan: "Jadwal: 29 Des 2026 13:00", metode_label: "QRIS", nominal: 125000, status_pembayaran: "EXPIRED", kategori: "tidak_dibayar", ada_perbedaan: false,
       keterangan: "Tidak ada pembayaran sampai batas waktu 15 menit. Akan dipastikan ke Payment Gateway.",
+      keterangan_singkat: "Tidak ada pembayaran",
       status_transaksi_label: "Tidak Dibayar", status_transaksi_warna: "abu" },
   ],
 };
@@ -38,6 +39,7 @@ const DETAIL_TINDAKAN = {
   items: [
     { id: 9, order_id: "ORD-009", waktu_wib: "21:00", no_transaksi: "Booking #14", jenis_label: "Booking", customer: "Dewi", info_tambahan: "", metode_label: "QRIS", nominal: 90000, status_pembayaran: "EXPIRED", kategori: "perlu_tindakan", ada_perbedaan: true,
       keterangan: "Dibayar setelah batas waktu 15 menit: uang sudah masuk, tetapi booking sudah dibatalkan otomatis. Hubungi pelanggan untuk booking ulang atau pengembalian dana.",
+      keterangan_singkat: "Uang sudah masuk",
       status_transaksi_label: "Dibayar Terlambat", status_transaksi_warna: "merah" },
   ],
 };
@@ -104,7 +106,7 @@ test.describe("Rekap Payment Gateway (tenant)", () => {
   test("Hari ini kosong: otomatis memilih rekap terbaru, dua kartu berdampingan, tanpa filter tanggal/kartu ringkasan/unduh", async ({ page }) => {
     await pasangApi(page);
     await bukaHalaman(page);
-    await expect(page.locator(".rf-judul-halaman h2").first()).toHaveText("Rekap Payment Gateway");
+    await expect(page.locator(".rf-header h1")).toContainText("Rekap Payment Gateway");   // judul sama dengan menu lain (pageTitle)
     await expect(page.getByText("Rekap dibuat otomatis setiap hari pukul 00.05 WIB")).toHaveCount(0);   // lencana header dihapus
     // yang dihapus: pilih tanggal, Hari Ini, kartu ringkasan, Unduh Rekap
     await expect(page.locator('input[type="date"]')).toHaveCount(0);
@@ -194,7 +196,9 @@ test.describe("Rekap Payment Gateway (tenant)", () => {
     await expect(baris).toContainText("Berhasil");
     await expect(page.locator(".rf-rincian tbody tr").nth(1)).toContainText("Booking #12");
     await expect(page.locator(".rf-rincian tbody tr").nth(1)).toContainText("Budi Santoso");
-    await expect(page.locator(".rf-rincian tbody tr").nth(2)).toContainText("Tidak ada pembayaran sampai batas waktu 15 menit.");
+    const ketPendek = page.locator(".rf-rincian tbody tr").nth(2).locator("td").last();
+    await expect(ketPendek).toHaveText("Tidak ada pembayaran");                       // singkat, tidak dijabarkan
+    await expect(ketPendek.locator(".rf-trunc2")).toHaveAttribute("title", /batas waktu 15 menit/);   // penjelasan lengkap di tooltip
     // pembayaran berhasil: kolom Keterangan hanya tanda "–"
     await expect(page.locator(".rf-rincian tbody tr").first().locator("td").last()).toHaveText("–");
 
@@ -215,7 +219,7 @@ test.describe("Rekap Payment Gateway (tenant)", () => {
     await bukaHalaman(page);
     await expect(page.locator(".rf-owner-kiri .rf-pill--merah").filter({ hasText: "Perlu Tindakan" })).toBeVisible();
     await expect(page.locator(".rf-tab", { hasText: "Perlu Tindakan (1)" })).toBeVisible();
-    await expect(page.locator(".rf-rincian tbody tr")).toContainText("uang sudah masuk, tetapi booking sudah dibatalkan otomatis");
+    await expect(page.locator(".rf-rincian tbody tr")).toContainText("Uang sudah masuk");
     await expect(page.locator(".rf-rincian tbody tr.rf-baris-tindakan")).toHaveCount(1);
     await expect(page.locator(".rf-rincian .rf-pill--merah").filter({ hasText: "Dibayar Terlambat" })).toBeVisible();
   });

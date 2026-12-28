@@ -264,7 +264,11 @@ const MugenRekapFaspay = (() => {
           },
           { key: "nominal", label: "Nominal", format: (v) => MugenUI.el("strong", { class: "rf-trunc rf-nominal" }, MugenUI.formatRupiah(v)) },
           { key: "status_pembayaran", label: "Status", format: (_, r) => statusTransaksiPillOwner(r) },
-          { key: "keterangan", label: "Keterangan", format: (v) => (v ? MugenUI.el("div", { class: "rf-trunc2", title: v }, v) : "–") },
+          {
+            // Keterangan SINGKAT (2-3 kata); penjelasan lengkap muncul sebagai tooltip.
+            key: "keterangan_singkat", label: "Keterangan",
+            format: (v, r) => (v ? MugenUI.el("div", { class: "rf-trunc2", title: r.keterangan || v }, v) : "–"),
+          },
         ], baris, {
           emptyText: "Tidak ada transaksi di kelompok ini.",
           rowClass: (r) => (r.kategori === "perlu_tindakan" ? "rf-baris-tindakan" : ""),

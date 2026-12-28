@@ -28,10 +28,10 @@ const PageSettlementFaspay = (() => {
     root.innerHTML = "";
     const level = await MugenMenuAccess.get("settlement_faspay");
 
-    root.appendChild(MugenUI.el("div", { class: "rf-judul-halaman" }, [
-      MugenUI.el("span", { class: "rf-judul-ikon", html: MugenIcons.gateway || "" }),
+    // Judul SAMA seperti menu lain (MugenUI.pageTitle) supaya posisinya konsisten.
+    root.appendChild(MugenUI.el("div", { class: "rf-header" }, [
       MugenUI.el("div", {}, [
-        MugenUI.el("h2", {}, "Rekap Payment Gateway"),
+        MugenUI.pageTitle("Rekap Payment Gateway", MugenIcons.gateway),
         MugenUI.el("div", { class: "subtitle" }, "Rangkuman dan rincian transaksi pembayaran online (QRIS, Virtual Account, e-wallet) per tanggal."),
       ]),
     ]));
