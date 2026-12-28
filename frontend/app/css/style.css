@@ -8381,8 +8381,6 @@ table.data-table tr.rf-baris-aktif td { background: #EDE7FF; }
 .pos-qris-tunggu .pos-qris-blok { opacity: 0; }
 /* selama menunggu gambar QR termuat, ruang seukuran kode QR tetap disisakan (kartu tidak menyusut lalu melompat) */
 .pos-qris-tunggu .pos-qris-gateway-qr { aspect-ratio: 1 / 1; }
-/* kode QR diperbesar hingga hampir memenuhi kotaknya (margin bawaan gambar dipotong; tersisa selebar satu modul) */
-.pos-qris-gateway-qr.pos-qris-rapat { aspect-ratio: 1 / 1; overflow: hidden; position: relative; }
 .pos-qris-tunggu-cincin { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
 /* redupnya SAMA dengan redup saat sidebar melebar di HP (.sidebar-backdrop): warna & kecepatan transisi yang sama */
 .pos-sorot { position: fixed; inset: 0; z-index: 3000; background: rgba(15, 23, 42, 0.35); opacity: 0; transition: opacity 300ms cubic-bezier(0.16, 1, 0.3, 1); }
