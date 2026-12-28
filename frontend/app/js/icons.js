@@ -55,6 +55,7 @@ const MugenIcons = (() => {
     // atap segitiga + kolom + alas, gaya outline sama seperti ikon lain.
     sampah: `<svg ${S}><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m6 6 1 14h10l1-14"/><path d="M10 11v6M14 11v6"/></svg>`,
     tautanLuar: `<svg ${S}><path d="M14 4h6v6"/><path d="M20 4 10 14"/><path d="M19 14v5H5V5h5"/></svg>`,
+    kunci: `<svg ${S}><circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 8.7-8.7"/><path d="m16 7 3 3"/><path d="m14 9 2 2"/></svg>`,
     persen: `<svg ${S}><path d="M19 5 5 19"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/></svg>`,
     tukar: `<svg ${S}><path d="M7 4 3 8l4 4"/><path d="M3 8h14"/><path d="m17 20 4-4-4-4"/><path d="M21 16H7"/></svg>`,
     bank: `<svg ${S}><path d="M12 3 21 9H3Z"/><path d="M5 9v9M9.5 9v9M14.5 9v9M19 9v9"/><path d="M3 21h18"/></svg>`,

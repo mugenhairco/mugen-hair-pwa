@@ -7994,3 +7994,27 @@ button.rf-btn-sekunder.rf-btn-detail { min-height: 0; padding: 6px 14px; font-si
 @media (max-width: 520px) { .rf-konfig-grid { grid-template-columns: 1fr; } .rf-bar-global-isi { margin-left: 0; padding-left: 0; border-left: 0; } }
 .rf-bar-global .login-error:empty, .rf-konfig .login-error:empty { display: none; }
 .rf-konfig-kotak .rf-ket-judul { display: flex; align-items: center; gap: 8px; }
+
+/* --- Sales & Referral (Super Admin) --- */
+.rf-sales-grid { display: grid; grid-template-columns: minmax(300px, 380px) 1fr; gap: 16px; align-items: start; }
+.rf-sales-kiri, .rf-sales-kanan { display: grid; gap: 16px; min-width: 0; }
+.rf-judul-kartu { margin-bottom: 12px; gap: 12px; }
+.rf-judul-kartu h2 { font-size: 20px; }
+.rf-form-baris { display: grid; grid-template-columns: 130px 1fr; gap: 10px; align-items: center; margin-bottom: 10px; }
+.rf-form-baris label { margin: 0; font-size: 13px; font-weight: 600; }
+.rf-form-judul { font-weight: 800; margin: 14px 0 8px; }
+.rf-persen { display: flex; align-items: center; gap: 8px; }
+.rf-persen input { width: 90px; }
+.rf-input-mata { position: relative; }
+.rf-input-mata input { width: 100%; padding-right: 40px; }
+.rf-mata { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); }
+.rf-radio-grup { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
+.rf-radio { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-weight: 600; cursor: pointer; }
+.rf-radio input { width: auto; accent-color: #5B21B6; }
+.rf-aksi-ikon { display: flex; align-items: center; gap: 4px; }
+.rf-tautan-btn { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: transparent; color: #4338CA; font-weight: 600; font-size: 12.5px; text-decoration: none; cursor: pointer; box-shadow: none; }
+.rf-tautan-btn svg { width: 15px; height: 15px; }
+button.rf-btn-bahaya { border-radius: 12px; border: 1px solid #FCA5A5; background: #FEF2F2; color: #B91C1C; font-weight: 700; }
+button.rf-btn-bahaya:hover:not(:disabled) { background: #FEE2E2; }
+@media (max-width: 1100px) { .rf-sales-grid { grid-template-columns: 1fr; } }
+@media (max-width: 520px) { .rf-form-baris { grid-template-columns: 1fr; gap: 4px; } }
