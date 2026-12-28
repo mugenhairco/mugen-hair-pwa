@@ -378,8 +378,18 @@ const PageSuperadmin = (() => {
     tabTenant.appendChild(listCard);
     tabTenant.appendChild(formCard);
     tabTenant.appendChild(subsManagerCard);
-    tabPaket.appendChild(billingPackagesCard);
-    tabPaket.appendChild(billingFeaturesCard);
+    tabPaket.appendChild(MugenUI.el("div", { class: "rf-judul-halaman" }, [
+      MugenUI.el("span", { class: "rf-judul-ikon", html: MugenIcons.calendar || "" }),
+      MugenUI.el("div", {}, [
+        MugenUI.el("h2", {}, "Paket & Billing"),
+        MugenUI.el("div", { class: "subtitle" }, "Kelola paket langganan Rivoir, katalog fitur, serta monitoring pembayaran seluruh toko (tenant)."),
+      ]),
+    ]));
+    const billingEditCard = MugenUI.el("div", { class: "card rf-pk-edit-kartu" });
+    tabPaket.appendChild(MugenUI.el("div", { class: "rf-pk-grid" }, [
+      MugenUI.el("div", { class: "rf-pk-kiri" }, [billingPackagesCard, billingFeaturesCard]),
+      billingEditCard,
+    ]));
     tabPaket.appendChild(billingInvoicesCard);
     tabWebsite.appendChild(MugenUI.el("div", { class: "rf-judul-halaman" }, [
       MugenUI.el("span", { class: "rf-judul-ikon", html: MugenIcons.monitor || "" }),
@@ -1240,14 +1250,36 @@ const PageSuperadmin = (() => {
     // Toko di atas (free/basic/pro/enterprise, lihat billing_db.py) --
     // BUKAN sistem paket baru.
     // ---------------------------------------------------------------
-    billingPackagesCard.appendChild(MugenUI.el("h2", {}, "Paket Billing (Harga, Limit, Fitur)"));
-    billingPackagesCard.appendChild(MugenUI.el("div", { class: "subtitle" },
-      "Atribut EMPAT paket subscription yang sama dipakai Kelola Subscription Toko di atas -- kosongkan limit untuk tidak dibatasi."));
-    const billingPackagesListBody = MugenUI.el("div");
-    const billingPackageEditBody = MugenUI.el("div", { style: "margin-top:16px;" },
-      MugenUI.el("div", { class: "subtitle" }, "Klik \"Edit\" pada salah satu paket di atas untuk mengubah."));
+    const _pIk = (n, k = "rf-btn-ikon") => MugenUI.el("span", { class: k, html: MugenIcons[n] || "" });
+    const _pKepala = (kartu, ikon, judul, sub) => kartu.appendChild(MugenUI.el("div", { class: "rf-judul-halaman rf-judul-kartu" }, [
+      _pIk(ikon, "rf-judul-ikon rf-judul-ikon--kecil"),
+      MugenUI.el("div", {}, [MugenUI.el("h2", {}, judul), MugenUI.el("div", { class: "subtitle" }, sub)]),
+    ]));
+    const _pErr = (e) => (e.detail && e.detail.detail ? e.detail.detail : e.message);
+    const _pPillStatus = (aktif) => MugenUI.el("span", { class: "rf-pill " + (aktif ? "rf-pill--hijau" : "rf-pill--abu") }, [
+      MugenUI.el("span", { class: "rf-pill-ikon", html: (aktif ? MugenIcons.centang : MugenIcons.xCircle) || "" }), aktif ? "Aktif" : "Nonaktif",
+    ]);
+    const IKON_PAKET = { free: "hadiah", basic: "produk", pro: "bintangIsi", enterprise: "mahkota" };
+    const _paketSel = { id: null };
+
+    billingPackagesCard.classList.add("rf-web-kartu");
+    _pKepala(billingPackagesCard, "layers", "Paket Billing", "Daftar paket langganan yang tersedia di Rivoir.");
+    const billingPackagesListBody = MugenUI.el("div", { class: "rf-tabel rf-tabel-padat" });
     billingPackagesCard.appendChild(billingPackagesListBody);
-    billingPackagesCard.appendChild(billingPackageEditBody);
+
+    // Panel edit (kanan) -- kosong sampai salah satu paket dipilih lewat "Edit".
+    const billingPackageEditBody = MugenUI.el("div");
+    billingEditCard.appendChild(billingPackageEditBody);
+    function tampilkanPlaceholderEditPaket() {
+      _paketSel.id = null;
+      billingPackageEditBody.innerHTML = "";
+      billingPackageEditBody.appendChild(MugenUI.el("div", { class: "rf-pk-kosong" }, [
+        _pIk("pensil", "rf-judul-ikon"),
+        MugenUI.el("div", { class: "rf-sel-utama" }, "Belum ada paket dipilih"),
+        MugenUI.el("div", { class: "subtitle" }, "Klik \"Edit\" pada salah satu paket untuk mengubah harga, batas penggunaan, fitur, dan akses menu."),
+      ]));
+    }
+    tampilkanPlaceholderEditPaket();
 
     let _katalogFiturCache = [];
 
@@ -1257,22 +1289,26 @@ const PageSuperadmin = (() => {
         const paket = await MugenApi.get("/api/superadmin/billing/packages");
         return MugenUI.buildTable(
           [
-            { key: "nama", label: "Nama" },
+            {
+              key: "nama", label: "Nama Paket", format: (v, p) => MugenUI.el("span", { class: "rf-pk-nama" }, [
+                _pIk(IKON_PAKET[(p.kode || "").toLowerCase()] || "layers", "rf-pk-nama-ikon"), v,
+              ]),
+            },
             { key: "kode", label: "Kode" },
-            { key: "harga", label: "Harga", format: (v) => MugenUI.formatRupiah(v) },
-            { key: "durasi_hari", label: "Durasi (hari)" },
+            { key: "harga", label: "Harga/Bulan", format: (v) => MugenUI.formatRupiah(v) },
+            { key: "durasi_hari", label: "Durasi (Hari)" },
             { key: "urutan", label: "Urutan" },
-            { key: "aktif", label: "Status", format: (v) => MugenUI.el("span", { class: "badge" + (v ? " badge-success" : " badge-danger") }, v ? "Aktif" : "Nonaktif") },
+            { key: "aktif", label: "Status", format: (v) => _pPillStatus(v) },
             {
               key: "aksi", label: "Aksi", format: (_, p) => {
-                const btn = MugenUI.el("button", {}, "Edit");
+                const btn = MugenUI.el("button", { type: "button", class: (_paketSel.id === p.id ? "rf-btn-pekat" : "rf-btn-sekunder") + " rf-btn-ikon-teks rf-btn-kecil" }, [_pIk("pensil"), "Edit"]);
                 btn.addEventListener("click", () => renderBillingPackageEdit(p));
                 return btn;
               },
             },
           ],
           paket,
-          { emptyText: "Belum ada paket." },
+          { emptyText: "Belum ada paket.", rowClass: (p) => (_paketSel.id === p.id ? "rf-baris-aktif" : "") },
         );
       } catch (e) {
         return MugenUI.errorState(e.message);
@@ -1285,6 +1321,8 @@ const PageSuperadmin = (() => {
     // (bukan langsung ke billingPackageEditBody) supaya form lama tetap
     // tampil sampai data baru SIAP.
     async function renderBillingPackageEdit(paket) {
+      _paketSel.id = paket.id;
+      loadBillingPackages();
       await MugenUI.refreshInto(billingPackageEditBody, async () => {
       let fiturTertandai, permissionTree, paketPermissions;
       try {
@@ -1300,82 +1338,101 @@ const PageSuperadmin = (() => {
       const idFiturTertandai = new Set(fiturTertandai.map((f) => f.id));
 
       const wrapper = MugenUI.el("div");
-      wrapper.appendChild(MugenUI.el("h3", {}, `Edit Paket: ${paket.nama} (${paket.kode})`));
+      const btnTutup = MugenUI.el("button", { type: "button", class: "rf-ikon-btn rf-pk-tutup", title: "Tutup", "aria-label": "Tutup", html: MugenIcons.close || "" });
+      btnTutup.addEventListener("click", () => { tampilkanPlaceholderEditPaket(); loadBillingPackages(); });
+      wrapper.appendChild(MugenUI.el("div", { class: "rf-judul-halaman rf-judul-kartu" }, [
+        _pIk("pensil", "rf-judul-ikon rf-judul-ikon--kecil"),
+        MugenUI.el("div", { style: "flex:1;" }, [
+          MugenUI.el("h2", {}, `Edit Paket: ${paket.nama}`),
+          MugenUI.el("div", { class: "subtitle" }, "Ubah detail paket, batas penggunaan, fitur, dan akses menu."),
+        ]),
+        btnTutup,
+      ]));
 
       const inputNama = MugenUI.el("input", { type: "text", value: paket.nama });
-      const inputHarga = MugenUI.el("input", { type: "number", min: "0", placeholder: "—", value: MugenUI.nilaiTampilAngka(paket.harga) });
+      // Harga 0 (paket Free) harus tampil "0", bukan kosong -- kosong ditolak saat simpan.
+      const inputHarga = MugenUI.el("input", { type: "number", min: "0", placeholder: "—", value: paket.harga === null || paket.harga === undefined ? "" : String(Number(paket.harga) || 0) });
       const inputDurasi = MugenUI.el("input", { type: "number", min: "1", placeholder: "—", value: MugenUI.nilaiTampilAngka(paket.durasi_hari) });
       const inputUrutan = MugenUI.el("input", { type: "number", min: "0", placeholder: "—", value: MugenUI.nilaiTampilAngka(paket.urutan) });
-      const inputAktif = MugenUI.el("input", { type: "checkbox" });
+      const inputAktif = MugenUI.el("input", { type: "checkbox", role: "switch", "aria-label": "Status paket" });
       inputAktif.checked = !!paket.aktif;
+      const labelAktif = MugenUI.el("span", { class: "rf-pk-aktif-teks" }, inputAktif.checked ? "Aktif" : "Nonaktif");
+      inputAktif.addEventListener("change", () => { labelAktif.textContent = inputAktif.checked ? "Aktif" : "Nonaktif"; });
       const inputDeskripsi = MugenUI.el("textarea", { rows: "2" }, paket.deskripsi || "");
       // FITUR Program Afiliasi Sales/Marketing -- Lisensi Lifetime (Beli
       // Putus): nominal katalog per paket, diisi otomatis ke form "Buat
       // Transaksi Lifetime" di tab Sales & Referral (lihat salesLifetimeCard
       // di bawah) -- kosongkan kalau paket ini tidak dijual Lifetime.
       const inputHargaLifetime = MugenUI.el("input", {
-        type: "number", min: "0", placeholder: "tidak dijual Lifetime",
+        type: "number", min: "0", placeholder: "Rp0 (tidak dijual Lifetime)",
         value: paket.harga_lifetime !== null && paket.harga_lifetime !== undefined ? String(paket.harga_lifetime) : "",
       });
+      const _fk = (label, isi) => MugenUI.el("div", { class: "rf-fk" }, [MugenUI.el("label", {}, label), isi]);
 
-      wrapper.appendChild(MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;gap:16px;" }, [
-        MugenUI.el("div", {}, [MugenUI.el("label", {}, "Nama"), inputNama]),
-        MugenUI.el("div", {}, [MugenUI.el("label", {}, "Harga (Rp)"), inputHarga]),
-        MugenUI.el("div", {}, [MugenUI.el("label", {}, "Durasi (hari)"), inputDurasi]),
-        MugenUI.el("div", {}, [MugenUI.el("label", {}, "Urutan"), inputUrutan]),
-        MugenUI.el("div", {}, [MugenUI.el("label", {}, "Harga Lifetime (Rp)"), inputHargaLifetime]),
+      wrapper.appendChild(MugenUI.el("div", { class: "rf-pk-baris4" }, [
+        _fk("Nama Paket", inputNama), _fk("Harga / Bulan", inputHarga), _fk("Durasi (Hari)", inputDurasi), _fk("Urutan", inputUrutan),
       ]));
-      wrapper.appendChild(MugenUI.el("label", { style: "margin-top:10px;display:flex;align-items:center;gap:6px;" }, [inputAktif, "Aktif (tampil di katalog Owner)"]));
-      wrapper.appendChild(MugenUI.el("label", {}, "Deskripsi"));
-      wrapper.appendChild(inputDeskripsi);
+      wrapper.appendChild(MugenUI.el("div", { class: "rf-pk-baris2" }, [
+        _fk("Harga Lifetime (Opsional)", inputHargaLifetime),
+        _fk("Status Paket", MugenUI.el("div", { class: "rf-pk-aktif" }, [
+          MugenUI.el("span", { class: "rf-switch" }, [inputAktif, MugenUI.el("span", { class: "rf-switch-geser" })]), labelAktif,
+        ])),
+      ]));
+      wrapper.appendChild(_fk("Deskripsi Paket", inputDeskripsi));
 
       // --- Limit pemakaian ---
-      wrapper.appendChild(MugenUI.el("h3", { style: "margin-top:16px;" }, "Limit Pemakaian (kosongkan = tidak dibatasi)"));
+      wrapper.appendChild(MugenUI.el("div", { class: "rf-pk-judul-kecil" }, [
+        "Batas Penggunaan ", MugenUI.el("span", { class: "rf-pk-redup" }, "(Kosongkan untuk tanpa batas)"),
+        _pIk("infoCircle", "rf-pk-info"),
+      ]));
       const LIMIT_FIELDS = [
         ["max_barber", "Maks. Barber"], ["max_user", "Maks. User"], ["max_layanan", "Maks. Layanan"],
-        ["max_booking", "Maks. Booking/bulan"], ["max_cabang", "Maks. Cabang"],
+        ["max_booking", "Booking / Bulan"], ["max_cabang", "Maks. Cabang"],
       ];
       const inputLimit = {};
-      const limitRow = MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;gap:16px;" });
+      const limitRow = MugenUI.el("div", { class: "rf-pk-limit" });
       for (const [key, label] of LIMIT_FIELDS) {
-        const input = MugenUI.el("input", { type: "number", min: "0", placeholder: "tidak dibatasi" });
+        const input = MugenUI.el("input", { type: "number", min: "0", placeholder: "(tanpa batas)" });
         input.value = MugenUI.nilaiTampilAngka(paket[key]);
         inputLimit[key] = input;
-        limitRow.appendChild(MugenUI.el("div", {}, [MugenUI.el("label", {}, label), input]));
+        limitRow.appendChild(_fk(label, input));
       }
       wrapper.appendChild(limitRow);
 
       // --- Fitur checkbox ---
-      wrapper.appendChild(MugenUI.el("h3", { style: "margin-top:16px;" }, "Fitur Paket Ini"));
-      const fiturWrap = MugenUI.el("div", { style: "display:flex;flex-wrap:wrap;gap:12px;margin-bottom:8px;" });
+      const fiturWrap = MugenUI.el("div", { class: "rf-pk-fitur-grid" });
       const checkboxFitur = [];
       if (!_katalogFiturCache.length) {
-        fiturWrap.appendChild(MugenUI.el("div", { class: "subtitle" }, "Belum ada fitur di katalog -- tambah dulu di bagian Katalog Fitur di bawah."));
+        fiturWrap.appendChild(MugenUI.el("div", { class: "subtitle" }, "Belum ada fitur di katalog."));
       }
       for (const f of _katalogFiturCache) {
         const cb = MugenUI.el("input", { type: "checkbox" });
         cb.checked = idFiturTertandai.has(f.id);
         cb.dataset.featureId = String(f.id);
         checkboxFitur.push(cb);
-        fiturWrap.appendChild(MugenUI.el("label", { style: "display:flex;align-items:center;gap:6px;" }, [cb, f.nama]));
+        fiturWrap.appendChild(MugenUI.el("label", { class: "rf-pk-cek" }, [cb, f.nama]));
       }
-      wrapper.appendChild(fiturWrap);
 
       // --- Package Permission Tree (Work #2, diminta Owner): POHON MENU
       // YANG SAMA PERSIS dipakai Role Owner tenant, menentukan menu/tab/
       // sub-item APA SAJA yang tersedia SAMA SEKALI untuk tenant paket ini
       // -- BATAS LUAR, di LUAR (sebelum) checklist Role di dalam tenant. ---
-      wrapper.appendChild(MugenUI.el("h3", { style: "margin-top:16px;" }, "Menu & Fitur (Package Permission Tree)"));
-      wrapper.appendChild(MugenUI.el("div", { class: "subtitle" },
-        "Centang menu/tab/sub-item yang TERSEDIA untuk tenant paket ini -- Role staff di dalam satu tenant hanya bisa memakai apa yang sudah dicentang di sini."));
-      const permTreeContainer = MugenUI.el("div", { class: "perm-tree" });
-      wrapper.appendChild(permTreeContainer);
+      const permTreeContainer = MugenUI.el("div", { class: "perm-tree rf-pk-pohon" });
       const permCheckboxes = buildPermissionTreeUI(permTreeContainer, permissionTree, paketPermissions);
+      wrapper.appendChild(MugenUI.el("div", { class: "rf-pk-dua-kotak" }, [
+        MugenUI.el("div", { class: "rf-web-kotak" }, [MugenUI.el("h3", {}, "Fitur Paket"), fiturWrap]),
+        MugenUI.el("div", { class: "rf-web-kotak" }, [
+          MugenUI.el("h3", { class: "rf-pk-h3-ikon" }, [_pIk("daftar"), "Akses Menu & Hak Akses (Package Permission)"]),
+          permTreeContainer,
+        ]),
+      ]));
 
       const errEdit = MugenUI.el("div", { class: "login-error" });
-      const btnSimpan = MugenUI.el("button", { class: "btn-primary" }, "Simpan Paket");
+      const btnBatal = MugenUI.el("button", { type: "button", class: "rf-btn-sekunder" }, "Batal");
+      btnBatal.addEventListener("click", () => { tampilkanPlaceholderEditPaket(); loadBillingPackages(); });
+      const btnSimpan = MugenUI.el("button", { type: "button", class: "rf-btn-pekat rf-btn-ikon-teks" }, [_pIk("simpan"), "Simpan Perubahan"]);
       wrapper.appendChild(errEdit);
-      wrapper.appendChild(MugenUI.el("div", { style: "margin-top:12px;" }, btnSimpan));
+      wrapper.appendChild(MugenUI.el("div", { class: "rf-pk-aksi" }, [btnBatal, btnSimpan]));
 
       btnSimpan.addEventListener("click", async () => {
         errEdit.textContent = "";
@@ -1410,11 +1467,10 @@ const PageSuperadmin = (() => {
           });
           MugenUI.toast("Paket billing disimpan.", "success");
           loadAuditLog();
+          tampilkanPlaceholderEditPaket();
           await loadBillingPackages();
-          billingPackageEditBody.innerHTML = "";
-          billingPackageEditBody.appendChild(MugenUI.el("div", { class: "subtitle" }, "Klik \"Edit\" pada salah satu paket di atas untuk mengubah."));
         } catch (e) {
-          errEdit.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message;
+          errEdit.textContent = _pErr(e);
         }
       });
       return wrapper;
@@ -1430,11 +1486,20 @@ const PageSuperadmin = (() => {
     // sembarang nama (tombol "Tambah Fitur Baru" & endpoint POST /features
     // dihapus total).
     // ---------------------------------------------------------------
-    billingFeaturesCard.appendChild(MugenUI.el("h2", {}, "Katalog Fitur"));
-    billingFeaturesCard.appendChild(MugenUI.el("div", { class: "subtitle" },
-      "Fitur yang benar-benar punya fungsi nyata di aplikasi -- centang penugasannya ke paket lewat \"Edit\" paket di atas."));
-    const billingFeaturesListBody = MugenUI.el("div");
+    billingFeaturesCard.classList.add("rf-web-kartu");
+    _pKepala(billingFeaturesCard, "dashboard", "Katalog Fitur", "Daftar fitur sistem yang dapat diaktifkan, dinonaktifkan, atau dihapus.");
+    const billingFeaturesListBody = MugenUI.el("div", { class: "rf-tabel rf-tabel-padat" });
     billingFeaturesCard.appendChild(billingFeaturesListBody);
+
+    function _ikonFitur(f) {
+      const t = `${f.kode || ""} ${f.nama || ""}`.toLowerCase();
+      if (t.includes("booking")) return "booking";
+      if (t.includes("pos") || t.includes("penjualan")) return "pos";
+      if (t.includes("tim") || t.includes("karyawan") || t.includes("kru")) return "karyawan";
+      if (t.includes("stok") || t.includes("produk")) return "produk";
+      if (t.includes("laporan") || t.includes("rekap")) return "rekap";
+      return "tag";
+    }
 
     async function loadBillingFeatures() {
       await MugenUI.refreshInto(billingFeaturesListBody, async () => {
@@ -1442,31 +1507,41 @@ const PageSuperadmin = (() => {
         const fitur = await MugenApi.get("/api/superadmin/billing/features");
         return MugenUI.buildTable(
           [
-            { key: "nama", label: "Nama" },
-            { key: "kode", label: "Kode" },
-            { key: "deskripsi", label: "Deskripsi", format: (v) => v || "-" },
-            { key: "aktif", label: "Status", format: (v) => MugenUI.el("span", { class: "badge" + (v ? " badge-success" : " badge-danger") }, v ? "Aktif" : "Nonaktif") },
+            {
+              key: "nama", label: "Nama Fitur", format: (v, f) => MugenUI.el("span", { class: "rf-pk-nama" }, [
+                _pIk(_ikonFitur(f), "rf-pk-nama-ikon"), v,
+              ]),
+            },
+            { key: "deskripsi", label: "Keterangan Singkat", format: (v) => v || "-" },
+            { key: "aktif", label: "Status", format: (v) => _pPillStatus(v) },
             {
               key: "aksi", label: "Aksi", format: (_, f) => {
-                const wrap = MugenUI.el("div", { class: "actions-cell" });
-                const btnToggle = MugenUI.el("button", {}, f.aktif ? "Nonaktifkan" : "Aktifkan");
-                btnToggle.addEventListener("click", async () => {
+                const wrap = MugenUI.el("div", { class: "rf-aksi-ikon rf-web-aksi" });
+                // Saklar aktif/nonaktif (kembali ke posisi semula kalau gagal).
+                const cb = MugenUI.el("input", { type: "checkbox", role: "switch", "aria-label": `Status fitur ${f.nama}` });
+                cb.checked = !!f.aktif;
+                cb.addEventListener("change", async () => {
+                  const menujuAktif = cb.checked;
+                  cb.disabled = true;
                   try {
-                    await MugenUI.withButtonLoading(btnToggle, () => MugenApi.put(`/api/superadmin/billing/features/${f.id}`,
-                      { aktif: !f.aktif }));
+                    await MugenApi.put(`/api/superadmin/billing/features/${f.id}`, { aktif: menujuAktif });
                     MugenUI.toast("Fitur diperbarui.", "success");
                     loadAuditLog(); loadBillingFeatures();
-                  } catch (e) { MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error"); }
+                  } catch (e) {
+                    cb.checked = !menujuAktif;
+                    cb.disabled = false;
+                    MugenUI.toast(_pErr(e), "error");
+                  }
                 });
-                wrap.appendChild(btnToggle);
-                const btnHapus = MugenUI.el("button", { class: "btn-danger" }, "Hapus");
+                wrap.appendChild(MugenUI.el("span", { class: "rf-switch rf-switch--ungu" }, [cb, MugenUI.el("span", { class: "rf-switch-geser" })]));
+                const btnHapus = MugenUI.el("button", { type: "button", class: "rf-ikon-btn rf-web-hapus", title: "Hapus fitur", "aria-label": "Hapus fitur", html: MugenIcons.sampah || "" });
                 btnHapus.addEventListener("click", async () => {
                   if (!(await MugenUI.confirmModal({ message: `Hapus fitur "${f.nama}" dari katalog? Fitur ini otomatis lepas dari SEMUA paket yang sudah mencentangnya.`, danger: true }))) return;
                   try {
                     await MugenUI.withButtonLoading(btnHapus, () => MugenApi.del(`/api/superadmin/billing/features/${f.id}`));
                     MugenUI.toast("Fitur dihapus.", "success");
                     loadAuditLog(); loadBillingFeatures();
-                  } catch (e) { MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error"); }
+                  } catch (e) { MugenUI.toast(_pErr(e), "error"); }
                 });
                 wrap.appendChild(btnHapus);
                 return wrap;
@@ -1485,27 +1560,104 @@ const PageSuperadmin = (() => {
     // ---------------------------------------------------------------
     // 7. MONITORING PEMBAYARAN SEMUA TOKO (FONDASI Multi-Tenant Phase 4)
     // ---------------------------------------------------------------
-    billingInvoicesCard.appendChild(MugenUI.el("h2", {}, "Monitoring Pembayaran (Semua Toko)"));
-    const billingInvoicesBody = MugenUI.el("div");
+    billingInvoicesCard.classList.add("rf-web-kartu", "rf-billing-invoices");
+    _pKepala(billingInvoicesCard, "dokumen", "Monitoring Pembayaran Semua Toko", "Daftar transaksi pembayaran langganan (SaaS) dari seluruh tenant.");
+    let _invoiceCache = [];
+    const selInvPeriode = MugenUI.el("select", {}, [
+      MugenUI.el("option", { value: "semua" }, "Semua Periode"),
+      MugenUI.el("option", { value: "7" }, "7 Hari Terakhir"),
+      MugenUI.el("option", { value: "30" }, "30 Hari Terakhir"),
+      MugenUI.el("option", { value: "bulan" }, "Bulan Ini"),
+    ]);
+    const selInvStatus = MugenUI.el("select", {}, [
+      MugenUI.el("option", { value: "" }, "Semua Status"),
+      ...Object.entries(LABEL_STATUS_INVOICE).map(([k, v]) => MugenUI.el("option", { value: k }, v)),
+    ]);
+    const inInvCari = MugenUI.el("input", { type: "search", placeholder: "Cari no. invoice, nama toko, atau paket..." });
+    billingInvoicesCard.appendChild(MugenUI.el("div", { class: "rf-pk-filter" }, [
+      MugenUI.el("div", { class: "rf-input-ikon" }, [_pIk("calendar", "rf-input-ikon-svg"), selInvPeriode]),
+      MugenUI.el("div", { class: "rf-input-ikon" }, [_pIk("layers", "rf-input-ikon-svg"), selInvStatus]),
+      MugenUI.el("div", { class: "rf-input-ikon" }, [_pIk("search", "rf-input-ikon-svg"), inInvCari]),
+    ]));
+    const billingInvoicesBody = MugenUI.el("div", { class: "rf-tabel rf-tabel-padat" });
     billingInvoicesCard.appendChild(billingInvoicesBody);
+
+    const INV_PILL_STATUS = {
+      paid: ["rf-pill--hijau", "centang"], pending: ["rf-pill--kuning", "clock"], denied: ["rf-pill--merah", "xCircle"],
+      cancelled: ["rf-pill--abu", "xCircle"], expired: ["rf-pill--abu", "xCircle"],
+    };
+    const INV_PILL_PAKET = { free: "rf-pill--abu", basic: "rf-pill--biru", pro: "rf-pill--ungu", enterprise: "rf-pill--ungu" };
+    function _invMetode(v) {
+      const t = String(v || "").toLowerCase();
+      if (!t) return "-";
+      let label = v, ikon = "wallet";
+      if (t.includes("qris")) { label = "QRIS"; ikon = "qris"; }
+      else if (t === "va" || t.includes("virtual") || t.includes("bank") || t.includes("transfer")) { label = "Virtual Account"; ikon = "bank"; }
+      return MugenUI.el("span", { class: "rf-metode" }, [MugenUI.el("span", { class: "rf-metode-ikon", html: MugenIcons[ikon] || "" }), label]);
+    }
+    function _invTanggal(iso) {
+      if (!iso) return "-";
+      const [tgl, jam] = iso.split("T");
+      return `${MugenRekapFaspay.tanggalSingkat(tgl)}, ${(jam || "").slice(0, 5)}`;
+    }
+    function _invTersaring() {
+      const q = inInvCari.value.trim().toLowerCase();
+      const per = selInvPeriode.value;
+      const now = new Date();
+      return _invoiceCache.filter((i) => {
+        if (selInvStatus.value && i.status !== selInvStatus.value) return false;
+        if (q && !`${i.nomor_invoice || ""} ${i.nama_barbershop || ""} ${i.tenant_slug || ""} ${i.package_nama || ""}`.toLowerCase().includes(q)) return false;
+        if (per !== "semua") {
+          const d = new Date(i.created_at);
+          if (isNaN(d)) return false;
+          if (per === "bulan") { if (d.getFullYear() !== now.getFullYear() || d.getMonth() !== now.getMonth()) return false; }
+          else if ((now - d) / 86400000 > parseInt(per, 10)) return false;
+        }
+        return true;
+      });
+    }
+    function _invTabel() {
+      return MugenUI.buildTable(
+        [
+          { key: "nomor_invoice", label: "No. Invoice" },
+          {
+            key: "nama_barbershop", label: "Toko (Tenant)", format: (v, i) => MugenUI.el("span", { class: "rf-pk-nama" }, [
+              _pIk("toko", "rf-pk-nama-ikon"), v || i.tenant_slug || "-",
+            ]),
+          },
+          {
+            key: "package_nama", label: "Paket", format: (v) => (v ? MugenUI.el("span", { class: "rf-pill " + (INV_PILL_PAKET[String(v).toLowerCase()] || "rf-pill--abu") }, v) : "-"),
+          },
+          { key: "jumlah", label: "Nominal", format: (v) => MugenUI.formatRupiah(v) },
+          { key: "metode_pembayaran", label: "Metode Pembayaran", format: (v) => _invMetode(v) },
+          {
+            key: "status", label: "Status", format: (v) => {
+              const [kelas, ikon] = INV_PILL_STATUS[v] || ["rf-pill--abu", "infoCircle"];
+              return MugenUI.el("span", { class: "rf-pill " + kelas }, [
+                MugenUI.el("span", { class: "rf-pill-ikon", html: MugenIcons[ikon] || "" }),
+                v === "pending" ? "Pending" : (LABEL_STATUS_INVOICE[v] || v),
+              ]);
+            },
+          },
+          { key: "created_at", label: "Tanggal", format: (v) => _invTanggal(v) },
+        ],
+        _invTersaring(),
+        { emptyText: _invoiceCache.length ? "Tidak ada invoice yang cocok dengan filter." : "Belum ada invoice." },
+      );
+    }
+    function renderBillingInvoices() {
+      billingInvoicesBody.innerHTML = "";
+      billingInvoicesBody.appendChild(_invTabel());
+    }
+    selInvPeriode.addEventListener("change", renderBillingInvoices);
+    selInvStatus.addEventListener("change", renderBillingInvoices);
+    inInvCari.addEventListener("input", renderBillingInvoices);
 
     async function loadBillingInvoices() {
       await MugenUI.refreshInto(billingInvoicesBody, async () => {
       try {
-        const invoices = await MugenApi.get("/api/superadmin/billing/invoices");
-        return MugenUI.buildTable(
-          [
-            { key: "nomor_invoice", label: "No. Invoice" },
-            { key: "nama_barbershop", label: "Toko", format: (v, i) => v || i.tenant_slug || "-" },
-            { key: "package_nama", label: "Paket" },
-            { key: "jumlah", label: "Jumlah", format: (v) => MugenUI.formatRupiah(v) },
-            { key: "metode_pembayaran", label: "Metode", format: (v) => v || "-" },
-            { key: "status", label: "Status", format: (v) => MugenUI.el("span", { class: "badge " + (BADGE_STATUS_INVOICE[v] || "") }, LABEL_STATUS_INVOICE[v] || v) },
-            { key: "created_at", label: "Tanggal", format: formatWaktu },
-          ],
-          invoices,
-          { emptyText: "Belum ada invoice." },
-        );
+        _invoiceCache = await MugenApi.get("/api/superadmin/billing/invoices");
+        return _invTabel();
       } catch (e) {
         return MugenUI.errorState(e.message);
       }
