@@ -80,7 +80,7 @@ def test_menunggu_setelah_batas_waktu_lewat_tidak_disebut_tidak_dibayar(single_t
     it = _item(_settlement(tid), trx)
     # settlement tanggal lampau: batas waktu 15 menit pasti sudah lewat saat closing
     assert it["kategori"] == "menunggu"
-    assert it["keterangan"] == "Belum ada kabar dari Payment Gateway. Akan dipastikan otomatis."
+    assert it["keterangan"] == ""   # masih menunggu: tanpa keterangan
 
 
 def test_menunggu_biasa_tanpa_klaim_penyebab(single_tenant):
@@ -88,7 +88,7 @@ def test_menunggu_biasa_tanpa_klaim_penyebab(single_tenant):
     trx = _buat(tid, status="CREATED", expired_menit=60 * 24 * 365 * 30)  # batas jauh di masa depan
     it = _item(_settlement(tid), trx)
     assert it["kategori"] == "menunggu"
-    assert it["keterangan"] == "Belum ada kabar dari Payment Gateway. Akan dipastikan otomatis."
+    assert it["keterangan"] == ""   # masih menunggu: tanpa keterangan
 
 
 def test_berhasil_sebelum_dan_sesudah_diperiksa(single_tenant, monkeypatch):
@@ -129,7 +129,7 @@ def test_perbedaan_status_dijelaskan_bukan_salah_pelanggan(single_tenant, monkey
     it = _item(hasil, trx)
     assert hasil["status_tampil"] == "ada_perbedaan"
     assert it["ada_perbedaan"] is True
-    assert it["keterangan"] == "Rivoir: sudah dibayar. Payment Gateway: gagal. Tim Rivoir akan memeriksa."
+    assert it["keterangan"] == "Reviewer akan memeriksa."
     assert "1 transaksi" in hasil["keterangan_status"]
 
 
@@ -146,7 +146,7 @@ def test_perbedaan_nominal_menyebut_kedua_angka(single_tenant, monkeypatch):
                      ((datetime.now(WIB) - timedelta(days=1)).isoformat(timespec="seconds"), s["id"]))
     hasil = faspay_settlement_db.jalankan_rekonsiliasi_h1(s["id"], "superadmin")
     ket = _item(hasil, trx)["keterangan"]
-    assert "Rp100.000" in ket and "Rp90.000" in ket
+    assert ket == "Reviewer akan memeriksa."
 
 
 def test_hitungan_per_kategori_di_detail_dan_daftar(single_tenant):

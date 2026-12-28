@@ -140,7 +140,7 @@ def test_belum_tercatat_saat_rivoir_masih_menunggu(single_tenant, monkeypatch):
     assert it["h1_match_status"] == "belum_tercatat"
     assert it["kategori"] == "perlu_tindakan"
     assert it["status_transaksi_label"] == "Belum Tercatat"
-    assert "belum tercatat di Rivoir" in it["keterangan"]
+    assert it["keterangan"] == "Reviewer akan memeriksa."
 
 
 def test_belum_final_bukan_masalah_dan_menahan_status_menunggu(single_tenant, monkeypatch):
@@ -153,7 +153,7 @@ def test_belum_final_bukan_masalah_dan_menahan_status_menunggu(single_tenant, mo
     it = _item(hasil, trx)
     assert it["h1_match_status"] == "belum_final"
     assert it["kategori"] == "menunggu"
-    assert "Dicek lagi otomatis malam berikutnya" in it["keterangan"]
+    assert it["keterangan"] == ""   # masih menunggu: tanpa keterangan
     assert hasil["jumlah_final_mismatch"] == 0
     assert hasil["jumlah_belum_final"] == 1
     assert hasil["status_tampil"] == "menunggu_pemeriksaan"

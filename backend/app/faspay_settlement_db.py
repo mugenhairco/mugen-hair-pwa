@@ -386,10 +386,6 @@ KATEGORI_LABEL = {
     KATEGORI_PERLU_TINDAKAN: "Perlu Tindakan",
 }
 LABEL_METODE = {"va": "Virtual Account", "qris": "QRIS", "direct_debit": "Direct Debit", "ewallet": "E-Wallet"}
-_LABEL_STATUS = {
-    "PAID": "sudah dibayar", "FAILED": "gagal", "EXPIRED": "tidak dibayar (batas waktu habis)",
-    "CANCELLED": "dibatalkan", "CREATED": "belum dibayar", "PENDING": "belum dibayar",
-}
 _TIDAK_DIBAYAR = {"EXPIRED", "FAILED", "CANCELLED"}
 # Batas waktu pembayaran yang dihormati aplikasi (booking_db/pos_db.GATEWAY_EXPIRE_MENIT).
 BATAS_WAKTU_MENIT = 15
@@ -464,13 +460,6 @@ def _waktu_wib(created_at: str) -> str:
     return w.astimezone(WIB).strftime("%H:%M") if w else "-"
 
 
-def _rupiah(n) -> str:
-    try:
-        return "Rp" + f"{int(n):,}".replace(",", ".")
-    except (TypeError, ValueError):
-        return "Rp-"
-
-
 def _hitung_status_tampil(settlement: dict, mismatch_lain: int, perlu_tindakan: int, belum_final: int) -> tuple:
     """(kode, label) status rekap untuk tampilan. Urutan: belum pernah
     diperiksa -> Menunggu Pemeriksaan; ada yang perlu tindakan -> Perlu
@@ -507,39 +496,23 @@ def _sebab_tidak_bisa_dicek(detail: str) -> str:
 
 def _keterangan_pemeriksaan(item: dict):
     """Keterangan singkat HANYA kalau pemeriksaan ke Payment Gateway
-    menemukan masalah / belum tuntas; None kalau tidak ada (belum diperiksa /
-    cocok / dipastikan tidak dibayar -- ditangani _keterangan_item)."""
+    menemukan data yang berbeda / uang yang perlu ditindaklanjuti; None
+    kalau tidak ada (belum diperiksa / cocok / dipastikan tidak dibayar --
+    ditangani _keterangan_item)."""
     h1 = item.get("h1_match_status")
-    detail = item.get("h1_match_detail") or ""
-    status = item["status_pembayaran"]
     if h1 == H1_DIBAYAR_TERLAMBAT:
         return (f"Dibayar setelah batas waktu {BATAS_WAKTU_MENIT} menit: uang sudah masuk, tetapi booking sudah "
                 "dibatalkan otomatis. Hubungi pelanggan untuk booking ulang atau pengembalian dana.")
-    if h1 == H1_BELUM_TERCATAT:
-        return "Payment Gateway mencatat sudah dibayar, tetapi belum tercatat di Rivoir. Tim Rivoir akan menyamakan."
-    if h1 == H1_BELUM_FINAL:
-        return "Kode pembayaran masih berlaku di Payment Gateway. Dicek lagi otomatis malam berikutnya."
-    if h1 == H1_STATUS_MISMATCH:
-        m = re.search(r"Status lokal '(\w+)' vs status Faspay '(\w+)'", detail)
-        if m:
-            return (f"Rivoir: {_LABEL_STATUS.get(m.group(1), m.group(1))}. Payment Gateway: "
-                    f"{_LABEL_STATUS.get(m.group(2), m.group(2))}. Tim Rivoir akan memeriksa.")
-        return "Status di Rivoir berbeda dengan Payment Gateway. Tim Rivoir akan memeriksa."
-    if h1 == H1_AMOUNT_MISMATCH:
-        m = re.search(r"Nominal lokal Rp([\d,]+) vs Faspay Rp([\d,]+)", detail)
-        if m:
-            x = _rupiah(m.group(1).replace(",", ""))
-            y = _rupiah(m.group(2).replace(",", ""))
-            return f"Nominal Rivoir {x}, Payment Gateway {y}. Tim Rivoir akan memeriksa."
-        return "Nominal di Rivoir berbeda dengan Payment Gateway. Tim Rivoir akan memeriksa."
-    if h1 == H1_REFERENCE_MISMATCH:
-        return "Nomor referensi berbeda dengan Payment Gateway. Tim Rivoir akan memeriksa."
+    # data berbeda antara Rivoir dan Payment Gateway (termasuk pembayaran yang belum tercatat)
+    if h1 in (H1_BELUM_TERCATAT, H1_STATUS_MISMATCH, H1_AMOUNT_MISMATCH, H1_REFERENCE_MISMATCH):
+        return "Reviewer akan memeriksa."
     return None
 
 
 def _keterangan_item(item: dict, transaksi: dict | None, waktu_closing) -> str:
-    """Keterangan SINGKAT. Pembayaran berhasil (dan tidak ada masalah) =
-    kosong; penyebab hanya ditulis untuk yang tidak berhasil / bermasalah.
+    """Keterangan SINGKAT. Pembayaran berhasil dan transaksi yang masih
+    menunggu = kosong; data berbeda = "Reviewer akan memeriksa."; penyebab
+    hanya ditulis untuk yang tidak berhasil.
     Kalau pengecekan ke Payment Gateway gagal untuk transaksi yang tidak
     berhasil, sebabnya ditambahkan di belakang kalimat utamanya."""
     status = item["status_pembayaran"]
@@ -549,7 +522,8 @@ def _keterangan_item(item: dict, transaksi: dict | None, waktu_closing) -> str:
     h1 = item.get("h1_match_status")
     dipastikan = h1 in H1_AMAN  # sudah diperiksa ke Payment Gateway & tidak ada masalah
 
-    if status == "PAID":
+    # Pembayaran berhasil dan transaksi yang MASIH MENUNGGU: tanpa keterangan.
+    if _kategori_item(item) in (KATEGORI_BERHASIL, KATEGORI_MENUNGGU):
         return ""
     # kalimat tambahan kalau pengecekan ke Payment Gateway tidak berhasil
     sufiks = None
@@ -570,8 +544,7 @@ def _keterangan_item(item: dict, transaksi: dict | None, waktu_closing) -> str:
         return "Pembayaran ditolak atau gagal diproses oleh bank atau e-wallet pelanggan." + tambah
     if status == "CANCELLED":
         return "Dibatalkan sebelum dibayar. Tidak ada uang yang masuk." + tambah
-    # CREATED / PENDING: belum ada kabar akhir dari Payment Gateway
-    return "Belum ada kabar dari Payment Gateway. " + (sufiks or "Akan dipastikan otomatis.")
+    return ""
 
 
 def _keterangan_status(settlement: dict, kode: str, perlu_tindakan: int, mismatch_lain: int, belum_final: int,
@@ -583,7 +556,7 @@ def _keterangan_status(settlement: dict, kode: str, perlu_tindakan: int, mismatc
     if kode == "perlu_tindakan":
         return f"Ada {perlu_tindakan} transaksi yang perlu ditindaklanjuti (lihat tab \"Perlu Tindakan\")."
     if kode == "ada_perbedaan":
-        return f"Ada {mismatch_lain} transaksi yang datanya berbeda dengan Payment Gateway. Tim Rivoir sedang memeriksa."
+        return f"Ada {mismatch_lain} transaksi yang datanya berbeda dengan Payment Gateway. Reviewer akan memeriksa."
     teks = "Semua transaksi sudah diperiksa dan sesuai dengan Payment Gateway."
     if tidak_bisa:
         teks = (f"Pemeriksaan selesai. {tidak_bisa} transaksi belum bisa dicek otomatis ke Payment Gateway "

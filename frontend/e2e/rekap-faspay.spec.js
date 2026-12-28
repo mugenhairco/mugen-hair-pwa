@@ -20,7 +20,7 @@ const DETAIL = {
       keterangan: "",
       status_transaksi_label: "Pembayaran Berhasil", status_transaksi_warna: "hijau" },
     { id: 2, order_id: "ORD-002", waktu_wib: "14:05", no_transaksi: "Booking #12", jenis_label: "Booking", customer: "Budi Santoso", info_tambahan: "Jadwal: 29 Des 2026 11:00", metode_label: "Virtual Account", nominal: 125000, status_pembayaran: "PENDING", kategori: "menunggu", ada_perbedaan: false,
-      keterangan: "Belum ada kabar dari Payment Gateway. Akan dipastikan otomatis.",
+      keterangan: "",
       status_transaksi_label: "Menunggu Konfirmasi", status_transaksi_warna: "kuning" },
     { id: 3, order_id: "ORD-003", waktu_wib: "09:10", no_transaksi: "Booking #13", jenis_label: "Booking", customer: "Ani", info_tambahan: "Jadwal: 29 Des 2026 13:00", metode_label: "QRIS", nominal: 125000, status_pembayaran: "EXPIRED", kategori: "tidak_dibayar", ada_perbedaan: false,
       keterangan: "Tidak ada pembayaran sampai batas waktu 15 menit. Akan dipastikan ke Payment Gateway.",
@@ -105,7 +105,7 @@ test.describe("Rekap Pembayaran Faspay (tenant)", () => {
 
     await page.locator(".rf-tab", { hasText: "Menunggu Konfirmasi (1)" }).click();
     await expect(page.locator(".rf-rincian tbody tr")).toHaveCount(1);
-    await expect(page.getByText("Belum ada kabar dari Payment Gateway")).toBeVisible();
+    await expect(page.locator(".rf-rincian tbody tr").first().locator("td").last()).toHaveText("");
 
     await page.locator(".rf-tutup").click();
     await expect(page.getByText("Rincian Rekap")).toHaveCount(0);
