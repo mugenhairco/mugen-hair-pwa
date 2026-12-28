@@ -434,10 +434,26 @@ _TIDAK_DIBAYAR = {"EXPIRED", "FAILED", "CANCELLED"}
 BATAS_WAKTU_MENIT = 15
 
 
+def _dibayar_setelah_ditutup(item: dict) -> bool:
+    """Payment Gateway sudah mengabari "dibayar" TETAPI transaksi di Rivoir sudah
+    ditutup (dibatalkan admin/kasir, kedaluwarsa 15 menit, atau gagal). Tanda
+    `dibayar_terlambat` diisi dari log status transaksi (lihat
+    _tandai_dibayar_terlambat) -- langsung terlihat tanpa menunggu pemeriksaan
+    malam hari."""
+    return bool(item.get("dibayar_terlambat")) and item.get("status_pembayaran") != "PAID"
+
+
+def _tandai_dibayar_terlambat(items: list) -> None:
+    """Isi `dibayar_terlambat` pada item (in-place) dari log status transaksi."""
+    terlambat = snap_payment_db.ids_dibayar_setelah_ditutup([i.get("snap_transaction_id") for i in items])
+    for it in items:
+        it["dibayar_terlambat"] = it.get("snap_transaction_id") in terlambat
+
+
 def _kategori_item(item: dict) -> str:
     h1 = item.get("h1_match_status")
     status = item["status_pembayaran"]
-    if h1 in H1_PERLU_TINDAKAN:
+    if h1 in H1_PERLU_TINDAKAN or _dibayar_setelah_ditutup(item):
         return KATEGORI_PERLU_TINDAKAN
     if status == "PAID":
         return KATEGORI_BERHASIL
@@ -450,7 +466,7 @@ def _label_status_transaksi(item: dict, kategori: str) -> tuple:
     """(label, warna) pil "Status Transaksi" per baris."""
     h1 = item.get("h1_match_status")
     status = item["status_pembayaran"]
-    if h1 == H1_DIBAYAR_TERLAMBAT:
+    if h1 == H1_DIBAYAR_TERLAMBAT or _dibayar_setelah_ditutup(item):
         return "Dibayar Terlambat", "merah"
     if h1 == H1_BELUM_TERCATAT:
         return "Belum Tercatat", "merah"
@@ -508,10 +524,12 @@ def _hitung_status_tampil(settlement: dict, mismatch_lain: int, perlu_tindakan: 
     diperiksa -> Menunggu Pemeriksaan; ada yang perlu tindakan -> Perlu
     Tindakan; ada perbedaan data -> Ada Perbedaan; masih ada yang belum
     final di Payment Gateway -> Menunggu Pemeriksaan; selain itu Sesuai."""
-    if not settlement.get("h1_dijalankan_at"):
-        return "menunggu_pemeriksaan", "Menunggu Pemeriksaan"
+    # Perlu Tindakan didahulukan walau belum pernah diperiksa: uang yang masuk setelah
+    # transaksi ditutup sudah diketahui dari kabar pembayaran, tidak perlu menunggu pemeriksaan.
     if perlu_tindakan > 0:
         return "perlu_tindakan", "Perlu Tindakan"
+    if not settlement.get("h1_dijalankan_at"):
+        return "menunggu_pemeriksaan", "Menunggu Pemeriksaan"
     if mismatch_lain > 0:
         return "ada_perbedaan", "Ada Perbedaan"
     if belum_final > 0:
@@ -543,9 +561,9 @@ def _keterangan_pemeriksaan(item: dict):
     kalau tidak ada (belum diperiksa / cocok / dipastikan tidak dibayar --
     ditangani _keterangan_item)."""
     h1 = item.get("h1_match_status")
-    if h1 == H1_DIBAYAR_TERLAMBAT:
-        return (f"Dibayar setelah batas waktu {BATAS_WAKTU_MENIT} menit: uang sudah masuk, tetapi booking sudah "
-                "dibatalkan otomatis. Hubungi pelanggan untuk booking ulang atau pengembalian dana.")
+    if h1 == H1_DIBAYAR_TERLAMBAT or _dibayar_setelah_ditutup(item):
+        return (f"Dibayar setelah booking dibatalkan atau melewati batas waktu {BATAS_WAKTU_MENIT} menit: uang sudah "
+                "masuk, tetapi booking tidak aktif. Hubungi pelanggan untuk booking ulang atau pengembalian dana.")
     # data berbeda antara Rivoir dan Payment Gateway (termasuk pembayaran yang belum tercatat)
     if h1 in (H1_BELUM_TERCATAT, H1_STATUS_MISMATCH, H1_AMOUNT_MISMATCH, H1_REFERENCE_MISMATCH):
         return "Rivoir akan memeriksa."
@@ -689,6 +707,7 @@ def _referensi_item(trx: dict | None, item: dict, booking_map: dict, pos_map: di
 def _perkaya_settlement(settlement: dict, transaksi_map: dict, booking_map: dict = None, pos_map: dict = None) -> None:
     """Tambah field tampilan ke settlement + item-itemnya (in-place)."""
     waktu_closing = _parse_waktu(settlement.get("submitted_at"))
+    _tandai_dibayar_terlambat(settlement["items"])
     for item in settlement["items"]:
         kat = _kategori_item(item)
         label_status, warna = _label_status_transaksi(item, kat)
@@ -701,7 +720,7 @@ def _perkaya_settlement(settlement: dict, transaksi_map: dict, booking_map: dict
         item["keterangan"] = _keterangan_item(item, trx, waktu_closing)
         item.update(_referensi_item(trx, item, booking_map or {}, pos_map or {}))
         item["waktu_wib"] = _waktu_wib(trx.get("created_at") if trx else item.get("timestamp_transaksi"))
-        item["ada_perbedaan"] = item.get("h1_match_status") not in (None, *H1_AMAN)
+        item["ada_perbedaan"] = item.get("h1_match_status") not in (None, *H1_AMAN) or _dibayar_setelah_ditutup(item)
     kode, perlu, lain, belum, tidak_bisa = _isi_ringkasan(settlement, settlement["items"])
     settlement["keterangan_status"] = _keterangan_status(settlement, kode, perlu, lain, belum, tidak_bisa)
 
@@ -743,14 +762,16 @@ def list_settlements(tenant_id: int = None, status: str = None,
         if hasil:
             marks = ",".join("?" for _ in hasil)
             rows = conn.execute(
-                "SELECT settlement_id, status_pembayaran, h1_match_status, nominal FROM faspay_settlement_items "
+                "SELECT settlement_id, snap_transaction_id, status_pembayaran, h1_match_status, nominal FROM faspay_settlement_items "
                 f"WHERE settlement_id IN ({marks})",
                 [r["id"] for r in hasil],
             ).fetchall()
             for r in rows:
                 items_per_id.setdefault(r["settlement_id"], []).append(dict(r))
     for r in hasil:
-        _isi_ringkasan(r, items_per_id.get(r["id"], []))
+        item_r = items_per_id.get(r["id"], [])
+        _tandai_dibayar_terlambat(item_r)
+        _isi_ringkasan(r, item_r)
     return hasil
 
 

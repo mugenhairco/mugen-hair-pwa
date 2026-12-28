@@ -46,6 +46,7 @@ _terapkan_status() vs proses_notifikasi()):
    HTTP/signature -- BUKAN lagi karena salah satunya masih PENDING FASPAY."""
 
 import json
+import logging
 from decimal import Decimal, InvalidOperation
 
 import billing_invoice_db
@@ -56,6 +57,8 @@ import sales_db
 import snap_advance_client
 import snap_advance_db
 import snap_payment_db
+
+logger = logging.getLogger(__name__)
 
 # Pemetaan vocabulary SNAP Advance (CREATED/PENDING/PAID/FAILED/EXPIRED/
 # CANCELLED, lihat snap_payment_db.py) -> vocabulary billing_webhook.py yang
@@ -139,10 +142,48 @@ def terapkan_status_transaksi(transaksi: dict, status_baru: str, sumber: str,
         # ditangani short-circuit di atas) -- tidak ada apa pun yang
         # berubah, cascade TIDAK boleh dieksekusi (SESUAI instruksi migrasi
         # #6: "Booking tetap hanya sekali dianggap PAID").
+        if status_baru == snap_payment_db.STATUS_PAID and transaksi_setelah["status"] in (
+                snap_payment_db.STATUS_EXPIRED, snap_payment_db.STATUS_FAILED, snap_payment_db.STATUS_CANCELLED):
+            # Uang MASUK padahal transaksi sudah ditutup (mis. admin membatalkan booking, customer
+            # tetap memindai QR yang sama). Booking TIDAK dihidupkan kembali -- owner diberi tahu.
+            _beritahu_pembayaran_terlambat(transaksi_setelah)
         return transaksi_setelah
 
     _cascade(transaksi, status_baru, sumber)
     return snap_payment_db.get_transaksi(transaksi["id"])
+
+
+def _beritahu_pembayaran_terlambat(transaksi: dict) -> None:
+    """Push ke admin/staff toko: ada pembayaran masuk untuk transaksi yang sudah
+    ditutup. Dikirim SEKALI per transaksi (retry webhook tidak mengirim ulang)
+    dan best-effort -- kegagalan kirim tidak boleh menggagalkan webhook."""
+    try:
+        if snap_payment_db.jumlah_pembayaran_diabaikan(transaksi["id"]) != 1:
+            return
+        import push_service  # import lokal: hindari import siklik
+        tenant_id = transaksi.get("tenant_id")
+        if tenant_id is None:
+            return
+        nominal = f"Rp {int(transaksi.get('amount') or 0):,}".replace(",", ".")
+        tipe = transaksi.get("transaction_type")
+        if tipe == snap_payment_db.TRANSACTION_TYPE_BOOKING:
+            b = booking_db.get_booking(transaksi["booking_id"]) if transaksi.get("booking_id") else None
+            asal = f"booking {b.get('customer_nama') or ''} ({b.get('tanggal')} {b.get('jam_mulai')})".replace("  ", " ") if b else "booking"
+        elif tipe == snap_payment_db.TRANSACTION_TYPE_POS:
+            asal = "transaksi kasir (POS)"
+        else:
+            asal = "transaksi"
+        push_service.kirim_ke_role(
+            tenant_id, ["admin", "staff"],
+            title="Pembayaran Masuk, Booking Sudah Dibatalkan" if tipe == snap_payment_db.TRANSACTION_TYPE_BOOKING
+            else "Pembayaran Masuk untuk Transaksi yang Sudah Ditutup",
+            body=f"{nominal} sudah dibayar untuk {asal} yang sudah dibatalkan/kedaluwarsa. "
+                 "Hubungi pelanggan untuk booking ulang atau pengembalian dana.",
+            url="/app/#/settlement-faspay", jenis="pembayaran_terlambat",
+        )
+    except Exception as e:  # noqa: BLE001 -- best-effort, jangan menggagalkan webhook
+        logger.error("Notifikasi pembayaran terlambat transaksi #%s GAGAL: %s: %s",
+                     transaksi.get("id"), type(e).__name__, e)
 
 
 def _cascade(transaksi: dict, status_baru: str, sumber: str) -> None:

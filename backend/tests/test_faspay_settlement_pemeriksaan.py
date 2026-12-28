@@ -123,8 +123,8 @@ def test_dibayar_terlambat_masuk_perlu_tindakan(single_tenant, monkeypatch):
     assert it["h1_match_status"] == "dibayar_terlambat"
     assert it["kategori"] == "perlu_tindakan"
     assert (it["status_transaksi_label"], it["status_transaksi_warna"]) == ("Dibayar Terlambat", "merah")
-    assert "Dibayar setelah batas waktu 15 menit: uang sudah masuk" in it["keterangan"]
-    assert "booking sudah dibatalkan otomatis" in it["keterangan"]
+    assert "Dibayar setelah booking dibatalkan atau melewati batas waktu 15 menit: uang sudah masuk" in it["keterangan"]
+    assert "booking tidak aktif" in it["keterangan"]
     assert hasil["jumlah_perlu_tindakan"] == 1 and hasil["jumlah_tidak_dibayar"] == 0
     assert hasil["status_tampil"] == "perlu_tindakan" and hasil["status_tampil_label"] == "Perlu Tindakan"
     assert hasil["jumlah_final_mismatch"] == 1 and hasil["status_rekonsiliasi"] == "FINAL_MISMATCH"
