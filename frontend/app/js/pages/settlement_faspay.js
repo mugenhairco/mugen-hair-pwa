@@ -54,6 +54,7 @@ const PageSettlementFaspay = (() => {
     ]));
     const riwayatBody = MugenUI.el("div", { class: "rf-tabel rf-tabel--tetap rf-tbl-riwayat" });
     riwayatCard.appendChild(riwayatBody);
+    riwayatCard.appendChild(MugenRekapFaspay.keteranganStatusRekap());
 
     let hariIni = null;       // transaksi hari berjalan (belum direkap)
     let daftar = [];          // rekap tersimpan beberapa hari terakhir
