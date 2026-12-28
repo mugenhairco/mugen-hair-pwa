@@ -952,6 +952,182 @@ const PagePos = (() => {
   // Kartu Payment Gateway (QRIS atau Virtual Account) + kotak "Menunggu
   // Pembayaran" dengan Sisa Waktu + tombol Cek Status/Batalkan. Mengembalikan
   // elemen-elemen yang dipakai logika polling/cek/batalkan di pemanggil.
+  // Blok QRIS: logo + kode QR (nama toko SENGAJA tidak ditampilkan, permintaan Owner). Dipakai layar memuat DAN
+  // layar menunggu pembayaran supaya tata letaknya sama persis (tidak melompat saat kode QR muncul).
+  function blokQrisPos(isiQr) {
+    return MugenUI.el("div", { class: "pos-qris-gateway" }, [
+      MugenUI.el("div", { class: "pos-qris-blok" }, [
+        MugenUI.el("div", { class: "pos-qris-logo", role: "img", "aria-label": "QRIS", html: MugenIcons.logoQris }),
+        isiQr,
+      ]),
+    ]);
+  }
+
+  // Ukur margin putih (quiet zone) bawaan gambar QR: cari kotak hitam terluar, taksir ukuran satu kotak (modul) dari
+  // deretan hitam teratas pola penanda sudut (7 modul), lalu hitung area potong = kode + SATU modul di tiap sisi.
+  // Mengembalikan null (tidak dipotong) kalau gambar tidak bisa dibaca (mis. server gambar tanpa CORS), tidak masuk akal,
+  // atau memang sudah rapat -- jadi kode QR tidak pernah terpotong.
+  function ukurKodeQrPos(url) {
+    return new Promise((resolve) => {
+      let selesai = false;
+      const akhir = (v) => { if (!selesai) { selesai = true; resolve(v); } };
+      setTimeout(() => akhir(null), 2500);
+      try {
+        const im = new Image();
+        im.crossOrigin = "anonymous";
+        im.onerror = () => akhir(null);
+        im.onload = () => {
+          try {
+            const nw = im.naturalWidth, nh = im.naturalHeight;
+            if (!nw || !nh) return akhir(null);
+            const sk = Math.min(1, 700 / Math.max(nw, nh));
+            const cw = Math.max(1, Math.round(nw * sk)), ch = Math.max(1, Math.round(nh * sk));
+            const c = document.createElement("canvas"); c.width = cw; c.height = ch;
+            const g = c.getContext("2d", { willReadFrequently: true });
+            g.fillStyle = "#fff"; g.fillRect(0, 0, cw, ch); g.drawImage(im, 0, 0, cw, ch);
+            const d = g.getImageData(0, 0, cw, ch).data;
+            const gelap = (x, y) => { const i = (y * cw + x) * 4; return d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114 < 128; };
+            let x0 = cw, y0 = ch, x1 = -1, y1 = -1;
+            for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) if (gelap(x, y)) {
+              if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+            }
+            if (x1 < 0) return akhir(null);
+            const w = x1 - x0 + 1, h = y1 - y0 + 1;
+            let run = 0;
+            for (let x = x0; x <= x1 && gelap(x, Math.min(y0 + 1, ch - 1)); x++) run++;
+            const modul = run / 7;
+            if (!(modul >= 1) || w / modul < 15 || w / modul > 180) return akhir(null);
+            const S = Math.max(w, h) + 2 * modul;
+            if (S > Math.max(cw, ch) * 0.97) return akhir(null);   // sudah rapat, tidak perlu dipotong
+            const cx = (x0 + x1 + 1) / 2, cy = (y0 + y1 + 1) / 2;
+            akhir({ nw: nw, S: S / sk, cropX: (cx - S / 2) / sk, cropY: (cy - S / 2) / sk });
+          } catch (e) { akhir(null); }   // kanvas "tercemar" (tanpa CORS) -> jangan dipotong
+        };
+        im.src = url;
+      } catch (e) { akhir(null); }
+    });
+  }
+
+  // Terapkan potongan: gambar QR TETAP berukuran semula (kotak-kotaknya tidak membesar), tetapi kotak putih
+  // pembungkusnya (dan blok QRIS) dikecilkan sehingga tersisa jarak selebar satu modul dari kotak hitam ke tepi.
+  // Kelebihan margin bawaan gambar terpotong tepi kotak. Tinggi logo dipertahankan lewat --logo-cqw.
+  function terapkanPotongQrPos(gambar, p) {
+    const kotak = gambar.parentElement;
+    const blok = kotak.closest(".pos-qris-blok");
+    const rasio = p.S / p.nw;   // lebar kotak baru relatif terhadap lebar gambar yang ditampilkan
+    if (blok) {
+      blok.style.width = `calc(min(100%, max(300px, calc(63vh - 80px))) * ${rasio})`;
+      blok.style.setProperty("--logo-cqw", String(26 / rasio));
+    }
+    kotak.classList.add("pos-qris-rapat");
+    gambar.style.width = (p.nw / p.S * 100) + "%";
+    gambar.style.marginLeft = (-(p.cropX / p.S) * 100) + "%";
+    gambar.style.marginTop = (-(p.cropY / p.S) * 100) + "%";
+  }
+
+  // Tahan blok QRIS (logo + kode QR) tetap tak terlihat -- yang tampil hanya loading standar aplikasi
+  // (MugenUI.loadingRing, tiga bola) di tengahnya -- sampai `gambar` (kode QR) benar-benar termuat. Setelah itu
+  // logo QRIS dan kode QR muncul SERENTAK (fade-in). `gambar` kosong = tahan terus (layar memuat).
+  function tahanBlokQrisPos(gateway, gambar) {
+    gateway.classList.add("pos-qris-tunggu");
+    const cincin = MugenUI.loadingRing(72).el;
+    cincin.classList.add("pos-qris-tunggu-cincin");
+    gateway.appendChild(cincin);
+    if (!gambar) return;
+    let selesai = false;
+    let selesaiSiap;
+    gateway.__siap = new Promise((r) => { selesaiSiap = r; });   // dipakai efek sorotan: tunggu sampai blok benar-benar tampil
+    const tampil = async () => {
+      if (selesai) return; selesai = true;
+      try {
+        const p = await ukurKodeQrPos(gambar.currentSrc || gambar.src);
+        if (p) terapkanPotongQrPos(gambar, p);
+      } catch (e) { /* tidak dipotong */ }
+      gateway.classList.remove("pos-qris-tunggu"); cincin.remove();
+      selesaiSiap();
+    };
+    if (gambar.complete && gambar.naturalWidth > 0) tampil();
+    else {
+      gambar.addEventListener("load", tampil, { once: true });
+      gambar.addEventListener("error", tampil, { once: true });
+      setTimeout(tampil, 10000);   // jaring pengaman kalau gambar tak kunjung selesai
+    }
+  }
+
+  // Kartu "sedang membuat kode QR": hanya loading standar aplikasi; tulisan QRIS BELUM tampil
+  // (ruangnya sudah disisakan supaya tata letak tidak melompat saat logo + kode QR muncul serentak).
+  function kartuMemuatQrisPos() {
+    const gateway = blokQrisPos(MugenUI.el("div", { class: "pos-qris-gateway-qr pos-qris-memuat" }));
+    tahanBlokQrisPos(gateway, null);
+    return MugenUI.el("div", { class: "pos-box pos-pay-box pos-gateway-box" }, [gateway]);
+  }
+
+  // Efek sorotan: setelah kode QR benar-benar tampil, layar belakang diredupkan dan blok (logo QRIS +
+  // kode QR) membesar 1/4 dengan gerakan cepat berefek. Hanya diketuk di KARTU putih QRIS yang
+  // menutupnya (layar kembali terang, kartu mengecil mulus ke tempat semula); otomatis hilang kalau layar diganti.
+  function sorotKodeQrisPos(root) {
+    const blok = root.querySelector(".pos-qris-blok");
+    const img = blok && blok.querySelector(".pos-qris-gateway-qr img");
+    if (!blok || !img) return;
+    const kurangiGerak = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    function mulai() {
+      if (!document.body.contains(blok)) return;
+      blok.scrollIntoView({ block: "center" });
+      const r = blok.getBoundingClientRect();
+      // sama dengan padding .pos-sorot-panel di CSS: hanya ruang di atas logo; samping & bawah 0 karena jarak
+      // satu modul dari kotak hitam ke tepi panel sudah ada di dalam kotak QR yang dipotong
+      const PAD_ATAS = 18, PAD_SAMPING = 0, PAD_BAWAH = 0;
+      const lebarPanel = r.width + 2 * PAD_SAMPING, tinggiPanel = r.height + PAD_ATAS + PAD_BAWAH;
+      const skala = Math.max(1, Math.min(1.25, (window.innerHeight - 48 - 48) / tinggiPanel, (window.innerWidth - 24) / lebarPanel));
+      const lapis = MugenUI.el("div", { class: "pos-sorot" });
+      const salinan = blok.cloneNode(true);
+      salinan.style.width = r.width + "px";
+      const panel = MugenUI.el("div", { class: "pos-sorot-panel", role: "dialog", "aria-label": "Kode QRIS" }, [salinan]);
+      panel.style.cssText = `left:${r.left - PAD_SAMPING}px;top:${r.top - PAD_ATAS}px;width:${lebarPanel}px;height:${tinggiPanel}px;`;
+      const petunjuk = MugenUI.el("div", { class: "pos-sorot-petunjuk" }, "Ketuk kartu QRIS untuk menutup");
+      document.body.append(lapis, panel, petunjuk);
+      blok.style.visibility = "hidden";
+      let tertutup = false;
+      function bersihkan() {
+        if (tertutup) return; tertutup = true;
+        clearInterval(pantau); document.removeEventListener("keydown", tombol);
+        lapis.remove(); panel.remove(); petunjuk.remove(); blok.style.visibility = "";
+      }
+      let menutup = false;
+      function tutup() {
+        if (tertutup || menutup) return;
+        if (kurangiGerak) { bersihkan(); return; }
+        menutup = true;
+        // kartu kembali ke posisi & ukuran semula (posisi dihitung ulang kalau halaman sempat bergeser), layar kembali terang
+        const r2 = blok.getBoundingClientRect();
+        panel.classList.add("menutup");
+        panel.style.left = (r2.left - PAD_SAMPING) + "px"; panel.style.top = (r2.top - PAD_ATAS) + "px";
+        panel.style.transform = "scale(1)";
+        lapis.classList.remove("tampil"); petunjuk.classList.remove("tampil");
+        setTimeout(bersihkan, 400);
+      }
+      function tombol(e) { if (e.key === "Escape") tutup(); }
+      panel.addEventListener("click", tutup);   // hanya kartu putih QRIS yang menutup
+      // halaman di belakang tidak ikut bergulir selama sorotan aktif (supaya kartu kembali tepat ke tempat semula)
+      const cegahGulir = (e) => e.preventDefault();
+      lapis.addEventListener("wheel", cegahGulir, { passive: false }); lapis.addEventListener("touchmove", cegahGulir, { passive: false });
+      panel.addEventListener("wheel", cegahGulir, { passive: false }); panel.addEventListener("touchmove", cegahGulir, { passive: false });
+      document.addEventListener("keydown", tombol);
+      const pantau = setInterval(() => { if (!document.body.contains(blok)) bersihkan(); }, 300);
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        lapis.classList.add("tampil"); petunjuk.classList.add("tampil");
+        if (!kurangiGerak) panel.classList.add("zoom");
+        panel.style.transform = `scale(${skala})`;
+      }));
+    }
+    // tunggu gambar QR benar-benar termuat, lalu jeda singkat supaya tampil dulu baru disorot
+    const jalankan = () => setTimeout(mulai, 480);   // beri waktu logo + QR selesai fade-in dulu
+    const gw = root.querySelector(".pos-qris-gateway");
+    if (gw && gw.__siap) gw.__siap.then(jalankan);   // blok sudah tampil serentak (termasuk potongan margin QR)
+    else if (img.complete && img.naturalWidth > 0) jalankan();
+    else img.addEventListener("load", jalankan, { once: true });
+  }
+
   function kartuGatewayPos(r, channelVa, namaToko, total) {
     const rp = (n) => MugenUI.formatRupiah(n);
     const isi = [];
@@ -994,11 +1170,10 @@ const PagePos = (() => {
         MugenUI.el("div", {}, [MugenUI.el("div", { class: "pos-konfirmasi-judul" }, "Cara Pembayaran"), daftar]),
       ]));
     } else if (r.qr_url) {
-      isi.push(MugenUI.el("div", { class: "pos-qris-gateway" }, [
-        MugenUI.el("div", { class: "pos-qris-logo" }, "QRIS"),
-        MugenUI.el("div", { class: "pos-qris-gateway-qr" }, MugenUI.el("img", { src: r.qr_url, alt: "QRIS" })),
-        ...(namaToko ? [MugenUI.el("div", { class: "pos-qris-merchant" }, namaToko)] : []),
-      ]));
+      const gambarQr = MugenUI.el("img", { src: r.qr_url, alt: "QRIS" });
+      const gatewayQris = blokQrisPos(MugenUI.el("div", { class: "pos-qris-gateway-qr" }, gambarQr));
+      tahanBlokQrisPos(gatewayQris, gambarQr);   // logo + QR baru muncul serentak setelah gambar QR termuat
+      isi.push(gatewayQris);
       isi.push(MugenUI.el("div", { class: "pos-aman-baris" }, [
         MugenUI.el("span", { class: "pos-aman-kiri" }, ["Powered by ", MugenUI.el("b", {}, "Payment Gateway")]),
         MugenUI.el("span", { class: "pos-aman-kanan" }, [
@@ -1052,7 +1227,7 @@ const PagePos = (() => {
         if (sisa === 0) clearInterval(t);
       }, 1000);
     }
-    return { el, statusLabelEl, btnSudahBayar, btnBatalkan, mulaiHitungMundur };
+    return { el, statusLabelEl, btnSudahBayar, btnBatalkan, mulaiHitungMundur, sorot: () => sorotKodeQrisPos(el) };
   }
 
   function posLabelIkon(icon, text, marginTop) {
@@ -1226,6 +1401,7 @@ const PagePos = (() => {
       metode: null, channel: null, bankCode: null, transaksi: null,
     };
     let fase = "pilih";
+    let pesanErrorPembayaran = "";   // error pembuatan QRIS yang perlu ditampilkan di layar pembayaran setelah layar memuat ditutup
 
     function formTerisi() {
       return state.formBarberId !== null && state.formServiceIds.size > 0;
@@ -1782,6 +1958,19 @@ const PagePos = (() => {
       requestAnimationFrame(fitScreen);
     }
 
+    // Layar sementara selama kode QRIS gateway dibuat (kepala + ringkasan sama dengan layar menunggu pembayaran).
+    function renderMemuatQris() {
+      const kepala = kepalaPembayaranPos(() => {});
+      const btnKembaliMemuat = kepala.querySelector("button");
+      if (btnKembaliMemuat) btnKembaliMemuat.disabled = true;
+      body.appendChild(kepala);
+      body.appendChild(kartuMetodeRingkasanPos({
+        nama: "Payment Gateway", ikon: MugenIcons.layers, ringkasan: ringkasanKasir(),
+        chip: chipMetodePos("QRIS", MugenIcons.qris),
+      }));
+      body.appendChild(kartuMemuatQrisPos());
+    }
+
     // ---- fase "payment": pilih metode (QRIS manual/Payment Gateway) ----
     function renderPayment() {
       // REDESAIN layar Pembayaran (PERMINTAAN Owner, foto referensi): panah
@@ -1795,6 +1984,7 @@ const PagePos = (() => {
       body.appendChild(MugenUI.el("div", { class: "pos-pay-head" }, [btnKembali, MugenUI.el("h2", {}, "Pembayaran")]));
 
       const errorBox = MugenUI.el("div", { class: "login-error pos-error" });
+      if (pesanErrorPembayaran) { errorBox.textContent = pesanErrorPembayaran; pesanErrorPembayaran = ""; }
       const metodeBox = MugenUI.el("div", { class: "pos-metode-list" });
       const bankBox = MugenUI.el("div", { class: "bank-grid" });
 
@@ -1945,7 +2135,22 @@ const PagePos = (() => {
             channel: state.metode === "gateway" ? state.channel : undefined,
             bank_code: state.metode === "gateway" && state.channel === "va" ? state.bankCode : undefined,
           };
-          const hasil = await MugenUI.withButtonLoading(btnBuat, () => _buatTransaksiAman("pos", payload));
+          const gwQris = state.metode === "gateway" && state.channel === "qris";
+          let hasil;
+          if (gwQris) {
+            // selama kode QR dibuat hanya loading standar aplikasi yang tampil
+            body.innerHTML = "";
+            renderMemuatQris();
+            try {
+              hasil = await _buatTransaksiAman("pos", payload);
+            } catch (e) {
+              pesanErrorPembayaran = e.detail && e.detail.detail ? e.detail.detail : e.message;
+              gantiFase();   // kembali ke layar pembayaran (state metode/channel tetap), membawa pesan error
+              return;
+            }
+          } else {
+            hasil = await MugenUI.withButtonLoading(btnBuat, () => _buatTransaksiAman("pos", payload));
+          }
           state.transaksi = hasil;
           fase = state.metode === "gateway" ? "waiting" : (state.metode === "cash" ? "bayar_cash" : "menunggu_manual");
           gantiFase();
@@ -2010,6 +2215,7 @@ const PagePos = (() => {
       }));
       body.appendChild(kartuGw.el);
       kartuGw.mulaiHitungMundur();
+      kartuGw.sorot();
 
       function terapkanStatus(status) {
         if (status.status === "PAID") {
@@ -2950,6 +3156,7 @@ const PagePos = (() => {
       }));
       container.appendChild(kartuGw.el);
       kartuGw.mulaiHitungMundur();
+      kartuGw.sorot();
 
       function terapkanStatus(status) {
         if (status.status === "PAID") {
