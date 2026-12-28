@@ -45,7 +45,8 @@ KETERBATASAN JUJUR (BUKAN diselesaikan dengan menebak):
   tersebut akan gagal Inquiry dan masuk "tidak_bisa_dicek", BUKAN
   disalahartikan diam-diam."""
 
-from datetime import datetime
+import logging
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import gateway_client_base as core
@@ -53,7 +54,10 @@ import snap_advance_client
 import snap_advance_db
 import snap_payment_db
 import snap_webhook
+import tenant_db
 from database import get_conn
+
+logger = logging.getLogger("mugen.faspay_settlement")
 
 STATUS_RECONCILED = "RECONCILED"
 STATUS_WARNING = "WARNING"
@@ -160,7 +164,7 @@ def sudah_ada_settlement(tenant_id: int, tanggal: str) -> bool:
         return row is not None
 
 
-def buat_settlement(tenant_id: int, tenant_nama: str, tanggal: str, user: dict) -> dict:
+def buat_settlement(tenant_id: int, tenant_nama: str, tanggal: str, user: dict, submitted_at: str = None) -> dict:
     """Submit Settlement -- SEKALI dibuat, TIDAK ADA endpoint UPDATE/DELETE
     untuk tenant sama sekali (immutable dari sisi terminal, sesuai
     spesifikasi "settlement dikunci dan tidak dapat diubah oleh terminal").
@@ -171,7 +175,7 @@ def buat_settlement(tenant_id: int, tenant_nama: str, tanggal: str, user: dict) 
         raise ValueError(f"Settlement Faspay untuk tanggal {tanggal} sudah pernah diajukan tenant ini.")
 
     ringkas = preview_settlement(tenant_id, tanggal)
-    now = _now()
+    now = submitted_at or _now()
     with get_conn() as conn:
         cur = conn.execute(
             "INSERT INTO faspay_settlements "
@@ -195,6 +199,70 @@ def buat_settlement(tenant_id: int, tenant_nama: str, tanggal: str, user: dict) 
                  it["match_status"], it["match_detail"]),
             )
     return get_settlement(settlement_id)
+
+
+# ---------------------------------------------------------------------------
+# Settlement OTOMATIS harian (PERMINTAAN Owner: tenant tidak perlu ingat
+# men-submit, tidak ada hari yang terlewat) -- dipicu cron EKSTERNAL jam
+# 00:05 WIB (routers/cron_settlement_faspay.py).
+# ---------------------------------------------------------------------------
+
+# Hari ke belakang yang dikejar tiap menjalankan (di luar kemarin): kalau
+# panggilan cron semalam gagal, hari itu tetap dibuatkan di panggilan
+# berikutnya. Dibatasi supaya jalan pertama TIDAK membanjiri riwayat lama.
+HARI_SUSULAN_OTOMATIS = 3
+
+# `dibuat_oleh_user_id` NOT NULL -- 0 = bukan user (sistem).
+USER_SISTEM = {"id": 0, "username": "Sistem (otomatis)"}
+
+
+def jalankan_settlement_otomatis(hari_susulan: int = HARI_SUSULAN_OTOMATIS) -> dict:
+    """Buat settlement untuk setiap (tenant, tanggal) yang PUNYA transaksi
+    Faspay SNAP dan BELUM punya settlement, untuk tanggal SEBELUM hari ini
+    WIB (hari yang masih berjalan belum selesai, tidak pernah disettle di
+    sini) sampai `hari_susulan` hari ke belakang.
+
+    Idempoten: pasangan yang sudah punya settlement (otomatis MAUPUN manual
+    tenant) dilewati. Hari tanpa transaksi tidak dibuatkan baris. Satu
+    tenant/tanggal gagal TIDAK menghentikan yang lain -- dicatat log &
+    dilanjutkan (pola SAMA data_purge_db/absensi_reminder_db).
+
+    `submitted_at` diisi akhir tanggal settlement itu sendiri (23:59:59 WIB),
+    BUKAN waktu cron berjalan: aturan H+1 (_bisa_h1()) membaca tanggal dari
+    submitted_at, sehingga rekonsiliasi H+1 settlement otomatis bisa
+    dijalankan mulai hari berikutnya sesuai spesifikasi -- bukan tertunda
+    satu hari lagi karena cron berjalan lewat tengah malam."""
+    hari_ini = datetime.now(WIB).date()
+    batas_bawah = (hari_ini - timedelta(days=hari_susulan)).isoformat()
+    batas_atas = hari_ini.isoformat()
+    with get_conn() as conn:
+        rows = conn.execute(
+            "SELECT DISTINCT tenant_id, substr(created_at, 1, 10) AS tanggal FROM snap_payment_transactions "
+            "WHERE created_at >= ? AND created_at < ? ORDER BY tanggal ASC, tenant_id ASC",
+            (f"{batas_bawah}T00:00:00", f"{batas_atas}T00:00:00"),
+        ).fetchall()
+        pasangan = [(r["tenant_id"], r["tanggal"]) for r in rows]
+
+    ringkasan = {"diperiksa": len(pasangan), "dibuat": 0, "sudah_ada": 0, "tenant_tidak_aktif": 0, "gagal": 0}
+    for tenant_id, tanggal in pasangan:
+        try:
+            tenant = tenant_db.get_tenant(tenant_id)
+            if not tenant or tenant.get("status") != "aktif":
+                ringkasan["tenant_tidak_aktif"] += 1
+                continue
+            if sudah_ada_settlement(tenant_id, tanggal):
+                ringkasan["sudah_ada"] += 1
+                continue
+            buat_settlement(tenant_id, tenant["nama_barbershop"], tanggal, USER_SISTEM,
+                            submitted_at=f"{tanggal}T23:59:59+07:00")
+            ringkasan["dibuat"] += 1
+        except ValueError:
+            ringkasan["sudah_ada"] += 1  # kalah balapan dengan submit lain di detik yang sama
+        except Exception as e:
+            ringkasan["gagal"] += 1
+            logger.error("Settlement otomatis GAGAL tenant_id=%s tanggal=%s: %s: %s",
+                         tenant_id, tanggal, type(e).__name__, e, exc_info=True)
+    return ringkasan
 
 
 def get_settlement(settlement_id: int, tenant_id: int = None) -> dict | None:

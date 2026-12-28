@@ -1,0 +1,109 @@
+// e2e/desktop-stream.spec.js — Kabar real-time lewat SSE KHUSUS aplikasi
+// desktop (Electron, js/desktop_stream.js). Electron tidak punya Web Push,
+// jadi aplikasi membuka satu sambungan GET /api/desktop/stream; kabar yang
+// tiba diteruskan ke handler push yang sama dengan browser. Browser biasa
+// TIDAK membuka sambungan itu sama sekali.
+const { test, expect } = require("./fixtures");
+const { login } = require("./helpers");
+
+const UA_ELECTRON =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Rivoir/1.0.0 Chrome/130.0.0.0 Electron/45.0.0 Safari/537.36";
+
+const CORS = { "access-control-allow-origin": "*" };
+
+function ssePush(event) {
+  return ": terhubung\n\nevent: push\ndata: " + JSON.stringify(event) + "\n\n";
+}
+
+async function pasangStubNotification(page) {
+  await page.addInitScript(() => {
+    window.__notif = [];
+    function N(judul, opsi) { window.__notif.push([judul, opsi && opsi.body]); this.close = () => {}; }
+    N.permission = "granted";
+    N.requestPermission = async () => "granted";
+    window.Notification = N;
+  });
+}
+
+test.describe("Aplikasi desktop (Electron) — SSE", () => {
+  test.use({ userAgent: UA_ELECTRON });
+
+  test("Membuka sambungan SSE dan kabar booking baru memicu pengecekan badge", async ({ page }) => {
+    let jumlah = 1;
+    let jumlahCekBooking = 0;
+    await page.route("**/api/booking/belum-dikonfirmasi", (r) => {
+      jumlahCekBooking += 1;
+      r.fulfill({ status: 200, contentType: "application/json", headers: CORS, body: JSON.stringify({ jumlah }) });
+    });
+    let streamDiminta = 0;
+    await page.route("**/api/desktop/stream", (r) => {
+      streamDiminta += 1;
+      if (streamDiminta === 1) {
+        // sambungan pertama: tahan sebentar lalu kabari "booking baru"
+        setTimeout(() => {
+          jumlah = 2;
+          r.fulfill({
+            status: 200, contentType: "text/event-stream", headers: CORS,
+            body: ssePush({ type: "push-notifikasi", title: "Booking Baru", body: "x", url: "/app/#/booking", jenis: "booking_baru" }),
+          });
+        }, 2500);
+      } else {
+        r.fulfill({ status: 200, contentType: "text/event-stream", headers: CORS, body: ": terhubung\n\n" });
+      }
+    });
+    await login(page, "e2eowner", "e2eowner12345");
+    await expect.poll(() => streamDiminta, { timeout: 15000 }).toBeGreaterThan(0);
+    const sebelum = jumlahCekBooking;
+    // kabar tiba -> handler push booking_baru memanggil MugenBookingNotif.refreshNow()
+    await expect.poll(() => jumlahCekBooking, { timeout: 15000 }).toBeGreaterThan(sebelum);
+  });
+
+  test("Pesan Live Chat masuk lewat SSE memunculkan pemberitahuan sistem", async ({ page }) => {
+    await pasangStubNotification(page);
+    await page.route("**/api/booking/belum-dikonfirmasi", (r) =>
+      r.fulfill({ status: 200, contentType: "application/json", headers: CORS, body: JSON.stringify({ jumlah: 0 }) }));
+    await page.route("**/api/desktop/stream", (r) =>
+      r.fulfill({
+        status: 200, contentType: "text/event-stream", headers: CORS,
+        body: ssePush({
+          type: "push-notifikasi", title: "Budi: Halo kak", body: "", url: "/app/", jenis: "live_chat_masuk",
+          data: { nomor_wa: "081234567890", arah: "masuk", jenis: "teks", isi_teks: "Halo kak" },
+        }),
+      }));
+    await login(page, "e2eowner", "e2eowner12345");
+    await expect.poll(() => page.evaluate(() => window.__notif.length), { timeout: 15000 }).toBeGreaterThan(0);
+    const [judul] = await page.evaluate(() => window.__notif[0]);
+    expect(judul).toBe("Budi: Halo kak");
+  });
+
+  test("Pesan keluar (balasan dari HP toko) tidak memunculkan pemberitahuan sistem", async ({ page }) => {
+    await pasangStubNotification(page);
+    await page.route("**/api/booking/belum-dikonfirmasi", (r) =>
+      r.fulfill({ status: 200, contentType: "application/json", headers: CORS, body: JSON.stringify({ jumlah: 0 }) }));
+    let diminta = 0;
+    await page.route("**/api/desktop/stream", (r) => {
+      diminta += 1;
+      r.fulfill({
+        status: 200, contentType: "text/event-stream", headers: CORS,
+        body: ssePush({
+          type: "push-notifikasi", title: "Live Chat", body: "Pesan terkirim", url: "/app/", jenis: "live_chat_masuk",
+          notifikasi_sistem: false, data: { nomor_wa: "081234567890", arah: "keluar", jenis: "teks", isi_teks: "ok" },
+        }),
+      });
+    });
+    await login(page, "e2eowner", "e2eowner12345");
+    await expect.poll(() => diminta, { timeout: 15000 }).toBeGreaterThan(0);
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => window.__notif.length)).toBe(0);
+  });
+});
+
+test.describe("Browser biasa — tanpa sambungan SSE", () => {
+  test("Tidak pernah meminta /api/desktop/stream", async ({ page }) => {
+    let diminta = 0;
+    await page.route("**/api/desktop/stream", (r) => { diminta += 1; r.abort(); });
+    await login(page, "e2eowner", "e2eowner12345");
+    await page.waitForTimeout(14000); // lebih dari satu siklus cek (10 dtk) milik aplikasi desktop
+    expect(diminta).toBe(0);
+  });
+});

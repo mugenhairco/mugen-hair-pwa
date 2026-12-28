@@ -119,7 +119,7 @@ from booking_slug_migrasi import migrasi_booking_slug  # FITUR URL Booking Publi
 from booking_gateway_migrasi import migrasi_booking_gateway  # Implementasi Payment Gateway & Riwayat Transaksi Multi-Tenant: tabel booking_payment_transactions/booking_payment_status_log (idempotent)
 from faspay_settlement_migrasi import migrasi_faspay_settlement  # Settlement Faspay per Terminal (Tenant): tabel faspay_settlements/faspay_settlement_items (idempotent)
 from snap_payment_migrasi import migrasi_snap_payment  # Migrasi Faspay SNAP Advance: tabel snap_payment_transactions/snap_payment_status_log TERPADU Booking+SaaS Billing (idempotent)
-from routers import auth_router, dashboard, input_data, rekap, pengeluaran, pengaturan, produk, booking, website, slip_gaji, kasbon, komisi, reimburse, izin_cuti, pemasukan, uang_kas, data_non_barber, manual_customer, pos, superadmin, branding, subscription, billing, billing_webhook, landing, tenant_registration, payment_gateway, booking_gateway_webhook, transaction_report, gateway_notification, attendance, uang_harian_dinamis, push, snap_advance, faspay_settlement, faspay_settlement_superadmin, cron_reminder, cron_purge_data, sales, live_chat, live_chat_baileys, cron_live_chat_purge, cron_pos_upload, jobdesk
+from routers import auth_router, dashboard, input_data, rekap, pengeluaran, pengaturan, produk, booking, website, slip_gaji, kasbon, komisi, reimburse, izin_cuti, pemasukan, uang_kas, data_non_barber, manual_customer, pos, superadmin, branding, subscription, billing, billing_webhook, landing, tenant_registration, payment_gateway, booking_gateway_webhook, transaction_report, gateway_notification, attendance, uang_harian_dinamis, push, snap_advance, faspay_settlement, faspay_settlement_superadmin, cron_reminder, cron_purge_data, sales, live_chat, live_chat_baileys, cron_live_chat_purge, cron_pos_upload, cron_settlement_faspay, jobdesk, desktop_stream as desktop_stream_router
 
 # FITUR BARU Monitoring Error (Sentry, PERMINTAAN Owner): opt-in murni lewat
 # env var SENTRY_DSN -- kosong (default, belum diisi) -> sentry_sdk TIDAK
@@ -429,11 +429,13 @@ app.include_router(sales.router)
 app.include_router(sales.superadmin_router)
 app.include_router(uang_harian_dinamis.router)
 app.include_router(push.router)
+app.include_router(desktop_stream_router.router)
 app.include_router(live_chat.authed_router)
 app.include_router(live_chat_baileys.authed_router)
 app.include_router(live_chat_baileys.internal_router)
 app.include_router(cron_live_chat_purge.router)
 app.include_router(cron_pos_upload.router)
+app.include_router(cron_settlement_faspay.router)
 
 
 @app.on_event("startup")

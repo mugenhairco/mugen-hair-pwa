@@ -2372,7 +2372,7 @@ const PageSuperadmin = (() => {
 
     settlementCard.appendChild(MugenUI.el("h2", {}, "Settlement Faspay"));
     settlementCard.appendChild(MugenUI.el("div", { class: "subtitle" },
-      "Closing harian transaksi Faspay SNAP Advance SELURUH tenant (\"terminal\" = tenant). Status real-time dihitung terminal sendiri saat submit -- rekonsiliasi H+1 (final, terhadap Inquiry API Faspay sungguhan) dipicu manual Super Admin di sini begitu data hari berikutnya tersedia."));
+      "Closing harian transaksi Faspay SNAP Advance SELURUH tenant (\"terminal\" = tenant). Settlement dibuat OTOMATIS tiap pukul 00.05 WIB untuk hari sebelumnya (oleh \"Sistem (otomatis)\"). Rekonsiliasi H+1 (final, terhadap Inquiry API Faspay sungguhan) dipicu manual Super Admin di sini, bisa kapan saja sejak hari berikutnya -- yang terlambat bisa disusulkan sekaligus lewat tombol \"Jalankan H+1 Susulan\"."));
 
     const stlSelTenant = MugenUI.el("select");
     stlSelTenant.appendChild(MugenUI.el("option", { value: "" }, "Semua Toko"));
@@ -2383,12 +2383,14 @@ const PageSuperadmin = (() => {
     const stlInputMulai = MugenUI.el("input", { type: "date" });
     const stlInputSelesai = MugenUI.el("input", { type: "date" });
     const stlBtnFilter = MugenUI.el("button", { class: "btn-primary" }, "Terapkan Filter");
+    const stlBtnSusulan = MugenUI.el("button", { type: "button" }, "Jalankan H+1 Susulan");
     settlementCard.appendChild(MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;gap:8px;align-items:flex-end;" }, [
       MugenUI.el("div", {}, [MugenUI.el("label", {}, "Toko"), MugenUI.selectIcon(MugenIcons.filter, stlSelTenant)]),
       MugenUI.el("div", {}, [MugenUI.el("label", {}, "Status"), MugenUI.selectIcon(MugenIcons.statusCheck, stlSelStatus)]),
       MugenUI.el("div", {}, [MugenUI.el("label", {}, "Dari Tanggal"), stlInputMulai]),
       MugenUI.el("div", {}, [MugenUI.el("label", {}, "Sampai Tanggal"), stlInputSelesai]),
       stlBtnFilter,
+      stlBtnSusulan,
     ]));
 
     const stlListBody = MugenUI.el("div", { style: "margin-top:12px;" });
@@ -2519,6 +2521,51 @@ const PageSuperadmin = (() => {
       }, { skeleton: { kind: "table", cols: 7, rows: 4 } });
     }
     stlBtnFilter.addEventListener("click", muatSettlement);
+
+    // Susulan: jalankan rekonsiliasi H+1 untuk SEMUA settlement (seluruh
+    // tenant, tidak mengikuti filter di atas) yang belum pernah di-H+1 dan
+    // sudah memenuhi syarat H+1 (hari ini WIB > tanggal closing). Memakai
+    // endpoint per-settlement yang SAMA dengan tombol di modal Detail,
+    // berurutan -- tiap transaksi memanggil Inquiry Faspay satu kali.
+    stlBtnSusulan.addEventListener("click", async () => {
+      let target;
+      try {
+        const semua = await MugenApi.get("/api/superadmin/settlement-faspay");
+        const hariIni = MugenUI.isoHariIniWib();
+        target = semua.filter((x) => !x.h1_dijalankan_at && hariIni > x.submitted_at.split("T")[0]);
+      } catch (e) {
+        MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
+        return;
+      }
+      if (!target.length) {
+        MugenUI.toast("Tidak ada settlement yang menunggu rekonsiliasi H+1.", "info", { force: true });
+        return;
+      }
+      const totalTrx = target.reduce((n, x) => n + (x.jumlah_transaksi || 0), 0);
+      const ok = await MugenUI.confirmModal({
+        title: "Jalankan H+1 Susulan",
+        message: `Jalankan rekonsiliasi H+1 untuk ${target.length} settlement (${totalTrx} transaksi)? Setiap transaksi diperiksa ke Faspay satu per satu, jadi bisa memakan waktu.`,
+        confirmText: "Ya, Jalankan",
+      });
+      if (!ok) return;
+      let berhasil = 0;
+      let gagal = 0;
+      await MugenUI.withButtonLoading(stlBtnSusulan, async () => {
+        for (const x of target) {
+          try {
+            await MugenApi.post(`/api/superadmin/settlement-faspay/${x.id}/rekonsiliasi-h1`);
+            berhasil += 1;
+          } catch (e) {
+            gagal += 1;
+          }
+        }
+      });
+      MugenUI.toast(
+        gagal ? `H+1 susulan: ${berhasil} selesai, ${gagal} gagal (coba lagi dari tombol yang sama).`
+              : `H+1 susulan selesai untuk ${berhasil} settlement.`,
+        gagal ? "error" : "success", { force: true });
+      await muatSettlement();
+    });
 
     // REVISI (fitur WA Bot DIHAPUS TOTAL per permintaan Owner -- "tidak
     // terlalu berguna"): tab "WA Bot" (daftar tenant + form "Atur" nomor

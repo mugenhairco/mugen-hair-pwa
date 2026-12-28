@@ -152,7 +152,7 @@ _DEFAULT_LAMA_SEBELUM_REVISI = {
     "izin_uang_kas_kelola": True, "izin_uang_kas_hapus": True,
     "izin_data_non_barber_kelola": True, "izin_data_non_barber_hapus": True,
     "izin_input_data_kelola": True, "izin_input_data_hapus": True,
-    "izin_riwayat_transaksi": True, "izin_settlement_faspay": False,
+    "izin_riwayat_transaksi": True,
     "izin_dashboard_lihat": True, "izin_input_data_lihat": True, "izin_rekap_lihat": True,
     "izin_slip_gaji_lihat": False, "izin_kasbon_lihat": False, "izin_komisi_lihat": False,
     "izin_reimburse_lihat": False, "izin_cuti_karyawan_lihat": False,
