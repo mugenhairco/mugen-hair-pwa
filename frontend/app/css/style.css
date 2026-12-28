@@ -5908,7 +5908,7 @@ button.pos-uang-chip.selected { border-color: var(--pos-ungu); color: var(--pos-
 .pos-qris-gateway { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 20px 8px 2px; }
 .pos-qris-logo { display: flex; justify-content: center; color: var(--text); line-height: 0; margin-bottom: 4px; }
 /* tinggi logo mengikuti lebar blok (= lebar kode QR): 26% lebar QR; 80px untuk browser lama tanpa satuan cqw */
-.pos-qris-logo svg { display: block; height: 80px; height: calc(var(--logo-cqw, 26) * 1cqw); width: auto; shape-rendering: geometricPrecision; }
+.pos-qris-logo svg { display: block; height: 80px; height: 26cqw; width: auto; shape-rendering: geometricPrecision; }
 /* kode QR TANPA bingkai/garis tepi sama sekali (permintaan Owner) */
 .pos-qris-gateway-qr { background: #fff; padding: 0; border: 0; border-radius: 0; box-shadow: none; outline: 0; width: 100%; }
 .pos-qris-gateway-qr img { display: block; width: 100%; max-width: none; height: auto; border: 0; border-radius: 0; }
@@ -8388,8 +8388,8 @@ table.data-table tr.rf-baris-aktif td { background: #EDE7FF; }
 .pos-sorot { position: fixed; inset: 0; z-index: 3000; background: rgba(15, 23, 42, 0.35); opacity: 0; transition: opacity 300ms cubic-bezier(0.16, 1, 0.3, 1); }
 .pos-sorot.tampil { opacity: 1; }
 .pos-sorot-panel {
-  position: fixed; z-index: 3001; box-sizing: border-box; padding: 18px 0 0; background: #fff; border-radius: 22px; overflow: hidden; cursor: pointer;
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.45); color: #0F172A; transform-origin: center center; display: flex; justify-content: center; align-items: flex-start;
+  position: fixed; z-index: 3001; box-sizing: border-box; padding: 10px; background: #fff; border-radius: 22px; cursor: pointer;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.45); color: #0F172A; transform-origin: center center; display: flex; justify-content: center; align-items: center;
 }
 .pos-sorot-panel.zoom { transition: transform 0.42s cubic-bezier(0.2, 0.9, 0.25, 1.18); }
 /* menutup: kembali mulus ke ukuran & tempat semula, tanpa pantulan */

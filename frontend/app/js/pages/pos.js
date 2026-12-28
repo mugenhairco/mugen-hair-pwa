@@ -1008,17 +1008,10 @@ const PagePos = (() => {
     });
   }
 
-  // Terapkan potongan: gambar QR TETAP berukuran semula (kotak-kotaknya tidak membesar), tetapi kotak putih
-  // pembungkusnya (dan blok QRIS) dikecilkan sehingga tersisa jarak selebar satu modul dari kotak hitam ke tepi.
-  // Kelebihan margin bawaan gambar terpotong tepi kotak. Tinggi logo dipertahankan lewat --logo-cqw.
+  // Terapkan potongan: kotak QR tetap persegi berukuran sama, gambar diperbesar & digeser sehingga kotak-kotak hitam
+  // hampir memenuhinya (tersisa selebar satu modul). Kelebihan margin bawaan gambar terpotong tepi kotak.
   function terapkanPotongQrPos(gambar, p) {
     const kotak = gambar.parentElement;
-    const blok = kotak.closest(".pos-qris-blok");
-    const rasio = p.S / p.nw;   // lebar kotak baru relatif terhadap lebar gambar yang ditampilkan
-    if (blok) {
-      blok.style.width = `calc(min(100%, max(300px, calc(63vh - 80px))) * ${rasio})`;
-      blok.style.setProperty("--logo-cqw", String(26 / rasio));
-    }
     kotak.classList.add("pos-qris-rapat");
     gambar.style.width = (p.nw / p.S * 100) + "%";
     gambar.style.marginLeft = (-(p.cropX / p.S) * 100) + "%";
@@ -1074,16 +1067,13 @@ const PagePos = (() => {
       if (!document.body.contains(blok)) return;
       blok.scrollIntoView({ block: "center" });
       const r = blok.getBoundingClientRect();
-      // sama dengan padding .pos-sorot-panel di CSS: hanya ruang di atas logo; samping & bawah 0 karena jarak
-      // satu modul dari kotak hitam ke tepi panel sudah ada di dalam kotak QR yang dipotong
-      const PAD_ATAS = 18, PAD_SAMPING = 0, PAD_BAWAH = 0;
-      const lebarPanel = r.width + 2 * PAD_SAMPING, tinggiPanel = r.height + PAD_ATAS + PAD_BAWAH;
-      const skala = Math.max(1, Math.min(1.25, (window.innerHeight - 48 - 48) / tinggiPanel, (window.innerWidth - 24) / lebarPanel));
+      const PAD = 10;   // sama dengan padding .pos-sorot-panel di CSS (tipis: jarak QR ke tepi panel putih)
+      const skala = Math.max(1, Math.min(1.25, (window.innerHeight - 2 * PAD - 48) / (r.height + 2 * PAD), (window.innerWidth - 24) / (r.width + 2 * PAD)));
       const lapis = MugenUI.el("div", { class: "pos-sorot" });
       const salinan = blok.cloneNode(true);
       salinan.style.width = r.width + "px";
       const panel = MugenUI.el("div", { class: "pos-sorot-panel", role: "dialog", "aria-label": "Kode QRIS" }, [salinan]);
-      panel.style.cssText = `left:${r.left - PAD_SAMPING}px;top:${r.top - PAD_ATAS}px;width:${lebarPanel}px;height:${tinggiPanel}px;`;
+      panel.style.cssText = `left:${r.left - PAD}px;top:${r.top - PAD}px;width:${r.width + 2 * PAD}px;height:${r.height + 2 * PAD}px;`;
       const petunjuk = MugenUI.el("div", { class: "pos-sorot-petunjuk" }, "Ketuk kartu QRIS untuk menutup");
       document.body.append(lapis, panel, petunjuk);
       blok.style.visibility = "hidden";
@@ -1101,7 +1091,7 @@ const PagePos = (() => {
         // kartu kembali ke posisi & ukuran semula (posisi dihitung ulang kalau halaman sempat bergeser), layar kembali terang
         const r2 = blok.getBoundingClientRect();
         panel.classList.add("menutup");
-        panel.style.left = (r2.left - PAD_SAMPING) + "px"; panel.style.top = (r2.top - PAD_ATAS) + "px";
+        panel.style.left = (r2.left - PAD) + "px"; panel.style.top = (r2.top - PAD) + "px";
         panel.style.transform = "scale(1)";
         lapis.classList.remove("tampil"); petunjuk.classList.remove("tampil");
         setTimeout(bersihkan, 400);

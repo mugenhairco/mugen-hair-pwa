@@ -99,8 +99,6 @@ test.describe("POS: layar QRIS gateway (memuat + sorotan)", () => {
     await expect(page.locator(".pos-sorot")).toHaveCount(0);
     const tinggiBlok = () => page.locator(".pos-qris-gateway").evaluate((e) => Math.round(e.getBoundingClientRect().height));
     const tinggiMemuat = await tinggiBlok();
-    const lebarQrAwal = await page.locator(".pos-qris-gateway-qr").first().evaluate((e) => e.getBoundingClientRect().width);
-    const tinggiLogoAwal = await page.locator(".pos-qris-logo svg").first().evaluate((e) => e.getBoundingClientRect().height);
 
     // 2) transaksi terbit tetapi gambar QR belum termuat: masih hanya loading, tulisan QRIS tetap tersembunyi
     await expect(page.locator(".pos-qris-gateway-qr img")).toHaveCount(1, { timeout: 10000 });
@@ -119,19 +117,11 @@ test.describe("POS: layar QRIS gateway (memuat + sorotan)", () => {
       kotak: e.parentElement.classList.contains("pos-qris-rapat"),
     }));
     expect(potong.kotak).toBe(true);
-    expect(Math.abs(potong.lebar - (41 / 35) * 100)).toBeLessThan(0.8);                       // gambar 41 modul = 117% lebar kotak 35 modul
+    expect(Math.abs(potong.lebar - (41 / 35) * 100)).toBeLessThan(0.8);                       // gambar 41 modul ditampilkan pada lebar 35 modul
     expect(Math.abs(potong.kiri + (3 / 35) * 100)).toBeLessThan(0.8);
     expect(Math.abs(potong.atas + (3 / 35) * 100)).toBeLessThan(0.8);
     const buka = await page.evaluate(() => window.__buka);
-    // bingkai putih mengecil (tersisa jarak satu modul), kode QR dan logo TETAP berukuran semula
-    const akhir = await page.locator(".pos-qris-gateway-qr").first().evaluate((e) => {
-      const i = e.querySelector("img").getBoundingClientRect(), l = document.querySelector(".pos-qris-logo svg").getBoundingClientRect();
-      return { kotak: e.getBoundingClientRect().width, gambar: i.width, logo: l.height };
-    });
-    expect(Math.abs(akhir.gambar - lebarQrAwal)).toBeLessThan(1.5);                          // ukuran QR sama seperti sebelum diperbesar
-    expect(Math.abs(akhir.kotak - lebarQrAwal * (35 / 41))).toBeLessThan(1.5);               // kotak putih = kode + 1 modul tiap sisi
-    expect(Math.abs(akhir.logo - tinggiLogoAwal)).toBeLessThan(1.5);                         // logo tidak ikut mengecil
-    expect(await tinggiBlok()).toBeLessThan(tinggiMemuat);
+    expect(Math.abs((await tinggiBlok()) - tinggiMemuat)).toBeLessThan(3);                     // tata letak tetap sama saat semuanya muncul
     expect(buka).toEqual({ ada: true, siap: true });                                          // saat dibuka, gambar QR sudah termuat
     await expect(page.locator(".pos-qris-logo svg").first()).toBeVisible();
     await expect(page.locator(".pos-qris-gateway .pos-qris-merchant")).toHaveCount(0);        // nama toko tidak ditampilkan
@@ -154,7 +144,7 @@ test.describe("POS: layar QRIS gateway (memuat + sorotan)", () => {
     await page.waitForTimeout(500);
     await expect(page.locator(".pos-sorot-panel")).toHaveCount(1);
     await expect(page.locator(".pos-sorot")).toHaveCount(1);
-    const asal = await page.locator(".pos-qris-blok").first().boundingBox();                 // posisi kartu asli (tersembunyi selama sorotan)
+    const asal = await page.locator(".pos-sorot-panel").boundingBox();
     await panel.click();
     // menutup mulus: layar kembali terang dan kartu mengecil bertahap (bukan hilang mendadak)
     await page.waitForTimeout(120);
