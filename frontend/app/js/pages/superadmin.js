@@ -1894,10 +1894,14 @@ const PageSuperadmin = (() => {
     snapAdvanceCard.appendChild(MugenUI.el("label", { style: "margin-top:16px;" }, "CHANNEL-ID (identifier layanan API Faspay, BUKAN kode bank -- diberikan Faspay, mis. 77001)"));
     snapAdvanceCard.appendChild(inSnapChannelId);
     snapAdvanceCard.appendChild(MugenUI.el("label", {}, "Bank VA Aktif (customer memilih salah satu saat checkout)"));
+    const snapQrisList = MugenUI.el("div", { style: "display:flex;flex-direction:column;gap:6px;margin:8px 0;" });
+    const snapQrisCheckbox = {};
     const snapVaBankList = MugenUI.el("div", { style: "display:flex;flex-direction:column;gap:6px;margin:8px 0;" });
     snapAdvanceCard.appendChild(snapVaBankList);
+    snapAdvanceCard.appendChild(MugenUI.el("label", {}, "Penyedia QRIS Aktif"));
     snapAdvanceCard.appendChild(MugenUI.el("div", { class: "subtitle" },
-      "Penyedia QRIS (LinkAja, ShopeePay, CIMB) dipakai OTOMATIS: kalau satu gangguan dan QR tidak terbit, sistem langsung mencoba penyedia lainnya. Tidak perlu memilih."));
+      "Centang penyedia QRIS yang boleh dipakai. Customer tidak memilih penyedia: sistem memakai yang dicentang secara berurutan, dan kalau satu gangguan (QR tidak terbit) langsung mencoba yang lain."));
+    snapAdvanceCard.appendChild(snapQrisList);
     snapAdvanceCard.appendChild(MugenUI.el("label", {}, "Timeout (detik)"));
     snapAdvanceCard.appendChild(inSnapTimeout);
     snapAdvanceCard.appendChild(MugenUI.el("label", {}, "Retry Max"));
@@ -1947,6 +1951,18 @@ const PageSuperadmin = (() => {
     // renderSnapChannelList() di atas.
     let snapVaBankLabel = {};
     const snapVaBankCheckbox = {};
+
+    function renderSnapQrisList(label) {
+      snapQrisList.innerHTML = "";
+      for (const [kode, nama] of Object.entries(label)) {
+        const cb = MugenUI.el("input", { type: "checkbox" });
+        cb.checked = snapQrisCheckbox[kode] ? snapQrisCheckbox[kode].checked : false;
+        snapQrisCheckbox[kode] = cb;
+        snapQrisList.appendChild(MugenUI.el("div", { style: "display:flex;align-items:center;gap:10px;" }, [
+          cb, MugenUI.el("span", {}, nama),
+        ]));
+      }
+    }
 
     function renderSnapVaBankList() {
       snapVaBankList.innerHTML = "";
@@ -2019,6 +2035,8 @@ const PageSuperadmin = (() => {
         renderSnapChannelList();
         snapVaBankLabel = cfg.va_channel_code_label || {};
         renderSnapVaBankList();
+        renderSnapQrisList(cfg.qris_channel_code_label || {});
+        for (const kode of (cfg.snap_qris_channel_aktif || [])) if (snapQrisCheckbox[kode]) snapQrisCheckbox[kode].checked = true;
         for (const key of (cfg.snap_va_bank_aktif || [])) if (snapVaBankCheckbox[key]) snapVaBankCheckbox[key].checked = true;
         snapDirectDebitEwalletLabel = cfg.direct_debit_ewallet_label || {};
         renderSnapDirectDebitEwalletList();
@@ -2031,6 +2049,7 @@ const PageSuperadmin = (() => {
       errorSnap.textContent = "";
       const channel_aktif = Object.keys(snapChannelCheckbox).filter((key) => snapChannelCheckbox[key].checked);
       const va_bank_aktif = Object.keys(snapVaBankCheckbox).filter((key) => snapVaBankCheckbox[key].checked);
+      const qris_channel_aktif = Object.keys(snapQrisCheckbox).filter((key) => snapQrisCheckbox[key].checked);
       const direct_debit_ewallet_aktif = Object.keys(snapDirectDebitEwalletCheckbox).filter((key) => snapDirectDebitEwalletCheckbox[key].checked);
       try {
         await MugenUI.withButtonLoading(btnSimpanSnap, () => MugenApi.put("/api/superadmin/snap-advance/config", {
@@ -2043,7 +2062,7 @@ const PageSuperadmin = (() => {
           sandbox_webhook_secret: inSnapSandboxWebhookSecret.value, production_webhook_secret: inSnapProductionWebhookSecret.value,
           timeout_detik: Number(inSnapTimeout.value) || 30,
           retry_max: Number(inSnapRetryMax.value) || 0, channel_aktif,
-          channel_id: inSnapChannelId.value, va_bank_aktif,
+          channel_id: inSnapChannelId.value, va_bank_aktif, qris_channel_aktif,
           direct_debit_ewallet_aktif,
         }));
         MugenUI.toast("Konfigurasi SNAP Advance disimpan.", "success");

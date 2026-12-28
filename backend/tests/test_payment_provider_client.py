@@ -47,8 +47,7 @@ def test_dispatch_qris_memanggil_snap_advance_client_buat_transaksi_qris(monkeyp
 
     hasil = payment_provider_client.buat_transaksi("qris", "BOOKING-1-1-abc", 100000, {"whatsapp": "081234567890"})
     assert hasil == {"qr_url": "https://example.test/qr.png"}
-    # tanpa pilihan Super Admin pun jalan: penyedia pertama dalam daftar dicoba lebih dulu
-    assert dipanggil["args"] == ("BOOKING-1-1-abc", 100000, {"whatsapp": "081234567890"}, "715")
+    assert dipanggil["args"] == ("BOOKING-1-1-abc", 100000, {"whatsapp": "081234567890"}, None)
 
 
 def test_dispatch_qris_meneruskan_channel_code_apa_adanya(monkeypatch):
@@ -104,7 +103,9 @@ def test_va_bank_aktif_mengembalikan_dict_kode_ke_label(app_client):
 
 # ----------------------- cadangan otomatis penyedia QRIS -----------------------
 
-def test_qris_penyedia_utama_gangguan_pindah_ke_penyedia_lain(monkeypatch):
+def test_qris_penyedia_utama_gangguan_pindah_ke_penyedia_lain(monkeypatch, app_client):
+    import snap_advance_db
+    snap_advance_db.update_config(qris_channel_aktif=["715", "711", "842"])
     """Kalau QR tidak terbit di penyedia utama (Faspay membalas menolak),
     otomatis coba penyedia QRIS lain; hasilnya memuat channel_code yang
     benar-benar terpakai."""
@@ -124,7 +125,9 @@ def test_qris_penyedia_utama_gangguan_pindah_ke_penyedia_lain(monkeypatch):
     assert hasil["channel_code"] == "842"
 
 
-def test_qris_semua_penyedia_gangguan_melempar_error_terakhir(monkeypatch):
+def test_qris_semua_penyedia_gangguan_melempar_error_terakhir(monkeypatch, app_client):
+    import snap_advance_db
+    snap_advance_db.update_config(qris_channel_aktif=["715", "711", "842"])
     import gateway_client_base
 
     def _fake(payment_reference, amount, customer_details, *, channel_code=None):
@@ -136,7 +139,9 @@ def test_qris_semua_penyedia_gangguan_melempar_error_terakhir(monkeypatch):
                                                  {"whatsapp": "081234567890"}, channel_code="711")
 
 
-def test_qris_timeout_tidak_pindah_penyedia(monkeypatch):
+def test_qris_timeout_tidak_pindah_penyedia(monkeypatch, app_client):
+    import snap_advance_db
+    snap_advance_db.update_config(qris_channel_aktif=["715", "711", "842"])
     """Timeout ambigu (request mungkin sudah diproses) -- JANGAN buat QR kedua di penyedia lain."""
     import gateway_client_base
     dicoba = []
@@ -152,7 +157,9 @@ def test_qris_timeout_tidak_pindah_penyedia(monkeypatch):
     assert dicoba == ["715"]
 
 
-def test_qris_error_konfigurasi_tidak_pindah_penyedia(monkeypatch):
+def test_qris_error_konfigurasi_tidak_pindah_penyedia(monkeypatch, app_client):
+    import snap_advance_db
+    snap_advance_db.update_config(qris_channel_aktif=["715", "711", "842"])
     import gateway_client_base
     dicoba = []
 
@@ -177,29 +184,65 @@ def test_catat_hasil_create_menyimpan_channel_code_yang_terpakai(single_tenant):
     assert hasil["channel_code"] == "842"
 
 
-def test_qris_tanpa_pilihan_super_admin_semua_penyedia_dicoba_otomatis(monkeypatch, app_client):
-    """Super Admin tidak perlu memilih penyedia QRIS: config kosong pun,
-    ketiganya dicoba berurutan sampai ada yang berhasil."""
+def test_qris_hanya_penyedia_yang_dicentang_yang_dicoba(monkeypatch, app_client):
+    """Super Admin mencentang penyedia QRIS: hanya yang dicentang dipakai
+    (berurutan, tanpa customer memilih)."""
     import gateway_client_base
     import snap_advance_db
-    snap_advance_db.update_config(qris_channel_code="")
+    snap_advance_db.update_config(qris_channel_aktif=["842", "715"])   # 711 tidak dicentang
     dicoba = []
 
     def _fake(payment_reference, amount, customer_details, *, channel_code=None):
         dicoba.append(channel_code)
-        if channel_code != "842":
-            raise gateway_client_base.GatewayRequestError("gangguan")
-        return {"qr_url": "https://example.test/qr.png", "channel_code": channel_code}
+        raise gateway_client_base.GatewayRequestError("gangguan")
     monkeypatch.setattr(snap_advance_client, "buat_transaksi_qris", _fake)
 
-    hasil = payment_provider_client.buat_transaksi("qris", "BOOKING-1-1-abc", 100000, {"whatsapp": "081234567890"})
-    assert dicoba == ["715", "711", "842"]
-    assert hasil["channel_code"] == "842"
+    with pytest.raises(gateway_client_base.GatewayRequestError):
+        payment_provider_client.buat_transaksi("qris", "BOOKING-1-1-abc", 100000, {"whatsapp": "081234567890"})
+    assert dicoba == ["715", "842"]     # urutan resmi, 711 dilewati
 
 
-def test_qris_pilihan_lama_di_config_dicoba_pertama(monkeypatch, app_client):
+def test_qris_satu_penyedia_dicentang_tanpa_cadangan(monkeypatch, app_client):
+    import gateway_client_base
+    import snap_advance_db
+    snap_advance_db.update_config(qris_channel_aktif=["711"])
+    dicoba = []
+
+    def _fake(payment_reference, amount, customer_details, *, channel_code=None):
+        dicoba.append(channel_code)
+        raise gateway_client_base.GatewayRequestError("gangguan")
+    monkeypatch.setattr(snap_advance_client, "buat_transaksi_qris", _fake)
+
+    with pytest.raises(gateway_client_base.GatewayRequestError):
+        payment_provider_client.buat_transaksi("qris", "BOOKING-1-1-abc", 100000, {"whatsapp": "081234567890"})
+    assert dicoba == ["711"]
+
+
+def test_qris_config_lama_satu_penyedia_tetap_terbaca_sebagai_aktif(app_client):
     import snap_advance_db
     snap_advance_db.update_config(qris_channel_code="711")
-    assert snap_advance_db.qris_channel_code_awal() == "711"
-    assert payment_provider_client._urutan_channel_qris(None) == ["711", "715", "842"]
-    assert payment_provider_client._urutan_channel_qris("842") == ["842", "715", "711"]
+    assert snap_advance_db.qris_channel_aktif() == ["711"]
+    assert snap_advance_db.get_config()["snap_qris_channel_aktif"] == ["711"]
+    assert payment_provider_client._urutan_channel_qris(None) == ["711"]
+
+
+def test_qris_daftar_centang_menggantikan_config_lama_dan_divalidasi(app_client):
+    import snap_advance_db
+    snap_advance_db.update_config(qris_channel_code="711")
+    snap_advance_db.update_config(qris_channel_aktif=["715", "842"])
+    assert snap_advance_db.qris_channel_aktif() == ["715", "842"]
+    assert snap_advance_db.qris_channel_code_awal() == "715"
+    assert payment_provider_client._urutan_channel_qris("842") == ["842", "715"]
+    with pytest.raises(ValueError):
+        snap_advance_db.update_config(qris_channel_aktif=["999"])
+    snap_advance_db.update_config(qris_channel_aktif=[])
+    assert snap_advance_db.qris_channel_aktif() == []
+    assert snap_advance_db.qris_channel_code_awal() is None
+
+
+def test_qris_belum_ada_yang_dicentang_melempar_not_configured(monkeypatch, app_client):
+    import gateway_client_base
+    import snap_advance_db
+    snap_advance_db.update_config(qris_channel_aktif=[], merchant_id="12345")
+    with pytest.raises(gateway_client_base.GatewayNotConfiguredError):
+        snap_advance_client.buat_transaksi_qris("BOOKING-1-1-abc", 100000, {"whatsapp": "081234567890"})

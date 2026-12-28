@@ -62,7 +62,7 @@ def channel_label(channel: str) -> str | None:
     multi-bank -- lihat va_bank_aktif() di bawah untuk daftar bank aktif)."""
     cfg = snap_advance_db.get_config()
     if channel == "qris":
-        return snap_advance_db.QRIS_CHANNEL_CODE_LABEL.get(cfg["snap_qris_channel_code"])
+        return snap_advance_db.QRIS_CHANNEL_CODE_LABEL.get(snap_advance_db.qris_channel_code_awal())
     return None
 
 
@@ -79,12 +79,13 @@ def va_bank_aktif() -> dict:
 
 
 def _urutan_channel_qris(channel_code: str | None) -> list:
-    """Urutan percobaan QRIS: `channel_code` pemanggil (snapshot) atau
-    penyedia awal, lalu SEMUA penyedia QRIS lain -- Super Admin tidak perlu
-    memilih penyedia, ketiganya dipakai otomatis."""
+    """Urutan percobaan QRIS: `channel_code` pemanggil (snapshot) kalau
+    valid, kalau tidak penyedia aktif pertama; lalu penyedia lain yang
+    DICENTANG aktif Super Admin. Customer tidak memilih penyedia."""
+    aktif = snap_advance_db.qris_channel_aktif()
     utama = channel_code if channel_code in snap_advance_db.QRIS_CHANNEL_CODE_VALID \
-        else snap_advance_db.qris_channel_code_awal()
-    return [utama] + [k for k in snap_advance_db.QRIS_CHANNEL_CODE_LABEL if k != utama]
+        else (aktif[0] if aktif else None)
+    return [utama] + [k for k in aktif if k != utama]
 
 
 def _buat_qris_dengan_alternatif(payment_reference: str, amount: int, customer_details: dict,

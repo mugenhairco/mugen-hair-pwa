@@ -93,14 +93,25 @@ QRIS_CHANNEL_CODE_LABEL = {"715": "LinkAja QRIS", "711": "ShopeePay QRIS", "842"
 QRIS_CHANNEL_CODE_VALID = set(QRIS_CHANNEL_CODE_LABEL.keys())
 
 
-def qris_channel_code_awal() -> str:
-    """Penyedia QRIS yang dicoba PERTAMA. Super Admin tidak lagi memilih
-    penyedia: ketiganya dicoba otomatis berurutan (lihat
-    payment_provider_client._buat_qris_dengan_alternatif()). Kalau config
-    lama masih menyimpan pilihan yang valid, itu yang dicoba pertama;
-    kalau kosong, penyedia pertama dalam daftar."""
-    kode = (get_config_internal().get("snap_qris_channel_code") or "").strip()
-    return kode if kode in QRIS_CHANNEL_CODE_VALID else next(iter(QRIS_CHANNEL_CODE_LABEL))
+def qris_channel_aktif() -> list:
+    """Penyedia QRIS yang dicentang aktif Super Admin (urutan = urutan daftar
+    resmi QRIS_CHANNEL_CODE_LABEL). Customer tidak memilih penyedia: yang
+    aktif dicoba otomatis berurutan (lihat payment_provider_client.py::
+    _buat_qris_dengan_alternatif()). Konfigurasi lama (satu penyedia
+    tunggal, sebelum daftar centang ada) tetap terbaca sebagai satu-satunya
+    penyedia aktif."""
+    cfg = get_config_internal()
+    aktif = cfg.get("snap_qris_channel_aktif")
+    if aktif is None:
+        legacy = (cfg.get("snap_qris_channel_code") or "").strip()
+        aktif = [legacy] if legacy else []
+    return [k for k in QRIS_CHANNEL_CODE_LABEL if k in aktif]
+
+
+def qris_channel_code_awal() -> str | None:
+    """Penyedia QRIS yang dicoba PERTAMA (None kalau belum ada yang aktif)."""
+    aktif = qris_channel_aktif()
+    return aktif[0] if aktif else None
 
 # Daftar channelCode Direct Debit resmi (dokumen SNAP Direct Debit Faspay,
 # 14 kode -- dikonfirmasi Owner byte-demi-byte dari tabel resmi, BUKAN
@@ -165,6 +176,10 @@ _DEFAULT_DIRECT_DEBIT_EWALLET_AKTIF = json.dumps([])
 # snap_advance_client.py::buat_transaksi_va() untuk sisi client-nya
 # (channel_code sekarang parameter wajib, bukan lagi dibaca dari config).
 _KUNCI_VA_BANK_AKTIF = "snap_va_bank_aktif"
+# Daftar penyedia QRIS yang dicentang aktif (pola sama va_bank_aktif). Nilai
+# kosong ("") = belum pernah diatur -> jatuh ke config lama satu penyedia
+# (snap_qris_channel_code), lihat qris_channel_aktif().
+_KUNCI_QRIS_CHANNEL_AKTIF = "snap_qris_channel_aktif"
 _DEFAULT_VA_BANK_AKTIF = json.dumps([])
 
 ENVIRONMENT_VALID = {"sandbox", "production"}
@@ -256,6 +271,7 @@ def get_config() -> dict:
     except (TypeError, ValueError):
         va_bank_aktif = []
     data["snap_va_bank_aktif"] = va_bank_aktif
+    data["snap_qris_channel_aktif"] = qris_channel_aktif()  # efektif (termasuk config lama satu penyedia)
     try:
         direct_debit_ewallet_aktif = json.loads(
             db.get_setting(_KUNCI_DIRECT_DEBIT_EWALLET_AKTIF, _DEFAULT_DIRECT_DEBIT_EWALLET_AKTIF, tenant_id=None))
@@ -319,6 +335,7 @@ def get_config_internal() -> dict:
         data["snap_va_bank_aktif"] = json.loads(db.get_setting(_KUNCI_VA_BANK_AKTIF, _DEFAULT_VA_BANK_AKTIF, tenant_id=None))
     except (TypeError, ValueError):
         data["snap_va_bank_aktif"] = []
+    data["snap_qris_channel_aktif"] = _baca_qris_channel_aktif()
     try:
         data["snap_direct_debit_ewallet_aktif"] = json.loads(
             db.get_setting(_KUNCI_DIRECT_DEBIT_EWALLET_AKTIF, _DEFAULT_DIRECT_DEBIT_EWALLET_AKTIF, tenant_id=None))
@@ -339,6 +356,18 @@ def get_config_internal() -> dict:
     return data
 
 
+def _baca_qris_channel_aktif():
+    """Daftar penyedia QRIS aktif tersimpan; None kalau belum pernah diatur."""
+    mentah = db.get_setting(_KUNCI_QRIS_CHANNEL_AKTIF, "", tenant_id=None)
+    if not mentah:
+        return None
+    try:
+        hasil = json.loads(mentah)
+    except (TypeError, ValueError):
+        return None
+    return [k for k in hasil if k in QRIS_CHANNEL_CODE_VALID] if isinstance(hasil, list) else None
+
+
 def update_config(environment: str = None, sandbox_base_url: str = None, production_base_url: str = None,
                    merchant_id: str = None, partner_id: str = None, client_id: str = None,
                    sandbox_client_secret: str = None, production_client_secret: str = None,
@@ -347,7 +376,8 @@ def update_config(environment: str = None, sandbox_base_url: str = None, product
                    sandbox_webhook_secret: str = None, production_webhook_secret: str = None,
                    timeout_detik: int = None, retry_max: int = None,
                    channel_aktif: list = None, channel_id: str = None, va_bank_aktif: list = None,
-                   qris_channel_code: str = None, direct_debit_ewallet_aktif: list = None) -> dict:
+                   qris_channel_code: str = None, direct_debit_ewallet_aktif: list = None,
+                   qris_channel_aktif: list = None) -> dict:
     data = {}
     if environment is not None:
         if environment not in ENVIRONMENT_VALID:
@@ -411,6 +441,12 @@ def update_config(environment: str = None, sandbox_base_url: str = None, product
             raise ValueError(f"channelCode QRIS tidak dikenal: {qris_channel_code}. "
                               f"Lihat daftar resmi di QRIS_CHANNEL_CODE_LABEL.")
         data["snap_qris_channel_code"] = qris_channel_code.strip()
+    if qris_channel_aktif is not None:
+        tidak_valid = [c for c in qris_channel_aktif if c not in QRIS_CHANNEL_CODE_VALID]
+        if tidak_valid:
+            raise ValueError(f"channelCode QRIS tidak dikenal: {', '.join(tidak_valid)}. "
+                              f"Lihat daftar resmi di QRIS_CHANNEL_CODE_LABEL.")
+        data[_KUNCI_QRIS_CHANNEL_AKTIF] = json.dumps(qris_channel_aktif)
     if direct_debit_ewallet_aktif is not None:
         tidak_valid = [c for c in direct_debit_ewallet_aktif if c not in DIRECT_DEBIT_EWALLET_VALID]
         if tidak_valid:
