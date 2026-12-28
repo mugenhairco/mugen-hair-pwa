@@ -447,10 +447,20 @@ const PageSuperadmin = (() => {
         MugenUI.el("div", {}, "Komisi diberikan berdasarkan jenis transaksi: Pendaftaran Baru, Perpanjangan, dan Lifetime License."),
       ]),
     ]));
-    tabSales.appendChild(MugenUI.el("div", { class: "rf-sales-grid" }, [
-      MugenUI.el("div", { class: "rf-sales-kiri" }, [salesCard, salesLifetimeCard]),
-      MugenUI.el("div", { class: "rf-sales-kanan" }, [salesKodeCard, salesLifetimeListCard, salesKomisiCard]),
+    // Baris 1: Sales (buat akun + daftar kode referral).
+    tabSales.appendChild(MugenUI.el("div", { class: "rf-sales-grid" }, [salesCard, salesKodeCard]));
+    // Baris 2: bagian "Lifetime License" (pembelian + riwayat), diberi judul sendiri
+    // supaya jelas terlihat walau digabung di halaman Sales & Referral.
+    tabSales.appendChild(MugenUI.el("div", { class: "rf-judul-halaman rf-judul-seksi" }, [
+      MugenUI.el("span", { class: "rf-judul-ikon", html: MugenIcons.mahkota || "" }),
+      MugenUI.el("div", {}, [
+        MugenUI.el("h2", {}, "Lifetime License"),
+        MugenUI.el("div", { class: "subtitle" }, "Penjualan lisensi permanen (beli putus) ke tenant, beserta riwayat transaksinya."),
+      ]),
     ]));
+    tabSales.appendChild(MugenUI.el("div", { class: "rf-sales-grid" }, [salesLifetimeCard, salesLifetimeListCard]));
+    // Baris 3: komisi sales (lebar penuh).
+    tabSales.appendChild(MugenUI.el("div", { class: "rf-sales-grid rf-sales-grid--penuh" }, [salesKomisiCard]));
 
     // ---------------------------------------------------------------
     // 0. DASHBOARD -- Ringkasan Sistem (murni dihitung dari data yang SUDAH
@@ -3227,8 +3237,11 @@ const PageSuperadmin = (() => {
         return MugenUI.el("div", { class: "rf-tabel rf-tabel-transfer rf-tabel-padat" }, [MugenUI.buildTable(
           [
             { key: "kode", label: "Kode Referral", format: (v) => MugenUI.el("strong", {}, v) },
-            { key: "nama_sales", label: "Nama Sales" },
-            { key: "username", label: "Username" },
+            {
+              key: "nama_sales", label: "Nama Sales / Username", format: (v, k) => MugenUI.el("div", {}, [
+                MugenUI.el("div", { class: "rf-sel-utama" }, v || "-"), MugenUI.el("div", { class: "subtitle" }, k.username || ""),
+              ]),
+            },
             { key: "komisi_persen_baru", label: "Komisi Baru", format: (v) => `${v}%` },
             { key: "komisi_persen_repeat", label: "Komisi Perpanjangan", format: (v) => `${v}%` },
             { key: "komisi_persen_lifetime", label: "Komisi Lifetime", format: (v) => `${v}%` },
@@ -3491,11 +3504,20 @@ const PageSuperadmin = (() => {
         const daftar = await MugenApi.get("/api/superadmin/sales/lifetime");
         return MugenUI.el("div", { class: "rf-tabel rf-tabel-transfer rf-tabel-padat" }, [MugenUI.buildTable(
           [
-            { key: "created_at", label: "Waktu Transaksi", format: (v) => (v ? trxTglJam(v) : "-") },
-            { key: "nama_tenant", label: "Tenant" },
+            {
+              key: "created_at", label: "Waktu Transaksi", format: (v) => {
+                if (!v) return "-";
+                const [tgl, jam] = v.split("T");
+                return MugenUI.el("div", {}, [MugenUI.el("div", {}, MugenRekapFaspay.tanggalSingkat(tgl)), MugenUI.el("div", { class: "subtitle" }, (jam || "").slice(0, 5))]);
+              },
+            },
+            {
+              key: "nama_tenant", label: "Tenant / Kode Referral", format: (v, p) => MugenUI.el("div", {}, [
+                MugenUI.el("div", { class: "rf-sel-utama" }, v || "-"), MugenUI.el("div", { class: "subtitle" }, p.kode_referral ? `Ref: ${p.kode_referral}` : "Tanpa referral"),
+              ]),
+            },
             { key: "package_kode", label: "Paket", format: (v) => LABEL_PACKAGE_SALES[v] || v },
             { key: "amount", label: "Nominal", format: (v) => MugenUI.formatRupiah(v) },
-            { key: "kode_referral", label: "Kode Referral", format: (v) => v || "-" },
             {
               key: "instrumen", label: "VA / QR", format: (_, p) => {
                 if (p.channel === "va" && p.va_number) {
