@@ -1,0 +1,181 @@
+"""test_faspay_settlement_penjelasan.py — Penjelasan berbahasa biasa pada
+Rekap Pembayaran Faspay (settlement): kategori tiap transaksi (Berhasil /
+Menunggu Konfirmasi / Tidak Dibayar), keterangan yang jelas siapa
+penyebabnya (pelanggan tidak membayar vs perbedaan data), hitungan per
+kategori, dan status tampil (Menunggu Pemeriksaan / Sesuai / Ada Perbedaan).
+Murni tampilan -- dihitung saat dibaca, tidak mengubah data settlement."""
+
+from datetime import datetime, timedelta
+
+import faspay_settlement_db
+import snap_payment_db
+from database import get_conn
+
+TGL = "2026-08-23"
+WIB = faspay_settlement_db.WIB
+
+
+def _buat(tenant_id, *, status, channel="va", amount=100000, expired_menit=15):
+    trx = snap_payment_db.buat_transaksi(
+        snap_payment_db.TRANSACTION_TYPE_BOOKING, tenant_id, amount, booking_id=1, channel=channel,
+        channel_code="702" if channel == "va" else None,
+    )
+    snap_payment_db.catat_hasil_create_transaction(
+        trx["id"], provider_transaction_id=f"PROV-{trx['id']}",
+        va_number=f"88808{trx['id']:05d}" if channel == "va" else None,
+    )
+    if status != "CREATED":
+        snap_payment_db.update_status(trx["id"], status, sumber="test")
+    mulai = datetime.fromisoformat(f"{TGL}T10:00:00").replace(tzinfo=WIB)
+    with get_conn() as conn:
+        conn.execute(
+            "UPDATE snap_payment_transactions SET created_at = ?, expired_at = ? WHERE id = ?",
+            (f"{TGL}T10:00:00", (mulai + timedelta(minutes=expired_menit)).isoformat(timespec="seconds"), trx["id"]),
+        )
+    return trx["id"]
+
+
+def _settlement(tenant_id):
+    return faspay_settlement_db.buat_settlement(tenant_id, "Toko Uji", TGL, {"id": 1, "username": "owner1"})
+
+
+def _item(settlement, trx_id):
+    return next(i for i in settlement["items"] if i["snap_transaction_id"] == trx_id)
+
+
+def test_kedaluwarsa_qris_dijelaskan_pelanggan_tidak_membayar(single_tenant):
+    tid = single_tenant["tenant_id"]
+    trx = _buat(tid, status="EXPIRED", channel="qris")
+    it = _item(_settlement(tid), trx)
+    assert it["kategori"] == "tidak_dibayar"
+    assert it["metode_label"] == "QRIS"
+    assert "Pelanggan tidak membayar" in it["keterangan"]
+    assert "batas waktu 15 menit" in it["keterangan"]
+    assert "tidak scan QRIS" in it["keterangan"]
+    assert "bukan kesalahan aplikasi" in it["keterangan"]
+    assert it["ada_perbedaan"] is False
+
+
+def test_kedaluwarsa_va_menyebut_transfer_virtual_account(single_tenant):
+    tid = single_tenant["tenant_id"]
+    trx = _buat(tid, status="EXPIRED", channel="va")
+    it = _item(_settlement(tid), trx)
+    assert it["metode_label"] == "Virtual Account"
+    assert "tidak transfer ke Virtual Account" in it["keterangan"]
+
+
+def test_gagal_dan_dibatalkan_masuk_tidak_dibayar_dengan_penjelasan_sendiri(single_tenant):
+    tid = single_tenant["tenant_id"]
+    gagal = _buat(tid, status="FAILED")
+    batal = _buat(tid, status="CANCELLED")
+    s = _settlement(tid)
+    assert _item(s, gagal)["kategori"] == "tidak_dibayar"
+    assert "bank atau e-wallet" in _item(s, gagal)["keterangan"]
+    assert "Bukan kesalahan aplikasi Rivoir" in _item(s, gagal)["keterangan"]
+    assert _item(s, batal)["kategori"] == "tidak_dibayar"
+    assert "dibatalkan sebelum dibayar" in _item(s, batal)["keterangan"]
+
+
+def test_menunggu_setelah_batas_waktu_lewat_tidak_disebut_tidak_dibayar(single_tenant):
+    tid = single_tenant["tenant_id"]
+    trx = _buat(tid, status="PENDING", expired_menit=15)
+    it = _item(_settlement(tid), trx)
+    # settlement tanggal lampau: batas waktu 15 menit pasti sudah lewat saat closing
+    assert it["kategori"] == "menunggu"
+    assert "Batas waktu pembayaran sudah lewat" in it["keterangan"]
+    assert "belum ada kabar dari Faspay" in it["keterangan"]
+    assert "kabarnya belum sampai" in it["keterangan"]
+
+
+def test_menunggu_biasa_tanpa_klaim_penyebab(single_tenant):
+    tid = single_tenant["tenant_id"]
+    trx = _buat(tid, status="CREATED", expired_menit=60 * 24 * 365 * 30)  # batas jauh di masa depan
+    it = _item(_settlement(tid), trx)
+    assert it["kategori"] == "menunggu"
+    assert "Belum ada kabar akhir dari Faspay" in it["keterangan"]
+
+
+def test_berhasil_sebelum_dan_sesudah_diperiksa(single_tenant, monkeypatch):
+    tid = single_tenant["tenant_id"]
+    trx = _buat(tid, status="PAID", amount=100000)
+    s = _settlement(tid)
+    it = _item(s, trx)
+    assert it["kategori"] == "berhasil"
+    assert "Pemeriksaan akhir oleh tim Rivoir belum dilakukan" in it["keterangan"]
+    assert s["status_tampil"] == "menunggu_pemeriksaan"
+    assert s["status_tampil_label"] == "Menunggu Pemeriksaan"
+
+    import snap_advance_client
+    monkeypatch.setattr(snap_advance_client, "inquiry_status_va", lambda ref, va, kode: {
+        "latestTransactionStatus": "00", "paidAmount": {"value": "100000.00"}, "trxId": f"PROV-{trx}",
+    })
+    with get_conn() as conn:
+        conn.execute("UPDATE faspay_settlements SET submitted_at = ? WHERE id = ?",
+                     ((datetime.now(WIB) - timedelta(days=1)).isoformat(timespec="seconds"), s["id"]))
+    hasil = faspay_settlement_db.jalankan_rekonsiliasi_h1(s["id"], "superadmin")
+    assert hasil["status_tampil"] == "sesuai" and hasil["status_tampil_label"] == "Sesuai"
+    assert "sesuai dengan catatan Faspay" in _item(hasil, trx)["keterangan"]
+    assert "semua datanya sesuai" in hasil["keterangan_status"]
+
+
+def test_perbedaan_status_dijelaskan_bukan_salah_pelanggan(single_tenant, monkeypatch):
+    tid = single_tenant["tenant_id"]
+    trx = _buat(tid, status="PAID", amount=100000)
+    s = _settlement(tid)
+    import snap_advance_client
+    monkeypatch.setattr(snap_advance_client, "inquiry_status_va", lambda ref, va, kode: {
+        "latestTransactionStatus": "06", "paidAmount": {"value": "100000.00"}, "trxId": f"PROV-{trx}",
+    })
+    with get_conn() as conn:
+        conn.execute("UPDATE faspay_settlements SET submitted_at = ? WHERE id = ?",
+                     ((datetime.now(WIB) - timedelta(days=1)).isoformat(timespec="seconds"), s["id"]))
+    hasil = faspay_settlement_db.jalankan_rekonsiliasi_h1(s["id"], "superadmin")
+    it = _item(hasil, trx)
+    assert hasil["status_tampil"] == "ada_perbedaan"
+    assert it["ada_perbedaan"] is True
+    assert "menulis \"sudah dibayar\"" in it["keterangan"]
+    assert "menulis \"gagal\"" in it["keterangan"]
+    assert "bukan kesalahan pelanggan" in it["keterangan"]
+    assert "1 transaksi" in hasil["keterangan_status"]
+
+
+def test_perbedaan_nominal_menyebut_kedua_angka(single_tenant, monkeypatch):
+    tid = single_tenant["tenant_id"]
+    trx = _buat(tid, status="PAID", amount=100000)
+    s = _settlement(tid)
+    import snap_advance_client
+    monkeypatch.setattr(snap_advance_client, "inquiry_status_va", lambda ref, va, kode: {
+        "latestTransactionStatus": "00", "paidAmount": {"value": "90000.00"}, "trxId": f"PROV-{trx}",
+    })
+    with get_conn() as conn:
+        conn.execute("UPDATE faspay_settlements SET submitted_at = ? WHERE id = ?",
+                     ((datetime.now(WIB) - timedelta(days=1)).isoformat(timespec="seconds"), s["id"]))
+    hasil = faspay_settlement_db.jalankan_rekonsiliasi_h1(s["id"], "superadmin")
+    ket = _item(hasil, trx)["keterangan"]
+    assert "Rp100.000" in ket and "Rp90.000" in ket
+
+
+def test_hitungan_per_kategori_di_detail_dan_daftar(single_tenant):
+    tid = single_tenant["tenant_id"]
+    _buat(tid, status="PAID")
+    _buat(tid, status="PAID")
+    _buat(tid, status="PENDING")
+    _buat(tid, status="EXPIRED")
+    _buat(tid, status="FAILED")
+    s = _settlement(tid)
+    assert (s["jumlah_berhasil"], s["jumlah_menunggu"], s["jumlah_tidak_dibayar"]) == (2, 1, 2)
+
+    r = single_tenant["client"].get("/api/settlement-faspay", headers=single_tenant["headers"])
+    [baris] = r.json()
+    assert (baris["jumlah_berhasil"], baris["jumlah_menunggu"], baris["jumlah_tidak_dibayar"]) == (2, 1, 2)
+    assert baris["status_tampil"] == "menunggu_pemeriksaan"
+
+    r = single_tenant["client"].get(f"/api/settlement-faspay/{s['id']}", headers=single_tenant["headers"])
+    assert r.status_code == 200
+    item = r.json()["items"][0]
+    assert {"kategori", "kategori_label", "metode_label", "keterangan", "ada_perbedaan"} <= set(item)
+
+
+def test_daftar_kosong_tidak_error(single_tenant):
+    r = single_tenant["client"].get("/api/settlement-faspay", headers=single_tenant["headers"])
+    assert r.status_code == 200 and r.json() == []

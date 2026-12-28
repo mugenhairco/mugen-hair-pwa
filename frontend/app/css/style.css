@@ -7652,3 +7652,84 @@ textarea.kd-catatan:focus { outline: none; box-shadow: 0 0 0 3px var(--pos-ungu-
 .kd-aksi button { justify-content: center; min-height: 46px; border-radius: 12px; font-size: 15px; width: 100%; }
 .kd-btn-ikon { display: inline-flex; }
 .kd-btn-ikon svg { width: 18px; height: 18px; stroke-width: 2.6; }
+
+/* ===================================================================
+   REKAP PEMBAYARAN FASPAY (tenant + Super Admin) -- rekap_faspay.js.
+   Prefix .rf-* ; bahasa sehari-hari, kotak ringkasan 4 kolom, pil status
+   berwarna, rincian per tanggal dengan tab + keterangan tiap transaksi.
+   =================================================================== */
+.rf-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 4px 0 16px; }
+.rf-tile { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 14px; border: 1px solid transparent; }
+.rf-tile-ikon { flex: none; width: 40px; height: 40px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: rgba(255,255,255,0.65); }
+.rf-tile-ikon svg { width: 22px; height: 22px; }
+.rf-tile-angka { font-size: 28px; font-weight: 800; line-height: 1.05; color: var(--text); }
+.rf-tile-label { font-size: 13px; color: var(--text-dim); line-height: 1.25; margin-top: 2px; }
+.rf-tile--biru { background: #DBEAFE; border-color: #BFDBFE; }
+.rf-tile--biru .rf-tile-ikon { color: #1D4ED8; }
+.rf-tile--hijau { background: #D1FAE5; border-color: #A7F3D0; }
+.rf-tile--hijau .rf-tile-ikon { color: #047857; }
+.rf-tile--kuning { background: #FEF3C7; border-color: #FDE68A; }
+.rf-tile--kuning .rf-tile-ikon { color: #B45309; }
+.rf-tile--abu { background: #E2E8F0; border-color: #CBD5E1; }
+.rf-tile--abu .rf-tile-ikon { color: #475569; }
+:root[data-theme="dark"] .rf-tile--biru { background: rgba(37,99,235,0.18); border-color: rgba(37,99,235,0.35); }
+:root[data-theme="dark"] .rf-tile--hijau { background: rgba(5,150,105,0.18); border-color: rgba(5,150,105,0.35); }
+:root[data-theme="dark"] .rf-tile--kuning { background: rgba(217,119,6,0.18); border-color: rgba(217,119,6,0.35); }
+:root[data-theme="dark"] .rf-tile--abu { background: rgba(100,116,139,0.22); border-color: rgba(148,163,184,0.3); }
+:root[data-theme="dark"] .rf-tile-ikon { background: rgba(255,255,255,0.1); }
+
+.rf-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; white-space: nowrap; }
+.rf-pill-ikon { display: inline-flex; }
+.rf-pill-ikon svg { width: 15px; height: 15px; stroke-width: 2.4; }
+.rf-pill--hijau { background: #D1FAE5; color: #047857; }
+.rf-pill--kuning { background: #FEF3C7; color: #92400E; }
+.rf-pill--merah { background: #FEE2E2; color: #B91C1C; }
+.rf-pill--abu { background: #E2E8F0; color: #334155; }
+:root[data-theme="dark"] .rf-pill--hijau { background: rgba(16,185,129,0.2); color: #6EE7B7; }
+:root[data-theme="dark"] .rf-pill--kuning { background: rgba(245,158,11,0.2); color: #FCD34D; }
+:root[data-theme="dark"] .rf-pill--merah { background: rgba(239,68,68,0.2); color: #FCA5A5; }
+:root[data-theme="dark"] .rf-pill--abu { background: rgba(100,116,139,0.3); color: #CBD5E1; }
+
+.rf-angka { font-weight: 800; }
+.rf-angka--hijau { color: #047857; }
+.rf-angka--kuning { color: #B45309; }
+.rf-btn-detail { padding: 6px 12px; border-radius: 10px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+table.data-table tr.rf-baris-aktif td { background: rgba(37,99,235,0.08); }
+
+.rf-rincian { margin-top: 16px; }
+.rf-rincian-kepala { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.rf-rincian-kepala h2 { margin: 0; }
+.rf-tutup { flex: none; width: 36px; height: 36px; padding: 0; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; background: transparent; border: 1px solid var(--border); color: var(--text); }
+.rf-tutup svg { width: 18px; height: 18px; }
+.rf-info-baris { display: grid; grid-template-columns: 1.25fr 1fr; gap: 12px; margin-bottom: 14px; }
+.rf-info-kotak { display: grid; grid-template-columns: max-content repeat(2, minmax(0, 1fr)); gap: 12px 20px; padding: 14px 16px; border-radius: 14px; background: #FEF9E7; border: 1px solid #FDE68A; align-items: center; }
+:root[data-theme="dark"] .rf-info-kotak { background: rgba(217,119,6,0.12); border-color: rgba(217,119,6,0.3); }
+.rf-kecil { font-size: 12.5px; color: var(--text-dim); margin-bottom: 4px; }
+.rf-besar { font-size: 20px; font-weight: 800; color: var(--text); }
+.rf-ket-kotak { display: flex; gap: 12px; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--border); background: var(--bg-card); font-size: 14px; line-height: 1.45; }
+.rf-ket-ikon { flex: none; display: inline-flex; color: var(--text-dim); }
+.rf-ket-ikon svg { width: 22px; height: 22px; }
+.rf-ket-judul { font-weight: 800; margin-bottom: 2px; }
+
+.rf-tab-bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
+.rf-tab { display: inline-flex; align-items: center; gap: 6px; padding: 9px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg-card); color: var(--text); font-size: 14px; font-weight: 600; }
+.rf-tab svg { width: 16px; height: 16px; }
+.rf-tab.aktif { border-color: #2563EB; color: #1D4ED8; box-shadow: inset 0 -3px 0 #2563EB; }
+:root[data-theme="dark"] .rf-tab.aktif { color: #93C5FD; border-color: #3B82F6; box-shadow: inset 0 -3px 0 #3B82F6; }
+.rf-ket-sel { min-width: 240px; max-width: 520px; white-space: normal; line-height: 1.4; }
+table.data-table tr.rf-baris-merah td { background: #FEE9E9; }
+table.data-table tr.rf-baris-kuning td { background: #FFF7E0; }
+:root[data-theme="dark"] table.data-table tr.rf-baris-merah td { background: rgba(239,68,68,0.12); }
+:root[data-theme="dark"] table.data-table tr.rf-baris-kuning td { background: rgba(245,158,11,0.12); }
+
+@media (max-width: 900px) {
+  .rf-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rf-info-baris { grid-template-columns: 1fr; }
+}
+@media (max-width: 520px) {
+  .rf-tile { padding: 12px; gap: 10px; }
+  .rf-tile-angka { font-size: 24px; }
+  .rf-info-kotak { grid-template-columns: 1fr; }
+  .rf-tab { flex: 1 1 100%; }
+  .rf-ket-sel { min-width: 200px; }
+}

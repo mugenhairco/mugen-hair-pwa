@@ -46,6 +46,7 @@ KETERBATASAN JUJUR (BUKAN diselesaikan dengan menebak):
   disalahartikan diam-diam."""
 
 import logging
+import re
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -283,7 +284,178 @@ def get_settlement(settlement_id: int, tenant_id: int = None) -> dict | None:
             "SELECT * FROM faspay_settlement_items WHERE settlement_id = ? ORDER BY id ASC", (settlement_id,),
         ).fetchall()
         settlement["items"] = [dict(i) for i in items]
-        return settlement
+        transaksi_map = {}
+        ids = [i["snap_transaction_id"] for i in settlement["items"]]
+        if ids:
+            marks = ",".join("?" for _ in ids)
+            trx_rows = conn.execute(
+                f"SELECT id, created_at, expired_at FROM snap_payment_transactions WHERE id IN ({marks})", ids,
+            ).fetchall()
+            transaksi_map = {r["id"]: dict(r) for r in trx_rows}
+    _perkaya_settlement(settlement, transaksi_map)
+    return settlement
+
+
+# ---------------------------------------------------------------------------
+# Penjelasan berbahasa biasa untuk tenant & Super Admin (PERMINTAAN Owner:
+# kata-kata mudah dipahami, tidak ambigu soal penyebab -- pelanggan tidak
+# membayar vs masalah data). Murni TAMPILAN: dihitung saat dibaca dari
+# snapshot item + kolom expired_at transaksi, TIDAK mengubah data tersimpan.
+# ---------------------------------------------------------------------------
+
+KATEGORI_BERHASIL = "berhasil"
+KATEGORI_MENUNGGU = "menunggu"
+KATEGORI_TIDAK_DIBAYAR = "tidak_dibayar"
+KATEGORI_LABEL = {
+    KATEGORI_BERHASIL: "Pembayaran Berhasil",
+    KATEGORI_MENUNGGU: "Menunggu Konfirmasi",
+    KATEGORI_TIDAK_DIBAYAR: "Tidak Dibayar",
+}
+LABEL_METODE = {"va": "Virtual Account", "qris": "QRIS", "direct_debit": "Direct Debit", "ewallet": "E-Wallet"}
+_LABEL_STATUS_RIVOIR = {
+    "PAID": "sudah dibayar", "FAILED": "gagal", "EXPIRED": "tidak dibayar (batas waktu habis)",
+    "CANCELLED": "dibatalkan", "CREATED": "belum dibayar", "PENDING": "belum dibayar",
+}
+_LABEL_STATUS_FASPAY = {
+    "PAID": "sudah dibayar", "FAILED": "gagal", "EXPIRED": "tidak dibayar (batas waktu habis)",
+    "CANCELLED": "dibatalkan", "CREATED": "belum dibayar", "PENDING": "belum dibayar",
+}
+_TIDAK_DIBAYAR = {"EXPIRED", "FAILED", "CANCELLED"}
+_MENUNGGU = {"CREATED", "PENDING"}
+
+
+def _kategori_dari_status(status: str) -> str:
+    if status == "PAID":
+        return KATEGORI_BERHASIL
+    if status in _TIDAK_DIBAYAR:
+        return KATEGORI_TIDAK_DIBAYAR
+    return KATEGORI_MENUNGGU
+
+
+def _parse_waktu(nilai):
+    if not nilai:
+        return None
+    try:
+        w = datetime.fromisoformat(nilai)
+    except (TypeError, ValueError):
+        return None
+    return w if w.tzinfo else w.replace(tzinfo=WIB)
+
+
+def _rupiah(n) -> str:
+    try:
+        return "Rp" + f"{int(n):,}".replace(",", ".")
+    except (TypeError, ValueError):
+        return "Rp-"
+
+
+def _status_tampil(settlement: dict) -> tuple:
+    """(kode, label) status rekap untuk tampilan: belum diperiksa ke Faspay
+    -> Menunggu Pemeriksaan; sudah diperiksa -> Sesuai / Ada Perbedaan."""
+    if not settlement.get("h1_dijalankan_at"):
+        return "menunggu_pemeriksaan", "Menunggu Pemeriksaan"
+    if (settlement.get("jumlah_final_mismatch") or 0) > 0:
+        return "ada_perbedaan", "Ada Perbedaan"
+    return "sesuai", "Sesuai"
+
+
+def _keterangan_pemeriksaan(item: dict):
+    """Keterangan khusus kalau pemeriksaan ke Faspay menemukan perbedaan;
+    None kalau tidak ada perbedaan (belum diperiksa / cocok)."""
+    h1 = item.get("h1_match_status")
+    if h1 in (None, "final_match"):
+        return None
+    detail = item.get("h1_match_detail") or ""
+    penutup = "Ini perbedaan data antara dua sistem, bukan kesalahan pelanggan. Tim Rivoir akan memeriksanya."
+    if h1 == "status_mismatch":
+        m = re.search(r"Status lokal '(\w+)' vs status Faspay '(\w+)'", detail)
+        if m:
+            return (f"Catatan Rivoir menulis \"{_LABEL_STATUS_RIVOIR.get(m.group(1), m.group(1))}\", "
+                    f"tetapi catatan Faspay menulis \"{_LABEL_STATUS_FASPAY.get(m.group(2), m.group(2))}\". {penutup}")
+        return f"Status pembayaran di Rivoir berbeda dengan di Faspay. {penutup}"
+    if h1 == "amount_mismatch":
+        m = re.search(r"Nominal lokal Rp([\d,]+) vs Faspay Rp([\d,]+)", detail)
+        if m:
+            x = _rupiah(m.group(1).replace(",", ""))
+            y = _rupiah(m.group(2).replace(",", ""))
+            return f"Nominal di Rivoir {x}, sedangkan di Faspay {y}. {penutup}"
+        return f"Nominal di Rivoir berbeda dengan di Faspay. {penutup}"
+    if h1 == "reference_mismatch":
+        return f"Nomor referensi transaksi di Rivoir berbeda dengan di Faspay. {penutup}"
+    return "Belum bisa dicocokkan otomatis ke Faspay untuk transaksi ini. Tim Rivoir akan memeriksanya manual."
+
+
+def _keterangan_item(item: dict, transaksi: dict | None, waktu_closing) -> str:
+    status = item["status_pembayaran"]
+    channel = item.get("payment_method")
+    perbedaan = _keterangan_pemeriksaan(item)
+    if perbedaan:
+        return perbedaan
+    sudah_cocok = item.get("h1_match_status") == "final_match"
+    tambahan = " Sudah dicocokkan dengan catatan Faspay." if sudah_cocok else ""
+
+    if status == "PAID":
+        if sudah_cocok:
+            return "Pembayaran diterima dan sesuai dengan catatan Faspay."
+        return "Pembayaran diterima (berdasarkan kabar dari Faspay). Pemeriksaan akhir oleh tim Rivoir belum dilakukan."
+    if status == "EXPIRED":
+        menit = None
+        if transaksi:
+            mulai, batas = _parse_waktu(transaksi.get("created_at")), _parse_waktu(transaksi.get("expired_at"))
+            if mulai and batas:
+                menit = round((batas - mulai).total_seconds() / 60)
+        batas_teks = f"batas waktu {menit} menit" if menit and 1 <= menit <= 1440 else "batas waktu pembayaran"
+        if channel == "qris":
+            aksi = "tidak scan QRIS"
+        elif channel == "va":
+            aksi = "tidak transfer ke Virtual Account"
+        else:
+            aksi = "tidak menyelesaikan pembayaran di aplikasi e-wallet"
+        return (f"Pelanggan tidak membayar sampai {batas_teks} habis ({aksi}), sehingga transaksi otomatis "
+                f"dibatalkan. Ini bukan kesalahan aplikasi.{tambahan}")
+    if status == "FAILED":
+        return ("Pembayaran ditolak atau gagal diproses oleh bank atau e-wallet pelanggan, dan Faspay "
+                f"memberi kabar gagal. Bukan kesalahan aplikasi Rivoir.{tambahan}")
+    if status == "CANCELLED":
+        return f"Transaksi dibatalkan sebelum dibayar, jadi tidak ada uang yang masuk.{tambahan}"
+    # CREATED / PENDING: belum ada kabar akhir dari Faspay
+    batas = _parse_waktu(transaksi.get("expired_at")) if transaksi else None
+    if batas is not None and waktu_closing is not None and batas < waktu_closing:
+        return ("Batas waktu pembayaran sudah lewat, tetapi belum ada kabar dari Faspay. Bisa jadi pelanggan "
+                "tidak membayar, bisa juga kabarnya belum sampai. Akan diperiksa ulang oleh tim Rivoir.")
+    return ("Belum ada kabar akhir dari Faspay (belum diketahui sudah dibayar atau belum). "
+            "Akan diperiksa ulang oleh tim Rivoir.")
+
+
+def _keterangan_status(settlement: dict, kode: str) -> str:
+    if kode == "menunggu_pemeriksaan":
+        return ("Rekap ini sudah dibuat otomatis oleh sistem. Pemeriksaan akhir ke Faspay (rekonsiliasi H+1) "
+                "akan dilakukan oleh tim Rivoir.")
+    if kode == "ada_perbedaan":
+        n = settlement.get("jumlah_final_mismatch") or 0
+        return (f"Rekap ini sudah diperiksa ke Faspay. Ada {n} transaksi yang datanya berbeda atau belum bisa "
+                "dicocokkan; tim Rivoir sedang memeriksanya. Lihat keterangan di tiap transaksi.")
+    return "Rekap ini sudah diperiksa ke Faspay dan semua datanya sesuai."
+
+
+def _perkaya_settlement(settlement: dict, transaksi_map: dict) -> None:
+    """Tambah field tampilan ke settlement + item-itemnya (in-place)."""
+    waktu_closing = _parse_waktu(settlement.get("submitted_at"))
+    hitung = {KATEGORI_BERHASIL: 0, KATEGORI_MENUNGGU: 0, KATEGORI_TIDAK_DIBAYAR: 0}
+    for item in settlement["items"]:
+        kat = _kategori_dari_status(item["status_pembayaran"])
+        hitung[kat] += 1
+        item["kategori"] = kat
+        item["kategori_label"] = KATEGORI_LABEL[kat]
+        item["metode_label"] = LABEL_METODE.get(item.get("payment_method"), (item.get("payment_method") or "-").upper())
+        item["keterangan"] = _keterangan_item(item, transaksi_map.get(item["snap_transaction_id"]), waktu_closing)
+        item["ada_perbedaan"] = item.get("h1_match_status") not in (None, "final_match")
+    settlement["jumlah_berhasil"] = hitung[KATEGORI_BERHASIL]
+    settlement["jumlah_menunggu"] = hitung[KATEGORI_MENUNGGU]
+    settlement["jumlah_tidak_dibayar"] = hitung[KATEGORI_TIDAK_DIBAYAR]
+    kode, label = _status_tampil(settlement)
+    settlement["status_tampil"], settlement["status_tampil_label"] = kode, label
+    settlement["keterangan_status"] = _keterangan_status(settlement, kode)
 
 
 def list_settlements(tenant_id: int = None, status: str = None,
@@ -303,7 +475,27 @@ def list_settlements(tenant_id: int = None, status: str = None,
         q += " AND tanggal <= ?"; params.append(tanggal_selesai)
     q += " ORDER BY id DESC"
     with get_conn() as conn:
-        return [dict(r) for r in conn.execute(q, params).fetchall()]
+        hasil = [dict(r) for r in conn.execute(q, params).fetchall()]
+        if hasil:
+            marks = ",".join("?" for _ in hasil)
+            agregat = conn.execute(
+                "SELECT settlement_id, "
+                "SUM(CASE WHEN status_pembayaran = 'PAID' THEN 1 ELSE 0 END) AS berhasil, "
+                "SUM(CASE WHEN status_pembayaran IN ('CREATED', 'PENDING') THEN 1 ELSE 0 END) AS menunggu, "
+                "SUM(CASE WHEN status_pembayaran IN ('EXPIRED', 'FAILED', 'CANCELLED') THEN 1 ELSE 0 END) AS tidak_dibayar "
+                f"FROM faspay_settlement_items WHERE settlement_id IN ({marks}) GROUP BY settlement_id",
+                [r["id"] for r in hasil],
+            ).fetchall()
+            per_id = {r["settlement_id"]: r for r in agregat}
+        else:
+            per_id = {}
+    for r in hasil:
+        a_ = per_id.get(r["id"])
+        r["jumlah_berhasil"] = int(a_["berhasil"] or 0) if a_ else 0
+        r["jumlah_menunggu"] = int(a_["menunggu"] or 0) if a_ else 0
+        r["jumlah_tidak_dibayar"] = int(a_["tidak_dibayar"] or 0) if a_ else 0
+        r["status_tampil"], r["status_tampil_label"] = _status_tampil(r)
+    return hasil
 
 
 def _bisa_h1(settlement: dict) -> bool:
