@@ -266,3 +266,17 @@ def test_endpoint_hari_berjalan_milik_toko_login(single_tenant):
     assert r.status_code == 200, r.text
     assert r.json()["jumlah_transaksi"] == 1 and r.json()["belum_direkap"] is True
     assert client.get("/api/settlement-faspay/hari-berjalan").status_code in (401, 403)
+
+
+def test_ringkasan_memuat_nominal_per_kelompok(single_tenant):
+    tid = single_tenant["tenant_id"]
+    _buat(tid, status="PAID", amount=100000)
+    _buat(tid, status="PAID", amount=50000)
+    _buat(tid, status="PENDING", amount=40000)
+    _buat(tid, status="EXPIRED", amount=30000)
+    _buat(tid, status="FAILED", amount=20000)
+    s = _settlement(tid)
+    assert (s["nominal_berhasil"], s["nominal_menunggu"], s["nominal_tidak_dibayar"], s["nominal_perlu_tindakan"]) == (150000, 40000, 50000, 0)
+    assert s["total_nominal"] == 240000
+    daftar = faspay_settlement_db.list_settlements(tenant_id=tid)
+    assert (daftar[0]["nominal_berhasil"], daftar[0]["nominal_menunggu"], daftar[0]["nominal_tidak_dibayar"]) == (150000, 40000, 50000)

@@ -611,11 +611,14 @@ def _keterangan_status(settlement: dict, kode: str, perlu_tindakan: int, mismatc
 
 def _hitung_kategori(items: list) -> dict:
     hitung = {KATEGORI_BERHASIL: 0, KATEGORI_MENUNGGU: 0, KATEGORI_TIDAK_DIBAYAR: 0, KATEGORI_PERLU_TINDAKAN: 0}
+    nominal = {k: 0 for k in hitung}
     belum_final = 0
     mismatch_lain = 0
     tidak_bisa = 0
     for it in items:
-        hitung[_kategori_item(it)] += 1
+        kat = _kategori_item(it)
+        hitung[kat] += 1
+        nominal[kat] += int(it.get("nominal") or 0)
         h1 = it.get("h1_match_status")
         if h1 in H1_DIULANG:
             belum_final += 1
@@ -623,7 +626,8 @@ def _hitung_kategori(items: list) -> dict:
             tidak_bisa += 1
         elif h1 is not None and h1 not in H1_AMAN and h1 not in H1_PERLU_TINDAKAN:
             mismatch_lain += 1
-    return {"hitung": hitung, "belum_final": belum_final, "mismatch_lain": mismatch_lain, "tidak_bisa": tidak_bisa}
+    return {"hitung": hitung, "nominal": nominal, "belum_final": belum_final, "mismatch_lain": mismatch_lain,
+            "tidak_bisa": tidak_bisa}
 
 
 def _isi_ringkasan(settlement: dict, items: list) -> tuple:
@@ -635,6 +639,11 @@ def _isi_ringkasan(settlement: dict, items: list) -> tuple:
     settlement["jumlah_menunggu"] = hitung[KATEGORI_MENUNGGU]
     settlement["jumlah_tidak_dibayar"] = hitung[KATEGORI_TIDAK_DIBAYAR]
     settlement["jumlah_perlu_tindakan"] = hitung[KATEGORI_PERLU_TINDAKAN]
+    nominal = h["nominal"]
+    settlement["nominal_berhasil"] = nominal[KATEGORI_BERHASIL]
+    settlement["nominal_menunggu"] = nominal[KATEGORI_MENUNGGU]
+    settlement["nominal_tidak_dibayar"] = nominal[KATEGORI_TIDAK_DIBAYAR]
+    settlement["nominal_perlu_tindakan"] = nominal[KATEGORI_PERLU_TINDAKAN]
     settlement["jumlah_belum_final"] = h["belum_final"]
     kode, label = _hitung_status_tampil(settlement, h["mismatch_lain"], hitung[KATEGORI_PERLU_TINDAKAN], h["belum_final"])
     settlement["status_tampil"], settlement["status_tampil_label"] = kode, label
@@ -736,7 +745,7 @@ def list_settlements(tenant_id: int = None, status: str = None,
         if hasil:
             marks = ",".join("?" for _ in hasil)
             rows = conn.execute(
-                "SELECT settlement_id, status_pembayaran, h1_match_status FROM faspay_settlement_items "
+                "SELECT settlement_id, status_pembayaran, h1_match_status, nominal FROM faspay_settlement_items "
                 f"WHERE settlement_id IN ({marks})",
                 [r["id"] for r in hasil],
             ).fetchall()
