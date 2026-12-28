@@ -140,7 +140,7 @@ def test_belum_tercatat_saat_rivoir_masih_menunggu(single_tenant, monkeypatch):
     assert it["h1_match_status"] == "belum_tercatat"
     assert it["kategori"] == "perlu_tindakan"
     assert it["status_transaksi_label"] == "Belum Tercatat"
-    assert it["keterangan"] == "Reviewer akan memeriksa."
+    assert it["keterangan"] == "Rivoir akan memeriksa."
 
 
 def test_belum_final_bukan_masalah_dan_menahan_status_menunggu(single_tenant, monkeypatch):

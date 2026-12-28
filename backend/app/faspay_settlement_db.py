@@ -505,13 +505,13 @@ def _keterangan_pemeriksaan(item: dict):
                 "dibatalkan otomatis. Hubungi pelanggan untuk booking ulang atau pengembalian dana.")
     # data berbeda antara Rivoir dan Payment Gateway (termasuk pembayaran yang belum tercatat)
     if h1 in (H1_BELUM_TERCATAT, H1_STATUS_MISMATCH, H1_AMOUNT_MISMATCH, H1_REFERENCE_MISMATCH):
-        return "Reviewer akan memeriksa."
+        return "Rivoir akan memeriksa."
     return None
 
 
 def _keterangan_item(item: dict, transaksi: dict | None, waktu_closing) -> str:
     """Keterangan SINGKAT. Pembayaran berhasil dan transaksi yang masih
-    menunggu = kosong; data berbeda = "Reviewer akan memeriksa."; penyebab
+    menunggu = kosong; data berbeda = "Rivoir akan memeriksa."; penyebab
     hanya ditulis untuk yang tidak berhasil.
     Kalau pengecekan ke Payment Gateway gagal untuk transaksi yang tidak
     berhasil, sebabnya ditambahkan di belakang kalimat utamanya."""
@@ -556,7 +556,7 @@ def _keterangan_status(settlement: dict, kode: str, perlu_tindakan: int, mismatc
     if kode == "perlu_tindakan":
         return f"Ada {perlu_tindakan} transaksi yang perlu ditindaklanjuti (lihat tab \"Perlu Tindakan\")."
     if kode == "ada_perbedaan":
-        return f"Ada {mismatch_lain} transaksi yang datanya berbeda dengan Payment Gateway. Reviewer akan memeriksa."
+        return f"Ada {mismatch_lain} transaksi yang datanya berbeda dengan Payment Gateway. Rivoir akan memeriksa."
     teks = "Semua transaksi sudah diperiksa dan sesuai dengan Payment Gateway."
     if tidak_bisa:
         teks = (f"Pemeriksaan selesai. {tidak_bisa} transaksi belum bisa dicek otomatis ke Payment Gateway "

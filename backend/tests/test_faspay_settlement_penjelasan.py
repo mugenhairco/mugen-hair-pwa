@@ -129,7 +129,7 @@ def test_perbedaan_status_dijelaskan_bukan_salah_pelanggan(single_tenant, monkey
     it = _item(hasil, trx)
     assert hasil["status_tampil"] == "ada_perbedaan"
     assert it["ada_perbedaan"] is True
-    assert it["keterangan"] == "Reviewer akan memeriksa."
+    assert it["keterangan"] == "Rivoir akan memeriksa."
     assert "1 transaksi" in hasil["keterangan_status"]
 
 
@@ -146,7 +146,7 @@ def test_perbedaan_nominal_menyebut_kedua_angka(single_tenant, monkeypatch):
                      ((datetime.now(WIB) - timedelta(days=1)).isoformat(timespec="seconds"), s["id"]))
     hasil = faspay_settlement_db.jalankan_rekonsiliasi_h1(s["id"], "superadmin")
     ket = _item(hasil, trx)["keterangan"]
-    assert ket == "Reviewer akan memeriksa."
+    assert ket == "Rivoir akan memeriksa."
 
 
 def test_hitungan_per_kategori_di_detail_dan_daftar(single_tenant):
