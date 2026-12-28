@@ -132,6 +132,14 @@ test.describe("POS: layar QRIS gateway (memuat + sorotan)", () => {
     expect(tengah).not.toBeNull();
     expect(tengah).toBeLessThan(1.25);
     expect(tengah).toBeGreaterThan(1);                                                         // masih dalam perjalanan
+    // menutup tanpa letupan: layar terang kembali selama gerakan yang sama, bayangan & latar putih kartu memudar bersama
+    const tutupInfo = await page.evaluate(() => {
+      const l = document.querySelector(".pos-sorot"), p = document.querySelector(".pos-sorot-panel");
+      const csl = getComputedStyle(l), csp = getComputedStyle(p);
+      return { durLapis: parseFloat(csl.transitionDuration), durLatar: csp.transitionProperty.includes("box-shadow") && csp.transitionProperty.includes("background-color") };
+    });
+    expect(tutupInfo.durLapis).toBeGreaterThanOrEqual(0.55);
+    expect(tutupInfo.durLatar).toBe(true);
     await expect(page.locator(".pos-sorot")).toHaveCount(0, { timeout: 3000 });
     await expect(page.locator(".pos-sorot-panel")).toHaveCount(0);
     // kartu asli kembali terlihat di tempat semula, tombol Cek Status bisa dipakai

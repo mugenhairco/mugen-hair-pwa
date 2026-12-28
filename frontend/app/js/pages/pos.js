@@ -1031,7 +1031,7 @@ const PagePos = (() => {
         panel.classList.add("menutup");
         panel.style.left = (r2.left - PAD) + "px"; panel.style.top = (r2.top - PAD) + "px";
         panel.style.transform = "scale(1)";
-        lapis.classList.remove("tampil"); petunjuk.classList.remove("tampil");
+        lapis.classList.add("menutup"); lapis.classList.remove("tampil"); petunjuk.classList.remove("tampil");
         setTimeout(bersihkan, 680);
       }
       function tombol(e) { if (e.key === "Escape") tutup(); }

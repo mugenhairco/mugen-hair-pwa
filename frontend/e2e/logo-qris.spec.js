@@ -22,7 +22,7 @@ async function ukur(page, lebarViewport, tinggiViewport) {
     const rb = blok.getBoundingClientRect(), rg = gateway.getBoundingClientRect(), rq = img.getBoundingClientRect(), rs = svg.getBoundingClientRect();
     return {
       lebarGateway: Math.round(rg.width), lebarBlok: Math.round(rb.width), lebarQr: Math.round(rq.width), tinggiQr: Math.round(rq.height),
-      tinggiLogo: rs.height, rasioLogo: rs.width / rs.height,
+      jarakLogoQr: rq.top - rs.bottom, tinggiLogo: rs.height, rasioLogo: rs.width / rs.height,
       isi: getComputedStyle(svg.querySelector("path")).fill, warnaTeks: getComputedStyle(svg.parentElement).color, jumlahPath: svg.querySelectorAll("path").length,
       garisTepi: cs.borderTopWidth + "|" + cs.borderLeftWidth, sudut: cs.borderTopLeftRadius, bayangan: cs.boxShadow, padding: cs.paddingTop,
       jarakSamping: csG.paddingLeft, jarakAtas: csG.paddingTop, jarakBawah: csG.paddingBottom,
@@ -45,6 +45,7 @@ test.describe("Logo QRIS + kode QR (POS)", () => {
     // kode QR memenuhi blok; jarak ke tepi kartu hanya tipis
     expect(h.lebarQr).toBe(h.lebarBlok);
     expect(h.jarakSamping).toBe("8px");
+    expect(Math.abs(h.jarakLogoQr - 26.4)).toBeLessThan(0.6);   // jarak logo ke QR: 16px lama + 65%
   });
 
   test("kartu lebar: kode QR dibatasi (48% tinggi layar - 55px) supaya zoom 1/4 tetap muat; logo membesar sebanding (26% lebar QR)", async ({ page }) => {
