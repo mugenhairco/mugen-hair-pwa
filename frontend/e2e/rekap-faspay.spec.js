@@ -105,6 +105,7 @@ test.describe("Rekap Payment Gateway (tenant)", () => {
 
   test("Hari ini kosong: otomatis memilih rekap terbaru, dua kartu berdampingan, tanpa filter tanggal/kartu ringkasan/unduh", async ({ page }) => {
     await pasangApi(page);
+    await page.setViewportSize({ width: 1600, height: 900 });
     await bukaHalaman(page);
     await expect(page.locator(".rf-header h1")).toContainText("Rekap Payment Gateway");   // judul sama dengan menu lain (pageTitle)
     await expect(page.getByText("Rekap dibuat otomatis setiap hari pukul 00.05 WIB")).toHaveCount(0);   // lencana header dihapus
@@ -123,6 +124,10 @@ test.describe("Rekap Payment Gateway (tenant)", () => {
     const bn = await kanan.boundingBox();
     expect(bn.x).toBeGreaterThan(bk.x + bk.width - 1);   // kanan di sebelah kanan kiri
     expect(Math.abs(bn.y - bk.y)).toBeLessThan(4);       // sejajar di baris yang sama
+    // layar laptop sempit: kartu bertumpuk (rincian di bawah riwayat) supaya tabel tidak sesak
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await expect.poll(async () => (await kanan.boundingBox()).y).toBeGreaterThan(bk.y + bk.height - 1);
+    await page.setViewportSize({ width: 1600, height: 900 });
     // rincian tampil otomatis (tanpa klik), tab memuat jumlahnya
     await expect(kanan.locator("tbody tr")).toHaveCount(3);
     await expect(kanan.locator(".rf-tab", { hasText: "Semua (3)" })).toBeVisible();
@@ -132,7 +137,7 @@ test.describe("Rekap Payment Gateway (tenant)", () => {
     }
   });
 
-  test("Hari ini ada transaksi: dipilih otomatis, tampil 'Ada Transaksi' di riwayat", async ({ page }) => {
+  test("Hari ini ada transaksi: dipilih otomatis dan masuk riwayat", async ({ page }) => {
     await pasangApi(page, { hariIni: HARI_INI_ADA });
     await bukaHalaman(page);
     await expect(page.locator(".rf-owner-kanan")).toContainText("Rincian Transaksi – 28 Des 2026");
@@ -140,20 +145,19 @@ test.describe("Rekap Payment Gateway (tenant)", () => {
     await expect(page.getByText("Rina")).toBeVisible();
     // baris hari ini ada di Riwayat Rekap Harian bersama rekap tersimpan, dan baris aktif ditandai
     await expect(page.locator(".rf-owner-kiri tbody tr")).toHaveCount(2);
-    await expect(page.locator(".rf-owner-kiri .rf-pill--hijau").filter({ hasText: "Ada Transaksi" })).toBeVisible();
+    await expect(page.locator(".rf-owner-kiri tbody tr").first()).toContainText("28 Des 2026");
     await expect(page.locator("tr.rf-baris-aktif")).toHaveCount(1);
-    await expect(page.locator(".rf-owner-kiri button.rf-btn-pekat")).toHaveCount(1);   // tombol baris aktif ungu pekat
   });
 
-  test("Lihat Detail pindah tanggal; riwayat dibatasi beberapa hari terakhir", async ({ page }) => {
+  test("Klik baris tanggal memindah rincian; riwayat dibatasi beberapa hari terakhir", async ({ page }) => {
     const diminta = [];
     await pasangApi(page, { hariIni: HARI_INI_ADA, diminta });
     await bukaHalaman(page);
     await expect(page.locator(".rf-owner-kanan")).toContainText("28 Des 2026");
-    await page.locator(".rf-owner-kiri tbody tr", { hasText: "27 Des 2026" }).getByRole("button", { name: /Lihat Detail/ }).click();
+    await page.locator(".rf-owner-kiri tbody tr", { hasText: "27 Des 2026" }).click();
     await expect(page.locator(".rf-owner-kanan")).toContainText("Rincian Transaksi – 27 Des 2026");
     await expect(page.locator(".rf-rincian tbody tr")).toHaveCount(3);
-    await page.locator(".rf-owner-kiri tbody tr", { hasText: "28 Des 2026" }).getByRole("button", { name: /Lihat Detail/ }).click();
+    await page.locator(".rf-owner-kiri tbody tr", { hasText: "28 Des 2026" }).click();
     await expect(page.getByText("Booking #20")).toBeVisible();
     expect(diminta.some((q) => q.tanggal_mulai === "2026-12-22" && q.tanggal_selesai === "2026-12-28")).toBe(true);
   });
@@ -167,7 +171,7 @@ test.describe("Rekap Payment Gateway (tenant)", () => {
     });
     await bukaHalaman(page);
     await expect(page.locator(".rf-owner-kanan")).toContainText("Rincian Transaksi – 28 Des 2026");
-    await page.locator(".rf-owner-kiri tbody tr", { hasText: "27 Des 2026" }).getByRole("button", { name: /Lihat Detail/ }).click();
+    await page.locator(".rf-owner-kiri tbody tr", { hasText: "27 Des 2026" }).click();
     // langsung: baris aktif pindah dan kartu rincian loading, TIDAK lagi menampilkan 28 Des
     await expect(page.locator(".rf-owner-kiri tr.rf-baris-aktif")).toContainText("27 Des 2026");
     await expect(page.locator(".rf-owner-kanan .content-spinner-wrap")).toBeVisible();
@@ -177,17 +181,25 @@ test.describe("Rekap Payment Gateway (tenant)", () => {
     await expect(page.locator(".rf-owner-kanan .content-spinner-wrap")).toHaveCount(0);
   });
 
-  test("Kartu riwayat menambah kolom Tidak Dibayar di kartu lebar, disembunyikan di kartu sempit", async ({ page }) => {
+  test("Kartu riwayat: kolom Tanggal, Nominal, Transaksi, Tidak Dibayar, Menunggu, Berhasil, Perlu Tindakan (tanpa Status/Aksi); baris bisa diklik", async ({ page }) => {
     await pasangApi(page);
-    await page.setViewportSize({ width: 1900, height: 900 });
     await bukaHalaman(page);
-    await expect(page.locator(".rf-owner-kiri thead th")).toHaveText(["Tanggal", "Transaksi", "Nominal", "Tidak Dibayar", "Status", "Aksi"]);
-    await expect(page.locator(".rf-owner-kiri tbody tr").first().locator("td").nth(3)).toHaveText("1");
-    await page.setViewportSize({ width: 1280, height: 900 });
-    await expect(page.locator(".rf-owner-kiri thead th", { hasText: "Tidak Dibayar" })).toBeHidden();
+    await expect(page.locator(".rf-owner-kiri thead th")).toHaveText(["Tanggal", "Nominal", "Transaksi", "Tidak Dibayar", "Menunggu", "Berhasil", "Perlu Tindakan"]);
+    await expect(page.locator(".rf-owner-kiri button")).toHaveCount(0);                  // tombol mata/Lihat Detail dihapus
+    const sel = page.locator(".rf-owner-kiri tbody tr").first().locator("td");
+    await expect(sel.nth(0)).toHaveText("27 Des 2026");
+    await expect(sel.nth(2)).toHaveText("3");      // transaksi
+    await expect(sel.nth(3)).toHaveText("1");      // tidak dibayar
+    await expect(sel.nth(4)).toHaveText("1");      // menunggu
+    await expect(sel.nth(5)).toHaveText("1");      // berhasil
+    await expect(sel.nth(6)).toHaveText("0");      // perlu tindakan
+    // baris bisa dipilih lewat keyboard
+    const baris = page.locator(".rf-owner-kiri tbody tr").first();
+    await expect(baris).toHaveAttribute("tabindex", "0");
+    await expect(baris).toHaveCSS("cursor", "pointer");
   });
 
-  test("Kolom berukuran tetap: teks panjang dipotong; tombol Lihat Detail jadi ikon mata kalau kartu sempit", async ({ page }) => {
+  test("Kolom berukuran tetap: teks panjang dipotong dan lebar kolom tidak berubah antar tab", async ({ page }) => {
     const panjang = JSON.parse(JSON.stringify(DETAIL));
     panjang.items[1].customer = "Nama Pelanggan Yang Sangat Panjang Sekali Sampai Tidak Muat Di Kolomnya";
     await pasangApi(page, { rekap: { [RINGKAS.tanggal]: { ringkas: RINGKAS, detail: panjang } } });
@@ -202,14 +214,6 @@ test.describe("Rekap Payment Gateway (tenant)", () => {
     await page.locator(".rf-tab", { hasText: "Berhasil (1)" }).click();            // ganti isi tabel: lebar kolom tidak berubah
     const lebarSetelah = await page.locator(".rf-tbl-rincian th").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().width)));
     expect(lebarSetelah).toEqual(lebarKolom);
-    // kartu kiri sempit: hanya ikon mata
-    const tombol = page.locator(".rf-owner-kiri tbody tr").first().getByRole("button", { name: /Lihat Detail/ });
-    await expect(tombol.locator(".rf-btn-detail-ikon")).toBeVisible();
-    await expect(tombol.locator(".rf-btn-detail-teks")).toBeHidden();
-    // layar lebar: teks "Lihat Detail" tampil
-    await page.setViewportSize({ width: 1900, height: 900 });
-    await expect(tombol.locator(".rf-btn-detail-teks")).toBeVisible();
-    await expect(tombol.locator(".rf-btn-detail-ikon")).toBeHidden();
   });
 
   test("Rincian: kolom tetap, keterangan jelas, tab memfilter transaksi", async ({ page }) => {
@@ -246,7 +250,7 @@ test.describe("Rekap Payment Gateway (tenant)", () => {
     delete ringkas.items;
     await pasangApi(page, { rekap: { [ringkas.tanggal]: { ringkas, detail: DETAIL_TINDAKAN } } });
     await bukaHalaman(page);
-    await expect(page.locator(".rf-owner-kiri .rf-pill--merah").filter({ hasText: "Perlu Tindakan" })).toBeVisible();
+    await expect(page.locator(".rf-owner-kiri tbody tr").first().locator("td").nth(6)).toHaveText("1");   // kolom Perlu Tindakan
     await expect(page.locator(".rf-tab", { hasText: "Perlu Tindakan (1)" })).toBeVisible();
     await expect(page.locator(".rf-rincian tbody tr")).toContainText("Uang sudah masuk");
     await expect(page.locator(".rf-rincian tbody tr.rf-baris-tindakan")).toHaveCount(1);

@@ -87,47 +87,40 @@ const MugenRekapFaspay = (() => {
     return MugenUI.el("div", { class: "rf-tiles" }, kotak);
   }
 
-  // Status riwayat versi pemilik toko: bahasa singkat (Ada Transaksi / Selesai / Diperiksa).
-  function statusRiwayatOwner(r) {
-    if (r.belum_direkap) return _pill("rf-pill--hijau", "checkCircle", "Ada Transaksi");
-    if (r.status_tampil === "sesuai") return _pill("rf-pill--hijau", "checkCircle", "Selesai");
-    if (r.status_tampil === "menunggu_pemeriksaan") return _pill("rf-pill--kuning", "clock", "Diperiksa");
-    return statusPill(r.status_tampil, r.status_tampil_label);
-  }
-
   // Tabel riwayat rekap. `tampilkanToko`: kolom nama toko (Super Admin).
-  // `gaya: "owner"`: kolom ringkas (Tanggal, Transaksi, Nominal, Status, Aksi) dengan
-  // tombol Lihat Detail yang berubah jadi ikon mata kalau kartunya sempit (CSS).
+  // `gaya: "owner"`: kolom ringkas (Tanggal, Nominal, Transaksi, Tidak Dibayar, Menunggu,
+  // Berhasil, Perlu Tindakan); baris diklik untuk membuka rincian harinya.
   function tabelRiwayat(data, { onDetail, tampilkanToko = false, idAktif = null, tanggalAktif = null, emptyText, gaya = "ringkas" } = {}) {
     if (gaya === "owner") {
-      return MugenUI.buildTable([
-        { key: "tanggal", label: "Tanggal", format: (v) => MugenUI.el("span", { class: "rf-trunc rf-sel-utama", title: tanggalSingkat(v) }, tanggalSingkat(v)) },
-        { key: "jumlah_transaksi", label: "Transaksi" },
-        { key: "total_nominal", label: "Nominal", format: (v) => MugenUI.el("span", { class: "rf-trunc" }, MugenUI.formatRupiah(v)) },
-        {
-          // Transaksi yang tidak berhasil dibayar (kedaluwarsa / gagal / dibatalkan).
-          key: "jumlah_tidak_dibayar", label: "Tidak Dibayar",
-          format: (v) => MugenUI.el("span", { class: "rf-angka" + (v > 0 ? " rf-angka--merah" : " rf-angka--redup") }, String(v ?? 0)),
-        },
-        { key: "status_tampil", label: "Status", format: (_, r) => statusRiwayatOwner(r) },
-        {
-          key: "aksi", label: "Aksi", format: (_, r) => {
-            const aktif = tanggalAktif != null && r.tanggal === tanggalAktif;
-            const btn = MugenUI.el("button", {
-              type: "button", title: "Lihat Detail", "aria-label": `Lihat Detail ${tanggalSingkat(r.tanggal)}`,
-              class: (aktif ? "rf-btn-pekat" : "rf-btn-sekunder") + " rf-btn-detail rf-btn-detail--mata",
-            }, [
-              MugenUI.el("span", { class: "rf-btn-detail-ikon", html: (MugenIcons && MugenIcons.mata) || "" }),
-              MugenUI.el("span", { class: "rf-btn-detail-teks" }, "Lihat Detail"),
-            ]);
-            btn.addEventListener("click", () => onDetail && onDetail(r, btn));
-            return btn;
-          },
-        },
+      // Satu baris = satu hari; KLIK BARIS untuk membuka rinciannya (tanpa kolom Status/Aksi).
+      const angka = (v) => MugenUI.el("span", { class: "rf-angka-biasa" }, String(v ?? 0));
+      const tabel = MugenUI.buildTable([
+        { key: "tanggal", label: "Tanggal", format: (v) => MugenUI.el("span", { class: "rf-sel-utama" }, tanggalSingkat(v)) },
+        { key: "total_nominal", label: "Nominal", format: (v) => MugenUI.formatRupiah(v) },
+        { key: "jumlah_transaksi", label: "Transaksi", format: angka },
+        { key: "jumlah_tidak_dibayar", label: "Tidak Dibayar", format: angka },
+        { key: "jumlah_menunggu", label: "Menunggu", format: angka },
+        { key: "jumlah_berhasil", label: "Berhasil", format: angka },
+        { key: "jumlah_perlu_tindakan", label: "Perlu Tindakan", format: angka },
       ], data, {
         emptyText: emptyText || "Belum ada rekap pembayaran.",
         rowClass: (r) => (tanggalAktif != null && r.tanggal === tanggalAktif ? "rf-baris-aktif" : ""),
+        onRowClick: (r, tr) => onDetail && onDetail(r, tr),
       });
+      // baris bisa dipilih dengan klik maupun keyboard (Enter / spasi)
+      const barisData = [...tabel.querySelectorAll("tbody tr")];
+      if (data && data.length) {
+        barisData.forEach((tr, i) => {
+          tr.classList.add("rf-baris-klik");
+          tr.tabIndex = 0;
+          tr.setAttribute("role", "button");
+          tr.setAttribute("aria-label", `Lihat rincian ${tanggalSingkat(data[i].tanggal)}`);
+          tr.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onDetail && onDetail(data[i], tr); }
+          });
+        });
+      }
+      return tabel;
     }
     const kolom = [];
     if (tampilkanToko) {
@@ -325,7 +318,7 @@ const MugenRekapFaspay = (() => {
     return wadah;
   }
 
-  return { statusPill, statusRiwayatOwner, statusTransaksiPill, kotakRingkasan, tabelRiwayat, rincian, tanggalSingkat, unduhCsv };
+  return { statusPill, statusTransaksiPill, kotakRingkasan, tabelRiwayat, rincian, tanggalSingkat, unduhCsv };
 })();
 
 window.MugenRekapFaspay = MugenRekapFaspay;
