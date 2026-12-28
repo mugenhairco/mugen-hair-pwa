@@ -121,17 +121,43 @@ def _now() -> str:
     return datetime.now(WIB).isoformat(timespec="seconds")
 
 
+UTC = ZoneInfo("UTC")
+JEDA_WIB_JAM = 7
+
+
+def _rentang_utc_untuk_tanggal_wib(tanggal: str) -> tuple:
+    """`snap_payment_transactions.created_at` disimpan NAIF dalam UTC (server
+    Render berjalan di UTC, `datetime.now()` polos) -- terbukti dari data
+    produksi (pos_transaksi.jam 20:27 WIB <-> created_at 13:27). Satu hari
+    WIB 'tanggal' = [tanggal-1 17:00:00 UTC, tanggal 17:00:00 UTC). Tanpa
+    konversi ini transaksi jam 00:00-07:00 WIB masuk hari sebelumnya."""
+    hari = datetime.strptime(tanggal, "%Y-%m-%d").date()
+    mulai = (hari - timedelta(days=1)).isoformat() + "T17:00:00"
+    akhir = hari.isoformat() + "T17:00:00"
+    return mulai, akhir
+
+
+def _tanggal_wib_dari_created_at(created_at: str):
+    """'2026-12-26T13:27:56' (UTC naif) -> date WIB (2026-12-26)."""
+    try:
+        w = datetime.fromisoformat(created_at)
+    except (TypeError, ValueError):
+        return None
+    return (w + timedelta(hours=JEDA_WIB_JAM)).date()
+
+
 def _ambil_transaksi_tenant_tanggal(tenant_id: int, tanggal: str) -> list:
-    """`tanggal`: 'YYYY-MM-DD'. Filter `created_at` (BUKAN paid_at) supaya
-    "seluruh transaksi Faspay pada tanggal tersebut" ikut mencakup yang
-    masih pending/gagal, bukan cuma yang berhasil dibayar (pola sama
+    """`tanggal`: 'YYYY-MM-DD' (hari WIB). Filter `created_at` (BUKAN
+    paid_at) supaya "seluruh transaksi pada tanggal tersebut" ikut mencakup
+    yang masih pending/gagal, bukan cuma yang berhasil dibayar (pola sama
     seperti transaction_report_db.py::list_transactions() untuk filter
     tanggal)."""
+    mulai, akhir = _rentang_utc_untuk_tanggal_wib(tanggal)
     with get_conn() as conn:
         rows = conn.execute(
             "SELECT * FROM snap_payment_transactions WHERE tenant_id = ? "
-            "AND created_at >= ? AND created_at <= ? ORDER BY id ASC",
-            (tenant_id, f"{tanggal}T00:00:00", f"{tanggal}T23:59:59"),
+            "AND created_at >= ? AND created_at < ? ORDER BY id ASC",
+            (tenant_id, mulai, akhir),
         ).fetchall()
         return [dict(r) for r in rows]
 
@@ -252,15 +278,23 @@ def jalankan_settlement_otomatis(hari_susulan: int = HARI_SUSULAN_OTOMATIS) -> d
     dijalankan mulai hari berikutnya sesuai spesifikasi -- bukan tertunda
     satu hari lagi karena cron berjalan lewat tengah malam."""
     hari_ini = datetime.now(WIB).date()
-    batas_bawah = (hari_ini - timedelta(days=hari_susulan)).isoformat()
-    batas_atas = hari_ini.isoformat()
+    # Awal hari WIB D = (D-1) 17:00 UTC (created_at naif UTC, lihat
+    # _rentang_utc_untuk_tanggal_wib()). Ambil hanya yang SEBELUM hari ini
+    # WIB dan dalam jendela susulan, lalu kelompokkan per tanggal WIB.
+    awal_jendela, _ = _rentang_utc_untuk_tanggal_wib((hari_ini - timedelta(days=hari_susulan)).isoformat())
+    awal_hari_ini, _ = _rentang_utc_untuk_tanggal_wib(hari_ini.isoformat())
     with get_conn() as conn:
         rows = conn.execute(
-            "SELECT DISTINCT tenant_id, substr(created_at, 1, 10) AS tanggal FROM snap_payment_transactions "
-            "WHERE created_at >= ? AND created_at < ? ORDER BY tanggal ASC, tenant_id ASC",
-            (f"{batas_bawah}T00:00:00", f"{batas_atas}T00:00:00"),
+            "SELECT DISTINCT tenant_id, created_at FROM snap_payment_transactions "
+            "WHERE created_at >= ? AND created_at < ?",
+            (awal_jendela, awal_hari_ini),
         ).fetchall()
-        pasangan = [(r["tenant_id"], r["tanggal"]) for r in rows]
+    unik = set()
+    for r in rows:
+        tgl = _tanggal_wib_dari_created_at(r["created_at"])
+        if tgl is not None and tgl < hari_ini:
+            unik.add((r["tenant_id"], tgl.isoformat()))
+    pasangan = sorted(unik, key=lambda x: (x[1], x[0]))
 
     ringkasan = {"diperiksa": len(pasangan), "dibuat": 0, "sudah_ada": 0, "tenant_tidak_aktif": 0, "gagal": 0}
     for tenant_id, tanggal in pasangan:
@@ -307,10 +341,24 @@ def get_settlement(settlement_id: int, tenant_id: int = None) -> dict | None:
         if ids:
             marks = ",".join("?" for _ in ids)
             trx_rows = conn.execute(
-                f"SELECT id, created_at, expired_at FROM snap_payment_transactions WHERE id IN ({marks})", ids,
+                "SELECT id, created_at, expired_at, transaction_type, booking_id, pos_transaksi_id, "
+                f"subscription_invoice_id, lifetime_purchase_id FROM snap_payment_transactions WHERE id IN ({marks})", ids,
             ).fetchall()
             transaksi_map = {r["id"]: dict(r) for r in trx_rows}
-    _perkaya_settlement(settlement, transaksi_map)
+        booking_map, pos_map = {}, {}
+        booking_ids = sorted({t["booking_id"] for t in transaksi_map.values() if t.get("booking_id")})
+        if booking_ids:
+            marks_b = ",".join("?" for _ in booking_ids)
+            booking_map = {r["id"]: dict(r) for r in conn.execute(
+                f"SELECT id, customer_nama, tanggal, jam_mulai FROM bookings WHERE id IN ({marks_b})", booking_ids,
+            ).fetchall()}
+        pos_ids = sorted({t["pos_transaksi_id"] for t in transaksi_map.values() if t.get("pos_transaksi_id")})
+        if pos_ids:
+            marks_p = ",".join("?" for _ in pos_ids)
+            pos_map = {r["id"]: dict(r) for r in conn.execute(
+                f"SELECT id, tanggal, dibuat_oleh FROM pos_transaksi WHERE id IN ({marks_p})", pos_ids,
+            ).fetchall()}
+    _perkaya_settlement(settlement, transaksi_map, booking_map, pos_map)
     return settlement
 
 
@@ -381,6 +429,34 @@ def _parse_waktu(nilai):
     except (TypeError, ValueError):
         return None
     return w if w.tzinfo else w.replace(tzinfo=WIB)
+
+
+def _parse_created_at_utc(nilai):
+    """created_at snap (naif) = UTC -> datetime aware UTC."""
+    if not nilai:
+        return None
+    try:
+        w = datetime.fromisoformat(nilai)
+    except (TypeError, ValueError):
+        return None
+    return w.replace(tzinfo=UTC) if w.tzinfo is None else w
+
+
+_BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"]
+
+
+def _tanggal_singkat(iso: str) -> str:
+    """'2026-12-27' -> '27 Des 2026'."""
+    m = re.match(r"^(\d{4})-(\d{2})-(\d{2})", iso or "")
+    if not m:
+        return iso or "-"
+    return f"{int(m.group(3))} {_BULAN[int(m.group(2)) - 1]} {m.group(1)}"
+
+
+def _waktu_wib(created_at: str) -> str:
+    """created_at UTC-naif -> 'HH:MM' WIB."""
+    w = _parse_created_at_utc(created_at)
+    return w.astimezone(WIB).strftime("%H:%M") if w else "-"
 
 
 def _rupiah(n) -> str:
@@ -535,7 +611,44 @@ def _isi_ringkasan(settlement: dict, items: list) -> tuple:
     return kode, hitung[KATEGORI_PERLU_TINDAKAN], h["mismatch_lain"], h["belum_final"]
 
 
-def _perkaya_settlement(settlement: dict, transaksi_map: dict) -> None:
+def _referensi_item(trx: dict | None, item: dict, booking_map: dict, pos_map: dict) -> dict:
+    """Bantu tenant mengenali transaksi: nomor transaksi yang MEREKA kenal
+    (nomor booking / nomor transaksi kasir seperti yang tampil di POS),
+    nama customer, dan keterangan tambahan. Order ID teknis tetap ada di
+    kolom sendiri."""
+    hasil = {"jenis_label": "-", "no_transaksi": item.get("order_id") or "-", "customer": "-", "info_tambahan": ""}
+    if not trx:
+        return hasil
+    tipe = trx.get("transaction_type")
+    if tipe == snap_payment_db.TRANSACTION_TYPE_BOOKING:
+        b = booking_map.get(trx.get("booking_id"))
+        hasil["jenis_label"] = "Booking"
+        hasil["no_transaksi"] = f"Booking #{trx.get('booking_id')}"
+        if b:
+            hasil["customer"] = b.get("customer_nama") or "-"
+            hasil["info_tambahan"] = f"Jadwal: {_tanggal_singkat(b.get('tanggal'))} {b.get('jam_mulai') or ''}".strip()
+    elif tipe == snap_payment_db.TRANSACTION_TYPE_POS:
+        p = pos_map.get(trx.get("pos_transaksi_id"))
+        hasil["jenis_label"] = "Kasir (POS)"
+        tgl = (p.get("tanggal") if p else None) or ""
+        # format PERSIS yang tampil di layar kasir saat transaksi selesai
+        # (pages/pos.js: "POS-YYYYMMDD-" + id 4 digit).
+        hasil["no_transaksi"] = f"POS-{tgl.replace('-', '')}-{int(trx['pos_transaksi_id']):04d}" if tgl else f"POS-{trx.get('pos_transaksi_id')}"
+        hasil["customer"] = "Pelanggan kasir"
+        if p and p.get("dibuat_oleh"):
+            hasil["info_tambahan"] = f"Dibuat oleh: {p['dibuat_oleh']}"
+    elif tipe == snap_payment_db.TRANSACTION_TYPE_SAAS_BILLING:
+        hasil["jenis_label"] = "Langganan Rivoir"
+        hasil["no_transaksi"] = f"Langganan #{trx.get('subscription_invoice_id')}"
+        hasil["info_tambahan"] = "Tagihan langganan aplikasi"
+    elif tipe == snap_payment_db.TRANSACTION_TYPE_LIFETIME_LICENSE:
+        hasil["jenis_label"] = "Lisensi Seumur Hidup"
+        hasil["no_transaksi"] = f"Lisensi #{trx.get('lifetime_purchase_id')}"
+        hasil["info_tambahan"] = "Pembelian lisensi aplikasi"
+    return hasil
+
+
+def _perkaya_settlement(settlement: dict, transaksi_map: dict, booking_map: dict = None, pos_map: dict = None) -> None:
     """Tambah field tampilan ke settlement + item-itemnya (in-place)."""
     waktu_closing = _parse_waktu(settlement.get("submitted_at"))
     for item in settlement["items"]:
@@ -546,7 +659,10 @@ def _perkaya_settlement(settlement: dict, transaksi_map: dict) -> None:
         item["status_transaksi_label"] = label_status
         item["status_transaksi_warna"] = warna
         item["metode_label"] = LABEL_METODE.get(item.get("payment_method"), (item.get("payment_method") or "-").upper())
-        item["keterangan"] = _keterangan_item(item, transaksi_map.get(item["snap_transaction_id"]), waktu_closing)
+        trx = transaksi_map.get(item["snap_transaction_id"])
+        item["keterangan"] = _keterangan_item(item, trx, waktu_closing)
+        item.update(_referensi_item(trx, item, booking_map or {}, pos_map or {}))
+        item["waktu_wib"] = _waktu_wib(trx.get("created_at") if trx else item.get("timestamp_transaksi"))
         item["ada_perbedaan"] = item.get("h1_match_status") not in (None, *H1_AMAN)
     kode, perlu, lain, belum = _isi_ringkasan(settlement, settlement["items"])
     settlement["keterangan_status"] = _keterangan_status(settlement, kode, perlu, lain, belum)
@@ -725,7 +841,7 @@ def _batas_berlaku_gateway(transaksi: dict):
     batas = _parse_waktu(transaksi.get("expired_at"))
     if batas is not None:
         return batas
-    dibuat = _parse_waktu(transaksi.get("created_at"))
+    dibuat = _parse_created_at_utc(transaksi.get("created_at"))
     if dibuat is None:
         return None
     return dibuat.astimezone(WIB).replace(hour=23, minute=59, second=59, microsecond=0)

@@ -16,13 +16,13 @@ const DETAIL = {
   ...RINGKAS,
   keterangan_status: "Rekap ini sudah dibuat otomatis oleh sistem. Pemeriksaan akhir ke Faspay (rekonsiliasi H+1) akan dilakukan oleh tim Rivoir.",
   items: [
-    { id: 1, order_id: "ORD-001", metode_label: "QRIS", nominal: 150000, status_pembayaran: "PAID", kategori: "berhasil", ada_perbedaan: false,
+    { id: 1, order_id: "ORD-001", waktu_wib: "20:27", no_transaksi: "POS-20261227-0045", jenis_label: "Kasir (POS)", customer: "Pelanggan kasir", info_tambahan: "Dibuat oleh: kasir1", metode_label: "QRIS", nominal: 150000, status_pembayaran: "PAID", kategori: "berhasil", ada_perbedaan: false,
       keterangan: "Pembayaran diterima (berdasarkan kabar dari Payment Gateway). Pemeriksaan akhir ke Payment Gateway belum dilakukan.",
       status_transaksi_label: "Pembayaran Berhasil", status_transaksi_warna: "hijau" },
-    { id: 2, order_id: "ORD-002", metode_label: "Virtual Account", nominal: 125000, status_pembayaran: "PENDING", kategori: "menunggu", ada_perbedaan: false,
+    { id: 2, order_id: "ORD-002", waktu_wib: "14:05", no_transaksi: "Booking #12", jenis_label: "Booking", customer: "Budi Santoso", info_tambahan: "Jadwal: 29 Des 2026 11:00", metode_label: "Virtual Account", nominal: 125000, status_pembayaran: "PENDING", kategori: "menunggu", ada_perbedaan: false,
       keterangan: "Batas waktu pembayaran sudah lewat, tetapi belum ada kabar dari Payment Gateway.",
       status_transaksi_label: "Menunggu Konfirmasi", status_transaksi_warna: "kuning" },
-    { id: 3, order_id: "ORD-003", metode_label: "QRIS", nominal: 125000, status_pembayaran: "EXPIRED", kategori: "tidak_dibayar", ada_perbedaan: false,
+    { id: 3, order_id: "ORD-003", waktu_wib: "09:10", no_transaksi: "Booking #13", jenis_label: "Booking", customer: "Ani", info_tambahan: "Jadwal: 29 Des 2026 13:00", metode_label: "QRIS", nominal: 125000, status_pembayaran: "EXPIRED", kategori: "tidak_dibayar", ada_perbedaan: false,
       keterangan: "Tidak ada pembayaran yang tercatat sampai batas waktu 15 menit habis (tidak scan QRIS), sehingga transaksi otomatis dibatalkan. Akan dipastikan ke Payment Gateway.",
       status_transaksi_label: "Tidak Dibayar", status_transaksi_warna: "abu" },
   ],
@@ -34,7 +34,7 @@ const DETAIL_TINDAKAN = {
   status_tampil: "perlu_tindakan", status_tampil_label: "Perlu Tindakan",
   keterangan_status: "Ada 1 transaksi yang perlu ditindaklanjuti: uang sudah masuk ke Payment Gateway tetapi booking sudah dibatalkan atau belum tercatat di Rivoir.",
   items: [
-    { id: 9, order_id: "ORD-009", metode_label: "QRIS", nominal: 90000, status_pembayaran: "EXPIRED", kategori: "perlu_tindakan", ada_perbedaan: true,
+    { id: 9, order_id: "ORD-009", waktu_wib: "21:00", no_transaksi: "Booking #14", jenis_label: "Booking", customer: "Dewi", info_tambahan: "", metode_label: "QRIS", nominal: 90000, status_pembayaran: "EXPIRED", kategori: "perlu_tindakan", ada_perbedaan: true,
       keterangan: "Pelanggan membayar SETELAH batas waktu 15 menit habis. Uang sudah masuk ke Payment Gateway, tetapi booking sudah dibatalkan otomatis oleh sistem.",
       status_transaksi_label: "Dibayar Terlambat", status_transaksi_warna: "merah" },
   ],
@@ -85,6 +85,16 @@ test.describe("Rekap Pembayaran Faspay (tenant)", () => {
     await page.locator("button:has-text('Lihat Detail')").first().click();
     await expect(page.getByText("Rincian Rekap")).toBeVisible();
     await expect(page.locator(".rf-rincian tbody tr")).toHaveCount(3);
+    // kolom yang dikenal tenant: waktu WIB, nomor transaksi kasir/booking, nama customer, Order ID teknis
+    const baris = page.locator(".rf-rincian tbody tr").first();
+    await expect(baris).toContainText("20:27");
+    await expect(baris).toContainText("POS-20261227-0045");
+    await expect(baris).toContainText("Pelanggan kasir");
+    await expect(baris).toContainText("Dibuat oleh: kasir1");
+    await expect(baris).toContainText("ORD-001");
+    await expect(page.locator(".rf-rincian tbody tr").nth(1)).toContainText("Booking #12");
+    await expect(page.locator(".rf-rincian tbody tr").nth(1)).toContainText("Budi Santoso");
+    await expect(page.locator(".rf-rincian tbody tr").nth(1)).toContainText("Jadwal: 29 Des 2026 11:00");
     await expect(page.getByText("Tidak ada pembayaran yang tercatat sampai batas waktu 15 menit habis (tidak scan QRIS)")).toBeVisible();
     await expect(page.getByText("Akan dipastikan ke Payment Gateway.", { exact: false }).first()).toBeVisible();
 

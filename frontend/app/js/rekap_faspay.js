@@ -152,8 +152,21 @@ const MugenRekapFaspay = (() => {
       isiTabel.innerHTML = "";
       isiTabel.appendChild(MugenUI.buildTable(
         [
-          { key: "order_id", label: "Order ID" },
-          { key: "metode_label", label: "Metode Pembayaran" },
+          { key: "waktu_wib", label: "Waktu", format: (v) => v || "-" },
+          {
+            key: "no_transaksi", label: "No. Transaksi", format: (v, r) => MugenUI.el("div", {}, [
+              MugenUI.el("div", { class: "rf-sel-utama" }, v || "-"),
+              MugenUI.el("div", { class: "rf-sel-kecil" }, r.jenis_label || ""),
+            ]),
+          },
+          {
+            key: "customer", label: "Customer", format: (v, r) => MugenUI.el("div", {}, [
+              MugenUI.el("div", { class: "rf-sel-utama" }, v || "-"),
+              ...(r.info_tambahan ? [MugenUI.el("div", { class: "rf-sel-kecil" }, r.info_tambahan)] : []),
+            ]),
+          },
+          { key: "order_id", label: "Order ID", format: (v) => MugenUI.el("span", { class: "rf-order" }, v || "-") },
+          { key: "metode_label", label: "Metode" },
           { key: "nominal", label: "Nominal", format: MugenUI.formatRupiah },
           { key: "status_pembayaran", label: "Status Transaksi", format: (_, r) => statusTransaksiPill(r) },
           { key: "keterangan", label: "Keterangan", format: (v) => MugenUI.el("div", { class: "rf-ket-sel" }, v || "-") },
