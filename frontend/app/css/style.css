@@ -6,7 +6,7 @@
    komponen tanpa perlu sentuh file JS mana pun (arsitektur var(--...) yang
    sudah dipakai sejak awal justru mempermudah revisi total ini). */
 :root {
-  --bg: #F5F7FA;
+  --bg: #FFFFFF;
   /* PERMINTAAN Owner (bar judul "nama menu" -- efek blur/kaca-buram saat
      konten lewat di belakangnya, lihat ".page-topbar"): color-mix() SUDAH
      dipakai di file ini (lihat ":root[data-theme='dark'] .icon-chip--accent"
