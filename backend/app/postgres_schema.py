@@ -1438,6 +1438,15 @@ CREATE TABLE IF NOT EXISTS faspay_settlements (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_faspay_settlements_tenant_tanggal
     ON faspay_settlements (tenant_id, tanggal);
 
+-- Transfer ke tenant: potongan persen per tenant (SAMA PERSIS skemanya dengan
+-- transfer_tenant_db.py::migrasi_transfer_tenant(), jalur SQLite).
+CREATE TABLE IF NOT EXISTS tenant_transfer_config (
+    tenant_id        INTEGER PRIMARY KEY,
+    potongan_persen  TEXT NOT NULL DEFAULT '0',
+    diubah_oleh      TEXT,
+    updated_at       TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS faspay_settlement_items (
     id                      SERIAL PRIMARY KEY,
     settlement_id           INTEGER NOT NULL,

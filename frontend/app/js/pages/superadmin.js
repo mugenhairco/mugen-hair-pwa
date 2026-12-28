@@ -246,6 +246,7 @@ const PageSuperadmin = (() => {
     // Super Admin di sini: memicu rekonsiliasi H+1 (TIDAK PERNAH mengubah
     // data pengajuan awal terminal). Sub-tab ke-3 kelompok "Keuangan".
     const settlementCard = MugenUI.el("div", { class: "card" });
+    const transferCard = MugenUI.el("div", { class: "card" });
     // FITUR Program Afiliasi Sales/Marketing (sales_db.py, routers/sales.py):
     // tiga kartu -- rekrut akun sales + daftar kode referral (persentase
     // komisi fleksibel, diedit lewat prompt() pola sama seperti "Ubah Slug"
@@ -328,6 +329,7 @@ const PageSuperadmin = (() => {
       } else if (key === "keuangan") {
         await loadTransaksi();
         await muatSettlement();
+        await muatTransfer();
       } else if (key === "pgw") {
         await loadBillingGatewayConfig();
         await loadPaymentGatewayConfig();
@@ -383,12 +385,14 @@ const PageSuperadmin = (() => {
     const trxSubLangganan = MugenUI.el("div");
     const trxSubBooking = MugenUI.el("div", { style: "display:none;" });
     const trxSubSettlement = MugenUI.el("div", { style: "display:none;" });
-    const trxSubPanelByKey = { langganan: trxSubLangganan, booking: trxSubBooking, settlement: trxSubSettlement };
+    const trxSubTransfer = MugenUI.el("div", { style: "display:none;" });
+    const trxSubPanelByKey = { langganan: trxSubLangganan, booking: trxSubBooking, settlement: trxSubSettlement, transfer: trxSubTransfer };
     const trxSubTabsCtl = MugenUI.tabs(
       [
         { key: "langganan", label: "Riwayat Langganan Tenant" },
         { key: "booking", label: "Riwayat Booking Tenant" },
         { key: "settlement", label: "Rekap Payment Gateway" },
+        { key: "transfer", label: "Transfer ke Tenant" },
       ],
       { onChange: (key) => { for (const k in trxSubPanelByKey) trxSubPanelByKey[k].style.display = k === key ? "" : "none"; } },
     );
@@ -398,6 +402,7 @@ const PageSuperadmin = (() => {
     tabKeuangan.appendChild(trxSubLangganan);
     tabKeuangan.appendChild(trxSubBooking);
     tabKeuangan.appendChild(trxSubSettlement);
+    tabKeuangan.appendChild(trxSubTransfer);
     // Indikator sub-tab "Keuangan" dihitung dari offsetWidth/offsetLeft --
     // 0 kalau parent-nya (tabKeuangan) masih display:none saat pertama
     // dirender (lihat MugenUI.tabs()), jadi WAJIB dihitung ulang tepat saat
@@ -408,6 +413,7 @@ const PageSuperadmin = (() => {
     trxSubBooking.appendChild(bookingSummaryCard);
     trxSubBooking.appendChild(bookingCard);
     trxSubSettlement.appendChild(settlementCard);
+    trxSubTransfer.appendChild(transferCard);
 
     tabSales.appendChild(salesCard);
     tabSales.appendChild(salesLifetimeCard);
@@ -2479,6 +2485,81 @@ const PageSuperadmin = (() => {
       }, { skeleton: { kind: "table", cols: 8, rows: 4 } });
     }
     stlBtnFilter.addEventListener("click", muatSettlement);
+
+    // ---------------------------------------------------------------
+    // 13c. TRANSFER KE TENANT -- uang yang masuk lewat Payment Gateway
+    // (booking + kasir POS, status PAID) per toko, dikurangi potongan
+    // persen yang bisa diatur berbeda per toko. Lihat
+    // transfer_tenant_db.py / routers/transfer_tenant_superadmin.py.
+    // ---------------------------------------------------------------
+    transferCard.appendChild(MugenUI.el("h2", {}, "Transfer ke Tenant"));
+    transferCard.appendChild(MugenUI.el("div", { class: "subtitle" },
+      "Jumlah yang harus ditransfer ke tiap toko = uang masuk dari pembayaran online customer (booking dan kasir yang dibayar lewat Payment Gateway, status berhasil) dikurangi potongan. Persen potongan bisa berbeda tiap toko: isi lalu tekan Simpan. Pembayaran langganan toko ke Rivoir tidak dihitung."));
+    const trfInputMulai = MugenUI.el("input", { type: "date" });
+    const trfInputSelesai = MugenUI.el("input", { type: "date" });
+    const trfBtnFilter = MugenUI.el("button", { class: "btn-primary" }, "Tampilkan");
+    transferCard.appendChild(MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;gap:8px;align-items:flex-end;" }, [
+      MugenUI.el("div", {}, [MugenUI.el("label", {}, "Dari Tanggal"), trfInputMulai]),
+      MugenUI.el("div", {}, [MugenUI.el("label", {}, "Sampai Tanggal"), trfInputSelesai]),
+      trfBtnFilter,
+    ]));
+    transferCard.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-top:4px;" },
+      "Kosongkan tanggal untuk menghitung seluruh waktu. Tanggal mengikuti hari WIB saat transaksi dibuat."));
+    const trfBody = MugenUI.el("div", { style: "margin-top:12px;" });
+    transferCard.appendChild(trfBody);
+
+    function trfKolomPotongan(persen, row) {
+      const input = MugenUI.el("input", { type: "number", min: "0", max: "100", step: "0.01", value: String(persen),
+        style: "width:90px;", "aria-label": `Potongan persen ${row.nama_barbershop}` });
+      const btn = MugenUI.el("button", { type: "button" }, "Simpan");
+      const err = MugenUI.el("div", { class: "error-text" });
+      btn.addEventListener("click", async () => {
+        err.textContent = "";
+        try {
+          await MugenUI.withButtonLoading(btn, () => MugenApi.put(`/api/superadmin/transfer-tenant/${row.tenant_id}/potongan`, { persen: Number(input.value) }));
+          MugenUI.toast(`Potongan ${row.nama_barbershop} disimpan.`, "success");
+          await muatTransfer();
+        } catch (e) { err.textContent = e.message; }
+      });
+      return MugenUI.el("div", {}, [
+        MugenUI.el("div", { style: "display:flex;align-items:center;gap:6px;" }, [input, MugenUI.el("span", {}, "%"), btn]), err,
+      ]);
+    }
+
+    async function muatTransfer() {
+      await MugenUI.refreshInto(trfBody, async () => {
+        try {
+          const params = new URLSearchParams();
+          if (trfInputMulai.value) params.set("tanggal_mulai", trfInputMulai.value);
+          if (trfInputSelesai.value) params.set("tanggal_selesai", trfInputSelesai.value);
+          const data = await MugenApi.get(`/api/superadmin/transfer-tenant?${params.toString()}`);
+          const t = data.total;
+          const wrap = MugenUI.el("div");
+          wrap.appendChild(MugenUI.el("div", { class: "sp-stats" }, [
+            ["Uang Masuk", t.uang_masuk, "card--blue"], ["Potongan", t.nominal_potongan, "card--orange"],
+            ["Harus Ditransfer ke Tenant", t.harus_ditransfer, "card--green"],
+          ].map(([label, nilai, warna]) => MugenUI.el("div", { class: `sp-stat-tile ${warna}` }, [
+            MugenUI.el("div", { class: "sp-stat-label" }, label),
+            MugenUI.el("div", { class: "sp-stat-value" }, MugenUI.formatRupiah(nilai)),
+          ]))));
+          wrap.appendChild(MugenUI.buildTable([
+            { key: "nama_barbershop", label: "Toko" },
+            { key: "jumlah_transaksi", label: "Transaksi" },
+            { key: "uang_masuk", label: "Uang Masuk", format: (v, r) => MugenUI.el("div", {}, [
+              MugenUI.el("div", {}, MugenUI.formatRupiah(v)),
+              MugenUI.el("div", { class: "subtitle" }, `Booking ${MugenUI.formatRupiah(r.uang_masuk_booking)} | Kasir ${MugenUI.formatRupiah(r.uang_masuk_pos)}`),
+            ]) },
+            { key: "potongan_persen", label: "Potongan (%)", format: trfKolomPotongan },
+            { key: "nominal_potongan", label: "Nominal Potongan", format: (v) => MugenUI.formatRupiah(v) },
+            { key: "harus_ditransfer", label: "Harus Ditransfer", format: (v) => MugenUI.el("strong", {}, MugenUI.formatRupiah(v)) },
+          ], data.items, { emptyText: "Belum ada toko." }));
+          return wrap;
+        } catch (e) {
+          return MugenUI.errorState(e.message);
+        }
+      }, { skeleton: { kind: "table", cols: 6, rows: 4 } });
+    }
+    trfBtnFilter.addEventListener("click", muatTransfer);
 
     // Susulan: periksa ke Payment Gateway SEMUA rekap (seluruh toko, tidak mengikuti
     // filter di atas) yang belum pernah diperiksa dan sudah boleh diperiksa
