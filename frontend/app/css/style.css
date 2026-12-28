@@ -7658,7 +7658,7 @@ textarea.kd-catatan:focus { outline: none; box-shadow: 0 0 0 3px var(--pos-ungu-
    Prefix .rf-* ; bahasa sehari-hari, kotak ringkasan 4 kolom, pil status
    berwarna, rincian per tanggal dengan tab + keterangan tiap transaksi.
    =================================================================== */
-.rf-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 4px 0 16px; }
+.rf-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin: 4px 0 16px; }
 .rf-tile { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 14px; border: 1px solid transparent; }
 .rf-tile-ikon { flex: none; width: 40px; height: 40px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: rgba(255,255,255,0.65); }
 .rf-tile-ikon svg { width: 22px; height: 22px; }
@@ -7672,6 +7672,9 @@ textarea.kd-catatan:focus { outline: none; box-shadow: 0 0 0 3px var(--pos-ungu-
 .rf-tile--kuning .rf-tile-ikon { color: #B45309; }
 .rf-tile--abu { background: #E2E8F0; border-color: #CBD5E1; }
 .rf-tile--abu .rf-tile-ikon { color: #475569; }
+.rf-tile--merah { background: #FEE2E2; border-color: #FECACA; }
+.rf-tile--merah .rf-tile-ikon { color: #B91C1C; }
+:root[data-theme="dark"] .rf-tile--merah { background: rgba(239,68,68,0.18); border-color: rgba(239,68,68,0.35); }
 :root[data-theme="dark"] .rf-tile--biru { background: rgba(37,99,235,0.18); border-color: rgba(37,99,235,0.35); }
 :root[data-theme="dark"] .rf-tile--hijau { background: rgba(5,150,105,0.18); border-color: rgba(5,150,105,0.35); }
 :root[data-theme="dark"] .rf-tile--kuning { background: rgba(217,119,6,0.18); border-color: rgba(217,119,6,0.35); }
@@ -7719,11 +7722,12 @@ table.data-table tr.rf-baris-aktif td { background: rgba(37,99,235,0.08); }
 .rf-ket-sel { min-width: 240px; max-width: 520px; white-space: normal; line-height: 1.4; }
 table.data-table tr.rf-baris-merah td { background: #FEE9E9; }
 table.data-table tr.rf-baris-kuning td { background: #FFF7E0; }
+table.data-table tr.rf-baris-tindakan td { background: #FECACA; font-weight: 600; }
+:root[data-theme="dark"] table.data-table tr.rf-baris-tindakan td { background: rgba(239,68,68,0.25); }
 :root[data-theme="dark"] table.data-table tr.rf-baris-merah td { background: rgba(239,68,68,0.12); }
 :root[data-theme="dark"] table.data-table tr.rf-baris-kuning td { background: rgba(245,158,11,0.12); }
 
 @media (max-width: 900px) {
-  .rf-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rf-info-baris { grid-template-columns: 1fr; }
 }
 @media (max-width: 520px) {

@@ -9,16 +9,7 @@ const MugenRekapFaspay = (() => {
     sesuai: { kelas: "rf-pill--hijau", ikon: "checkCircle" },
     menunggu_pemeriksaan: { kelas: "rf-pill--kuning", ikon: "clock" },
     ada_perbedaan: { kelas: "rf-pill--merah", ikon: "alertTriangle" },
-  };
-
-  // Label status TRANSAKSI per baris (bukan status rekap).
-  const STATUS_TRANSAKSI = {
-    PAID: { label: "Pembayaran Berhasil", kelas: "rf-pill--hijau", ikon: "checkCircle" },
-    PENDING: { label: "Menunggu Konfirmasi", kelas: "rf-pill--kuning", ikon: "clock" },
-    CREATED: { label: "Menunggu Konfirmasi", kelas: "rf-pill--kuning", ikon: "clock" },
-    EXPIRED: { label: "Tidak Dibayar", kelas: "rf-pill--abu", ikon: "xCircle" },
-    FAILED: { label: "Gagal", kelas: "rf-pill--abu", ikon: "xCircle" },
-    CANCELLED: { label: "Dibatalkan", kelas: "rf-pill--abu", ikon: "xCircle" },
+    perlu_tindakan: { kelas: "rf-pill--merah", ikon: "alertTriangle" },
   };
 
   const BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
@@ -42,9 +33,17 @@ const MugenRekapFaspay = (() => {
     return _pill(p.kelas, p.ikon, label || "-");
   }
 
-  function statusTransaksiPill(status) {
-    const p = STATUS_TRANSAKSI[status] || STATUS_TRANSAKSI.PENDING;
-    return _pill(p.kelas, p.ikon, p.label);
+  // Pil "Status Transaksi" per baris: label & warna dihitung backend
+  // (item.status_transaksi_label / status_transaksi_warna).
+  const WARNA_PILL = {
+    hijau: { kelas: "rf-pill--hijau", ikon: "checkCircle" },
+    kuning: { kelas: "rf-pill--kuning", ikon: "clock" },
+    abu: { kelas: "rf-pill--abu", ikon: "xCircle" },
+    merah: { kelas: "rf-pill--merah", ikon: "alertTriangle" },
+  };
+  function statusTransaksiPill(item) {
+    const p = WARNA_PILL[item.status_transaksi_warna] || WARNA_PILL.kuning;
+    return _pill(p.kelas, p.ikon, item.status_transaksi_label || "-");
   }
 
   function _tile(ikon, kelasWarna, angka, label) {
@@ -59,12 +58,17 @@ const MugenRekapFaspay = (() => {
 
   // Empat kotak ringkasan untuk SATU rekap (settlement).
   function kotakRingkasan(s) {
-    return MugenUI.el("div", { class: "rf-tiles" }, [
+    const kotak = [
       _tile("layers", "rf-tile--biru", s.jumlah_transaksi, "Total Transaksi"),
       _tile("checkCircle", "rf-tile--hijau", s.jumlah_berhasil, "Pembayaran Berhasil"),
-      _tile("clock", "rf-tile--kuning", s.jumlah_menunggu, "Menunggu Konfirmasi (dari Faspay)"),
+      _tile("clock", "rf-tile--kuning", s.jumlah_menunggu, "Menunggu Konfirmasi (dari Payment Gateway)"),
       _tile("xCircle", "rf-tile--abu", s.jumlah_tidak_dibayar, "Tidak Dibayar (kedaluwarsa, gagal, atau dibatalkan)"),
-    ]);
+    ];
+    // Kotak kelima HANYA muncul kalau ada yang perlu ditindaklanjuti.
+    if (s.jumlah_perlu_tindakan > 0) {
+      kotak.push(_tile("alertTriangle", "rf-tile--merah", s.jumlah_perlu_tindakan, "Perlu Tindakan (uang sudah masuk tapi booking dibatalkan / belum tercatat)"));
+    }
+    return MugenUI.el("div", { class: "rf-tiles" }, kotak);
   }
 
   // Tabel riwayat rekap. `tampilkanToko`: kolom nama toko (Super Admin).
@@ -135,6 +139,9 @@ const MugenRekapFaspay = (() => {
       { kunci: "menunggu", label: `Menunggu Konfirmasi (${s.jumlah_menunggu})`, ikon: "clock" },
       { kunci: "tidak_dibayar", label: `Tidak Dibayar (${s.jumlah_tidak_dibayar})`, ikon: "xCircle" },
     ];
+    if (s.jumlah_perlu_tindakan > 0) {
+      TAB.push({ kunci: "perlu_tindakan", label: `Perlu Tindakan (${s.jumlah_perlu_tindakan})`, ikon: "alertTriangle" });
+    }
     const barTab = MugenUI.el("div", { class: "rf-tab-bar", role: "tablist" });
     const isiTabel = MugenUI.el("div", { class: "rf-tabel" });
     const tombolTab = {};
@@ -148,13 +155,13 @@ const MugenRekapFaspay = (() => {
           { key: "order_id", label: "Order ID" },
           { key: "metode_label", label: "Metode Pembayaran" },
           { key: "nominal", label: "Nominal", format: MugenUI.formatRupiah },
-          { key: "status_pembayaran", label: "Status Transaksi", format: (v) => statusTransaksiPill(v) },
+          { key: "status_pembayaran", label: "Status Transaksi", format: (_, r) => statusTransaksiPill(r) },
           { key: "keterangan", label: "Keterangan", format: (v) => MugenUI.el("div", { class: "rf-ket-sel" }, v || "-") },
         ],
         baris,
         {
           emptyText: "Tidak ada transaksi di kelompok ini.",
-          rowClass: (r) => (r.kategori === "tidak_dibayar" ? "rf-baris-merah" : (r.ada_perbedaan ? "rf-baris-kuning" : "")),
+          rowClass: (r) => (r.kategori === "perlu_tindakan" ? "rf-baris-tindakan" : (r.kategori === "tidak_dibayar" ? "rf-baris-merah" : (r.ada_perbedaan ? "rf-baris-kuning" : ""))),
         },
       ));
     }

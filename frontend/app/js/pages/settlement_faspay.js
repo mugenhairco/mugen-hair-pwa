@@ -1,4 +1,4 @@
-// pages/settlement_faspay.js — "Rekap Pembayaran Faspay" (sebelumnya
+// pages/settlement_faspay.js — "Rekap Payment Gateway" (sebelumnya
 // "Settlement Faspay"): rekap harian transaksi pembayaran online (QRIS,
 // Virtual Account, Direct Debit) toko INI SENDIRI, dibuat OTOMATIS oleh
 // sistem pukul 00.05 WIB untuk hari sebelumnya. Tenant hanya MELIHAT.
@@ -16,7 +16,7 @@
 const PageSettlementFaspay = (() => {
   async function render(root) {
     root.innerHTML = "";
-    root.appendChild(MugenUI.pageTitle("Rekap Pembayaran Faspay", MugenIcons.keuangan));
+    root.appendChild(MugenUI.pageTitle("Rekap Payment Gateway", MugenIcons.keuangan));
     root.appendChild(MugenUI.el("div", { class: "subtitle" },
       "Rekap harian transaksi pembayaran online (QRIS, Virtual Account, Direct Debit) yang dibuat otomatis setiap hari pukul 00.05 WIB untuk transaksi hari sebelumnya. Anda tidak perlu mengajukan apa pun."));
 
@@ -50,7 +50,7 @@ const PageSettlementFaspay = (() => {
       riwayatBody.appendChild(MugenRekapFaspay.tabelRiwayat(daftar, {
         idAktif,
         onDetail: (baris, tombol) => bukaRincian(baris, tombol),
-        emptyText: "Belum ada rekap. Rekap dibuat otomatis tiap pukul 00.05 WIB untuk hari yang punya transaksi Faspay.",
+        emptyText: "Belum ada rekap. Rekap dibuat otomatis tiap pukul 00.05 WIB untuk hari yang punya transaksi pembayaran online.",
       }));
     }
 
@@ -80,7 +80,7 @@ const PageSettlementFaspay = (() => {
         return MugenRekapFaspay.tabelRiwayat(daftar, {
           idAktif,
           onDetail: (baris, tombol) => bukaRincian(baris, tombol),
-          emptyText: "Belum ada rekap. Rekap dibuat otomatis tiap pukul 00.05 WIB untuk hari yang punya transaksi Faspay.",
+          emptyText: "Belum ada rekap. Rekap dibuat otomatis tiap pukul 00.05 WIB untuk hari yang punya transaksi pembayaran online.",
         });
       } catch (e) {
         return MugenUI.errorState(e.message);

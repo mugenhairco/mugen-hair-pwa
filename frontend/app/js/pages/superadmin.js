@@ -388,7 +388,7 @@ const PageSuperadmin = (() => {
       [
         { key: "langganan", label: "Riwayat Langganan Tenant" },
         { key: "booking", label: "Riwayat Booking Tenant" },
-        { key: "settlement", label: "Rekap Pembayaran Faspay" },
+        { key: "settlement", label: "Rekap Payment Gateway" },
       ],
       { onChange: (key) => { for (const k in trxSubPanelByKey) trxSubPanelByKey[k].style.display = k === key ? "" : "none"; } },
     );
@@ -2355,15 +2355,16 @@ const PageSuperadmin = (() => {
     // SATU aksi tulis: memicu rekonsiliasi H+1 (TIDAK PERNAH mengubah data
     // pengajuan awal terminal, lihat faspay_settlement_db.py).
     // ---------------------------------------------------------------
-    settlementCard.appendChild(MugenUI.el("h2", {}, "Rekap Pembayaran Faspay"));
+    settlementCard.appendChild(MugenUI.el("h2", {}, "Rekap Payment Gateway"));
     settlementCard.appendChild(MugenUI.el("div", { class: "subtitle" },
-      "Rekap harian pembayaran online (QRIS, Virtual Account, Direct Debit) SEMUA toko. Rekap dibuat otomatis oleh sistem setiap hari pukul 00.05 WIB untuk transaksi hari sebelumnya. Anda tinggal memeriksa hasilnya ke Faspay: bisa kapan saja sejak hari berikutnya, dan yang terlambat bisa disusulkan sekaligus lewat tombol \"Periksa Semua yang Belum Diperiksa\"."));
+      "Rekap harian pembayaran online (QRIS, Virtual Account, Direct Debit) SEMUA toko. Rekap dibuat otomatis oleh sistem setiap hari pukul 00.05 WIB untuk transaksi hari sebelumnya, lalu langsung diperiksa ke Payment Gateway secara otomatis; yang belum mendapat hasil akhir diperiksa ulang tiap malam. Tombol di bawah hanya untuk memeriksa sekarang atau menyusulkan sekaligus."));
 
     const stlSelTenant = MugenUI.el("select");
     stlSelTenant.appendChild(MugenUI.el("option", { value: "" }, "Semua Toko"));
     const stlSelStatus = MugenUI.el("select", {}, [
       MugenUI.el("option", { value: "" }, "Semua Status"),
       MugenUI.el("option", { value: "menunggu_pemeriksaan" }, "Menunggu Pemeriksaan"),
+      MugenUI.el("option", { value: "perlu_tindakan" }, "Perlu Tindakan"),
       MugenUI.el("option", { value: "sesuai" }, "Sesuai"),
       MugenUI.el("option", { value: "ada_perbedaan" }, "Ada Perbedaan"),
     ]);
@@ -2400,31 +2401,31 @@ const PageSuperadmin = (() => {
     }
 
     function renderStlRincian(s) {
-      // Pemeriksaan ke Faspay (rekonsiliasi H+1). WAJIB samakan PERSIS dengan
+      // Pemeriksaan ke Payment Gateway (rekonsiliasi H+1). WAJIB samakan PERSIS dengan
       // guard backend (faspay_settlement_db.py::_bisa_h1(): hari ini WIB >
       // tanggal SUBMITTED_AT). MugenUI.isoHariIniWib() dipakai (bukan Date()
       // browser) supaya patokan "hari ini" SAMA dengan server (WIB).
       const bisaPeriksa = MugenUI.isoHariIniWib() > s.submitted_at.split("T")[0];
       const sudah = !!s.h1_dijalankan_at;
       const btn = MugenUI.el("button", { class: "btn-primary", type: "button" },
-        sudah ? "Periksa Ulang ke Faspay" : "Periksa ke Faspay Sekarang");
+        sudah ? "Periksa Ulang ke Payment Gateway" : "Periksa ke Payment Gateway Sekarang");
       const catatan = [];
       if (sudah) {
         catatan.push(MugenUI.el("div", { class: "subtitle" },
-          `Sudah diperiksa ke Faspay pada ${trxWaktuLengkap(s.h1_dijalankan_at)} oleh ${s.h1_dijalankan_oleh}.`));
+          `Sudah diperiksa ke Payment Gateway pada ${trxWaktuLengkap(s.h1_dijalankan_at)} oleh ${s.h1_dijalankan_oleh}.`));
       } else if (!bisaPeriksa) {
         btn.disabled = true;
         catatan.push(MugenUI.el("div", { class: "subtitle" },
-          "Belum bisa diperiksa: data Faspay baru dianggap siap mulai hari berikutnya."));
+          "Belum bisa diperiksa: data Payment Gateway baru dianggap siap mulai hari berikutnya."));
       } else {
         catatan.push(MugenUI.el("div", { class: "subtitle" },
-          "Belum diperiksa ke Faspay. Tekan tombol di samping untuk mencocokkan tiap transaksi dengan catatan Faspay."));
+          "Belum diperiksa ke Payment Gateway (biasanya otomatis setelah tengah malam). Tekan tombol di samping untuk memeriksa sekarang."));
       }
       btn.addEventListener("click", async () => {
         try {
           const updated = await MugenUI.withButtonLoading(btn,
             () => MugenApi.post(`/api/superadmin/settlement-faspay/${s.id}/rekonsiliasi-h1`));
-          MugenUI.toast("Pemeriksaan ke Faspay selesai.", "success", { force: true });
+          MugenUI.toast("Pemeriksaan ke Payment Gateway selesai.", "success", { force: true });
           renderStlRincian(updated);
           await muatSettlement();
         } catch (e) {
@@ -2469,11 +2470,11 @@ const PageSuperadmin = (() => {
     }
     stlBtnFilter.addEventListener("click", muatSettlement);
 
-    // Susulan: periksa ke Faspay SEMUA rekap (seluruh toko, tidak mengikuti
+    // Susulan: periksa ke Payment Gateway SEMUA rekap (seluruh toko, tidak mengikuti
     // filter di atas) yang belum pernah diperiksa dan sudah boleh diperiksa
     // (hari ini WIB > tanggal rekap dibuat). Memakai endpoint per-rekap yang
     // SAMA dengan tombol di rincian, berurutan -- tiap transaksi memanggil
-    // Faspay satu kali.
+    // Payment Gateway satu kali.
     stlBtnSusulan.addEventListener("click", async () => {
       let target;
       try {
@@ -2485,13 +2486,13 @@ const PageSuperadmin = (() => {
         return;
       }
       if (!target.length) {
-        MugenUI.toast("Semua rekap yang sudah boleh diperiksa sudah diperiksa ke Faspay.", "info", { force: true });
+        MugenUI.toast("Semua rekap yang sudah boleh diperiksa sudah diperiksa ke Payment Gateway.", "info", { force: true });
         return;
       }
       const totalTrx = target.reduce((n, x) => n + (x.jumlah_transaksi || 0), 0);
       const ok = await MugenUI.confirmModal({
         title: "Periksa Semua yang Belum Diperiksa",
-        message: `Periksa ${target.length} rekap (${totalTrx} transaksi) ke Faspay sekarang? Tiap transaksi dicocokkan satu per satu dengan catatan Faspay, jadi bisa memakan waktu.`,
+        message: `Periksa ${target.length} rekap (${totalTrx} transaksi) ke Payment Gateway sekarang? Tiap transaksi dicocokkan satu per satu dengan catatan Payment Gateway, jadi bisa memakan waktu.`,
         confirmText: "Ya, Periksa",
       });
       if (!ok) return;
