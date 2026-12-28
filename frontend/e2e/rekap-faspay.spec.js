@@ -187,7 +187,7 @@ test.describe("Rekap Payment Gateway (tenant)", () => {
     await pasangApi(page);
     await bukaHalaman(page);
     await expect(page.locator(".rf-rincian tbody tr")).toHaveCount(3);
-    await expect(page.locator(".rf-rincian thead th")).toHaveText(["Waktu", "Pelanggan", "No. Transaksi", "Metode Pembayaran", "Nominal", "Status", "Keterangan"]);
+    await expect(page.locator(".rf-rincian thead th")).toHaveText(["Waktu", "Pelanggan", "No. Transaksi", "Metode", "Nominal", "Status", "Keterangan"]);
     const baris = page.locator(".rf-rincian tbody tr").first();
     await expect(baris).toContainText("20:27");
     await expect(baris).toContainText("POS-20261227-0045");

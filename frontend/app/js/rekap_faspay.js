@@ -259,7 +259,7 @@ const MugenRekapFaspay = (() => {
           { key: "customer", label: "Pelanggan", format: (v, r) => potong(v, [v, r.info_tambahan].filter(Boolean).join(" · ")) },
           { key: "no_transaksi", label: "No. Transaksi", format: (v, r) => potong(v, [v, r.order_id].filter(Boolean).join(" · ")) },
           {
-            key: "metode_label", label: "Metode Pembayaran",
+            key: "metode_label", label: "Metode",
             format: (v, r) => MugenUI.el("div", { class: "rf-metode" }, [_ikonMetode(r), potong(v)]),
           },
           { key: "nominal", label: "Nominal", format: (v) => MugenUI.el("strong", { class: "rf-trunc rf-nominal" }, MugenUI.formatRupiah(v)) },
