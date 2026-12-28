@@ -105,10 +105,12 @@ test.describe("POS: layar QRIS gateway (memuat + sorotan)", () => {
     await expect(page.locator(".pos-qris-gateway .pos-qris-merchant")).toHaveCount(0);        // nama toko tidak ditampilkan
     const panel = page.locator(".pos-sorot-panel");
     await expect(panel).toBeVisible({ timeout: 5000 });
-    await page.waitForTimeout(800);   // gerakan membesar selesai
+    await page.waitForTimeout(1300);   // gerakan membesar (0,95 dtk) selesai
     const skala = await panel.evaluate((e) => new DOMMatrix(getComputedStyle(e).transform).a);
     expect(skala).toBeGreaterThan(1.2);
-    expect(skala).toBeLessThan(1.27);                                                         // membesar 1/4
+    expect(skala).toBeLessThan(1.27);
+    // gerakan membesar pelan (bukan kilat yang mengejutkan)
+    expect(await panel.evaluate((e) => parseFloat(getComputedStyle(e).transitionDuration))).toBeGreaterThanOrEqual(0.8);                                                         // membesar 1/4
     expect(await page.locator(".pos-sorot").evaluate((e) => getComputedStyle(e).opacity)).toBe("1");
     const lapis = await page.locator(".pos-sorot").boundingBox();
     expect(lapis.width).toBeGreaterThanOrEqual(1279);                                          // menutup seluruh layar

@@ -8370,9 +8370,9 @@ table.data-table tr.rf-baris-aktif td { background: #EDE7FF; }
 .rf-owner-kanan .rf-tab-ikon svg { width: 15px; height: 15px; }
 
 /* ===== QRIS gateway di POS: layar memuat + efek sorotan (layar belakang redup, blok QR membesar 1/4) ===== */
-/* kode QR memenuhi kartu (jarak tipis di tepi). Dibatasi tinggi layar (63vh - 80px, minimal 300px) supaya blok yang
-   membesar 1/4 saat sorotan tetap muat di layar. Di HP/tablet tegak (kartu sempit) QR otomatis selebar kartu. */
-.pos-qris-blok { display: flex; flex-direction: column; align-items: center; gap: 12px; width: min(100%, max(300px, calc(63vh - 80px))); container-type: inline-size; }
+/* kode QR memenuhi kartu (jarak tipis di tepi). Dibatasi tinggi layar (48vh - 55px, minimal 240px) supaya tombol Cek Status tetap terlihat tanpa menggulir
+   dan blok yang membesar 1/4 saat sorotan tetap muat di layar. Di HP/tablet tegak (kartu sempit) QR otomatis selebar kartu. */
+.pos-qris-blok { display: flex; flex-direction: column; align-items: center; gap: 12px; width: min(100%, max(240px, calc(48vh - 55px))); container-type: inline-size; }
 /* penanda memuat: ruang seukuran kode QR (tanpa kotak/bingkai), isinya loading standar aplikasi di tengah */
 .pos-qris-memuat { aspect-ratio: 1 / 1; background: transparent; }
 /* logo QRIS + kode QR tidak terlihat sampai kode QR selesai terbit/termuat, lalu muncul serentak */
@@ -8389,9 +8389,10 @@ table.data-table tr.rf-baris-aktif td { background: #EDE7FF; }
   position: fixed; z-index: 3001; box-sizing: border-box; padding: 10px; background: #fff; border-radius: 22px; cursor: pointer;
   box-shadow: 0 24px 70px rgba(0, 0, 0, 0.45); color: #0F172A; transform-origin: center center; display: flex; justify-content: center; align-items: center;
 }
-.pos-sorot-panel.zoom { transition: transform 0.42s cubic-bezier(0.2, 0.9, 0.25, 1.18); }
+/* membesar pelan dan halus (tanpa pantulan) supaya tidak mengejutkan */
+.pos-sorot-panel.zoom { transition: transform 0.95s cubic-bezier(0.25, 0.8, 0.25, 1); }
 /* menutup: kembali mulus ke ukuran & tempat semula, tanpa pantulan */
-.pos-sorot-panel.menutup { transition: transform 0.34s cubic-bezier(0.4, 0, 0.2, 1), left 0.34s cubic-bezier(0.4, 0, 0.2, 1), top 0.34s cubic-bezier(0.4, 0, 0.2, 1); }
+.pos-sorot-panel.menutup { transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1), left 0.6s cubic-bezier(0.4, 0, 0.2, 1), top 0.6s cubic-bezier(0.4, 0, 0.2, 1); }
 .pos-sorot-panel .pos-qris-gateway { padding: 0; }
 .pos-sorot-panel .pos-qris-logo, .pos-sorot-panel .pos-qris-merchant { color: #0F172A; }
 .pos-sorot-petunjuk { position: fixed; z-index: 3001; left: 0; right: 0; bottom: 18px; text-align: center; font-size: 13px; color: rgba(255, 255, 255, 0.85); opacity: 0; transition: opacity 0.4s ease 0.3s; pointer-events: none; }

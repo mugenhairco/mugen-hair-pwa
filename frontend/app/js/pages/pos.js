@@ -1032,7 +1032,7 @@ const PagePos = (() => {
         panel.style.left = (r2.left - PAD) + "px"; panel.style.top = (r2.top - PAD) + "px";
         panel.style.transform = "scale(1)";
         lapis.classList.remove("tampil"); petunjuk.classList.remove("tampil");
-        setTimeout(bersihkan, 400);
+        setTimeout(bersihkan, 680);
       }
       function tombol(e) { if (e.key === "Escape") tutup(); }
       panel.addEventListener("click", tutup);   // hanya kartu putih QRIS yang menutup
