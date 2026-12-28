@@ -8352,3 +8352,11 @@ table.data-table tr.rf-baris-aktif td { background: #EDE7FF; }
 .rf-tab-ikon--tidak_dibayar { color: #EF4444; }
 .rf-tab-ikon--perlu_tindakan { color: #B91C1C; }
 .rf-tab.aktif .rf-tab-ikon { color: #fff; }
+
+/* Perbaikan: baris terpilih bersudut lurus (mengikuti baris), kepala tabel diberi jarak dari baris pertama */
+.rf-tbl-riwayat table.data-table tr.rf-baris-aktif td:first-child,
+.rf-tbl-riwayat table.data-table tr.rf-baris-aktif td:last-child { border-radius: 0; }
+.rf-owner-kiri table.data-table, .rf-owner-kanan table.data-table { border-collapse: separate; border-spacing: 0; }
+.rf-owner-kiri table.data-table thead th, .rf-owner-kanan table.data-table thead th {
+  border-bottom: 10px solid var(--bg-card); background-clip: padding-box;
+}
