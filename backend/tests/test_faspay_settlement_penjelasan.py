@@ -173,3 +173,22 @@ def test_hitungan_per_kategori_di_detail_dan_daftar(single_tenant):
 def test_daftar_kosong_tidak_error(single_tenant):
     r = single_tenant["client"].get("/api/settlement-faspay", headers=single_tenant["headers"])
     assert r.status_code == 200 and r.json() == []
+
+
+def test_transaksi_gagal_terbit_tidak_ikut_rekap(single_tenant):
+    """QRIS/VA yang TIDAK PERNAH terbit (gagal create, FAILED sumber
+    create_gagal, tanpa ID dari Payment Gateway) tidak direkap; yang ditolak
+    bank pelanggan (ada ID dari Payment Gateway) tetap direkap."""
+    tid = single_tenant["tenant_id"]
+    ditolak_bank = _buat(tid, status="FAILED")
+    paid = _buat(tid, status="PAID")
+    tak_terbit = snap_payment_db.buat_transaksi(
+        snap_payment_db.TRANSACTION_TYPE_BOOKING, tid, 100000, booking_id=1, channel="qris")
+    snap_payment_db.update_status(tak_terbit["id"], "FAILED", sumber="create_gagal")
+    with get_conn() as conn:
+        conn.execute("UPDATE snap_payment_transactions SET created_at = ? WHERE id = ?",
+                     (f"{TGL}T10:00:00", tak_terbit["id"]))
+    s = _settlement(tid)
+    ids = {it["snap_transaction_id"] for it in s["items"]}
+    assert ids == {ditolak_bank, paid}
+    assert tak_terbit["id"] not in ids

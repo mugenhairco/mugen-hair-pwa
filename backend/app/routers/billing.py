@@ -290,6 +290,7 @@ def _proses_checkout(user: dict, body: CheckoutBody) -> dict:
         row["id"], provider_transaction_id=hasil.get("provider_transaction_id"),
         va_number=hasil.get("va_number"), qr_content=hasil.get("qr_content"), qr_url=hasil.get("qr_url"),
         expired_at=hasil.get("expired_at"), provider_response=hasil.get("provider_response"), status="PENDING",
+        channel_code=hasil.get("channel_code") if body.channel == "qris" else None,
     )
     return {
         **invoice, "channel": body.channel, "payment_reference": row["payment_reference"],

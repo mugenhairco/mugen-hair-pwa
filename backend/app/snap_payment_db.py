@@ -294,7 +294,8 @@ def get_transaksi_terkini_untuk_lifetime_purchase(lifetime_purchase_id: int) -> 
 def catat_hasil_create_transaction(transaksi_id: int, *, provider_transaction_id: str = None,
                                     va_number: str = None, qr_content: str = None, qr_url: str = None,
                                     ewallet_deeplink_url: str = None, expired_at: str = None,
-                                    provider_response: str = None, status: str = None) -> dict:
+                                    provider_response: str = None, status: str = None,
+                                    channel_code: str = None) -> dict:
     """Simpan hasil panggilan snap_advance_client.buat_transaksi_*() SETELAH
     sukses -- field yang TIDAK diisi (None) TIDAK disentuh (pola `v is not
     None` sama seperti booking_gateway_db.update_status(), supaya panggilan
@@ -303,6 +304,7 @@ def catat_hasil_create_transaction(transaksi_id: int, *, provider_transaction_id
         "provider_transaction_id": provider_transaction_id, "va_number": va_number,
         "qr_content": qr_content, "qr_url": qr_url, "ewallet_deeplink_url": ewallet_deeplink_url,
         "expired_at": expired_at, "provider_response": provider_response, "status": status,
+        "channel_code": channel_code,
     }
     aman = {k: v for k, v in kolom.items() if v is not None}
     if not aman:

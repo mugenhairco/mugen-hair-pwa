@@ -99,3 +99,78 @@ def test_va_bank_aktif_mengembalikan_dict_kode_ke_label(app_client):
     assert payment_provider_client.va_bank_aktif() == {
         "702": "BCA VA (Dynamic)", "801": "BNI VA (Static & Dynamic)",
     }
+
+
+# ----------------------- cadangan otomatis penyedia QRIS -----------------------
+
+def test_qris_penyedia_utama_gangguan_pindah_ke_penyedia_lain(monkeypatch):
+    """Kalau QR tidak terbit di penyedia utama (Faspay membalas menolak),
+    otomatis coba penyedia QRIS lain; hasilnya memuat channel_code yang
+    benar-benar terpakai."""
+    import gateway_client_base
+    dicoba = []
+
+    def _fake(payment_reference, amount, customer_details, *, channel_code=None):
+        dicoba.append(channel_code)
+        if channel_code in ("715", "711"):
+            raise gateway_client_base.GatewayRequestError("QRIS gangguan")
+        return {"qr_url": "https://example.test/qr.png", "channel_code": channel_code}
+    monkeypatch.setattr(snap_advance_client, "buat_transaksi_qris", _fake)
+
+    hasil = payment_provider_client.buat_transaksi("qris", "BOOKING-1-1-abc", 100000,
+                                                     {"whatsapp": "081234567890"}, channel_code="715")
+    assert dicoba == ["715", "711", "842"]      # utama dulu, lalu dua penyedia lain
+    assert hasil["channel_code"] == "842"
+
+
+def test_qris_semua_penyedia_gangguan_melempar_error_terakhir(monkeypatch):
+    import gateway_client_base
+
+    def _fake(payment_reference, amount, customer_details, *, channel_code=None):
+        raise gateway_client_base.GatewayRequestError(f"gangguan {channel_code}")
+    monkeypatch.setattr(snap_advance_client, "buat_transaksi_qris", _fake)
+
+    with pytest.raises(gateway_client_base.GatewayRequestError):
+        payment_provider_client.buat_transaksi("qris", "BOOKING-1-1-abc", 100000,
+                                                 {"whatsapp": "081234567890"}, channel_code="711")
+
+
+def test_qris_timeout_tidak_pindah_penyedia(monkeypatch):
+    """Timeout ambigu (request mungkin sudah diproses) -- JANGAN buat QR kedua di penyedia lain."""
+    import gateway_client_base
+    dicoba = []
+
+    def _fake(payment_reference, amount, customer_details, *, channel_code=None):
+        dicoba.append(channel_code)
+        raise gateway_client_base.GatewayTimeoutError("timeout")
+    monkeypatch.setattr(snap_advance_client, "buat_transaksi_qris", _fake)
+
+    with pytest.raises(gateway_client_base.GatewayTimeoutError):
+        payment_provider_client.buat_transaksi("qris", "BOOKING-1-1-abc", 100000,
+                                                 {"whatsapp": "081234567890"}, channel_code="715")
+    assert dicoba == ["715"]
+
+
+def test_qris_error_konfigurasi_tidak_pindah_penyedia(monkeypatch):
+    import gateway_client_base
+    dicoba = []
+
+    def _fake(payment_reference, amount, customer_details, *, channel_code=None):
+        dicoba.append(channel_code)
+        raise gateway_client_base.GatewayNotConfiguredError("merchant belum diisi")
+    monkeypatch.setattr(snap_advance_client, "buat_transaksi_qris", _fake)
+
+    with pytest.raises(gateway_client_base.GatewayNotConfiguredError):
+        payment_provider_client.buat_transaksi("qris", "BOOKING-1-1-abc", 100000,
+                                                 {"whatsapp": "081234567890"}, channel_code="715")
+    assert dicoba == ["715"]
+
+
+def test_catat_hasil_create_menyimpan_channel_code_yang_terpakai(single_tenant):
+    import snap_payment_db
+    tid = single_tenant["tenant_id"]
+    trx = snap_payment_db.buat_transaksi(snap_payment_db.TRANSACTION_TYPE_BOOKING, tid, 100000,
+                                          booking_id=1, channel="qris", channel_code="715")
+    hasil = snap_payment_db.catat_hasil_create_transaction(trx["id"], qr_url="https://x/qr.png",
+                                                            status="PENDING", channel_code="842")
+    assert hasil["channel_code"] == "842"

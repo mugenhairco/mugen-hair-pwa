@@ -151,6 +151,17 @@ def _tanggal_wib_dari_created_at(created_at: str):
     return (w + timedelta(hours=JEDA_WIB_JAM)).date()
 
 
+# Transaksi yang QR/VA-nya TIDAK PERNAH terbit (gagal saat create ke Payment
+# Gateway; dicatat FAILED dengan sumber "create_gagal") tidak ada di sisi
+# Payment Gateway, jadi tidak ikut direkap -- bukan transaksi yang "ditolak
+# bank pelanggan", dan tidak ada uang/pemeriksaan yang perlu dicocokkan.
+_SQL_BUKAN_CREATE_GAGAL = (
+    "NOT (status = 'FAILED' AND provider_transaction_id IS NULL AND EXISTS ("
+    "SELECT 1 FROM snap_payment_status_log l WHERE l.transaction_id = snap_payment_transactions.id "
+    "AND l.sumber = 'create_gagal'))"
+)
+
+
 def _ambil_transaksi_tenant_tanggal(tenant_id: int, tanggal: str) -> list:
     """`tanggal`: 'YYYY-MM-DD' (hari WIB). Filter `created_at` (BUKAN
     paid_at) supaya "seluruh transaksi pada tanggal tersebut" ikut mencakup
@@ -161,7 +172,7 @@ def _ambil_transaksi_tenant_tanggal(tenant_id: int, tanggal: str) -> list:
     with get_conn() as conn:
         rows = conn.execute(
             "SELECT * FROM snap_payment_transactions WHERE tenant_id = ? "
-            "AND created_at >= ? AND created_at < ? ORDER BY id ASC",
+            f"AND created_at >= ? AND created_at < ? AND {_SQL_BUKAN_CREATE_GAGAL} ORDER BY id ASC",
             (tenant_id, mulai, akhir),
         ).fetchall()
         return [dict(r) for r in rows]
@@ -291,7 +302,7 @@ def jalankan_settlement_otomatis(hari_susulan: int = HARI_SUSULAN_OTOMATIS) -> d
     with get_conn() as conn:
         rows = conn.execute(
             "SELECT DISTINCT tenant_id, created_at FROM snap_payment_transactions "
-            "WHERE created_at >= ? AND created_at < ?",
+            f"WHERE created_at >= ? AND created_at < ? AND {_SQL_BUKAN_CREATE_GAGAL}",
             (awal_jendela, awal_hari_ini),
         ).fetchall()
     unik = set()

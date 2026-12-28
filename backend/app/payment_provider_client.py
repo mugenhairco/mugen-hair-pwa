@@ -17,8 +17,13 @@ langsung, sama seperti pola booking_gateway_webhook.py) -- rekonsiliasi pada
 dasarnya butuh pengetahuan detail kode status provider yang tidak berguna
 digeneralisasi selama baru ada SATU provider sungguhan (YAGNI)."""
 
+import logging
+
+import gateway_client_base
 import snap_advance_client
 import snap_advance_db
+
+_logger = logging.getLogger(__name__)
 
 PROVIDER_ID = "snap_advance"
 
@@ -73,6 +78,39 @@ def va_bank_aktif() -> dict:
             for kode in cfg["snap_va_bank_aktif"] if kode in snap_advance_db.VA_CHANNEL_CODE_LABEL}
 
 
+def _urutan_channel_qris(channel_code: str | None) -> list:
+    """Urutan percobaan QRIS: percobaan pertama memakai `channel_code`
+    APA ADANYA (None = snap_advance_client membaca config Super Admin),
+    lalu penyedia QRIS lain yang valid -- hanya kalau penyedia utama
+    (pilihan Super Admin / snapshot pemanggil) memang valid."""
+    utama = channel_code or snap_advance_db.get_config_internal().get("snap_qris_channel_code")
+    urutan = [channel_code]
+    if utama in snap_advance_db.QRIS_CHANNEL_CODE_VALID:
+        urutan += [k for k in snap_advance_db.QRIS_CHANNEL_CODE_LABEL if k != utama]
+    return urutan
+
+
+def _buat_qris_dengan_alternatif(payment_reference: str, amount: int, customer_details: dict,
+                                  channel_code: str | None) -> dict:
+    """Generate QRIS dengan cadangan otomatis: kalau penyedia QRIS utama
+    gangguan (Faspay MEMBALAS menolak -> GatewayRequestError, QR tidak
+    terbit), coba penyedia QRIS lain. Hasilnya memuat `channel_code` yang
+    BENAR-BENAR terpakai (pemanggil wajib menyimpannya ke transaksi).
+
+    TIDAK pindah penyedia untuk: GatewayTimeoutError (ambigu -- request
+    mungkin sudah diproses, jangan buat QR kedua), GatewayNotConfiguredError
+    dan ValueError (masalah konfigurasi/data, bukan gangguan penyedia)."""
+    error_terakhir = None
+    for kode in _urutan_channel_qris(channel_code):
+        try:
+            return snap_advance_client.buat_transaksi_qris(payment_reference, amount, customer_details,
+                                                             channel_code=kode)
+        except gateway_client_base.GatewayRequestError as e:
+            error_terakhir = e
+            _logger.warning("QRIS channel %s gagal terbit (%s) -- mencoba penyedia QRIS lain", kode, e)
+    raise error_terakhir
+
+
 def buat_transaksi(channel: str, payment_reference: str, amount: int, customer_details: dict,
                     channel_code: str | None = None) -> dict:
     """Dispatch MURNI berdasarkan channel -- mengembalikan bentuk generik
@@ -97,8 +135,7 @@ def buat_transaksi(channel: str, payment_reference: str, amount: int, customer_d
         return snap_advance_client.buat_transaksi_va(payment_reference, amount, customer_details,
                                                        channel_code=channel_code)
     if channel == "qris":
-        return snap_advance_client.buat_transaksi_qris(payment_reference, amount, customer_details,
-                                                         channel_code=channel_code)
+        return _buat_qris_dengan_alternatif(payment_reference, amount, customer_details, channel_code)
     if channel == "direct_debit":
         # REVISI (PERMINTAAN Owner): dibuka TERBATAS ke 3 channel E-Wallet
         # yang dokumen resmi Faspay TIDAK sebutkan butuh bankCardToken/

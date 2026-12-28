@@ -487,6 +487,8 @@ def _checkout_gateway_booking(booking: dict, channel: str, bank_code: str | None
         va_number=hasil.get("va_number"), qr_content=hasil.get("qr_content"), qr_url=hasil.get("qr_url"),
         ewallet_deeplink_url=hasil.get("ewallet_deeplink_url"),
         expired_at=hasil.get("expired_at"), provider_response=hasil.get("provider_response"), status="PENDING",
+        # QRIS: simpan penyedia yang BENAR-BENAR terbit (bisa beda dari yang dipilih kalau pindah otomatis)
+        channel_code=hasil.get("channel_code") if channel == "qris" else None,
     )
     booking["payment_reference"] = row["payment_reference"]
     booking["channel"] = channel
