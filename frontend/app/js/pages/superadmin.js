@@ -3007,7 +3007,7 @@ const PageSuperadmin = (() => {
     salesCard.appendChild(_baris("Pendaftaran Baru", _persen(fPersenBaru)));
     salesCard.appendChild(_baris("Perpanjangan", _persen(fPersenRepeat)));
     salesCard.appendChild(_baris("Lifetime License", _persen(fPersenLifetime)));
-    const btnBuatSales = MugenUI.el("button", { type: "button", class: "rf-btn-utama rf-btn-ikon-teks rf-lebar-penuh" }, [_ikS("penggunaGanda"), "Buat Akun Sales"]);
+    const btnBuatSales = MugenUI.el("button", { type: "button", class: "rf-btn-pekat rf-btn-ikon-teks rf-lebar-penuh" }, [_ikS("penggunaGanda"), "Buat Akun Sales"]);
     salesCard.appendChild(btnBuatSales);
     btnBuatSales.addEventListener("click", async () => {
       try {
@@ -3251,7 +3251,7 @@ const PageSuperadmin = (() => {
       ltBankCodeWrap.style.display = ltChannel.value === "va" ? "" : "none";
     });
 
-    const btnBuatLifetime = MugenUI.el("button", { type: "button", class: "rf-btn-utama rf-btn-ikon-teks rf-lebar-penuh" }, [_ikS("keranjang"), "Buat Transaksi Lifetime"]);
+    const btnBuatLifetime = MugenUI.el("button", { type: "button", class: "rf-btn-pekat rf-btn-ikon-teks rf-lebar-penuh" }, [_ikS("keranjang"), "Buat Transaksi Lifetime"]);
     salesLifetimeCard.appendChild(btnBuatLifetime);
     const lifetimeListBody = MugenUI.el("div");
     _kepalaKartu(salesLifetimeListCard, "layers", "Riwayat Transaksi Lifetime", "Daftar transaksi pembelian Lifetime License oleh tenant.");
