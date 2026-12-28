@@ -17,10 +17,11 @@ router = APIRouter(prefix="/api/superadmin/settlement-faspay", tags=["settlement
 
 @router.get("")
 def list_settlement(tenant_id: int = None, status: str = None,
-                     tanggal_mulai: str = None, tanggal_selesai: str = None,
+                     tanggal_mulai: str = None, tanggal_selesai: str = None, tanggal: str = None,
                      user: dict = Depends(require_superadmin)):
     return faspay_settlement_db.list_settlements(
         tenant_id=tenant_id, status=status, tanggal_mulai=tanggal_mulai, tanggal_selesai=tanggal_selesai,
+        tanggal=tanggal,
     )
 
 

@@ -33,8 +33,16 @@ const PageSettlementFaspay = (() => {
     root.appendChild(riwayatCard);
     root.appendChild(wadahRincian);
 
-    riwayatCard.appendChild(MugenUI.el("h2", {}, "Riwayat Rekap Pembayaran"));
-    const riwayatBody = MugenUI.el("div");
+    riwayatCard.appendChild(MugenUI.el("h2", {}, "Rekap Pembayaran"));
+    // Tampil PER HARI saja (bukan semua hari sekaligus): awalnya tanggal
+    // terbaru yang punya rekap, bisa diganti lewat pilihan tanggal.
+    const inputTanggal = MugenUI.el("input", { type: "date" });
+    const btnTampil = MugenUI.el("button", { class: "btn-primary" }, "Tampilkan");
+    const btnTerbaru = MugenUI.el("button", { type: "button" }, "Tanggal Terbaru");
+    riwayatCard.appendChild(MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;gap:8px;align-items:flex-end;" }, [
+      MugenUI.el("div", {}, [MugenUI.el("label", {}, "Tanggal"), inputTanggal]), btnTampil, btnTerbaru,
+    ]));
+    const riwayatBody = MugenUI.el("div", { style: "margin-top:8px;" });
     riwayatCard.appendChild(riwayatBody);
 
     let daftar = [];
@@ -73,19 +81,27 @@ const PageSettlementFaspay = (() => {
       }
     }
 
-    await MugenUI.refreshInto(riwayatBody, async () => {
-      try {
-        daftar = await MugenApi.get("/api/settlement-faspay");
-        gambarTiles(daftar[0]);
-        return MugenRekapFaspay.tabelRiwayat(daftar, {
-          idAktif,
-          onDetail: (baris, tombol) => bukaRincian(baris, tombol),
-          emptyText: "Belum ada rekap. Rekap dibuat otomatis tiap pukul 00.05 WIB untuk hari yang punya transaksi pembayaran online.",
-        });
-      } catch (e) {
-        return MugenUI.errorState(e.message);
-      }
-    }, { skeleton: { kind: "table", cols: 8, rows: 3 } });
+    async function muat(tanggal) {
+      await MugenUI.refreshInto(riwayatBody, async () => {
+        try {
+          idAktif = null;
+          wadahRincian.innerHTML = "";
+          daftar = await MugenApi.get(`/api/settlement-faspay?tanggal=${encodeURIComponent(tanggal || "terbaru")}`);
+          if (daftar[0] && daftar[0].tanggal) inputTanggal.value = daftar[0].tanggal;
+          gambarTiles(daftar[0]);
+          return MugenRekapFaspay.tabelRiwayat(daftar, {
+            idAktif,
+            onDetail: (baris, tombol) => bukaRincian(baris, tombol),
+            emptyText: "Tidak ada rekap pada tanggal ini. Rekap dibuat otomatis tiap pukul 00.05 WIB untuk hari yang punya transaksi pembayaran online.",
+          });
+        } catch (e) {
+          return MugenUI.errorState(e.message);
+        }
+      }, { skeleton: { kind: "table", cols: 8, rows: 3 } });
+    }
+    btnTampil.addEventListener("click", () => { if (inputTanggal.value) muat(inputTanggal.value); });
+    btnTerbaru.addEventListener("click", () => muat("terbaru"));
+    await muat("terbaru");
   }
 
   return { render };

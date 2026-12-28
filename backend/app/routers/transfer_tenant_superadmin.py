@@ -19,6 +19,14 @@ class PotonganBody(BaseModel):
     persen: float
 
 
+class TandaiBody(BaseModel):
+    tanggal_mulai: str | None = None
+    tanggal_selesai: str | None = None
+    uang_masuk_diharapkan: int | None = None
+    potongan_persen_diharapkan: float | None = None
+    catatan: str | None = None
+
+
 @router.get("")
 def daftar_transfer(tanggal_mulai: str = None, tanggal_selesai: str = None,
                     user: dict = Depends(require_superadmin)):
@@ -26,6 +34,40 @@ def daftar_transfer(tanggal_mulai: str = None, tanggal_selesai: str = None,
         return transfer_tenant_db.hitung_per_tenant(tanggal_mulai or None, tanggal_selesai or None)
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
+
+
+@router.get("/potongan")
+def daftar_potongan(user: dict = Depends(require_superadmin)):
+    """{tenant_id: persen} -- dipakai kolom Potongan di Manajemen Tenant."""
+    return {str(k): v for k, v in transfer_tenant_db.get_semua_potongan().items()}
+
+
+@router.get("/riwayat")
+def riwayat(tenant_id: int = None, limit: int = 100, user: dict = Depends(require_superadmin)):
+    return transfer_tenant_db.riwayat_transfer(tenant_id=tenant_id, limit=limit)
+
+
+@router.post("/{tenant_id}/tandai-ditransfer")
+def tandai_ditransfer(tenant_id: int, body: TandaiBody, user: dict = Depends(require_superadmin)):
+    try:
+        hasil = transfer_tenant_db.tandai_ditransfer(
+            tenant_id, user.get("username") or "-",
+            tanggal_mulai=body.tanggal_mulai or None, tanggal_selesai=body.tanggal_selesai or None,
+            uang_masuk_diharapkan=body.uang_masuk_diharapkan,
+            persen_diharapkan=body.potongan_persen_diharapkan, catatan=body.catatan,
+        )
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except transfer_tenant_db.DataBerubahError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    tenant = tenant_db.get_tenant(tenant_id) or {}
+    superadmin_audit_db.catat(
+        user["username"], "tandai_transfer_tenant", tenant_id=tenant_id, tenant_slug=tenant.get("slug"),
+        detail=f"uang masuk {hasil['uang_masuk']}, potongan {hasil['potongan_persen']}% ({hasil['nominal_potongan']}), "
+               f"ditransfer {hasil['jumlah_transfer']}")
+    return hasil
 
 
 @router.put("/{tenant_id}/potongan")
