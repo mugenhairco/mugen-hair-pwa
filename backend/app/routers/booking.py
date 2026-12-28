@@ -430,7 +430,7 @@ def _checkout_gateway_booking(booking: dict, channel: str, bank_code: str | None
         # Admin mengganti config di antara dua baris ini.
         hasil = payment_provider_client.buat_transaksi(
             channel, row["payment_reference"], booking["total_harga"], customer_details,
-            channel_code=channel_code_dipakai,
+            channel_code=channel_code_dipakai, jenis="booking",
         )
     except gateway_client_base.GatewayTimeoutError:
         # BUGFIX (audit payment gateway, Temuan #1): timeout TIDAK berarti

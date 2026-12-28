@@ -72,6 +72,7 @@ Kesimpulan PENTING yang mengoreksi asumsi audit sebelumnya:
 (",", ":")) -- dikonfirmasi PERSIS lewat kedua contoh di atas."""
 
 import json
+from datetime import timedelta
 import re
 
 import gateway_client_base as core
@@ -222,8 +223,17 @@ def _bersihkan_nama_va(nama: str) -> str:
     return bersih or "Customer"
 
 
+def _batas_waktu_bayar(masa_berlaku_menit: int | None):
+    """Waktu kedaluwarsa pembayaran (WIB) yang dikirim ke Payment Gateway.
+    None/0 = sampai akhir hari ini 23:59:59 (perilaku lama); angka > 0 = sekarang + N menit."""
+    now = core.now_wib()
+    if not masa_berlaku_menit:
+        return now.replace(hour=23, minute=59, second=59)
+    return (now + timedelta(minutes=int(masa_berlaku_menit))).replace(microsecond=0)
+
+
 def buat_transaksi_va(payment_reference: str, amount: int, customer_details: dict = None,
-                       *, channel_code: str) -> dict:
+                       *, channel_code: str, masa_berlaku_menit: int = None) -> dict:
     """Create Dynamic VA -- POST {base}/v1.0/transfer-va/create-va (dokumen
     resmi Faspay). `customer_details` opsional: {"nama", "email", "whatsapp"}.
     `payment_reference` dipakai sebagai `trxId` (WAJIB, maks 32 karakter per
@@ -243,9 +253,8 @@ def buat_transaksi_va(payment_reference: str, amount: int, customer_details: dic
     if channel_code not in snap_advance_db.VA_CHANNEL_CODE_VALID:
         raise core.GatewayNotConfiguredError(f"channelCode VA tidak dikenal: {channel_code!r}.")
     customer_details = customer_details or {}
-    now = core.now_wib()
     ts_now = core.snap_timestamp_wib()
-    expired = now.replace(hour=23, minute=59, second=59)
+    expired = _batas_waktu_bayar(masa_berlaku_menit)
     body = {
         "virtualAccountName": _bersihkan_nama_va(customer_details.get("nama"))[:128],
         "trxId": payment_reference[:32],
@@ -311,7 +320,7 @@ def inquiry_status_va(payment_reference: str, virtual_account_no: str, channel_c
 
 
 def buat_transaksi_qris(payment_reference: str, amount: int, customer_details: dict = None,
-                         *, channel_code: str = None) -> dict:
+                         *, channel_code: str = None, masa_berlaku_menit: int = None) -> dict:
     """Generate QRIS -- POST {base}/v1.0/qr/qr-mpm-generate (servis 47,
     dokumen resmi Faspay). `phoneNo` WAJIB per dokumen (beda dari VA yang
     opsional) -- melempar ValueError jelas kalau `customer_details` tidak
@@ -343,12 +352,13 @@ def buat_transaksi_qris(payment_reference: str, amount: int, customer_details: d
             "(field phoneNo, Mandatory per dokumen resmi Faspay)."
         )
     ts_now = core.snap_timestamp_wib()
-    valid_until = core.now_wib().replace(hour=23, minute=59, second=59)
+    valid_until = _batas_waktu_bayar(masa_berlaku_menit)
+    validity_period = valid_until.strftime("%Y-%m-%dT%H:%M:%S") + ts_now[-6:]
     body = {
         "partnerReferenceNo": payment_reference[:32],
         "amount": {"value": f"{amount:.2f}", "currency": "IDR"},
         "merchantId": cfg["snap_merchant_id"][:5],
-        "validityPeriod": valid_until.strftime("%Y-%m-%dT%H:%M:%S") + ts_now[-6:],
+        "validityPeriod": validity_period,
         "additionalInfo": {
             "billDate": ts_now,
             "billDescription": "Pembayaran"[:128],
@@ -372,6 +382,7 @@ def buat_transaksi_qris(payment_reference: str, amount: int, customer_details: d
         # (snap_payment_migrasi.py), TIDAK perlu migrasi tambahan.
         "qr_url": resp.get("qrUrl"),
         "qr_content": info.get("qrImageUrl"),
+        "expired_at": validity_period,
         "channel_code": channel_code,
         "provider_response": json.dumps(resp),
     }

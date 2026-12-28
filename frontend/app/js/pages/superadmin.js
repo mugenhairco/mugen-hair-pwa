@@ -2141,6 +2141,10 @@ const PageSuperadmin = (() => {
     const inSnapChannelId = MugenUI.el("input", { type: "text", placeholder: "mis. 77001" });
     const inSnapTimeout = MugenUI.el("input", { type: "number", min: "1" });
     const inSnapRetryMax = MugenUI.el("input", { type: "number", min: "0" });
+    // Masa berlaku pembayaran (menit) yang dikirim ke Faspay sebagai expiredDate (VA) / validityPeriod (QRIS).
+    const inSnapMasaBooking = MugenUI.el("input", { type: "number", min: "5", max: "1440", placeholder: "15" });
+    const inSnapMasaPos = MugenUI.el("input", { type: "number", min: "5", max: "1440", placeholder: "15" });
+    const inSnapMasaBilling = MugenUI.el("input", { type: "number", min: "0", max: "1440", placeholder: "0" });
 
     snapAdvanceCard.appendChild(MugenUI.el("label", {}, "Environment"));
     snapAdvanceCard.appendChild(MugenUI.selectIcon(MugenIcons.filter, inSnapEnv));
@@ -2189,6 +2193,15 @@ const PageSuperadmin = (() => {
     snapAdvanceCard.appendChild(inSnapTimeout);
     snapAdvanceCard.appendChild(MugenUI.el("label", {}, "Retry Max"));
     snapAdvanceCard.appendChild(inSnapRetryMax);
+    snapAdvanceCard.appendChild(MugenUI.el("h3", { style: "margin-top:16px;" }, "Masa Berlaku Pembayaran"));
+    snapAdvanceCard.appendChild(MugenUI.el("div", { class: "subtitle" },
+      "Berapa lama QR/Virtual Account bisa dibayar, dalam menit (5-1440). Dikirim ke Faspay sebagai expiredDate (VA) dan validityPeriod (QRIS), jadi QR/VA ikut mati di Faspay. Untuk Booking dan POS, angka yang sama juga jadi batas pembatalan otomatis di aplikasi. Hanya berlaku untuk transaksi BARU."));
+    snapAdvanceCard.appendChild(MugenUI.el("label", {}, "Booking (menit)"));
+    snapAdvanceCard.appendChild(inSnapMasaBooking);
+    snapAdvanceCard.appendChild(MugenUI.el("label", {}, "POS / Kasir (menit)"));
+    snapAdvanceCard.appendChild(inSnapMasaPos);
+    snapAdvanceCard.appendChild(MugenUI.el("label", {}, "Billing langganan & lisensi (menit, 0 = sampai akhir hari)"));
+    snapAdvanceCard.appendChild(inSnapMasaBilling);
     snapAdvanceCard.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-top:4px;" },
       `URL Payment Notification SNAP Advance (TIGA path terpisah, satu per produk -- sesuai klarifikasi resmi Faspay, BUKAN lagi satu URL gabungan): VA ${MUGEN_API_BASE}/v1.0/transfer-va/payment -- QRIS ${MUGEN_API_BASE}/v1.0/qr/qr-mpm-notify -- Direct Debit ${MUGEN_API_BASE}/v1.0/debit/notify`));
 
@@ -2314,6 +2327,9 @@ const PageSuperadmin = (() => {
         inSnapChannelId.value = cfg.snap_channel_id || "";
         inSnapTimeout.value = cfg.snap_timeout_detik || 30;
         inSnapRetryMax.value = cfg.snap_retry_max || 3;
+        inSnapMasaBooking.value = cfg.snap_masa_berlaku_booking_menit ?? 15;
+        inSnapMasaPos.value = cfg.snap_masa_berlaku_pos_menit ?? 15;
+        inSnapMasaBilling.value = cfg.snap_masa_berlaku_billing_menit ?? 0;
         snapChannelLabel = cfg.channel_label || {};
         renderSnapChannelList();
         snapVaBankLabel = cfg.va_channel_code_label || {};
@@ -2347,6 +2363,9 @@ const PageSuperadmin = (() => {
           retry_max: Number(inSnapRetryMax.value) || 0, channel_aktif,
           channel_id: inSnapChannelId.value, va_bank_aktif, qris_channel_aktif,
           direct_debit_ewallet_aktif,
+          masa_berlaku_booking_menit: Number(inSnapMasaBooking.value) || 15,
+          masa_berlaku_pos_menit: Number(inSnapMasaPos.value) || 15,
+          masa_berlaku_billing_menit: Number(inSnapMasaBilling.value) || 0,
         }));
         MugenUI.toast("Konfigurasi SNAP Advance disimpan.", "success");
         loadAuditLog();

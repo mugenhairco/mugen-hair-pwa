@@ -217,6 +217,40 @@ _DEFAULT_CHANNEL_AKTIF = json.dumps([])
 _DEFAULT_TIMEOUT_DETIK = 30
 _DEFAULT_RETRY_MAX = 3
 
+# Masa berlaku pembayaran (menit) yang dikirim ke Payment Gateway sebagai
+# `expiredDate` (VA) / `validityPeriod` (QRIS) -- bisa diatur Super Admin per
+# JENIS transaksi. Booking & POS juga dipakai sebagai batas pembatalan otomatis
+# di aplikasi (booking_db / pos_db), jadi QR/VA ikut mati di waktu yang sama.
+# billing: 0 = sampai akhir hari (23:59:59 WIB), perilaku lama.
+MASA_BERLAKU_JENIS = ("booking", "pos", "billing")
+_KUNCI_MASA_BERLAKU = {j: f"snap_masa_berlaku_{j}_menit" for j in MASA_BERLAKU_JENIS}
+_DEFAULT_MASA_BERLAKU = {"booking": 15, "pos": 15, "billing": 0}
+MASA_BERLAKU_MIN_MENIT = 5
+MASA_BERLAKU_MAKS_MENIT = 1440   # 24 jam
+
+
+def masa_berlaku_menit(jenis: str) -> int:
+    """Masa berlaku pembayaran (menit) untuk `jenis` ('booking'|'pos'|'billing').
+    0 = sampai akhir hari (hanya sah untuk billing). Nilai tersimpan yang rusak /
+    di luar batas jatuh ke default, supaya transaksi tidak pernah gagal karena config."""
+    if jenis not in _DEFAULT_MASA_BERLAKU:
+        raise ValueError(f"Jenis transaksi tidak dikenal: {jenis!r}.")
+    default = _DEFAULT_MASA_BERLAKU[jenis]
+    try:
+        nilai = int(db.get_setting(_KUNCI_MASA_BERLAKU[jenis], str(default), tenant_id=None))
+    except (TypeError, ValueError):
+        return default
+    if nilai == 0 and jenis == "billing":
+        return 0
+    if MASA_BERLAKU_MIN_MENIT <= nilai <= MASA_BERLAKU_MAKS_MENIT:
+        return nilai
+    return default
+
+
+def _tambah_masa_berlaku(data: dict) -> None:
+    for j in MASA_BERLAKU_JENIS:
+        data[f"snap_masa_berlaku_{j}_menit"] = masa_berlaku_menit(j)
+
 
 # Field RAHASIA yang TIDAK PERNAH boleh keluar apa adanya lewat get_config()
 # (instruksi eksplisit Owner: private key tidak boleh "ditampilkan atau
@@ -261,6 +295,7 @@ def get_config() -> dict:
         data["snap_retry_max"] = int(db.get_setting(_KUNCI_RETRY_MAX, str(_DEFAULT_RETRY_MAX), tenant_id=None))
     except (TypeError, ValueError):
         data["snap_retry_max"] = _DEFAULT_RETRY_MAX
+    _tambah_masa_berlaku(data)
     try:
         channel_aktif = json.loads(db.get_setting(_KUNCI_CHANNEL_AKTIF, _DEFAULT_CHANNEL_AKTIF, tenant_id=None))
     except (TypeError, ValueError):
@@ -327,6 +362,7 @@ def get_config_internal() -> dict:
         data["snap_retry_max"] = int(db.get_setting(_KUNCI_RETRY_MAX, str(_DEFAULT_RETRY_MAX), tenant_id=None))
     except (TypeError, ValueError):
         data["snap_retry_max"] = _DEFAULT_RETRY_MAX
+    _tambah_masa_berlaku(data)
     try:
         data["snap_channel_aktif"] = json.loads(db.get_setting(_KUNCI_CHANNEL_AKTIF, _DEFAULT_CHANNEL_AKTIF, tenant_id=None))
     except (TypeError, ValueError):
@@ -377,7 +413,8 @@ def update_config(environment: str = None, sandbox_base_url: str = None, product
                    timeout_detik: int = None, retry_max: int = None,
                    channel_aktif: list = None, channel_id: str = None, va_bank_aktif: list = None,
                    qris_channel_code: str = None, direct_debit_ewallet_aktif: list = None,
-                   qris_channel_aktif: list = None) -> dict:
+                   qris_channel_aktif: list = None, masa_berlaku_booking_menit: int = None,
+                   masa_berlaku_pos_menit: int = None, masa_berlaku_billing_menit: int = None) -> dict:
     data = {}
     if environment is not None:
         if environment not in ENVIRONMENT_VALID:
@@ -453,6 +490,17 @@ def update_config(environment: str = None, sandbox_base_url: str = None, product
             raise ValueError(f"channelCode E-Wallet Direct Debit tidak dikenal/belum dibuka: {', '.join(tidak_valid)}. "
                               f"Lihat daftar resmi di DIRECT_DEBIT_EWALLET_LABEL.")
         data[_KUNCI_DIRECT_DEBIT_EWALLET_AKTIF] = json.dumps(direct_debit_ewallet_aktif)
+    for jenis, nilai in (("booking", masa_berlaku_booking_menit), ("pos", masa_berlaku_pos_menit),
+                         ("billing", masa_berlaku_billing_menit)):
+        if nilai is None:
+            continue
+        if nilai == 0 and jenis == "billing":
+            pass   # 0 = sampai akhir hari (hanya billing)
+        elif not (MASA_BERLAKU_MIN_MENIT <= nilai <= MASA_BERLAKU_MAKS_MENIT):
+            raise ValueError(
+                f"Masa berlaku {jenis} harus antara {MASA_BERLAKU_MIN_MENIT} dan {MASA_BERLAKU_MAKS_MENIT} menit"
+                + (" (atau 0 = sampai akhir hari)." if jenis == "billing" else "."))
+        data[_KUNCI_MASA_BERLAKU[jenis]] = str(nilai)
     if data:
         db.set_settings_bulk(data, tenant_id=None)
     return get_config()

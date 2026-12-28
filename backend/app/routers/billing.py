@@ -255,6 +255,7 @@ def _proses_checkout(user: dict, body: CheckoutBody) -> dict:
         hasil = payment_provider_client.buat_transaksi(
             body.channel, row["payment_reference"], paket["harga"], customer_details,
             channel_code=body.bank_code if body.channel == "va" else channel_code_qris,
+            jenis="billing",
         )
     except gateway_client_base.GatewayTimeoutError:
         # BUGFIX (audit payment gateway, Temuan #1) -- lihat catatan

@@ -278,6 +278,7 @@ def buat_lifetime(body: BuatLifetimeBody, user: dict = Depends(require_superadmi
         hasil = payment_provider_client.buat_transaksi(
             body.channel, row["payment_reference"], amount, customer_details,
             channel_code=body.bank_code if body.channel == "va" else None,
+            jenis="billing",
         )
     except gateway_client_base.GatewayError as e:
         snap_payment_db.update_status(row["id"], "FAILED", sumber="create_gagal")

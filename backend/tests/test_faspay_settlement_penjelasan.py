@@ -49,7 +49,7 @@ def test_kedaluwarsa_qris_sebelum_diperiksa_tidak_menuduh_pelanggan(single_tenan
     it = _item(_settlement(tid), trx)
     assert it["kategori"] == "tidak_dibayar"
     assert it["metode_label"] == "QRIS"
-    assert it["status_transaksi_label"] == "Tidak Dibayar" and it["status_transaksi_warna"] == "abu"
+    assert it["status_transaksi_label"] == "Kedaluwarsa" and it["status_transaksi_warna"] == "oranye"
     assert it["keterangan"] == "Tidak ada pembayaran sampai batas waktu 15 menit. Akan dipastikan ke Payment Gateway."
     assert "Faspay" not in it["keterangan"]
     assert it["ada_perbedaan"] is False
