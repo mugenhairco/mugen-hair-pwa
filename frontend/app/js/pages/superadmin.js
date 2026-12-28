@@ -2132,76 +2132,150 @@ const PageSuperadmin = (() => {
       return `${tglSaja(mulai)} s/d ${tglSaja(selesai)}`;
     }
 
+    // ---------------------------------------------------------------
+    // Riwayat Langganan Tenant: ringkasan (kotak statistik + per toko),
+    // filter, tabel berhalaman, dan panel detail di sisi kanan.
+    // ---------------------------------------------------------------
+    const TRX_STATUS_LOG_LABEL = {
+      pending: "Pending", paid: "Berhasil", denied: "Gagal", cancelled: "Dibatalkan", expired: "Kedaluwarsa",
+    };
+    const TRX_PILL_STATUS = {
+      berhasil: ["rf-pill--hijau", "checkCircle"], menunggu_pembayaran: ["rf-pill--kuning", "clock"],
+      diproses: ["rf-pill--kuning", "clock"], gagal: ["rf-pill--merah", "xCircle"],
+      kedaluwarsa: ["rf-pill--abu", "xCircle"], dibatalkan: ["rf-pill--abu", "xCircle"], refund: ["rf-pill--kuning", "alertTriangle"],
+    };
+    const TRX_LABEL_STATUS_RINGKAS = { menunggu_pembayaran: "Pending", diproses: "Diproses" };
+    function trxStatusPill(status) {
+      const [kelas, ikon] = TRX_PILL_STATUS[status] || ["rf-pill--abu", "infoCircle"];
+      return MugenUI.el("span", { class: "rf-pill " + kelas }, [
+        MugenUI.el("span", { class: "rf-pill-ikon", html: MugenIcons[ikon] || "" }),
+        TRX_LABEL_STATUS_RINGKAS[status] || TRX_STATUS_LABEL[status] || status,
+      ]);
+    }
+    const TRX_PILL_JENIS = { "Langganan Baru": "rf-pill--hijau", "Perpanjangan Langganan": "rf-pill--ungu", "Upgrade Paket": "rf-pill--biru" };
+    function trxJenisPill(jenis) {
+      if (!jenis) return "-";
+      return MugenUI.el("span", { class: "rf-pill " + (TRX_PILL_JENIS[jenis] || "rf-pill--abu") },
+        jenis === "Perpanjangan Langganan" ? "Perpanjangan" : jenis);
+    }
+    const TRX_METODE_LABEL = { va: "Virtual Account", qris: "QRIS", direct_debit: "E-Wallet", ewallet: "E-Wallet", gateway: "Payment Gateway" };
+    function trxMetode(r) {
+      const kode = r.channel_pembayaran || r.metode_pembayaran;
+      const label = TRX_METODE_LABEL[kode] || kode || "-";
+      const ikon = kode === "qris" ? "qris" : (kode === "va" ? "bank" : "wallet");
+      return MugenUI.el("span", { class: "rf-metode" }, [MugenUI.el("span", { class: "rf-metode-ikon", html: MugenIcons[ikon] || "" }), label]);
+    }
+    function trxTglJam(iso) {
+      if (!iso) return "-";
+      const [tgl, jam] = iso.split("T");
+      return `${MugenRekapFaspay.tanggalSingkat(tgl)}, ${(jam || "").slice(0, 5)}`;
+    }
+    function trxTglJamWib(iso) { return iso ? `${trxTglJam(iso)} WIB` : "-"; }
+    function trxPeriodeDuaBaris(mulai, selesai) {
+      if (!mulai && !selesai) return "-";
+      const t = (iso) => (iso ? MugenRekapFaspay.tanggalSingkat(iso.split("T")[0]) : "-");
+      return MugenUI.el("div", { class: "rf-periode" }, [MugenUI.el("div", {}, `${t(mulai)} –`), MugenUI.el("div", {}, t(selesai))]);
+    }
+
+    function trxTutupPanel() {
+      const lama = document.querySelector(".rf-drawer-overlay");
+      if (lama) lama._tutup();
+    }
+
     async function trxLihatDetail(ringkas) {
       try {
-        const detail = await MugenApi.get(`/api/superadmin/transactions/${ringkas.jenis}/${ringkas.id}`);
-        const body = [
-          MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;gap:16px;margin-bottom:10px;" }, [
-            MugenUI.el("div", {}, [MugenUI.el("div", { class: "subtitle" }, "Status"), trxStatusBadge(detail.status_unified)]),
-            MugenUI.el("div", {}, [MugenUI.el("div", { class: "subtitle" }, "Jenis Transaksi"), MugenUI.el("div", {}, detail.jenis_transaksi || "-")]),
-            MugenUI.el("div", {}, [MugenUI.el("div", { class: "subtitle" }, "Nominal"), MugenUI.el("div", {}, MugenUI.formatRupiah(detail.nominal))]),
+        const d = await MugenApi.get(`/api/superadmin/transactions/${ringkas.jenis}/${ringkas.id}`);
+        trxTutupPanel();
+        const overlay = MugenUI.el("div", { class: "rf-drawer-overlay" });
+        const tutup = () => { document.removeEventListener("keydown", onKey); overlay.remove(); };
+        const onKey = (e) => { if (e.key === "Escape") tutup(); };
+        overlay._tutup = tutup;
+        const baris = (label, nilai) => MugenUI.el("div", { class: "rf-drawer-baris" }, [
+          MugenUI.el("span", { class: "rf-drawer-label" }, label), MugenUI.el("span", { class: "rf-modal-titik" }, ":"),
+          MugenUI.el("span", { class: "rf-drawer-nilai" }, nilai),
+        ]);
+        const metode = TRX_METODE_LABEL[d.metode_pembayaran] || d.metode_pembayaran || "-";
+        const channel = TRX_METODE_LABEL[d.channel_pembayaran] || d.channel_pembayaran || "-";
+        // Riwayat status: terbaru di atas; entri terakhir = transaksi dibuat.
+        const log = [...(d.status_log || [])].reverse().map((l) => ({
+          status: TRX_STATUS_LOG_LABEL[l.status_baru] || TRX_STATUS_LABEL[l.status_baru] || l.status_baru,
+          waktu: l.waktu,
+          ket: l.sumber === "webhook" ? "Dikonfirmasi oleh payment gateway." : (l.sumber ? `Sumber: ${l.sumber}.` : ""),
+          ok: l.status_baru === "paid" || l.status_baru === "berhasil",
+        }));
+        log.push({ status: "Pending", waktu: d.created_at, ket: "Transaksi dibuat, menunggu pembayaran.", ok: false });
+        const timeline = MugenUI.el("div", { class: "rf-timeline" }, log.map((l) => MugenUI.el("div", { class: "rf-timeline-item" }, [
+          MugenUI.el("span", { class: "rf-timeline-titik" + (l.ok ? " rf-timeline-titik--ok" : "") }),
+          MugenUI.el("div", {}, [
+            MugenUI.el("div", { class: "rf-sel-utama" }, l.status),
+            MugenUI.el("div", { class: "rf-sel-kecil" }, trxTglJamWib(l.waktu)),
+            ...(l.ket ? [MugenUI.el("div", { class: "rf-timeline-ket" }, l.ket)] : []),
           ]),
-          MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;gap:16px;margin-bottom:10px;" }, [
-            MugenUI.el("div", {}, [MugenUI.el("div", { class: "subtitle" }, "Toko"), MugenUI.el("div", {}, detail.tenant_nama || "-")]),
-            MugenUI.el("div", {}, [MugenUI.el("div", { class: "subtitle" }, "Customer"), MugenUI.el("div", {}, detail.customer_nama || "-")]),
-            MugenUI.el("div", {}, [MugenUI.el("div", { class: "subtitle" }, "Booking ID"), MugenUI.el("div", {}, detail.booking_id != null ? String(detail.booking_id) : "-")]),
+        ])));
+        const x = MugenUI.el("button", { type: "button", class: "rf-tutup", "aria-label": "Tutup", html: MugenIcons.close });
+        x.addEventListener("click", tutup);
+        const raw = MugenUI.el("details", { class: "rf-raw" }, [
+          MugenUI.el("summary", {}, "Raw Webhook Payload"),
+          MugenUI.el("pre", {}, d.raw_notification || "Belum ada notifikasi webhook diterima."),
+        ]);
+        const panel = MugenUI.el("aside", { class: "rf-drawer", role: "dialog", "aria-label": "Detail Transaksi Langganan" }, [
+          MugenUI.el("div", { class: "rf-drawer-kepala" }, [
+            MugenUI.el("span", { class: "rf-judul-ikon", html: MugenIcons.layers || "" }),
+            MugenUI.el("h3", {}, "Detail Transaksi Langganan"), x,
           ]),
-          MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;gap:16px;margin-bottom:10px;" }, [
-            MugenUI.el("div", {}, [MugenUI.el("div", { class: "subtitle" }, "Barber"), MugenUI.el("div", {}, detail.barber_nama || "-")]),
-            MugenUI.el("div", {}, [MugenUI.el("div", { class: "subtitle" }, "Layanan/Paket"), MugenUI.el("div", {}, detail.layanan || "-")]),
-            MugenUI.el("div", {}, [MugenUI.el("div", { class: "subtitle" }, "Periode"), MugenUI.el("div", {}, trxPeriodeLengkap(detail.periode_mulai, detail.periode_selesai))]),
+          MugenUI.el("div", { class: "rf-drawer-id" }, [
+            MugenUI.el("div", {}, [MugenUI.el("div", { class: "rf-kecil" }, "ID Transaksi"), MugenUI.el("div", { class: "rf-besar" }, d.nomor_transaksi || "-")]),
+            trxStatusPill(d.status_unified),
           ]),
-          MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;gap:16px;margin-bottom:10px;" }, [
-            MugenUI.el("div", {}, [MugenUI.el("div", { class: "subtitle" }, "Metode"), MugenUI.el("div", {}, detail.metode_pembayaran || "-")]),
-            MugenUI.el("div", {}, [MugenUI.el("div", { class: "subtitle" }, "Channel"), MugenUI.el("div", {}, detail.channel_pembayaran || "-")]),
+          MugenUI.el("div", { class: "rf-drawer-daftar" }, [
+            baris("Jenis Transaksi", d.jenis_transaksi || "-"),
+            baris("Nominal", MugenUI.formatRupiah(d.nominal)),
+            baris("Toko (Tenant)", d.tenant_nama || "-"),
+            baris("Customer", d.customer_nama || "Owner Tenant"),
+            baris("Layanan / Paket", (d.layanan || "").replace(/^Paket /, "") || "-"),
+            baris("Periode Langganan", trxPeriodeLengkap(d.periode_mulai, d.periode_selesai)),
+            baris("Metode Pembayaran", metode),
+            baris("Channel / Bank", channel),
+            baris("Dibuat", trxTglJamWib(d.created_at)),
+            baris("Dibayar", trxTglJamWib(d.paid_at)),
+            baris("Webhook Terakhir Diterima", trxTglJamWib(d.updated_at)),
+            baris("Transaction ID Provider", d.transaction_id_provider || "-"),
+            baris("Reference ID Provider", d.reference_id_provider || "-"),
           ]),
-          MugenUI.el("div", { style: "margin-bottom:10px;" }, [
-            MugenUI.el("div", { class: "subtitle" }, "Dibuat"), MugenUI.el("div", {}, trxWaktuLengkap(detail.created_at)),
-          ]),
-          MugenUI.el("div", { style: "margin-bottom:10px;" }, [
-            MugenUI.el("div", { class: "subtitle" }, "Dibayar"), MugenUI.el("div", {}, trxWaktuLengkap(detail.paid_at)),
-          ]),
-          MugenUI.el("div", { style: "margin-bottom:10px;" }, [
-            MugenUI.el("div", { class: "subtitle" }, "Webhook Terakhir Diterima"), MugenUI.el("div", {}, trxWaktuLengkap(detail.updated_at)),
-          ]),
-          MugenUI.el("div", { style: "margin-bottom:10px;" }, [
-            MugenUI.el("div", { class: "subtitle" }, "Transaction ID (Provider)"), MugenUI.el("div", {}, detail.transaction_id_provider || "-"),
-          ]),
-          MugenUI.el("div", { style: "margin-bottom:10px;" }, [
-            MugenUI.el("div", { class: "subtitle" }, "Reference ID (Provider)"), MugenUI.el("div", {}, detail.reference_id_provider || "-"),
-          ]),
-          MugenUI.el("h3", { style: "margin-top:16px;" }, "Riwayat Perubahan Status"),
-          MugenUI.buildTable(
-            [
-              { key: "waktu", label: "Waktu", format: trxWaktuLengkap },
-              { key: "status_lama", label: "Dari", format: (v) => TRX_STATUS_LABEL[v] || v || "-" },
-              { key: "status_baru", label: "Ke", format: (v) => TRX_STATUS_LABEL[v] || v },
-            ],
-            detail.status_log || [],
-            { emptyText: "Belum ada perubahan status." },
-          ),
-          MugenUI.el("h3", { style: "margin-top:16px;" }, "Raw Webhook Payload (Troubleshooting)"),
-          MugenUI.el("pre", { style: "white-space:pre-wrap;word-break:break-all;font-size:12px;background:var(--card-alt,#0000000d);padding:8px;border-radius:6px;" },
-            detail.raw_notification || "Belum ada notifikasi webhook diterima."),
-        ];
-        MugenUI.infoModal({ title: `Detail Transaksi -- ${detail.nomor_transaksi}`, body });
+          MugenUI.el("div", { class: "rf-drawer-bagian" }, [MugenUI.el("h4", {}, "Riwayat Perubahan Status"), timeline]),
+          raw,
+        ]);
+        overlay.addEventListener("click", (e) => { if (e.target === overlay) tutup(); });
+        document.addEventListener("keydown", onKey);
+        overlay.appendChild(panel);
+        document.body.appendChild(overlay);
       } catch (e) {
         MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
       }
     }
 
-    // Factory dipanggil dua kali (langganan & booking) di bawah -- SATU
-    // ledger per panggilan, `jenisTetap` SELALU dikirim ke endpoint,
-    // TIDAK PERNAH lewat form/dropdown yang bisa diganti pengguna.
-    function bikinBagianRiwayat({ jenisTetap, judul, deskripsi, summaryCard, listCard, kolomTabel, namaFileCsv, idKolomLabel }) {
-      const summaryBody = MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;gap:16px;margin-top:12px;" });
-      summaryCard.appendChild(MugenUI.el("h2", {}, `${judul} -- Ringkasan`));
-      summaryCard.appendChild(summaryBody);
-      const perTenantBody = MugenUI.el("div", { style: "margin-top:16px;" });
-      summaryCard.appendChild(perTenantBody);
+    const TRX_HALAMAN = 10;
 
-      listCard.appendChild(MugenUI.el("h2", {}, judul));
-      listCard.appendChild(MugenUI.el("div", { class: "subtitle" }, deskripsi));
+    function bikinBagianRiwayat({ jenisTetap, judul, deskripsi, summaryCard, listCard, kolomTabel, namaFileCsv, idKolomLabel }) {
+      const _ik = (nama, kelas = "rf-btn-ikon") => MugenUI.el("span", { class: kelas, html: MugenIcons[nama] || "" });
+      summaryCard.className = "";   // bukan kartu: judul, banner, dan kotak statistik berdiri sendiri
+      summaryCard.appendChild(MugenUI.el("div", { class: "rf-judul-halaman" }, [
+        _ik("layers", "rf-judul-ikon"),
+        MugenUI.el("div", {}, [MugenUI.el("h2", {}, judul), MugenUI.el("div", { class: "subtitle" }, deskripsi)]),
+      ]));
+      summaryCard.appendChild(MugenUI.el("div", { class: "rf-banner-info" }, [
+        _ik("infoCircle", "rf-banner-ikon"),
+        MugenUI.el("div", {}, "Halaman ini khusus untuk pembayaran langganan tenant ke Rivoir (SaaS), bukan pembayaran booking customer."),
+      ]));
+      const summaryBody = MugenUI.el("div");
+      summaryCard.appendChild(summaryBody);
+      const perTenantCard = MugenUI.el("div", { class: "card" });
+      const perTenantBody = MugenUI.el("div");
+      perTenantCard.appendChild(MugenUI.el("h2", {}, "Per Toko (Sesuai Filter)"));
+      perTenantCard.appendChild(perTenantBody);
+      summaryCard.appendChild(perTenantCard);
+
+      listCard.appendChild(MugenUI.el("h2", {}, `Riwayat Transaksi ${judul.replace(/^Riwayat /, "").replace(/ Tenant$/, "")}`));
 
       const selTenant = MugenUI.el("select");
       selTenant.appendChild(MugenUI.el("option", { value: "" }, "Semua Toko"));
@@ -2210,24 +2284,32 @@ const PageSuperadmin = (() => {
       const selStatus = MugenUI.el("select");
       selStatus.appendChild(MugenUI.el("option", { value: "" }, "Semua Status"));
       for (const [k, label] of Object.entries(TRX_STATUS_LABEL)) selStatus.appendChild(MugenUI.el("option", { value: k }, label));
-      const inputMetode = MugenUI.el("input", { type: "text", placeholder: "mis. gateway, transfer, qris" });
-      const inputCari = MugenUI.el("input", { type: "text", placeholder: `Cari ${idKolomLabel}/toko/nomor transaksi` });
-      const btnFilter = MugenUI.el("button", { class: "btn-primary" }, "Terapkan Filter");
-      const btnExport = MugenUI.el("button", {}, "Export CSV");
+      const selMetode = MugenUI.el("select", {}, [
+        MugenUI.el("option", { value: "" }, "Semua Metode"),
+        MugenUI.el("option", { value: "va" }, "Virtual Account"),
+        MugenUI.el("option", { value: "qris" }, "QRIS"),
+        MugenUI.el("option", { value: "direct_debit" }, "E-Wallet"),
+      ]);
+      const inputCari = MugenUI.el("input", { type: "text", placeholder: `Cari ${idKolomLabel}, nama toko, atau nomor transaksi...` });
+      const btnFilter = MugenUI.el("button", { type: "button", class: "rf-btn-utama rf-btn-ikon-teks" }, [_ik("filter"), "Terapkan Filter"]);
+      const btnExport = MugenUI.el("button", { type: "button", class: "rf-btn-sekunder rf-btn-ikon-teks" }, [_ik("download"), "Export CSV"]);
+      const _tgl = (input) => MugenUI.el("div", { class: "rf-input-tanggal" }, [_ik("calendar", "rf-input-tanggal-ikon"), input]);
 
-      listCard.appendChild(MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;gap:8px;align-items:flex-end;" }, [
-        MugenUI.el("div", {}, [MugenUI.el("label", {}, "Toko"), MugenUI.selectIcon(MugenIcons.filter, selTenant)]),
-        MugenUI.el("div", {}, [MugenUI.el("label", {}, "Dari Tanggal"), inputMulai]),
-        MugenUI.el("div", {}, [MugenUI.el("label", {}, "Sampai Tanggal"), inputSelesai]),
+      listCard.appendChild(MugenUI.el("div", { class: "rf-filter-bar rf-filter-bar--datar" }, [
+        MugenUI.el("div", {}, [MugenUI.el("label", {}, "Toko"), MugenUI.selectIcon(MugenIcons.toko, selTenant)]),
+        MugenUI.el("div", {}, [MugenUI.el("label", {}, "Dari Tanggal"), _tgl(inputMulai)]),
+        MugenUI.el("div", {}, [MugenUI.el("label", {}, "Sampai Tanggal"), _tgl(inputSelesai)]),
         MugenUI.el("div", {}, [MugenUI.el("label", {}, "Status"), MugenUI.selectIcon(MugenIcons.statusCheck, selStatus)]),
-        MugenUI.el("div", {}, [MugenUI.el("label", {}, "Metode Pembayaran"), inputMetode]),
-        MugenUI.el("div", { style: "flex:1;min-width:240px;" }, [MugenUI.el("label", {}, "Cari"), inputCari]),
+        MugenUI.el("div", {}, [MugenUI.el("label", {}, "Metode Pembayaran"), MugenUI.selectIcon(MugenIcons.wallet, selMetode)]),
+        MugenUI.el("div", { class: "rf-cari" }, [MugenUI.el("label", {}, "Cari"), MugenUI.el("div", { class: "rf-input-tanggal" }, [_ik("search", "rf-input-tanggal-ikon"), inputCari])]),
         btnFilter,
         btnExport,
       ]));
 
       const listBody = MugenUI.el("div", { style: "margin-top:12px;" });
       listCard.appendChild(listBody);
+      let semua = [];
+      let halaman = 1;
 
       function queryString() {
         const params = new URLSearchParams();
@@ -2236,17 +2318,56 @@ const PageSuperadmin = (() => {
         if (inputMulai.value) params.set("tanggal_mulai", inputMulai.value);
         if (inputSelesai.value) params.set("tanggal_selesai", inputSelesai.value + "T23:59:59");
         if (selStatus.value) params.set("status", selStatus.value);
-        if (inputMetode.value.trim()) params.set("metode_pembayaran", inputMetode.value.trim());
+        if (selMetode.value) params.set("metode_pembayaran", selMetode.value);
         if (inputCari.value.trim()) params.set("cari", inputCari.value.trim());
         return params.toString();
       }
 
-      // REVISI UI/UX: summaryBody/perTenantBody/listBody disegarkan dari
-      // SATU fetch yang sama -- skeleton HANYA ditampilkan saat belum ada
-      // isi sebelumnya (pemuatan pertama), refresh berikutnya (filter
-      // diterapkan ulang) membiarkan baris lama tetap tampil sampai data
-      // baru SIAP, pola sama refreshInto() di ui.js, mencegah scroll
-      // melompat ke atas.
+      function statTile(ikon, kelasIkon, label, nilai, sorot) {
+        return MugenUI.el("div", { class: "rf-tile rf-tile--transfer rf-stat" + (sorot ? " rf-tile--sorot" : "") }, [
+          MugenUI.el("span", { class: "rf-tile-ikon " + kelasIkon, html: MugenIcons[ikon] || "" }),
+          MugenUI.el("div", {}, [MugenUI.el("div", { class: "rf-tile-label" }, label), MugenUI.el("div", { class: "rf-tile-angka" }, String(nilai))]),
+        ]);
+      }
+
+      function nomorHalaman(total) {
+        const ada = new Set([1, total, halaman - 1, halaman, halaman + 1].filter((n) => n >= 1 && n <= total));
+        const urut = [...ada].sort((a, b) => a - b);
+        const hasil = [];
+        urut.forEach((n, i) => { if (i && n - urut[i - 1] > 1) hasil.push("…"); hasil.push(n); });
+        return hasil;
+      }
+
+      function gambarTabel() {
+        listBody.innerHTML = "";
+        const total = semua.length;
+        const jumlahHalaman = Math.max(1, Math.ceil(total / TRX_HALAMAN));
+        if (halaman > jumlahHalaman) halaman = jumlahHalaman;
+        const awal = (halaman - 1) * TRX_HALAMAN;
+        const potong = semua.slice(awal, awal + TRX_HALAMAN);
+        listBody.appendChild(MugenUI.el("div", { class: "rf-tabel rf-tabel-transfer rf-tabel-padat" }, [
+          MugenUI.buildTable(kolomTabel(trxLihatDetail), potong, { emptyText: "Belum ada transaksi sesuai filter." }),
+        ]));
+        const nav = MugenUI.el("div", { class: "rf-paging" }, [
+          MugenUI.el("div", { class: "rf-paging-info" }, total ? `Menampilkan ${awal + 1} – ${awal + potong.length} dari ${total} transaksi` : "Tidak ada transaksi"),
+        ]);
+        const tombol = MugenUI.el("div", { class: "rf-paging-tombol" });
+        const btn = (isi, ke, aktif, mati) => {
+          const b = MugenUI.el("button", { type: "button", class: "rf-paging-btn" + (aktif ? " aktif" : "") }, isi);
+          b.disabled = !!mati;
+          if (!mati && !aktif) b.addEventListener("click", () => { halaman = ke; gambarTabel(); });
+          return b;
+        };
+        tombol.appendChild(btn("‹", halaman - 1, false, halaman === 1));
+        for (const n of nomorHalaman(jumlahHalaman)) {
+          tombol.appendChild(n === "…" ? MugenUI.el("span", { class: "rf-paging-titik" }, "…") : btn(String(n), n, n === halaman, false));
+        }
+        tombol.appendChild(btn("›", halaman + 1, false, halaman === jumlahHalaman));
+        nav.appendChild(tombol);
+        listBody.appendChild(nav);
+      }
+
+      // summaryBody/perTenantBody/listBody disegarkan dari SATU fetch yang sama.
       async function load() {
         selTenant.innerHTML = "";
         selTenant.appendChild(MugenUI.el("option", { value: "" }, "Semua Toko"));
@@ -2262,30 +2383,40 @@ const PageSuperadmin = (() => {
         try {
           const hasil = await MugenApi.get(`/api/superadmin/transactions?${queryString()}`);
           const { transactions, summary } = hasil;
+          semua = transactions;
+          halaman = 1;
 
           summaryBody.innerHTML = "";
-          summaryBody.appendChild(statTile("Total Transaksi", summary.total_transaksi));
-          summaryBody.appendChild(statTile("Berhasil", summary.total_berhasil));
-          summaryBody.appendChild(statTile("Pending", summary.total_pending));
-          summaryBody.appendChild(statTile("Gagal", summary.total_gagal));
-          summaryBody.appendChild(statTile("Dibatalkan", summary.total_dibatalkan));
-          summaryBody.appendChild(statTile("Total Nominal (Berhasil)", MugenUI.formatRupiah(summary.total_nilai)));
+          summaryBody.appendChild(MugenUI.el("div", { class: "rf-tiles rf-tiles--stat" }, [
+            statTile("layers", "rf-ikon-ungu", "Total Transaksi", summary.total_transaksi),
+            statTile("checkCircle", "rf-ikon-hijau", "Berhasil", summary.total_berhasil),
+            statTile("clock", "rf-ikon-oranye", "Pending", summary.total_pending),
+            statTile("xCircle", "rf-ikon-merah", "Gagal", summary.total_gagal),
+            statTile("close", "rf-ikon-abu", "Dibatalkan", summary.total_dibatalkan),
+            statTile("wallet", "", "Total Nominal (Berhasil)", MugenUI.formatRupiah(summary.total_nilai), true),
+          ]));
 
+          // Per toko: 4 teratas + "Lainnya (N toko)" (jumlah dan nominal digabung).
+          const urut = [...(summary.per_tenant || [])].sort((a, b) => (b.omzet - a.omzet) || (b.jumlah_transaksi - a.jumlah_transaksi));
+          let tampil = urut;
+          if (urut.length > 5) {
+            const sisa = urut.slice(4);
+            tampil = [...urut.slice(0, 4), {
+              tenant_nama: `Lainnya (${sisa.length} toko)`, lainnya: true,
+              jumlah_transaksi: sisa.reduce((n, x) => n + x.jumlah_transaksi, 0), omzet: sisa.reduce((n, x) => n + x.omzet, 0),
+            }];
+          }
           perTenantBody.innerHTML = "";
-          perTenantBody.appendChild(MugenUI.el("h3", {}, "Per Toko (sesuai filter)"));
-          perTenantBody.appendChild(MugenUI.buildTable(
+          perTenantBody.appendChild(MugenUI.el("div", { class: "rf-tabel rf-tabel-transfer" }, [MugenUI.buildTable(
             [
-              { key: "tenant_nama", label: "Toko" },
+              { key: "tenant_nama", label: "Toko (Tenant)", format: (v, r) => (r.lainnya ? v : MugenUI.el("span", { class: "rf-toko" }, [MugenUI.el("span", { class: "rf-toko-ikon", html: MugenIcons.toko || "" }), v || "-"])) },
               { key: "jumlah_transaksi", label: "Jumlah Transaksi" },
               { key: "omzet", label: "Total Nominal (Berhasil)", format: MugenUI.formatRupiah },
             ],
-            summary.per_tenant || [],
+            tampil,
             { emptyText: "Belum ada transaksi sesuai filter." },
-          ));
-
-          listBody.innerHTML = "";
-          listBody.appendChild(MugenUI.buildTable(kolomTabel(trxLihatDetail), transactions,
-            { emptyText: "Belum ada transaksi sesuai filter." }));
+          )]));
+          gambarTabel();
         } catch (e) {
           summaryBody.innerHTML = "";
           summaryBody.appendChild(MugenUI.errorState(e.message));
@@ -2307,7 +2438,7 @@ const PageSuperadmin = (() => {
     function kolomAksiDetail(lihatDetail) {
       return {
         key: "aksi", label: "Aksi", format: (_, r) => {
-          const btn = MugenUI.el("button", {}, "Detail");
+          const btn = MugenUI.el("button", { type: "button", class: "rf-btn-sekunder rf-btn-detail" }, "Detail");
           btn.addEventListener("click", () => lihatDetail(r));
           return btn;
         },
@@ -2317,20 +2448,20 @@ const PageSuperadmin = (() => {
     const bagianLangganan = bikinBagianRiwayat({
       jenisTetap: "langganan",
       judul: "Riwayat Langganan Tenant",
-      deskripsi: "Pembayaran langganan SaaS tenant KE Rivoir (Langganan Baru/Perpanjangan/Upgrade Paket). TIDAK berisi transaksi booking customer sama sekali.",
+      deskripsi: "Riwayat pembayaran langganan SaaS tenant ke Rivoir, meliputi Langganan Baru, Perpanjangan, dan Upgrade Paket.",
       summaryCard: langgananSummaryCard,
       listCard: langgananCard,
       namaFileCsv: "riwayat-langganan-tenant.csv",
       idKolomLabel: "ID transaksi",
       kolomTabel: (lihatDetail) => [
-        { key: "tanggal", label: "Tanggal & Waktu", format: trxWaktuLengkap },
-        { key: "tenant_nama", label: "Tenant" },
-        { key: "jenis_transaksi", label: "Jenis Transaksi", format: (v) => v || "-" },
+        { key: "tanggal", label: "Tanggal & Waktu", format: (v) => trxTglJam(v) },
+        { key: "tenant_nama", label: "Tenant (Toko)", format: (v) => v || "-" },
+        { key: "jenis_transaksi", label: "Jenis Transaksi", format: trxJenisPill },
         { key: "layanan", label: "Paket", format: (v) => (v || "").replace(/^Paket /, "") || "-" },
-        { key: "periode_mulai", label: "Periode", format: (_, r) => trxPeriodeLengkap(r.periode_mulai, r.periode_selesai) },
-        { key: "nominal", label: "Nominal", format: MugenUI.formatRupiah },
-        { key: "metode_pembayaran", label: "Metode Pembayaran", format: (v) => v || "-" },
-        { key: "status_unified", label: "Status", format: trxStatusBadge },
+        { key: "periode_mulai", label: "Periode", format: (_, r) => trxPeriodeDuaBaris(r.periode_mulai, r.periode_selesai) },
+        { key: "nominal", label: "Nominal", format: (v) => MugenUI.el("strong", { class: "rf-nominal" }, MugenUI.formatRupiah(v)) },
+        { key: "metode_pembayaran", label: "Metode", format: (_, r) => trxMetode(r) },
+        { key: "status_unified", label: "Status", format: trxStatusPill },
         { key: "nomor_transaksi", label: "ID Transaksi" },
         kolomAksiDetail(lihatDetail),
       ],
