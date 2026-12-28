@@ -391,6 +391,42 @@ def update_status(transaksi_id: int, status_baru: str, sumber: str = "webhook", 
     return get_transaksi(transaksi_id)
 
 
+# Sumber log untuk kabar status yang DITOLAK guard status final di update_status() di atas.
+SUMBER_DIABAIKAN = ("webhook_diabaikan", "rekonsiliasi_diabaikan")
+
+
+def jumlah_pembayaran_diabaikan(transaksi_id: int) -> int:
+    """Berapa kali kabar "PAID" ditolak untuk transaksi ini karena transaksinya
+    SUDAH ditutup (kedaluwarsa/gagal/dibatalkan). Dipakai webhook untuk
+    memberi tahu owner SEKALI saja (retry webhook tidak mengirim ulang)."""
+    marks = ",".join("?" for _ in SUMBER_DIABAIKAN)
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT COUNT(*) AS n FROM snap_payment_status_log "
+            f"WHERE transaction_id = ? AND status_baru = ? AND sumber IN ({marks})",
+            (transaksi_id, STATUS_PAID, *SUMBER_DIABAIKAN),
+        ).fetchone()
+    return int(row["n"])
+
+
+def ids_dibayar_setelah_ditutup(transaksi_ids: list) -> set:
+    """Subset `transaksi_ids` yang PERNAH menerima kabar "PAID" setelah
+    transaksinya ditutup -- uang masuk padahal booking/transaksi sudah
+    dibatalkan atau kedaluwarsa. Murni baca log, tidak mengubah apa pun."""
+    ids = [int(i) for i in transaksi_ids if i is not None]
+    if not ids:
+        return set()
+    marks_id = ",".join("?" for _ in ids)
+    marks_sumber = ",".join("?" for _ in SUMBER_DIABAIKAN)
+    with get_conn() as conn:
+        rows = conn.execute(
+            "SELECT DISTINCT transaction_id FROM snap_payment_status_log "
+            f"WHERE status_baru = ? AND sumber IN ({marks_sumber}) AND transaction_id IN ({marks_id})",
+            (STATUS_PAID, *SUMBER_DIABAIKAN, *ids),
+        ).fetchall()
+    return {r["transaction_id"] for r in rows}
+
+
 def list_status_log(transaksi_id: int) -> list:
     with get_conn() as conn:
         rows = conn.execute(
