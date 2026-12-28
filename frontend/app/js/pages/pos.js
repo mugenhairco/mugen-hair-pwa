@@ -1001,8 +1001,10 @@ const PagePos = (() => {
     const img = blok && blok.querySelector(".pos-qris-gateway-qr img");
     if (!blok || !img) return;
     const kurangiGerak = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let aktif = false, bukaPada = 0;   // aktif: sorotan sedang tampil (atau sedang menutup)
     function mulai() {
-      if (!document.body.contains(blok)) return;
+      if (aktif || !document.body.contains(blok)) return;
+      aktif = true; bukaPada = Date.now();
       blok.scrollIntoView({ block: "center" });
       const r = blok.getBoundingClientRect();
       const PAD = 10;   // sama dengan padding .pos-sorot-panel di CSS (tipis: jarak QR ke tepi panel putih)
@@ -1020,6 +1022,7 @@ const PagePos = (() => {
         if (tertutup) return; tertutup = true;
         clearInterval(pantau); document.removeEventListener("keydown", tombol);
         lapis.remove(); panel.remove(); petunjuk.remove(); blok.style.visibility = "";
+        aktif = false;
       }
       let menutup = false;
       function tutup() {
@@ -1035,7 +1038,8 @@ const PagePos = (() => {
         setTimeout(bersihkan, 680);
       }
       function tombol(e) { if (e.key === "Escape") tutup(); }
-      panel.addEventListener("click", tutup);   // hanya kartu putih QRIS yang menutup
+      // hanya kartu putih QRIS yang menutup (ketukan susulan dari ketuk-dua-kali yang membuka diabaikan sebentar)
+      panel.addEventListener("click", () => { if (Date.now() - bukaPada > 400) tutup(); });
       // halaman di belakang tidak ikut bergulir selama sorotan aktif (supaya kartu kembali tepat ke tempat semula)
       const cegahGulir = (e) => e.preventDefault();
       lapis.addEventListener("wheel", cegahGulir, { passive: false }); lapis.addEventListener("touchmove", cegahGulir, { passive: false });
@@ -1048,6 +1052,19 @@ const PagePos = (() => {
         panel.style.transform = `scale(${skala})`;
       }));
     }
+    // setelah sorotan tertutup: klik 2 kali / ketuk 2 kali kartu QRIS di halaman menyorotnya lagi (ketuk 1 kali menutup)
+    blok.style.touchAction = "manipulation";   // ketuk dua kali tidak memicu zoom halaman bawaan browser
+    let klikAkhir = { t: 0, x: 0, y: 0 };
+    blok.addEventListener("click", (e) => {
+      const t = Date.now();
+      const dekat = Math.abs(e.clientX - klikAkhir.x) < 30 && Math.abs(e.clientY - klikAkhir.y) < 30;
+      if (t - klikAkhir.t < 400 && dekat) {
+        klikAkhir = { t: 0, x: 0, y: 0 };
+        if (img.complete && img.naturalWidth > 0) mulai();
+      } else {
+        klikAkhir = { t, x: e.clientX, y: e.clientY };
+      }
+    });
     // tunggu gambar QR benar-benar termuat, lalu jeda singkat supaya tampil dulu baru disorot
     const jalankan = () => setTimeout(mulai, 480);   // beri waktu logo + QR selesai fade-in dulu
     if (img.complete && img.naturalWidth > 0) jalankan();
