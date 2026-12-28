@@ -365,9 +365,16 @@ const PageSuperadmin = (() => {
     root.appendChild(tabAudit);
 
     tabDashboard.appendChild(dashboardSummaryCard);
+    tabTenant.appendChild(MugenUI.el("div", { class: "rf-judul-halaman" }, [
+      MugenUI.el("span", { class: "rf-judul-ikon", html: MugenIcons.toko || "" }),
+      MugenUI.el("div", {}, [
+        MugenUI.el("h2", {}, "Manajemen Tenant"),
+        MugenUI.el("div", { class: "subtitle" }, "Kelola semua toko (tenant) yang menggunakan Rivoir, termasuk data akses, langganan, dan pengaturan pembayaran."),
+      ]),
+    ]));
+    tabTenant.appendChild(subsConfigCard);
     tabTenant.appendChild(listCard);
     tabTenant.appendChild(formCard);
-    tabTenant.appendChild(subsConfigCard);
     tabTenant.appendChild(subsManagerCard);
     tabPaket.appendChild(billingPackagesCard);
     tabPaket.appendChild(billingFeaturesCard);
@@ -449,9 +456,146 @@ const PageSuperadmin = (() => {
     // ---------------------------------------------------------------
     // 1. DAFTAR TENANT
     // ---------------------------------------------------------------
-    listCard.appendChild(MugenUI.el("h2", {}, "Daftar Toko"));
+    const btnBukaFormToko = MugenUI.el("button", { type: "button", class: "rf-btn-sekunder rf-btn-ikon-teks" },
+      [MugenUI.el("span", { class: "rf-btn-ikon", html: MugenIcons.plus || "+" }), "Buat Toko Baru"]);
+    listCard.appendChild(MugenUI.el("div", { class: "rf-riwayat-kepala" }, [MugenUI.el("h2", {}, "Daftar Toko"), btnBukaFormToko]));
     const listBody = MugenUI.el("div");
     listCard.appendChild(listBody);
+    formCard.style.display = "none";
+    btnBukaFormToko.addEventListener("click", () => {
+      formCard.style.display = formCard.style.display === "none" ? "" : "none";
+      if (formCard.style.display !== "none") formCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+    let tenantAktifId = null;
+
+    const PILL_STATUS_SUBS = {
+      trial: "rf-pill--kuning", active: "rf-pill--hijau",
+      expired: "rf-pill--merah", suspended: "rf-pill--merah", cancelled: "rf-pill--abu",
+    };
+
+    // Tautan (tampil tanpa https://) + tombol salin.
+    function tenantLinkSalin(url, pesan) {
+      if (!url) return MugenUI.el("span", { class: "subtitle" }, "Belum dibuat");
+      const btn = MugenUI.el("button", { type: "button", class: "rf-ikon-btn", title: "Salin", "aria-label": "Salin", html: MugenIcons.salin || "⧉" });
+      btn.addEventListener("click", async () => {
+        try { await navigator.clipboard.writeText(url); MugenUI.toast(pesan, "success"); }
+        catch (e) { MugenUI.toast("Gagal menyalin otomatis -- salin manual dari tautan.", "error"); }
+      });
+      return MugenUI.el("div", { class: "rf-link-salin" }, [
+        MugenUI.el("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, url.replace(/^https?:\/\//, "")), btn,
+      ]);
+    }
+
+    async function ubahStatusTenant(t, menujuAktif) {
+      const statusBaru = menujuAktif ? "aktif" : "nonaktif";
+      if (!(await MugenUI.confirmModal({ message: `${menujuAktif ? "Aktifkan" : "Nonaktifkan"} toko "${t.nama_barbershop}"?`, danger: !menujuAktif }))) return false;
+      try {
+        await MugenApi.put(`/api/superadmin/tenants/${t.id}/status`, { status: statusBaru });
+        MugenUI.toast("Status toko diperbarui.", "success");
+        loadTenantList();
+        loadAuditLog();
+        return true;
+      } catch (e) {
+        MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
+        return false;
+      }
+    }
+
+    // Saklar Aktif/Nonaktif: kembali ke posisi semula kalau dibatalkan/gagal.
+    function tenantSwitchStatus(t) {
+      const cb = MugenUI.el("input", { type: "checkbox", role: "switch", "aria-label": `Status toko ${t.nama_barbershop}` });
+      cb.checked = t.status === "aktif";
+      cb.addEventListener("change", async () => {
+        const diminta = cb.checked;
+        cb.disabled = true;
+        const ok = await ubahStatusTenant(t, diminta);
+        if (!ok) cb.checked = !diminta;
+        cb.disabled = false;
+      });
+      return MugenUI.el("label", { class: "rf-switch-baris" }, [
+        MugenUI.el("span", { class: "rf-switch" }, [cb, MugenUI.el("span", { class: "rf-switch-geser" })]),
+        MugenUI.el("span", {}, t.status === "aktif" ? "Aktif" : "Nonaktif"),
+      ]);
+    }
+
+    // Ubah slug (subdomain dashboard/login/booking utama). Perubahan langsung
+    // berdampak (URL lama berhenti berfungsi), jadi minta konfirmasi jelas.
+    async function ubahSlugTenant(t, tombol) {
+      const slugBaru = prompt(
+        `Ganti subdomain toko "${t.nama_barbershop}" -- URL lama (${t.slug}.rivoirsett.com) akan BERHENTI berfungsi begitu disimpan. Masukkan slug baru:`,
+        t.slug,
+      );
+      if (slugBaru === null) return;
+      if (!slugBaru.trim() || slugBaru.trim().toLowerCase() === t.slug.trim().toLowerCase()) return;
+      try {
+        await MugenUI.withButtonLoading(tombol,
+          () => MugenApi.put(`/api/superadmin/tenants/${t.id}/slug`, { slug: slugBaru.trim() }));
+        MugenUI.toast("Slug toko diperbarui.", "success", { force: true });
+        loadTenantList();
+        loadAuditLog();
+      } catch (e) {
+        MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error", { force: true });
+      }
+    }
+
+    // Hapus tenant: PERMANEN. Konfirmasi dua lapis (ketik ulang slug).
+    async function hapusTenant(t, tombol) {
+      const ketik = prompt(
+        `PERMANEN, TIDAK BISA DIBATALKAN. Ini akan menghapus toko "${t.nama_barbershop}" beserta SELURUH datanya (user, barber, booking, transaksi, dst).\n\nKetik ulang slug toko ini untuk konfirmasi: ${t.slug}`,
+      );
+      if (ketik === null) return;
+      if (ketik.trim().toLowerCase() !== t.slug.trim().toLowerCase()) {
+        MugenUI.toast("Slug tidak cocok -- penghapusan dibatalkan.", "error", { force: true });
+        return;
+      }
+      try {
+        await MugenUI.withButtonLoading(tombol,
+          () => MugenApi.del(`/api/superadmin/tenants/${t.id}`, { konfirmasi_slug: ketik.trim() }));
+        MugenUI.toast(`Toko "${t.nama_barbershop}" dihapus permanen.`, "success", { force: true });
+        if (tenantAktifId === t.id) { tenantAktifId = null; subsManagerBody.innerHTML = ""; }
+        loadTenantList();
+        loadAuditLog();
+      } catch (e) {
+        MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error", { force: true });
+      }
+    }
+
+    function pilihTenant(t) {
+      tenantAktifId = t.id;
+      subsManagerBody.innerHTML = "";
+      renderSubscriptionManager(t);
+      loadTenantList();
+      subsManagerCard.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    // Menu "..." per baris: Ubah Slug, Kelola Langganan, Hapus.
+    function tenantMenuAksi(t) {
+      const tombol = MugenUI.el("button", { type: "button", class: "rf-ikon-btn rf-ikon-btn--kotak", "aria-label": `Aksi ${t.nama_barbershop}`, "aria-haspopup": "menu" }, "⋯");
+      const menu = MugenUI.el("div", { class: "rf-menu", role: "menu" });
+      const item = (ikon, teks, aksi, bahaya) => {
+        const b = MugenUI.el("button", { type: "button", role: "menuitem", class: "rf-menu-item" + (bahaya ? " rf-menu-item--bahaya" : "") },
+          [MugenUI.el("span", { class: "rf-btn-ikon", html: MugenIcons[ikon] || "" }), teks]);
+        b.addEventListener("click", () => { tutup(); aksi(b); });
+        return b;
+      };
+      menu.appendChild(item("pensil", "Ubah Slug", (b) => ubahSlugTenant(t, b)));
+      menu.appendChild(item("calendar", "Kelola Langganan", () => pilihTenant(t)));
+      menu.appendChild(item("sampah", "Hapus", (b) => hapusTenant(t, b), true));
+      const tutupLuar = (e) => { if (!menu.contains(e.target) && e.target !== tombol) tutup(); };
+      function tutup() { menu.classList.remove("buka"); menu.remove(); document.removeEventListener("click", tutupLuar, true); }
+      tombol.addEventListener("click", () => {
+        if (menu.classList.contains("buka")) return tutup();
+        document.querySelectorAll(".rf-menu.buka").forEach((m) => m.remove());
+        document.body.appendChild(menu);   // dipasang di body: tidak terpengaruh transform/overflow induk
+        const r = tombol.getBoundingClientRect();   // posisi tetap: tidak terpotong gulir tabel
+        menu.style.top = `${Math.min(r.bottom + 4, window.innerHeight - 150)}px`;
+        menu.style.left = `${Math.max(8, r.right - 190)}px`;
+        menu.classList.add("buka");
+        document.addEventListener("click", tutupLuar, true);
+        window.addEventListener("scroll", tutup, { once: true, capture: true });
+      });
+      return MugenUI.el("div", { class: "rf-menu-aksi" }, [tombol]);
+    }
 
     // REVISI UI/UX Premium: refreshInto() (skeleton tabel + crossfade,
     // TIDAK menghapus baris lama sebelum data baru siap -- mencegah posisi
@@ -473,183 +617,49 @@ const PageSuperadmin = (() => {
           renderDashboardSummary();
           return MugenUI.buildTable(
           [
-            { key: "nama_barbershop", label: "Nama Barbershop" },
-            { key: "slug", label: "Slug" },
-            // FITUR Username Tenant di Super Admin: owner_username dikirim
-            // backend (routers/superadmin.py::_tenant_dengan_ringkasan())
-            // -- username akun Owner aktif toko itu, dipakai tenant untuk
-            // login (lihat FITUR Username Registrasi Mandiri di register.js/
-            // tenant_registration.py). "-" kalau toko belum punya Owner
-            // aktif (mis. baru dibuat lalu akunnya dinonaktifkan).
             {
-              key: "owner_username", label: "Username",
-              format: (v) => v || MugenUI.el("span", { class: "subtitle" }, "-"),
+              key: "nama_barbershop", label: "Toko (Barbershop)", format: (v, t) => MugenUI.el("div", { class: "rf-toko" }, [
+                MugenUI.el("span", { class: "rf-toko-ikon", html: MugenIcons.toko || "" }),
+                MugenUI.el("div", {}, [
+                  MugenUI.el("div", { class: "rf-sel-utama" }, v || "-"),
+                  MugenUI.el("div", { class: "rf-sel-kecil" }, `Owner: ${t.owner_username || "-"}`),
+                ]),
+              ]),
             },
-            // FITUR Alamat Website Tenant: website_url dikirim backend
-            // (routers/superadmin.py::_tenant_dengan_ringkasan(), lewat
-            // tenant_db.get_website_url() -- custom_domain kalau tenant
-            // sudah pindah domain sendiri, else subdomain dari slug) --
-            // link bisa langsung diklik (buka tab baru) PLUS tombol Salin/
-            // Buka terpisah untuk kenyamanan, supaya Super Admin tidak
-            // perlu cek manual ke Render/Cloudflare/database.
+            { key: "slug", label: "Slug", format: (v) => MugenUI.el("span", { class: "rf-slug" }, v) },
+            { key: "website_url", label: "Alamat Website", format: (v) => tenantLinkSalin(v, "Alamat website disalin.") },
+            { key: "booking_url", label: "URL Booking", format: (v) => tenantLinkSalin(v, "Booking URL disalin.") },
             {
-              key: "website_url", label: "Alamat Website",
-              format: (v) => {
-                if (!v) return MugenUI.el("span", { class: "subtitle" }, "Belum dibuat");
-                const link = MugenUI.el("a", { href: v, target: "_blank", rel: "noopener noreferrer" }, v);
-                const btnSalin = MugenUI.el("button", { type: "button", title: "Salin URL" }, "📋 Salin");
-                btnSalin.addEventListener("click", async () => {
-                  try {
-                    await navigator.clipboard.writeText(v);
-                    MugenUI.toast("Alamat website disalin.", "success");
-                  } catch (e) {
-                    MugenUI.toast("Gagal menyalin otomatis -- salin manual dari link di atas.", "error");
-                  }
-                });
-                const btnBuka = MugenUI.el(
-                  "a",
-                  { href: v, target: "_blank", rel: "noopener noreferrer", class: "btn-primary", title: "Buka Website" },
-                  "↗ Buka",
-                );
-                return MugenUI.el("div", { class: "actions-cell", style: "flex-wrap:wrap;align-items:center;gap:6px;" },
-                  [link, btnSalin, btnBuka]);
+              key: "subscription", label: "Paket / Status", format: (v) => {
+                if (!v) return MugenUI.el("span", { class: "subtitle" }, "belum ada");
+                return MugenUI.el("div", {}, [
+                  MugenUI.el("div", { class: "rf-pill-baris" }, [
+                    MugenUI.el("span", { class: "rf-pill rf-pill--ungu" }, LABEL_PACKAGE_SUBS[v.package] || v.package),
+                    MugenUI.el("span", { class: "rf-pill " + (PILL_STATUS_SUBS[v.status] || "rf-pill--abu") }, LABEL_STATUS_SUBS[v.status] || v.status),
+                  ]),
+                  ...(v.periode_selesai ? [MugenUI.el("div", { class: "rf-sel-kecil" }, `s/d ${MugenRekapFaspay.tanggalSingkat(v.periode_selesai.split("T")[0])}`)] : []),
+                ]);
               },
             },
-            // FITUR URL Booking Publik per Tenant (item 8 spesifikasi):
-            // booking_url dikirim backend (routers/superadmin.py::
-            // _tenant_dengan_ringkasan(), lewat tenant_db.get_booking_url()
-            // -- subdomain dari booking_slug TERKINI + path "/app/#/book")
-            // -- pola KOLOM SAMA PERSIS dengan Alamat Website di atas
-            // (link + tombol Salin + tombol Buka Booking), TERPISAH karena
-            // booking_slug bisa berbeda dari slug/custom_domain tenant.
+            { key: "potongan_transfer_persen", label: "Potongan Transfer", format: (v) => `${v || 0}%` },
             {
-              key: "booking_url", label: "Booking URL",
-              format: (v) => {
-                if (!v) return MugenUI.el("span", { class: "subtitle" }, "Belum dibuat");
-                const link = MugenUI.el("a", { href: v, target: "_blank", rel: "noopener noreferrer" }, v);
-                const btnSalin = MugenUI.el("button", { type: "button", title: "Salin URL" }, "📋 Salin");
-                btnSalin.addEventListener("click", async () => {
-                  try {
-                    await navigator.clipboard.writeText(v);
-                    MugenUI.toast("Booking URL disalin.", "success");
-                  } catch (e) {
-                    MugenUI.toast("Gagal menyalin otomatis -- salin manual dari link di atas.", "error");
-                  }
-                });
-                const btnBuka = MugenUI.el(
-                  "a",
-                  { href: v, target: "_blank", rel: "noopener noreferrer", class: "btn-primary", title: "Buka Booking" },
-                  "↗ Buka Booking",
-                );
-                return MugenUI.el("div", { class: "actions-cell", style: "flex-wrap:wrap;align-items:center;gap:6px;" },
-                  [link, btnSalin, btnBuka]);
-              },
+              key: "jumlah_owner", label: "User", format: (_, t) => MugenUI.el("div", { class: "rf-user-sel" }, [
+                MugenUI.el("span", { class: "rf-user-ikon", html: MugenIcons.user || "" }),
+                MugenUI.el("div", {}, [MugenUI.el("div", {}, `Owner: ${t.jumlah_owner ?? 0}`), MugenUI.el("div", {}, `User: ${t.jumlah_user ?? 0}`)]),
+              ]),
             },
-            {
-              key: "status", label: "Status",
-              format: (v) => MugenUI.el("span", {
-                class: "badge" + (v === "aktif" ? "" : " badge-libur"),
-              }, v === "aktif" ? "Aktif" : "Nonaktif"),
-            },
-            // Potongan transfer ke toko (persen dari uang masuk Payment Gateway):
-            // dipakai tab Keuangan > Transfer ke Tenant. Boleh beda tiap toko.
-            { key: "potongan_transfer_persen", label: "Potongan Transfer (%)", format: trfKolomPotongan },
-            {
-              key: "subscription", label: "Subscription",
-              format: (v) => v
-                ? MugenUI.el("span", { class: "badge " + (BADGE_STATUS_SUBS[v.status] || "") },
-                    `${LABEL_PACKAGE_SUBS[v.package] || v.package} / ${LABEL_STATUS_SUBS[v.status] || v.status}`)
-                : MugenUI.el("span", { class: "subtitle" }, "belum ada"),
-            },
-            { key: "jumlah_owner", label: "Jumlah Owner" },
-            { key: "jumlah_user", label: "Jumlah User" },
-            {
-              key: "aksi", label: "Aksi", format: (_, t) => {
-                const wrap = MugenUI.el("div", { class: "actions-cell" });
-                const menujuAktif = t.status !== "aktif";
-                const btnToggle = MugenUI.el(
-                  "button",
-                  { class: menujuAktif ? "" : "btn-danger" },
-                  menujuAktif ? "Aktifkan" : "Nonaktifkan",
-                );
-                btnToggle.addEventListener("click", async () => {
-                  const statusBaru = menujuAktif ? "aktif" : "nonaktif";
-                  if (!(await MugenUI.confirmModal({ message: `${menujuAktif ? "Aktifkan" : "Nonaktifkan"} toko "${t.nama_barbershop}"?`, danger: !menujuAktif }))) return;
-                  try {
-                    // REVISI UI/UX Premium: withButtonLoading() menggantikan withLoading().
-                    await MugenUI.withButtonLoading(btnToggle,
-                      () => MugenApi.put(`/api/superadmin/tenants/${t.id}/status`, { status: statusBaru }));
-                    MugenUI.toast("Status toko diperbarui.", "success");
-                    loadTenantList();
-                    loadAuditLog();
-                  } catch (e) {
-                    MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
-                  }
-                });
-                wrap.appendChild(btnToggle);
-                // FITUR Migrasi Subdomain: ganti slug (subdomain dashboard/
-                // login/booking utama, {slug}.rivoirsett.com) tenant yang
-                // sudah ada -- backend (tenant_db.set_slug()) memvalidasi
-                // format+keunikan, SENGAJA tidak memblokir tenant utama
-                // (justru dipakai untuk migrasi "mugen-hair-co" -> "mugen").
-                // Perubahan subdomain langsung berdampak (URL lama berhenti
-                // berfungsi), jadi tetap minta konfirmasi jelas.
-                const btnUbahSlug = MugenUI.el("button", {}, "Ubah Slug");
-                btnUbahSlug.addEventListener("click", async () => {
-                  const slugBaru = prompt(
-                    `Ganti subdomain toko "${t.nama_barbershop}" -- URL lama (${t.slug}.rivoirsett.com) akan BERHENTI berfungsi begitu disimpan. Masukkan slug baru:`,
-                    t.slug,
-                  );
-                  if (slugBaru === null) return;
-                  if (!slugBaru.trim() || slugBaru.trim().toLowerCase() === t.slug.trim().toLowerCase()) return;
-                  try {
-                    await MugenUI.withButtonLoading(btnUbahSlug,
-                      () => MugenApi.put(`/api/superadmin/tenants/${t.id}/slug`, { slug: slugBaru.trim() }));
-                    MugenUI.toast("Slug toko diperbarui.", "success", { force: true });
-                    loadTenantList();
-                    loadAuditLog();
-                  } catch (e) {
-                    MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error", { force: true });
-                  }
-                });
-                wrap.appendChild(btnUbahSlug);
-                const btnKelolaSubs = MugenUI.el("button", {}, "Kelola Subscription");
-                btnKelolaSubs.addEventListener("click", () => renderSubscriptionManager(t));
-                wrap.appendChild(btnKelolaSubs);
-                // FITUR Hapus Tenant: khusus tenant testing/development --
-                // backend (tenant_db.hapus_tenant()) menolak keras tenant
-                // "mugen-hair-co" & tenant terakhir yang tersisa, apa pun
-                // yang terjadi di sisi tombol ini. Konfirmasi DUA LAPIS di
-                // sisi UI (harus mengetik ULANG slug persis, bukan sekadar
-                // klik "OK") supaya klik keliru pada aksi PERMANEN/tidak
-                // bisa dibatalkan ini sangat kecil kemungkinannya.
-                const btnHapus = MugenUI.el("button", { class: "btn-danger" }, "Hapus");
-                btnHapus.addEventListener("click", async () => {
-                  const ketik = prompt(
-                    `PERMANEN, TIDAK BISA DIBATALKAN. Ini akan menghapus toko "${t.nama_barbershop}" beserta SELURUH datanya (user, barber, booking, transaksi, dst).\n\nKetik ulang slug toko ini untuk konfirmasi: ${t.slug}`,
-                  );
-                  if (ketik === null) return;
-                  if (ketik.trim().toLowerCase() !== t.slug.trim().toLowerCase()) {
-                    MugenUI.toast("Slug tidak cocok -- penghapusan dibatalkan.", "error", { force: true });
-                    return;
-                  }
-                  try {
-                    await MugenUI.withButtonLoading(btnHapus,
-                      () => MugenApi.del(`/api/superadmin/tenants/${t.id}`, { konfirmasi_slug: ketik.trim() }));
-                    MugenUI.toast(`Toko "${t.nama_barbershop}" dihapus permanen.`, "success", { force: true });
-                    loadTenantList();
-                    loadAuditLog();
-                  } catch (e) {
-                    MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error", { force: true });
-                  }
-                });
-                wrap.appendChild(btnHapus);
-                return wrap;
-              },
-            },
+            { key: "status", label: "Status", format: (v, t) => tenantSwitchStatus(t) },
+            { key: "aksi", label: "Aksi", format: (_, t) => tenantMenuAksi(t) },
           ],
           tenantList,
-          { emptyText: "Belum ada toko." },
+          {
+            emptyText: "Belum ada toko.",
+            rowClass: (t) => (t.id === tenantAktifId ? "rf-baris-aktif" : ""),
+            onRowClick: (t, tr, e) => {
+              if (e.target.closest("button, a, input, label, .rf-menu-aksi, .rf-menu")) return;
+              pilihTenant(t);
+            },
+          },
           );
         } catch (e) {
           return MugenUI.errorState(e.message);
@@ -712,16 +722,19 @@ const PageSuperadmin = (() => {
     // ---------------------------------------------------------------
     // 3. KONFIGURASI SUBSCRIPTION (platform-wide, FONDASI Multi-Tenant Phase 3)
     // ---------------------------------------------------------------
-    subsConfigCard.appendChild(MugenUI.el("h2", {}, "Konfigurasi Subscription"));
-    subsConfigCard.appendChild(MugenUI.el("div", { class: "subtitle" },
-      "Durasi default (hari) dipakai saat Trial BARU diatur ke tenant mana pun tanpa mengisi jumlah hari secara eksplisit."));
-    const inputTrialHari = MugenUI.el("input", { type: "number", min: "1" });
-    const btnSimpanConfig = MugenUI.el("button", { class: "btn-primary" }, "Simpan Konfigurasi");
+    subsConfigCard.className = "rf-bar-global";
+    const inputTrialHari = MugenUI.el("input", { type: "number", min: "1", "aria-label": "Durasi trial default (hari)" });
+    const btnSimpanConfig = MugenUI.el("button", { type: "button", class: "rf-btn-utama" }, "Simpan");
     const configError = MugenUI.el("div", { class: "login-error" });
-    subsConfigCard.appendChild(MugenUI.el("label", {}, "Durasi Trial Default (hari)"));
-    subsConfigCard.appendChild(inputTrialHari);
+    subsConfigCard.appendChild(MugenUI.el("span", { class: "rf-judul-ikon rf-judul-ikon--kecil", html: MugenIcons.setting || "" }));
+    subsConfigCard.appendChild(MugenUI.el("div", {}, [
+      MugenUI.el("div", { class: "rf-sel-utama" }, "Pengaturan Global"),
+      MugenUI.el("div", { class: "rf-sel-kecil" }, "Berlaku untuk semua toko baru."),
+    ]));
+    subsConfigCard.appendChild(MugenUI.el("div", { class: "rf-bar-global-isi" }, [
+      MugenUI.el("strong", {}, "Durasi Trial Default"), inputTrialHari, MugenUI.el("span", {}, "hari"), btnSimpanConfig,
+    ]));
     subsConfigCard.appendChild(configError);
-    subsConfigCard.appendChild(MugenUI.el("div", { style: "margin-top:12px;" }, btnSimpanConfig));
 
     async function loadSubsConfig() {
       try {
@@ -746,8 +759,8 @@ const PageSuperadmin = (() => {
     // ---------------------------------------------------------------
     // 4. KELOLA SUBSCRIPTION PER TOKO (FONDASI Multi-Tenant Phase 3)
     // ---------------------------------------------------------------
-    subsManagerCard.appendChild(MugenUI.el("h2", {}, "Kelola Subscription Toko"));
-    const subsManagerBody = MugenUI.el("div", {}, "Klik \"Kelola Subscription\" pada salah satu toko di Daftar Toko di atas.");
+    subsManagerCard.appendChild(MugenUI.el("h2", {}, "Detail Toko"));
+    const subsManagerBody = MugenUI.el("div", {}, "Klik salah satu toko di Daftar Toko di atas untuk melihat detail dan mengelola langganannya.");
     subsManagerCard.appendChild(subsManagerBody);
 
     // REVISI UI/UX Premium: skeleton menggantikan teks "Memuat...".
@@ -774,78 +787,98 @@ const PageSuperadmin = (() => {
         subsManagerBody.appendChild(MugenUI.errorState(e.detail && e.detail.detail ? e.detail.detail : e.message));
         return;
       }
-      subsManagerBody.innerHTML = "";
-      subsManagerBody.appendChild(MugenUI.el("h3", {}, tenant.nama_barbershop));
+      // ===== Tata letak: kartu toko di kiri, tab pengelolaan di kanan =====
+      const _ik = (n, k = "rf-btn-ikon") => MugenUI.el("span", { class: k, html: MugenIcons[n] || "" });
+      const dataToko = tenantList.find((x) => x.id === tenant.id) || tenant;
+      const panelKelola = MugenUI.el("div");
+      const panelVA = MugenUI.el("div", { style: "display:none;" });
+      const panelBayar = MugenUI.el("div", { style: "display:none;" });
+      const panelPerKunci = { kelola: panelKelola, va: panelVA, bayar: panelBayar };
+      const barTabToko = MugenUI.el("div", { class: "rf-tab-bar", role: "tablist" });
+      const tombolTabToko = {};
+      for (const [kunci, label] of [["kelola", "Kelola Langganan"], ["va", "Pembayaran Manual (VA)"], ["bayar", "Pengaturan Pembayaran"]]) {
+        const b = MugenUI.el("button", { type: "button", class: "rf-tab" + (kunci === "kelola" ? " aktif" : ""), role: "tab" }, label);
+        b.addEventListener("click", () => {
+          for (const k of Object.keys(panelPerKunci)) { panelPerKunci[k].style.display = k === kunci ? "" : "none"; tombolTabToko[k].classList.toggle("aktif", k === kunci); }
+        });
+        tombolTabToko[kunci] = b;
+        barTabToko.appendChild(b);
+      }
 
-      // --- Package & Status ---
+      const barisInfo = (ikon, label, isi) => MugenUI.el("div", { class: "rf-toko-info-baris" }, [
+        _ik(ikon, "rf-toko-info-ikon"), MugenUI.el("div", {}, [MugenUI.el("div", { class: "rf-kecil" }, label), isi]),
+      ]);
+      const linkBuka = (url, pesan) => {
+        if (!url) return MugenUI.el("span", { class: "subtitle" }, "Belum dibuat");
+        const buka = MugenUI.el("a", { href: url, target: "_blank", rel: "noopener noreferrer", class: "rf-ikon-btn", title: "Buka", "aria-label": "Buka", html: MugenIcons.tautanLuar || "↗" });
+        const wrap = tenantLinkSalin(url, pesan);
+        wrap.appendChild(buka);
+        return wrap;
+      };
+      const kartuKiri = MugenUI.el("div", { class: "rf-toko-kiri" }, [
+        MugenUI.el("div", { class: "rf-toko-kepala" }, [
+          _ik("toko", "rf-judul-ikon"),
+          MugenUI.el("div", {}, [
+            MugenUI.el("h3", {}, tenant.nama_barbershop),
+            MugenUI.el("span", { class: "rf-pill " + (dataToko.status === "aktif" ? "rf-pill--hijau" : "rf-pill--abu") }, dataToko.status === "aktif" ? "Aktif" : "Nonaktif"),
+          ]),
+        ]),
+        barisInfo("website", "Alamat Website", linkBuka(dataToko.website_url, "Alamat website disalin.")),
+        barisInfo("tag", "URL Booking", linkBuka(dataToko.booking_url, "Booking URL disalin.")),
+        barisInfo("user", "Owner", MugenUI.el("div", { class: "rf-sel-utama" }, dataToko.owner_username || "-")),
+        barisInfo("persen", "Potongan Transfer", trfKolomPotongan(dataToko.potongan_transfer_persen || 0, dataToko)),
+        MugenUI.el("div", { class: "rf-ringkas-langganan" }, [
+          MugenUI.el("div", {}, [MugenUI.el("span", {}, "Paket"), MugenUI.el("span", { class: "rf-pill rf-pill--ungu" }, LABEL_PACKAGE_SUBS[sub.package] || sub.package)]),
+          MugenUI.el("div", {}, [MugenUI.el("span", {}, "Status"), MugenUI.el("span", { class: "rf-pill " + (PILL_STATUS_SUBS[sub.status] || "rf-pill--abu") }, LABEL_STATUS_SUBS[sub.status] || sub.status)]),
+          MugenUI.el("div", {}, [MugenUI.el("span", {}, "Periode"), MugenUI.el("strong", {}, sub.periode_mulai || sub.periode_selesai
+            ? `${sub.periode_mulai ? MugenRekapFaspay.tanggalSingkat(sub.periode_mulai.split("T")[0]) : "-"} – ${sub.periode_selesai ? MugenRekapFaspay.tanggalSingkat(sub.periode_selesai.split("T")[0]) : "-"}` : "-")]),
+        ]),
+      ]);
+      const btnUbahSlugKiri = MugenUI.el("button", { type: "button", class: "rf-btn-sekunder rf-btn-ikon-teks rf-lebar-penuh" }, [_ik("pensil"), "Ubah Slug"]);
+      btnUbahSlugKiri.addEventListener("click", () => ubahSlugTenant(dataToko, btnUbahSlugKiri));
+      kartuKiri.appendChild(btnUbahSlugKiri);
+
+      subsManagerBody.innerHTML = "";
+      subsManagerBody.appendChild(MugenUI.el("div", { class: "rf-toko-grid" }, [
+        kartuKiri,
+        MugenUI.el("div", { class: "rf-toko-kanan" }, [barTabToko, panelKelola, panelVA, panelBayar]),
+      ]));
+
+      // --- Konfigurasi Langganan Toko (tab Kelola Langganan) ---
       const selPackage = MugenUI.el("select");
       for (const k of Object.keys(LABEL_PACKAGE_SUBS)) selPackage.appendChild(MugenUI.el("option", { value: k }, LABEL_PACKAGE_SUBS[k]));
       selPackage.value = sub.package;
-      const btnSimpanPackage = MugenUI.el("button", {}, "Simpan Package");
       const selStatus = MugenUI.el("select");
       for (const k of Object.keys(LABEL_STATUS_SUBS)) selStatus.appendChild(MugenUI.el("option", { value: k }, LABEL_STATUS_SUBS[k]));
       selStatus.value = sub.status;
-      const btnSimpanStatus = MugenUI.el("button", {}, "Simpan Status");
+      const _tglBaca = (iso) => MugenUI.el("input", { type: "text", readonly: "readonly", value: iso ? MugenRekapFaspay.tanggalSingkat(iso.split("T")[0]) : "-", "aria-readonly": "true" });
+      const btnSimpanPerubahan = MugenUI.el("button", { type: "button", class: "rf-btn-utama rf-btn-ikon-teks" }, [_ik("refreshCcw"), "Simpan Perubahan"]);
+      const btnResetSubs = MugenUI.el("button", { type: "button", class: "rf-btn-sekunder rf-btn-ikon-teks" }, [_ik("refreshCcw"), "Reset Langganan"]);
       const errPackageStatus = MugenUI.el("div", { class: "login-error" });
 
-      subsManagerBody.appendChild(MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;gap:16px;align-items:flex-end;margin-top:8px;" }, [
-        MugenUI.el("div", {}, [MugenUI.el("label", {}, "Package"), MugenUI.selectIcon(MugenIcons.tag, selPackage)]),
-        btnSimpanPackage,
-        MugenUI.el("div", {}, [MugenUI.el("label", {}, "Status"), MugenUI.selectIcon(MugenIcons.statusCheck, selStatus)]),
-        btnSimpanStatus,
-      ]));
-      subsManagerBody.appendChild(errPackageStatus);
-
-      // REVISI UI/UX Premium: withButtonLoading() menggantikan withLoading();
-      // aksi besar/konfirmasi penting (perubahan package/status subscription
-      // TENANT) -- toast sukses SENGAJA force:true, lihat whitelist di ui.js.
-      btnSimpanPackage.addEventListener("click", async () => {
+      // Simpan Perubahan: menyimpan Paket dan/atau Status yang berubah (endpoint lama,
+      // satu per satu). Tanggal diubah lewat "Reset Langganan".
+      btnSimpanPerubahan.addEventListener("click", async () => {
         errPackageStatus.textContent = "";
+        const berubahPaket = selPackage.value !== sub.package;
+        const berubahStatus = selStatus.value !== sub.status;
+        if (!berubahPaket && !berubahStatus) { MugenUI.toast("Tidak ada perubahan.", "info"); return; }
         try {
-          await MugenUI.withButtonLoading(btnSimpanPackage, () => MugenApi.put(`/api/superadmin/subscriptions/${tenant.id}/package`,
-            { package: selPackage.value }));
-          MugenUI.toast("Package disimpan.", "success", { force: true });
+          await MugenUI.withButtonLoading(btnSimpanPerubahan, async () => {
+            if (berubahPaket) await MugenApi.put(`/api/superadmin/subscriptions/${tenant.id}/package`, { package: selPackage.value });
+            if (berubahStatus) await MugenApi.put(`/api/superadmin/subscriptions/${tenant.id}/status`, { status: selStatus.value });
+          });
+          MugenUI.toast("Perubahan langganan disimpan.", "success", { force: true });
           loadTenantList(); loadAuditLog(); renderSubscriptionManager(tenant);
         } catch (e) { errPackageStatus.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message; }
       });
-      btnSimpanStatus.addEventListener("click", async () => {
-        errPackageStatus.textContent = "";
-        try {
-          await MugenUI.withButtonLoading(btnSimpanStatus, () => MugenApi.put(`/api/superadmin/subscriptions/${tenant.id}/status`,
-            { status: selStatus.value }));
-          MugenUI.toast("Status disimpan.", "success", { force: true });
-          loadTenantList(); loadAuditLog(); renderSubscriptionManager(tenant);
-        } catch (e) { errPackageStatus.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message; }
-      });
-
-      // --- Reset Subscription (Perbaikan Billing/Subscription, requirement
-      // Owner poin 3-6, 14, 15) --- koreksi package/periode/status SATU
-      // tenant TANPA menyentuh invoice/pembayaran sama sekali (lihat
-      // routers/subscription.py::reset_subscription()) -- TAMBAHAN di
-      // samping kontrol Package/Status di atas, BUKAN pengganti.
-      subsManagerBody.appendChild(MugenUI.el("div", { style: "margin-top:16px;padding-top:12px;border-top:1px solid var(--border);" }, [
-        MugenUI.el("div", { class: "subtitle" }, `Paket Saat Ini: ${LABEL_PACKAGE_SUBS[sub.package] || sub.package}`),
-        MugenUI.el("div", { class: "subtitle" },
-          `Tanggal Aktif Sampai Saat Ini: ${sub.periode_selesai ? formatWaktu(sub.periode_selesai) : "-"}`),
-      ]));
-      const btnResetSubs = MugenUI.el("button", { type: "button", style: "margin-top:8px;" }, "↻ Reset Subscription");
-      subsManagerBody.appendChild(btnResetSubs);
       btnResetSubs.addEventListener("click", () => bukaModalResetSubscription(tenant, sub));
 
-      // --- Trial --- (REVISI, diminta Owner: Grace Period manual dihapus
-      // total dari sini -- lihat subscription_db.py untuk penggantinya,
-      // peringatan H-7 otomatis sebelum periode_selesai.)
+      // --- Trial per toko ---
       const infoTrial = sub.trial_start ? `${formatWaktu(sub.trial_start)} s/d ${formatWaktu(sub.trial_end)}` : "belum diatur";
       const inputTrialHariTenant = MugenUI.el("input", { type: "number", min: "1", placeholder: "hari" });
-      const btnSetTrial = MugenUI.el("button", {}, "Set Trial (mulai sekarang)");
+      const btnSetTrial = MugenUI.el("button", { type: "button", class: "rf-btn-utama" }, "Simpan");
       const errTrial = MugenUI.el("div", { class: "login-error" });
-
-      subsManagerBody.appendChild(MugenUI.el("div", { style: "margin-top:16px;" }, [
-        MugenUI.el("div", { class: "subtitle" }, `Masa Trial saat ini: ${infoTrial}`),
-        MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;gap:8px;align-items:flex-end;margin-top:4px;" }, [inputTrialHariTenant, btnSetTrial]),
-      ]));
-      subsManagerBody.appendChild(errTrial);
-
       btnSetTrial.addEventListener("click", async () => {
         errTrial.textContent = "";
         try {
@@ -856,10 +889,38 @@ const PageSuperadmin = (() => {
         } catch (e) { errTrial.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message; }
       });
 
-      // --- Pembayaran (VA) -- struktur saja, TANPA payment gateway ---
-      subsManagerBody.appendChild(MugenUI.el("h3", { style: "margin-top:20px;" }, "Pembayaran (Virtual Account)"));
+      panelKelola.appendChild(MugenUI.el("div", { class: "rf-konfig" }, [
+        MugenUI.el("h3", {}, "Konfigurasi Langganan Toko"),
+        MugenUI.el("div", { class: "rf-konfig-isi" }, [
+          MugenUI.el("div", { class: "rf-konfig-kotak" }, [
+            MugenUI.el("div", { class: "rf-konfig-grid" }, [
+              MugenUI.el("div", {}, [MugenUI.el("label", {}, "Paket Langganan"), MugenUI.selectIcon(MugenIcons.tag, selPackage)]),
+              MugenUI.el("div", {}, [MugenUI.el("label", {}, "Status Langganan"), MugenUI.selectIcon(MugenIcons.statusCheck, selStatus)]),
+              MugenUI.el("div", {}, [MugenUI.el("label", {}, "Tanggal Mulai"), _tglBaca(sub.periode_mulai)]),
+              MugenUI.el("div", {}, [MugenUI.el("label", {}, "Tanggal Berakhir"), _tglBaca(sub.periode_selesai)]),
+            ]),
+            MugenUI.el("div", { class: "rf-konfig-aksi" }, [btnSimpanPerubahan, btnResetSubs]),
+            errPackageStatus,
+          ]),
+          MugenUI.el("div", { class: "rf-konfig-kotak" }, [
+            MugenUI.el("div", { class: "rf-ket-judul" }, [_ik("infoCircle", "rf-banner-ikon"), "Durasi Trial untuk Toko Ini"]),
+            MugenUI.el("div", { class: "rf-sel-kecil" }, `Masa trial saat ini: ${infoTrial}. Atur durasi trial khusus untuk toko ini (opsional).`),
+            MugenUI.el("div", { class: "rf-trial-baris" }, [inputTrialHariTenant, MugenUI.el("span", {}, "hari"), btnSetTrial]),
+            errTrial,
+          ]),
+        ]),
+        MugenUI.el("div", { class: "rf-peringatan" }, [
+          _ik("alertTriangle", "rf-peringatan-ikon"),
+          MugenUI.el("div", {}, [
+            MugenUI.el("div", {}, "Reset Langganan akan mengatur ulang paket, periode, dan status langganan toko ini."),
+            MugenUI.el("div", {}, "Data invoice dan riwayat pembayaran tidak akan dihapus."),
+          ]),
+        ]),
+      ]));
+
+      // --- Pembayaran (VA) -- struktur saja, TANPA payment gateway (tab Pembayaran Manual) ---
       const paymentListBody = MugenUI.el("div");
-      subsManagerBody.appendChild(paymentListBody);
+      panelVA.appendChild(paymentListBody);
 
       // REVISI UI/UX: refreshInto() (cegah lompat scroll saat Tandai Lunas/
       // Catat Pembayaran Baru memicu refresh daftar ini) menggantikan
@@ -906,10 +967,10 @@ const PageSuperadmin = (() => {
       const inputAmount = MugenUI.el("input", { type: "number", min: "1", placeholder: "Jumlah (Rp)" });
       const btnCatatPembayaran = MugenUI.el("button", {}, "Catat Pembayaran Baru");
       const errPembayaran = MugenUI.el("div", { class: "login-error" });
-      subsManagerBody.appendChild(MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;gap:8px;align-items:flex-end;margin-top:12px;" }, [
+      panelVA.appendChild(MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;gap:8px;align-items:flex-end;margin-top:12px;" }, [
         inputProvider, inputVaNumber, inputAmount, btnCatatPembayaran,
       ]));
-      subsManagerBody.appendChild(errPembayaran);
+      panelVA.appendChild(errPembayaran);
 
       btnCatatPembayaran.addEventListener("click", async () => {
         errPembayaran.textContent = "";
@@ -933,9 +994,8 @@ const PageSuperadmin = (() => {
       // tenant, karena PERMINTAAN OWNER seluruh konfigurasi metode
       // pembayaran (termasuk upload foto QRIS) sekarang dikelola PENUH
       // oleh Super Admin per tenant, bukan lagi Owner sendiri.) ---
-      subsManagerBody.appendChild(MugenUI.el("h3", { style: "margin-top:20px;" }, "Payment Settings"));
       const paymentSettingsBody = MugenUI.el("div");
-      subsManagerBody.appendChild(paymentSettingsBody);
+      panelBayar.appendChild(paymentSettingsBody);
 
       const METODE_LABEL_PS = { qris: "QRIS (Foto Manual)", gateway: "Payment Gateway", cash: "Cash (Bayar di Toko)" };
 
@@ -2673,6 +2733,7 @@ const PageSuperadmin = (() => {
         try {
           await MugenUI.withButtonLoading(btn, () => MugenApi.put(`/api/superadmin/transfer-tenant/${row.id}/potongan`, { persen: Number(input.value) }));
           MugenUI.toast(`Potongan ${row.nama_barbershop} disimpan.`, "success");
+          loadTenantList();
           if (_kelompokDimuat.has("keuangan")) await muatTransfer();
         } catch (e) { err.textContent = e.message; }
       });
