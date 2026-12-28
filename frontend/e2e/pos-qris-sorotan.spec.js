@@ -11,7 +11,7 @@ const LOCAL = (u) => u.replace("https://api.rivoirsett.com", "http://127.0.0.1:8
 const CORS = { "access-control-allow-origin": "*" };
 
 function urlQrContoh() {
-  const N = 21, M = 4, T = N + 2 * M;
+  const N = 21, M = 0, T = N + 2 * M;
   let rects = "";
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (((x * 7 + y * 13 + x * y) % 5) < 2) rects += `<rect x='${x + M}' y='${y + M}' width='1' height='1'/>`;
   return "data:image/svg+xml;utf8," + encodeURIComponent(
@@ -149,6 +149,26 @@ test.describe("POS: layar QRIS gateway (memuat + sorotan)", () => {
     expect(Math.abs((kembali.x + kembali.width / 2) - (asal.x + asal.width / 2))).toBeLessThan(2);
     expect(Math.abs((kembali.y + kembali.height / 2) - (asal.y + asal.height / 2))).toBeLessThan(2);
     await expect(page.getByRole("button", { name: /Cek Status Pembayaran/ })).toBeVisible();
+
+    // klik 1 kali pada kartu QRIS di halaman: tidak terjadi apa-apa
+    await blok.click();
+    await page.waitForTimeout(700);
+    await expect(page.locator(".pos-sorot")).toHaveCount(0);
+    // klik 2 kali: menyorot lagi (layar redup + kartu membesar), dan TIDAK langsung tertutup oleh ketukan susulan
+    await blok.dblclick();
+    await expect(page.locator(".pos-sorot-panel")).toBeVisible({ timeout: 3000 });
+    await page.waitForTimeout(1300);
+    await expect(page.locator(".pos-sorot-panel")).toHaveCount(1);
+    expect(await page.locator(".pos-sorot").evaluate((e) => getComputedStyle(e).opacity)).toBe("1");
+    expect(await page.locator(".pos-sorot-panel").evaluate((e) => new DOMMatrix(getComputedStyle(e).transform).a)).toBeGreaterThan(1.2);
+    // klik 1 kali pada kartu yang membesar: kembali seperti awal
+    await page.locator(".pos-sorot-panel").click();
+    await expect(page.locator(".pos-sorot")).toHaveCount(0, { timeout: 3000 });
+    await expect(page.locator(".pos-sorot-panel")).toHaveCount(0);
+    await expect(blok).toBeVisible();
+    // dan bisa disorot lagi untuk kali ketiga
+    await blok.dblclick();
+    await expect(page.locator(".pos-sorot-panel")).toBeVisible({ timeout: 3000 });
   });
 
   test("kalau pembuatan QR gagal: layar memuat hilang, kembali ke layar pembayaran dengan pesan error", async ({ page }) => {
