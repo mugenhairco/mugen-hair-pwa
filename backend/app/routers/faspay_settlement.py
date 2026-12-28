@@ -6,17 +6,16 @@ menerima tenant_id dari parameter request. "Terminal" = tenant (keputusan
 eksplisit Owner) -- lihat faspay_settlement_db.py untuk arsitektur lengkap.
 
 `require_menu_read("settlement_faspay")`: LIHAT (preview/list/detail).
-`require_permission("izin_settlement_faspay")`: TULIS (submit) -- Owner
-selalu lolos, staff HANYA kalau Owner mengaktifkan lewat Setting > Hak
-Akses User (default OFF, beda dari menu operasional lama yang default ON,
-karena ini fitur BARU -- tidak ada staff existing yang perlu tetap bisa
-akses tanpa diatur ulang)."""
+TIDAK ADA endpoint tulis untuk tenant: settlement dibuat OTOMATIS oleh sistem
+jam 00:05 WIB untuk hari sebelumnya (routers/cron_settlement_faspay.py).
+Submit manual SENGAJA dihapus (PERMINTAAN Owner) supaya tidak ada transaksi
+yang masuk setelah tenant men-submit di tengah hari dan terlewat dari
+settlement."""
 
 from fastapi import APIRouter, Depends, HTTPException
 
 import faspay_settlement_db
-import tenant_db
-from auth import require_menu_read, require_permission
+from auth import require_menu_read
 
 router = APIRouter(prefix="/api/settlement-faspay", tags=["settlement-faspay"])
 
@@ -24,16 +23,6 @@ router = APIRouter(prefix="/api/settlement-faspay", tags=["settlement-faspay"])
 @router.get("/preview")
 def preview_settlement(tanggal: str, user: dict = Depends(require_menu_read("settlement_faspay"))):
     return faspay_settlement_db.preview_settlement(user["tenant_id"], tanggal)
-
-
-@router.post("")
-def submit_settlement(tanggal: str, user: dict = Depends(require_permission("izin_settlement_faspay"))):
-    tenant = tenant_db.get_tenant(user["tenant_id"])
-    tenant_nama = tenant["nama_barbershop"] if tenant else "-"
-    try:
-        return faspay_settlement_db.buat_settlement(user["tenant_id"], tenant_nama, tanggal, user)
-    except ValueError as e:
-        raise HTTPException(status_code=409, detail=str(e))
 
 
 @router.get("")

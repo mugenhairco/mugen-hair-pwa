@@ -49,6 +49,29 @@ def _mundurkan_submitted_at(settlement_id, hari=1):
         conn.execute("UPDATE faspay_settlements SET submitted_at = ? WHERE id = ?", (baru, settlement_id))
 
 
+class _Resp:
+    """Meniru bagian respons HTTP yang dipakai test (status_code/json/text)."""
+    def __init__(self, status_code, body):
+        self.status_code = status_code
+        self._body = body
+        self.text = str(body)
+
+    def json(self):
+        return self._body
+
+
+def _submit(tenant_id, tanggal, username="owner1"):
+    """Tenant TIDAK lagi punya endpoint submit (settlement dibuat otomatis
+    oleh sistem, lihat test_faspay_settlement_otomatis.py) -- test di file
+    ini yang butuh settlement memanggil jalur domain yang SAMA dengan yang
+    dipakai job otomatis: buat_settlement(). Duplikat -> 409 seperti dulu."""
+    try:
+        hasil = faspay_settlement_db.buat_settlement(tenant_id, "Test Toko", tanggal, {"id": 1, "username": username})
+    except ValueError as e:
+        return _Resp(409, {"detail": str(e)})
+    return _Resp(200, hasil)
+
+
 # ============================= Preview (real-time, murni lokal) =============================
 
 def test_preview_semua_paid_reconciled(single_tenant):
@@ -100,15 +123,14 @@ def test_preview_tidak_menulis_apa_pun(single_tenant):
     assert faspay_settlement_db.list_settlements(tenant_id=tenant_id) == []
 
 
-# ============================= Submit Settlement =============================
+# ============================= Pembuatan Settlement (domain) =============================
 
 def test_submit_settlement_berhasil(single_tenant):
     tenant_id = single_tenant["tenant_id"]
     _buat_transaksi_snap(tenant_id, status="PAID", amount=150000, tanggal_created="2026-08-23")
     _buat_transaksi_snap(tenant_id, status="PAID", amount=75000, tanggal_created="2026-08-23")
 
-    r = single_tenant["client"].post("/api/settlement-faspay", params={"tanggal": "2026-08-23"},
-                                      headers=single_tenant["headers"])
+    r = _submit(single_tenant["tenant_id"], "2026-08-23")
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["jumlah_transaksi"] == 2
@@ -122,25 +144,32 @@ def test_submit_settlement_dobel_ditolak(single_tenant):
     tenant_id = single_tenant["tenant_id"]
     _buat_transaksi_snap(tenant_id, status="PAID", tanggal_created="2026-08-23")
     client, headers = single_tenant["client"], single_tenant["headers"]
-    r1 = client.post("/api/settlement-faspay", params={"tanggal": "2026-08-23"}, headers=headers)
+    r1 = _submit(single_tenant["tenant_id"], "2026-08-23")
     assert r1.status_code == 200, r1.text
-    r2 = client.post("/api/settlement-faspay", params={"tanggal": "2026-08-23"}, headers=headers)
+    r2 = _submit(single_tenant["tenant_id"], "2026-08-23")
     assert r2.status_code == 409
 
 
 def test_submit_settlement_kosong_tetap_reconciled(single_tenant):
-    r = single_tenant["client"].post("/api/settlement-faspay", params={"tanggal": "2026-08-23"},
-                                      headers=single_tenant["headers"])
+    r = _submit(single_tenant["tenant_id"], "2026-08-23")
     assert r.status_code == 200, r.text
     assert r.json()["jumlah_transaksi"] == 0
     assert r.json()["status_rekonsiliasi"] == "RECONCILED"
+
+
+def test_tenant_tidak_punya_endpoint_submit_manual(single_tenant):
+    """Submit manual DIHAPUS (settlement dibuat otomatis jam 00:05 WIB) --
+    POST ke daftar settlement ditolak 405 untuk Owner sekalipun."""
+    r = single_tenant["client"].post("/api/settlement-faspay", params={"tanggal": "2026-08-23"},
+                                      headers=single_tenant["headers"])
+    assert r.status_code == 405
 
 
 def test_tidak_ada_endpoint_update_atau_hapus_settlement(single_tenant):
     tenant_id = single_tenant["tenant_id"]
     _buat_transaksi_snap(tenant_id, status="PAID", tanggal_created="2026-08-23")
     client, headers = single_tenant["client"], single_tenant["headers"]
-    settlement = client.post("/api/settlement-faspay", params={"tanggal": "2026-08-23"}, headers=headers).json()
+    settlement = _submit(single_tenant["tenant_id"], "2026-08-23").json()
     r_put = client.put(f"/api/settlement-faspay/{settlement['id']}", headers=headers)
     r_delete = client.delete(f"/api/settlement-faspay/{settlement['id']}", headers=headers)
     assert r_put.status_code == 405
@@ -153,8 +182,7 @@ def test_isolasi_settlement_tenant_lain_tidak_terlihat(two_tenants):
     tenant_a, tenant_b = two_tenants["tenant_a"], two_tenants["tenant_b"]
     client = two_tenants["client"]
     _buat_transaksi_snap(tenant_a, status="PAID", tanggal_created="2026-08-23")
-    settlement_a = client.post("/api/settlement-faspay", params={"tanggal": "2026-08-23"},
-                                headers=two_tenants["headers_a"]).json()
+    settlement_a = _submit(two_tenants["tenant_a"], "2026-08-23").json()
 
     r = client.get(f"/api/settlement-faspay/{settlement_a['id']}", headers=two_tenants["headers_b"])
     assert r.status_code == 404
@@ -165,8 +193,8 @@ def test_list_settlement_tenant_hanya_milik_sendiri(two_tenants):
     client = two_tenants["client"]
     _buat_transaksi_snap(tenant_a, status="PAID", tanggal_created="2026-08-23")
     _buat_transaksi_snap(tenant_b, status="PAID", tanggal_created="2026-08-23")
-    client.post("/api/settlement-faspay", params={"tanggal": "2026-08-23"}, headers=two_tenants["headers_a"])
-    client.post("/api/settlement-faspay", params={"tanggal": "2026-08-23"}, headers=two_tenants["headers_b"])
+    _submit(two_tenants["tenant_a"], "2026-08-23")
+    _submit(two_tenants["tenant_b"], "2026-08-23")
 
     r = client.get("/api/settlement-faspay", headers=two_tenants["headers_a"])
     body = r.json()
@@ -181,8 +209,8 @@ def test_submit_dobel_tidak_saling_ganggu_beda_tenant(two_tenants):
     client = two_tenants["client"]
     _buat_transaksi_snap(tenant_a, status="PAID", tanggal_created="2026-08-23")
     _buat_transaksi_snap(tenant_b, status="PAID", tanggal_created="2026-08-23")
-    r1 = client.post("/api/settlement-faspay", params={"tanggal": "2026-08-23"}, headers=two_tenants["headers_a"])
-    r2 = client.post("/api/settlement-faspay", params={"tanggal": "2026-08-23"}, headers=two_tenants["headers_b"])
+    r1 = _submit(two_tenants["tenant_a"], "2026-08-23")
+    r2 = _submit(two_tenants["tenant_b"], "2026-08-23")
     assert r1.status_code == 200, r1.text
     assert r2.status_code == 200, r2.text
 
@@ -193,8 +221,7 @@ def test_h1_ditolak_kalau_belum_h_plus_1(single_tenant):
     tenant_id = single_tenant["tenant_id"]
     _buat_transaksi_snap(tenant_id, status="PAID", tanggal_created="2026-08-23")
     client = single_tenant["client"]
-    settlement = client.post("/api/settlement-faspay", params={"tanggal": "2026-08-23"},
-                              headers=single_tenant["headers"]).json()
+    settlement = _submit(single_tenant["tenant_id"], "2026-08-23").json()
     headers_super = _buat_superadmin_dan_login(client)
 
     r = client.post(f"/api/superadmin/settlement-faspay/{settlement['id']}/rekonsiliasi-h1", headers=headers_super)
@@ -206,8 +233,7 @@ def test_h1_final_match_semua_cocok(single_tenant, monkeypatch):
     tenant_id = single_tenant["tenant_id"]
     _buat_transaksi_snap(tenant_id, status="PAID", channel="va", amount=100000, tanggal_created="2026-08-23")
     client = single_tenant["client"]
-    settlement = client.post("/api/settlement-faspay", params={"tanggal": "2026-08-23"},
-                              headers=single_tenant["headers"]).json()
+    settlement = _submit(single_tenant["tenant_id"], "2026-08-23").json()
     _mundurkan_submitted_at(settlement["id"])
     headers_super = _buat_superadmin_dan_login(client)
 
@@ -228,8 +254,7 @@ def test_h1_amount_mismatch(single_tenant, monkeypatch):
     tenant_id = single_tenant["tenant_id"]
     _buat_transaksi_snap(tenant_id, status="PAID", channel="va", amount=100000, tanggal_created="2026-08-23")
     client = single_tenant["client"]
-    settlement = client.post("/api/settlement-faspay", params={"tanggal": "2026-08-23"},
-                              headers=single_tenant["headers"]).json()
+    settlement = _submit(single_tenant["tenant_id"], "2026-08-23").json()
     _mundurkan_submitted_at(settlement["id"])
     headers_super = _buat_superadmin_dan_login(client)
 
@@ -250,8 +275,7 @@ def test_h1_status_mismatch(single_tenant, monkeypatch):
     tenant_id = single_tenant["tenant_id"]
     _buat_transaksi_snap(tenant_id, status="PAID", channel="va", amount=100000, tanggal_created="2026-08-23")
     client = single_tenant["client"]
-    settlement = client.post("/api/settlement-faspay", params={"tanggal": "2026-08-23"},
-                              headers=single_tenant["headers"]).json()
+    settlement = _submit(single_tenant["tenant_id"], "2026-08-23").json()
     _mundurkan_submitted_at(settlement["id"])
     headers_super = _buat_superadmin_dan_login(client)
 
@@ -270,8 +294,7 @@ def test_h1_reference_mismatch(single_tenant, monkeypatch):
     tenant_id = single_tenant["tenant_id"]
     _buat_transaksi_snap(tenant_id, status="PAID", channel="va", amount=100000, tanggal_created="2026-08-23")
     client = single_tenant["client"]
-    settlement = client.post("/api/settlement-faspay", params={"tanggal": "2026-08-23"},
-                              headers=single_tenant["headers"]).json()
+    settlement = _submit(single_tenant["tenant_id"], "2026-08-23").json()
     _mundurkan_submitted_at(settlement["id"])
     headers_super = _buat_superadmin_dan_login(client)
 
@@ -291,8 +314,7 @@ def test_h1_direct_debit_tidak_bisa_dicek_bukan_ditebak(single_tenant, monkeypat
     tenant_id = single_tenant["tenant_id"]
     _buat_transaksi_snap(tenant_id, status="PAID", channel="direct_debit", amount=100000, tanggal_created="2026-08-23")
     client = single_tenant["client"]
-    settlement = client.post("/api/settlement-faspay", params={"tanggal": "2026-08-23"},
-                              headers=single_tenant["headers"]).json()
+    settlement = _submit(single_tenant["tenant_id"], "2026-08-23").json()
     _mundurkan_submitted_at(settlement["id"])
     headers_super = _buat_superadmin_dan_login(client)
 
@@ -307,8 +329,7 @@ def test_h1_bisa_diulang_hasil_tertimpa_bukan_menumpuk(single_tenant, monkeypatc
     tenant_id = single_tenant["tenant_id"]
     _buat_transaksi_snap(tenant_id, status="PAID", channel="va", amount=100000, tanggal_created="2026-08-23")
     client = single_tenant["client"]
-    settlement = client.post("/api/settlement-faspay", params={"tanggal": "2026-08-23"},
-                              headers=single_tenant["headers"]).json()
+    settlement = _submit(single_tenant["tenant_id"], "2026-08-23").json()
     _mundurkan_submitted_at(settlement["id"])
     headers_super = _buat_superadmin_dan_login(client)
 
@@ -353,8 +374,8 @@ def test_superadmin_bisa_lihat_settlement_semua_tenant(two_tenants):
     client = two_tenants["client"]
     _buat_transaksi_snap(tenant_a, status="PAID", tanggal_created="2026-08-23")
     _buat_transaksi_snap(tenant_b, status="PAID", tanggal_created="2026-08-23")
-    client.post("/api/settlement-faspay", params={"tanggal": "2026-08-23"}, headers=two_tenants["headers_a"])
-    client.post("/api/settlement-faspay", params={"tanggal": "2026-08-23"}, headers=two_tenants["headers_b"])
+    _submit(two_tenants["tenant_a"], "2026-08-23")
+    _submit(two_tenants["tenant_b"], "2026-08-23")
     headers_super = _buat_superadmin_dan_login(client)
 
     r = client.get("/api/superadmin/settlement-faspay", headers=headers_super)

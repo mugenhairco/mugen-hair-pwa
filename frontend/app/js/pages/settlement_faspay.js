@@ -75,100 +75,16 @@ const PageSettlementFaspay = (() => {
     root.innerHTML = "";
     root.appendChild(MugenUI.pageTitle("Settlement Faspay", MugenIcons.keuangan));
     root.appendChild(MugenUI.el("div", { class: "subtitle" },
-      "Closing harian transaksi Faspay toko ini. Setelah disubmit, settlement dikunci dan tidak bisa diubah -- rekonsiliasi final (H+1) dijalankan Super Admin begitu data hari berikutnya tersedia."));
+      "Closing harian transaksi Faspay toko ini. Settlement dibuat OTOMATIS oleh sistem tiap pukul 00.05 WIB untuk transaksi hari sebelumnya -- tidak perlu diajukan manual. Settlement dikunci dan tidak bisa diubah; rekonsiliasi final (H+1) dijalankan Super Admin."));
 
     const level = await MugenMenuAccess.get("settlement_faspay");
     if (level === "none") {
       root.appendChild(MugenUI.emptyState("Anda tidak memiliki akses ke menu ini."));
       return;
     }
-    const bolehSubmit = level === "write";
 
-    const closingCard = MugenUI.el("div", { class: "card" });
     const historyCard = MugenUI.el("div", { class: "card" });
-    root.appendChild(closingCard);
     root.appendChild(historyCard);
-
-    closingCard.appendChild(MugenUI.el("h2", {}, "Closing Faspay"));
-    const inputTanggal = MugenUI.el("input", { type: "date", value: MugenUI.isoHariIniWib() });
-    const btnMuat = MugenUI.el("button", { class: "btn-primary" }, "Muat Transaksi");
-    closingCard.appendChild(MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;gap:8px;align-items:flex-end;" }, [
-      MugenUI.el("div", {}, [MugenUI.el("label", {}, "Tanggal"), inputTanggal]),
-      btnMuat,
-    ]));
-
-    const previewBody = MugenUI.el("div", { style: "margin-top:14px;" });
-    closingCard.appendChild(previewBody);
-
-    async function muatPreview() {
-      const tanggal = inputTanggal.value;
-      if (!tanggal) return;
-      // REVISI UI/UX Premium (fix posisi scroll): refreshInto() (skeleton
-      // tabel + crossfade, TANPA mengosongkan container SEBELUM fetch
-      // selesai) menggantikan pola innerHTML="";...skeleton manual yang
-      // sebelumnya membuat tinggi halaman sempat menyusut drastis selagi
-      // menunggu respons -- itu yang membuat browser mengklem posisi
-      // scroll ke atas, lalu tidak pernah pulih walau konten penuh
-      // kembali. Lihat catatan di ui.js::refreshInto().
-      await MugenUI.refreshInto(previewBody, async () => {
-        try {
-          const sudahAda = (await MugenApi.get(`/api/settlement-faspay?tanggal_mulai=${tanggal}&tanggal_selesai=${tanggal}`))
-            .some((s) => s.tanggal === tanggal);
-          const ringkas = await MugenApi.get(`/api/settlement-faspay/preview?tanggal=${tanggal}`);
-
-          const hasil = MugenUI.el("div");
-          const ringkasanRow = MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;gap:16px;margin-bottom:12px;" }, [
-            MugenUI.el("div", {}, [MugenUI.el("div", { class: "subtitle" }, "Jumlah Transaksi"), MugenUI.el("div", { style: "font-weight:700;" }, String(ringkas.jumlah_transaksi))]),
-            MugenUI.el("div", {}, [MugenUI.el("div", { class: "subtitle" }, "Total Nominal"), MugenUI.el("div", { style: "font-weight:700;" }, MugenUI.formatRupiah(ringkas.total_nominal))]),
-            MugenUI.el("div", {}, [MugenUI.el("div", { class: "subtitle" }, "Match"), MugenUI.el("div", { style: "font-weight:700;" }, String(ringkas.jumlah_match))]),
-            MugenUI.el("div", {}, [MugenUI.el("div", { class: "subtitle" }, "Warning"), MugenUI.el("div", { style: "font-weight:700;" }, String(ringkas.jumlah_warning))]),
-            MugenUI.el("div", {}, [MugenUI.el("div", { class: "subtitle" }, "Status"), statusBadge(ringkas.status_rekonsiliasi)]),
-          ]);
-          hasil.appendChild(ringkasanRow);
-          hasil.appendChild(MugenUI.buildTable(
-            [
-              { key: "order_id", label: "Order ID" },
-              { key: "payment_method", label: "Metode", format: (v) => (v || "-").toUpperCase() },
-              { key: "nominal", label: "Nominal", format: MugenUI.formatRupiah },
-              { key: "status_pembayaran", label: "Status" },
-              { key: "timestamp_transaksi", label: "Waktu", format: waktuLengkap },
-              { key: "match_status", label: "Real-time", format: (v) => MATCH_LABEL[v] || v },
-            ],
-            ringkas.items,
-            { emptyText: "Belum ada transaksi Faspay pada tanggal ini." },
-          ));
-
-          if (!bolehSubmit) return hasil;
-          if (sudahAda) {
-            hasil.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-top:12px;" },
-              "Settlement untuk tanggal ini sudah pernah diajukan -- lihat Riwayat Settlement di bawah."));
-            return hasil;
-          }
-          const btnSubmit = MugenUI.el("button", { class: "btn-primary", style: "margin-top:12px;" }, "Submit Settlement");
-          btnSubmit.addEventListener("click", async () => {
-            const ok = await MugenUI.confirmModal({
-              title: "Submit Settlement Faspay",
-              message: `Kirim closing ${ringkas.jumlah_transaksi} transaksi (${MugenUI.formatRupiah(ringkas.total_nominal)}) untuk tanggal ${MugenUI.formatTanggal(tanggal)}? Setelah disubmit, settlement TIDAK BISA diubah lagi.`,
-              confirmText: "Ya, Submit",
-            });
-            if (!ok) return;
-            try {
-              await MugenUI.withButtonLoading(btnSubmit, () => MugenApi.post(`/api/settlement-faspay?tanggal=${tanggal}`));
-              MugenUI.toast("Settlement Faspay berhasil disubmit.", "success", { force: true });
-              await muatPreview();
-              await muatRiwayat();
-            } catch (e) {
-              MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
-            }
-          });
-          hasil.appendChild(btnSubmit);
-          return hasil;
-        } catch (e) {
-          return MugenUI.errorState(e.message);
-        }
-      }, { skeleton: { kind: "table", cols: 6, rows: 3 } });
-    }
-    btnMuat.addEventListener("click", muatPreview);
 
     historyCard.appendChild(MugenUI.el("h2", {}, "Riwayat Settlement"));
     const historyBody = MugenUI.el("div");
@@ -184,7 +100,7 @@ const PageSettlementFaspay = (() => {
           return MugenUI.buildTable(
             [
               { key: "tanggal", label: "Tanggal", format: MugenUI.formatTanggal },
-              { key: "dibuat_oleh_nama", label: "Diajukan Oleh" },
+              { key: "dibuat_oleh_nama", label: "Dibuat Oleh" },
               { key: "jumlah_transaksi", label: "Jumlah Transaksi" },
               { key: "total_nominal", label: "Total Nominal", format: MugenUI.formatRupiah },
               { key: "status_rekonsiliasi", label: "Status", format: statusBadge },
@@ -204,7 +120,7 @@ const PageSettlementFaspay = (() => {
               },
             ],
             data,
-            { emptyText: "Belum ada settlement diajukan." },
+            { emptyText: "Belum ada settlement. Settlement dibuat otomatis tiap pukul 00.05 WIB untuk hari yang punya transaksi Faspay." },
           );
         } catch (e) {
           return MugenUI.errorState(e.message);
@@ -212,7 +128,6 @@ const PageSettlementFaspay = (() => {
       }, { skeleton: { kind: "table", cols: 6, rows: 3 } });
     }
 
-    await muatPreview();
     await muatRiwayat();
   }
 

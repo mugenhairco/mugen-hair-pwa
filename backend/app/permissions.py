@@ -126,7 +126,6 @@ PERMISSION_TREE = {
 
     # ---- Settlement Faspay ----
     "izin_settlement_faspay_lihat": ("Settlement Faspay", None),
-    "izin_settlement_faspay": ("Submit Closing Harian", "izin_settlement_faspay_lihat"),
 
     # ---- Kasbon (tampilan admin -- lihat semua karyawan) ----
     "izin_kasbon_lihat": ("Kasbon", None),
