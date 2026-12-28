@@ -381,9 +381,15 @@ const PageSuperadmin = (() => {
     tabPaket.appendChild(billingPackagesCard);
     tabPaket.appendChild(billingFeaturesCard);
     tabPaket.appendChild(billingInvoicesCard);
+    tabWebsite.appendChild(MugenUI.el("div", { class: "rf-judul-halaman" }, [
+      MugenUI.el("span", { class: "rf-judul-ikon", html: MugenIcons.monitor || "" }),
+      MugenUI.el("div", {}, [
+        MugenUI.el("h2", {}, "Pengaturan Website"),
+        MugenUI.el("div", { class: "subtitle" }, "Kelola konten website Rivoir (landing page), termasuk FAQ, kontak, dan footer."),
+      ]),
+    ]));
     tabWebsite.appendChild(landingFaqCard);
-    tabWebsite.appendChild(landingContactCard);
-    tabWebsite.appendChild(landingFooterCard);
+    tabWebsite.appendChild(MugenUI.el("div", { class: "rf-web-grid2" }, [landingContactCard, landingFooterCard]));
     tabPgw.appendChild(billingGatewayCard);
     tabPgw.appendChild(paymentGatewayCard);
     tabPgw.appendChild(snapAdvanceCard);
@@ -1598,41 +1604,60 @@ const PageSuperadmin = (() => {
     // ---------------------------------------------------------------
     // 9. LANDING PAGE -- FAQ (FONDASI Multi-Tenant Phase 5)
     // ---------------------------------------------------------------
-    landingFaqCard.appendChild(MugenUI.el("h2", {}, "Landing Page -- FAQ"));
-    landingFaqCard.appendChild(MugenUI.el("div", { class: "subtitle" },
-      "Tambah/ubah/nonaktifkan/hapus FAQ yang tampil di halaman publik -- hanya yang Aktif yang tampil."));
-    const landingFaqListBody = MugenUI.el("div");
-    landingFaqCard.appendChild(landingFaqListBody);
+    const _wIk = (n, k = "rf-btn-ikon") => MugenUI.el("span", { class: k, html: MugenIcons[n] || "" });
+    const _wKepala = (kartu, ikon, judul, sub) => kartu.appendChild(MugenUI.el("div", { class: "rf-judul-halaman rf-judul-kartu" }, [
+      _wIk(ikon, "rf-judul-ikon rf-judul-ikon--kecil"),
+      MugenUI.el("div", {}, [MugenUI.el("h2", {}, judul), MugenUI.el("div", { class: "subtitle" }, sub)]),
+    ]));
+    const _wPesan = (teks) => MugenUI.el("div", { class: "rf-web-petunjuk" }, [_wIk("infoCircle", "rf-web-petunjuk-ikon"), MugenUI.el("span", {}, teks)]);
+    const _wInputIkon = (ikon, input) => MugenUI.el("div", { class: "rf-input-ikon" }, [_wIk(ikon, "rf-input-ikon-svg"), input]);
+    const _wErrDetail = (e) => (e.detail && e.detail.detail ? e.detail.detail : e.message);
+
+    landingFaqCard.classList.add("rf-web-kartu");
+    _wKepala(landingFaqCard, "tanya", "FAQ Landing Page", "Kelola daftar pertanyaan yang sering ditanyakan (FAQ) pada landing page Rivoir.");
+    const landingFaqListBody = MugenUI.el("div", { class: "rf-web-kotak rf-web-kotak--tabel" });
 
     async function loadLandingFaq() {
       await MugenUI.refreshInto(landingFaqListBody, async () => {
       try {
-        const list = await MugenApi.get("/api/superadmin/landing/faq");
+        const list = (await MugenApi.get("/api/superadmin/landing/faq")).map((f, i) => ({ ...f, no: i + 1 }));
         return MugenUI.buildTable(
           [
-            { key: "pertanyaan", label: "Pertanyaan" },
-            { key: "jawaban", label: "Jawaban" },
-            { key: "aktif", label: "Status", format: (v) => MugenUI.el("span", { class: "badge" + (v ? " badge-success" : " badge-danger") }, v ? "Aktif" : "Nonaktif") },
+            { key: "no", label: "No" },
+            { key: "pertanyaan", label: "Pertanyaan", format: (v, f) => MugenUI.el("span", { title: f.jawaban || "" }, v) },
+            {
+              key: "aktif", label: "Status", format: (v) => MugenUI.el("span", { class: "rf-pill " + (v ? "rf-pill--hijau" : "rf-pill--abu") }, [
+                MugenUI.el("span", { class: "rf-pill-ikon", html: (v ? MugenIcons.centang : MugenIcons.xCircle) || "" }), v ? "Aktif" : "Nonaktif",
+              ]),
+            },
             {
               key: "aksi", label: "Aksi", format: (_, f) => {
-                const wrap = MugenUI.el("div", { class: "actions-cell" });
-                const btnToggle = MugenUI.el("button", {}, f.aktif ? "Nonaktifkan" : "Aktifkan");
-                btnToggle.addEventListener("click", async () => {
+                const wrap = MugenUI.el("div", { class: "rf-aksi-ikon rf-web-aksi" });
+                // Saklar aktif/nonaktif (kembali ke posisi semula kalau gagal).
+                const cb = MugenUI.el("input", { type: "checkbox", role: "switch", "aria-label": `Status FAQ ${f.no}` });
+                cb.checked = !!f.aktif;
+                cb.addEventListener("change", async () => {
+                  const menujuAktif = cb.checked;
+                  cb.disabled = true;
                   try {
-                    await MugenUI.withButtonLoading(btnToggle, () => MugenApi.put(`/api/superadmin/landing/faq/${f.id}`, { aktif: !f.aktif }));
+                    await MugenApi.put(`/api/superadmin/landing/faq/${f.id}`, { aktif: menujuAktif });
                     MugenUI.toast("FAQ diperbarui.", "success");
                     loadLandingFaq();
-                  } catch (e) { MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error"); }
+                  } catch (e) {
+                    cb.checked = !menujuAktif;
+                    cb.disabled = false;
+                    MugenUI.toast(_wErrDetail(e), "error");
+                  }
                 });
-                wrap.appendChild(btnToggle);
-                const btnHapus = MugenUI.el("button", { class: "btn-danger" }, "Hapus");
+                wrap.appendChild(MugenUI.el("span", { class: "rf-switch rf-switch--ungu" }, [cb, MugenUI.el("span", { class: "rf-switch-geser" })]));
+                const btnHapus = MugenUI.el("button", { type: "button", class: "rf-ikon-btn rf-web-hapus", title: "Hapus FAQ", "aria-label": "Hapus FAQ", html: MugenIcons.sampah || "" });
                 btnHapus.addEventListener("click", async () => {
                   if (!(await MugenUI.confirmModal({ message: "Hapus FAQ ini?", danger: true }))) return;
                   try {
                     await MugenUI.withButtonLoading(btnHapus, () => MugenApi.del(`/api/superadmin/landing/faq/${f.id}`));
                     MugenUI.toast("FAQ dihapus.", "success");
                     loadLandingFaq();
-                  } catch (e) { MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error"); }
+                  } catch (e) { MugenUI.toast(_wErrDetail(e), "error"); }
                 });
                 wrap.appendChild(btnHapus);
                 return wrap;
@@ -1648,15 +1673,20 @@ const PageSuperadmin = (() => {
       }, { skeleton: { kind: "table", cols: 3, rows: 3 } });
     }
 
-    const inputFaqPertanyaan = MugenUI.el("input", { type: "text", placeholder: "Pertanyaan" });
-    const inputFaqJawaban = MugenUI.el("input", { type: "text", placeholder: "Jawaban" });
-    const btnTambahFaq = MugenUI.el("button", { class: "btn-primary" }, "Tambah FAQ");
+    const inputFaqPertanyaan = MugenUI.el("input", { type: "text", placeholder: "Masukkan pertanyaan..." });
+    const inputFaqJawaban = MugenUI.el("textarea", { rows: "4", placeholder: "Masukkan jawaban..." });
+    const btnTambahFaq = MugenUI.el("button", { type: "button", class: "rf-btn-pekat rf-btn-ikon-teks rf-lebar-penuh" }, [_wIk("plus"), "Tambah FAQ"]);
     const errFaq = MugenUI.el("div", { class: "login-error" });
-    landingFaqCard.appendChild(MugenUI.el("h3", { style: "margin-top:16px;" }, "Tambah FAQ Baru"));
-    landingFaqCard.appendChild(MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;gap:8px;align-items:flex-end;" }, [
-      inputFaqPertanyaan, inputFaqJawaban, btnTambahFaq,
+    landingFaqCard.appendChild(MugenUI.el("div", { class: "rf-web-faq-grid" }, [
+      MugenUI.el("div", { class: "rf-web-kotak" }, [
+        MugenUI.el("h3", {}, "Tambah FAQ Baru"),
+        MugenUI.el("label", {}, "Pertanyaan"), inputFaqPertanyaan,
+        MugenUI.el("label", {}, "Jawaban"), inputFaqJawaban,
+        errFaq,
+        btnTambahFaq,
+      ]),
+      landingFaqListBody,
     ]));
-    landingFaqCard.appendChild(errFaq);
 
     btnTambahFaq.addEventListener("click", async () => {
       errFaq.textContent = "";
@@ -1668,7 +1698,7 @@ const PageSuperadmin = (() => {
         inputFaqPertanyaan.value = ""; inputFaqJawaban.value = "";
         loadLandingFaq();
       } catch (e) {
-        errFaq.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message;
+        errFaq.textContent = _wErrDetail(e);
       }
     });
 
@@ -1680,21 +1710,30 @@ const PageSuperadmin = (() => {
     // yang kosong tidak ditampilkan. Alamat/Maps/Social media (dulu ada di
     // sini tapi TIDAK PERNAH dipakai frontend) dihapus sebagai pembersihan
     // kode mati -- lihat landing_db.py::_CONTACT_KEYS.
-    landingContactCard.appendChild(MugenUI.el("h2", {}, "Landing Page -- Kontak"));
-    landingContactCard.appendChild(MugenUI.el("div", { class: "subtitle" },
-      "Email & WhatsApp yang tampil di section \"Hubungi Kami\" Landing Page -- masing-masing bisa langsung diklik (mailto:/WhatsApp). Kosongkan salah satu untuk menyembunyikannya dari halaman publik."));
+    landingContactCard.classList.add("rf-web-kartu");
+    _wKepala(landingContactCard, "surat", "Kontak Landing Page", "Atur informasi kontak yang ditampilkan di landing page Rivoir.");
 
-    const inputContactEmail = MugenUI.el("input", { type: "text", placeholder: "Email (mis. cs@rivoirsett.com)" });
-    const inputContactWhatsapp = MugenUI.el("input", { type: "text", placeholder: "WhatsApp (mis. 081234567890)" });
-    const btnSimpanContact = MugenUI.el("button", { class: "btn-primary" }, "Simpan Kontak");
+    const inputContactEmail = MugenUI.el("input", { type: "text", placeholder: "contoh@rivoir.com" });
+    const inputContactWhatsapp = MugenUI.el("input", { type: "text", placeholder: "6281234567890" });
+    const btnSimpanContact = MugenUI.el("button", { type: "button", class: "rf-btn-pekat rf-btn-ikon-teks rf-lebar-penuh" }, [_wIk("simpan"), "Simpan Kontak"]);
     const errContact = MugenUI.el("div", { class: "login-error" });
 
-    landingContactCard.appendChild(MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;gap:8px;align-items:flex-end;" }, [
-      MugenUI.el("div", {}, [MugenUI.el("label", {}, "Email"), inputContactEmail]),
-      MugenUI.el("div", {}, [MugenUI.el("label", {}, "WhatsApp"), inputContactWhatsapp]),
-      btnSimpanContact,
+    landingContactCard.appendChild(MugenUI.el("div", { class: "rf-web-baris" }, [
+      MugenUI.el("label", {}, "Email Platform"),
+      MugenUI.el("div", {}, [
+        _wInputIkon("surat", inputContactEmail),
+        _wPesan("Akan ditampilkan sebagai tautan klik untuk mengirim email. Kosongkan jika tidak ingin menampilkan email."),
+      ]),
+    ]));
+    landingContactCard.appendChild(MugenUI.el("div", { class: "rf-web-baris" }, [
+      MugenUI.el("label", {}, "Nomor WhatsApp"),
+      MugenUI.el("div", {}, [
+        _wInputIkon("whatsapp", inputContactWhatsapp),
+        _wPesan("Akan ditampilkan sebagai tautan klik untuk chat WhatsApp. Kosongkan jika tidak ingin menampilkan WhatsApp."),
+      ]),
     ]));
     landingContactCard.appendChild(errContact);
+    landingContactCard.appendChild(btnSimpanContact);
 
     async function loadLandingContact() {
       try {
@@ -1715,7 +1754,7 @@ const PageSuperadmin = (() => {
         }));
         MugenUI.toast("Kontak disimpan.", "success");
       } catch (e) {
-        errContact.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message;
+        errContact.textContent = _wErrDetail(e);
       }
     });
 
@@ -1725,18 +1764,18 @@ const PageSuperadmin = (() => {
     // HANYA tagline singkat yang dinamis -- kolom link navigasi & teks
     // copyright footer TETAP hardcode di index.html (lihat landing_db.py::
     // _FOOTER_KEYS).
-    landingFooterCard.appendChild(MugenUI.el("h2", {}, "Landing Page -- Footer"));
-    landingFooterCard.appendChild(MugenUI.el("div", { class: "subtitle" },
-      "Tagline singkat yang tampil di footer Landing Page. Kosongkan untuk memakai teks bawaan."));
+    landingFooterCard.classList.add("rf-web-kartu");
+    _wKepala(landingFooterCard, "kutip", "Footer Landing Page", "Atur tagline (deskripsi singkat) yang ditampilkan di bagian footer landing page Rivoir.");
 
-    const inputFooterTagline = MugenUI.el("textarea", { rows: "2" });
-    const btnSimpanFooter = MugenUI.el("button", { class: "btn-primary" }, "Simpan Footer");
+    const inputFooterTagline = MugenUI.el("textarea", { rows: "4" });
+    const btnSimpanFooter = MugenUI.el("button", { type: "button", class: "rf-btn-pekat rf-btn-ikon-teks rf-lebar-penuh" }, [_wIk("simpan"), "Simpan Footer"]);
     const errFooter = MugenUI.el("div", { class: "login-error" });
 
-    landingFooterCard.appendChild(MugenUI.el("label", {}, "Tagline"));
+    landingFooterCard.appendChild(MugenUI.el("label", {}, "Tagline Footer"));
     landingFooterCard.appendChild(inputFooterTagline);
+    landingFooterCard.appendChild(_wPesan("Kosongkan jika ingin menggunakan tagline default dari sistem."));
     landingFooterCard.appendChild(errFooter);
-    landingFooterCard.appendChild(MugenUI.el("div", { style: "margin-top:12px;" }, btnSimpanFooter));
+    landingFooterCard.appendChild(btnSimpanFooter);
 
     async function loadLandingFooter() {
       try {
@@ -1755,7 +1794,7 @@ const PageSuperadmin = (() => {
         }));
         MugenUI.toast("Footer disimpan.", "success");
       } catch (e) {
-        errFooter.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message;
+        errFooter.textContent = _wErrDetail(e);
       }
     });
 

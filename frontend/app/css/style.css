@@ -8025,3 +8025,36 @@ button.rf-btn-pekat:hover:not(:disabled) { background: #4C1D95; border-color: #4
 button.rf-btn-pekat:active:not(:disabled) { background: #3B0764; border-color: #3B0764; }
 button.rf-btn-pekat:disabled { opacity: 0.5; cursor: not-allowed; }
 :root[data-theme="dark"] button.rf-btn-pekat { background: #7C3AED; border-color: #7C3AED; }
+
+/* --- Pengaturan Website (Super Admin) --- */
+.rf-web-kartu { margin-bottom: 16px; }
+.rf-web-kartu label { display: block; margin: 10px 0 6px; font-size: 13.5px; font-weight: 700; }
+.rf-web-kartu textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+.rf-web-faq-grid { display: grid; grid-template-columns: minmax(280px, 380px) 1fr; gap: 16px; align-items: start; }
+.rf-web-kotak { padding: 14px 16px; border-radius: 14px; border: 1px solid #E4DDFB; background: #F8F6FF; min-width: 0; }
+.rf-web-kotak h3 { margin: 0 0 4px; font-size: 17px; }
+.rf-web-kotak .rf-btn-pekat { margin-top: 14px; }
+.rf-web-kotak--tabel { padding: 0; overflow: hidden; background: var(--bg-card); }
+.rf-web-kotak--tabel table.data-table thead th { background: #F5F3FF; font-weight: 800; }
+.rf-web-kotak--tabel table.data-table td { vertical-align: middle; font-size: 13.5px; }
+.rf-web-aksi { gap: 14px; }
+.rf-web-hapus { color: #DC2626; width: 30px; height: 30px; }
+.rf-web-hapus svg { width: 18px; height: 18px; }
+.rf-web-hapus:hover { background: #FEE2E2; }
+.rf-switch--ungu input:checked + .rf-switch-geser { background: #5B21B6; }
+.rf-web-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+.rf-web-grid2 .rf-web-kartu { margin-bottom: 0; }
+.rf-web-baris { display: grid; grid-template-columns: 120px 1fr; gap: 10px; align-items: start; margin-bottom: 14px; }
+.rf-web-baris > label { margin: 10px 0 0; }
+.rf-web-baris .rf-input-ikon { margin: 0; }
+.rf-input-ikon { position: relative; }
+.rf-input-ikon input { width: 100%; padding-left: 42px; border-radius: 12px; }
+.rf-input-ikon-svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); display: inline-flex; color: #6D28D9; pointer-events: none; }
+.rf-input-ikon-svg svg { width: 19px; height: 19px; }
+.rf-web-petunjuk { display: flex; align-items: flex-start; gap: 8px; margin: 6px 0 0; font-size: 12.5px; color: var(--text-dim); line-height: 1.4; }
+.rf-web-petunjuk-ikon { flex: none; display: inline-flex; color: var(--text-dim); }
+.rf-web-petunjuk-ikon svg { width: 16px; height: 16px; }
+.rf-web-kartu > .rf-btn-pekat { margin-top: 10px; }
+.rf-web-kartu .login-error:empty { display: none; }
+@media (max-width: 1100px) { .rf-web-faq-grid, .rf-web-grid2 { grid-template-columns: 1fr; } }
+@media (max-width: 520px) { .rf-web-baris { grid-template-columns: 1fr; gap: 4px; } .rf-web-baris > label { margin-top: 0; } }
