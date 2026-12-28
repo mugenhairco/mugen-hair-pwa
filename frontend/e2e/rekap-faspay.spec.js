@@ -124,12 +124,21 @@ test.describe("Rekap Payment Gateway (tenant)", () => {
     const bn = await kanan.boundingBox();
     expect(bn.x).toBeGreaterThan(bk.x + bk.width - 1);   // kanan di sebelah kanan kiri
     expect(Math.abs(bn.y - bk.y)).toBeLessThan(4);       // sejajar di baris yang sama
-    // layar laptop sempit: kartu bertumpuk (rincian di bawah riwayat) supaya tabel tidak sesak
-    await page.setViewportSize({ width: 1280, height: 900 });
+    // sama seperti POS: tetap KIRI-KANAN sampai layar 900px (laptop 1280/1440 dan tablet 1024)
+    for (const lebar of [1440, 1280, 1024, 900]) {
+      await page.setViewportSize({ width: lebar, height: 900 });
+      await expect.poll(async () => {
+        const k = await kiri.boundingBox();
+        const n = await kanan.boundingBox();
+        return n.x >= k.x + k.width - 1 && Math.abs(n.y - k.y) < 4;
+      }, { message: `kiri-kanan di lebar ${lebar}` }).toBe(true);
+    }
+    // di bawah 900px (batas yang sama dengan POS): bertumpuk, rincian di bawah riwayat
+    await page.setViewportSize({ width: 880, height: 900 });
     await expect.poll(async () => {
       const k = await kiri.boundingBox();
       const n = await kanan.boundingBox();
-      return n.y - (k.y + k.height);   // rincian berada di bawah riwayat (selisih >= 0)
+      return n.y - (k.y + k.height);
     }).toBeGreaterThanOrEqual(0);
     await page.setViewportSize({ width: 1600, height: 900 });
     // rincian tampil otomatis (tanpa klik), tab memuat jumlahnya
