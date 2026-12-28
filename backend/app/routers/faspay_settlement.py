@@ -34,6 +34,12 @@ def list_settlement(status: str = None, tanggal_mulai: str = None, tanggal_seles
     )
 
 
+@router.get("/hari-berjalan")
+def hari_berjalan(user: dict = Depends(require_menu_read("settlement_faspay"))):
+    """Transaksi hari ini (WIB) toko ini, belum direkap -- hanya membaca."""
+    return faspay_settlement_db.preview_hari_berjalan(user["tenant_id"])
+
+
 @router.get("/{settlement_id}")
 def detail_settlement(settlement_id: int, user: dict = Depends(require_menu_read("settlement_faspay"))):
     settlement = faspay_settlement_db.get_settlement(settlement_id, tenant_id=user["tenant_id"])
