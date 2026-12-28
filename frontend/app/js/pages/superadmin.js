@@ -237,8 +237,6 @@ const PageSuperadmin = (() => {
     // kebetulan tidak dicampur di UI.
     const langgananSummaryCard = MugenUI.el("div", { class: "card" });
     const langgananCard = MugenUI.el("div", { class: "card" });
-    const bookingSummaryCard = MugenUI.el("div", { class: "card" });
-    const bookingCard = MugenUI.el("div", { class: "card" });
     // Settlement Faspay per Terminal (Tenant): monitoring closing SELURUH
     // tenant ("terminal" = tenant, keputusan eksplisit Owner) -- murni
     // MEMBACA lewat faspay_settlement_db.py (require_superadmin, lihat
@@ -383,24 +381,21 @@ const PageSuperadmin = (() => {
     tabAudit.appendChild(auditCard);
 
     const trxSubLangganan = MugenUI.el("div");
-    const trxSubBooking = MugenUI.el("div", { style: "display:none;" });
     const trxSubSettlement = MugenUI.el("div", { style: "display:none;" });
     const trxSubTransfer = MugenUI.el("div", { style: "display:none;" });
-    const trxSubPanelByKey = { langganan: trxSubLangganan, booking: trxSubBooking, settlement: trxSubSettlement, transfer: trxSubTransfer };
+    const trxSubPanelByKey = { langganan: trxSubLangganan, settlement: trxSubSettlement, transfer: trxSubTransfer };
     const trxSubTabsCtl = MugenUI.tabs(
       [
         { key: "langganan", label: "Riwayat Langganan Tenant" },
-        { key: "booking", label: "Riwayat Booking Tenant" },
         { key: "settlement", label: "Rekap Payment Gateway" },
         { key: "transfer", label: "Transfer ke Tenant" },
       ],
       { onChange: (key) => { for (const k in trxSubPanelByKey) trxSubPanelByKey[k].style.display = k === key ? "" : "none"; } },
     );
     tabKeuangan.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-bottom:8px;" },
-      "Tiga ledger terpisah -- langganan SaaS tenant KE Rivoir, booking customer KE tenant, dan settlement closing Faspay per tenant. TIDAK PERNAH digabung jadi satu daftar."));
+      "Langganan SaaS tenant KE Rivoir, rekap pembayaran online customer (booking dan kasir) per hari, dan transfer ke tenant. Masing-masing terpisah."));
     tabKeuangan.appendChild(trxSubTabsCtl.bar);
     tabKeuangan.appendChild(trxSubLangganan);
-    tabKeuangan.appendChild(trxSubBooking);
     tabKeuangan.appendChild(trxSubSettlement);
     tabKeuangan.appendChild(trxSubTransfer);
     // Indikator sub-tab "Keuangan" dihitung dari offsetWidth/offsetLeft --
@@ -410,8 +405,6 @@ const PageSuperadmin = (() => {
     if (activeKey === "keuangan") requestAnimationFrame(trxSubTabsCtl.moveIndicator);
     trxSubLangganan.appendChild(langgananSummaryCard);
     trxSubLangganan.appendChild(langgananCard);
-    trxSubBooking.appendChild(bookingSummaryCard);
-    trxSubBooking.appendChild(bookingCard);
     trxSubSettlement.appendChild(settlementCard);
     trxSubTransfer.appendChild(transferCard);
 
@@ -2343,31 +2336,8 @@ const PageSuperadmin = (() => {
       ],
     });
 
-    const bagianBooking = bikinBagianRiwayat({
-      jenisTetap: "booking",
-      judul: "Riwayat Booking Tenant",
-      deskripsi: "Pembayaran booking customer KE tenant lewat Payment Gateway (Payment Booking/Refund Booking/Pembayaran Gagal/Expired). TIDAK berisi transaksi langganan SaaS sama sekali.",
-      summaryCard: bookingSummaryCard,
-      listCard: bookingCard,
-      namaFileCsv: "riwayat-booking-tenant.csv",
-      idKolomLabel: "Booking ID/Payment ID",
-      kolomTabel: (lihatDetail) => [
-        { key: "tanggal", label: "Tanggal & Waktu", format: trxWaktuLengkap },
-        { key: "tenant_nama", label: "Tenant" },
-        { key: "booking_id", label: "Booking ID", format: (v) => (v != null ? String(v) : "-") },
-        { key: "customer_nama", label: "Customer", format: (v) => v || "-" },
-        { key: "layanan", label: "Layanan", format: (v) => v || "-" },
-        { key: "jenis_transaksi", label: "Jenis Transaksi", format: (v) => v || "-" },
-        { key: "nominal", label: "Nominal", format: MugenUI.formatRupiah },
-        { key: "metode_pembayaran", label: "Metode Pembayaran", format: (v) => v || "-" },
-        { key: "status_unified", label: "Status", format: trxStatusBadge },
-        { key: "transaction_id_provider", label: "Payment ID", format: (v) => v || "-" },
-        kolomAksiDetail(lihatDetail),
-      ],
-    });
-
     async function loadTransaksi() {
-      await Promise.all([bagianLangganan.load(), bagianBooking.load()]);
+      await bagianLangganan.load();
     }
 
     // ---------------------------------------------------------------

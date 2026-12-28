@@ -589,7 +589,7 @@ const MugenUI = (() => {
     "Branding": "tag", "Komisi": "komisi", "Bonus Service": "service", "Uang Harian": "uangHarian", "Karyawan": "karyawan",
     "Layanan": "service", "User & Hak Akses": "user", "Backup": "layers", "Tampilan & Profil": "setting",
     "Checklist Hari Ini": "statusCheck", "Kelola Pekerjaan": "pekerjaan", "Riwayat Pekerjaan": "daftar",
-    "Riwayat Langganan Tenant": "daftar", "Riwayat Booking Tenant": "calendar", "Settlement Faspay": "kartuBayar",
+    "Riwayat Langganan Tenant": "daftar", "Settlement Faspay": "kartuBayar",
     "Daftar Kasbon": "daftar", "Notifikasi Booking": "whatsapp", "Reminder Absensi": "clock",
   };
 
