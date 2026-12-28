@@ -33,10 +33,6 @@ const PageSettlementFaspay = (() => {
         MugenUI.pageTitle("Rekap Payment Gateway", MugenIcons.gateway),
         MugenUI.el("div", { class: "subtitle" }, "Ringkasan dan detail transaksi pembayaran online (QRIS, Virtual Account, e-wallet) per tanggal."),
       ]),
-      MugenUI.el("div", { class: "rf-header-badge" }, [
-        MugenUI.el("span", { class: "rf-header-badge-ikon", html: MugenIcons.calendar }),
-        MugenUI.el("span", {}, "Rekap dibuat otomatis setiap hari pukul 00.05 WIB"),
-      ]),
     ]));
 
     if (level === "none") {

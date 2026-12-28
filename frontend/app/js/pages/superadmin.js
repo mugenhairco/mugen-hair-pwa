@@ -2349,7 +2349,7 @@ const PageSuperadmin = (() => {
     // ---------------------------------------------------------------
     settlementCard.appendChild(MugenUI.el("h2", {}, "Rekap Payment Gateway"));
     settlementCard.appendChild(MugenUI.el("div", { class: "subtitle" },
-      "Rekap harian pembayaran online (QRIS, Virtual Account, Direct Debit) SEMUA toko. Rekap dibuat otomatis oleh sistem setiap hari pukul 00.05 WIB untuk transaksi hari sebelumnya, lalu langsung diperiksa ke Payment Gateway secara otomatis; yang belum mendapat hasil akhir diperiksa ulang tiap malam. Tombol di bawah hanya untuk memeriksa sekarang atau menyusulkan sekaligus."));
+      "Rekap harian pembayaran online (QRIS, Virtual Account, Direct Debit) semua toko. Dibuat otomatis setiap hari pukul 00.05 WIB untuk transaksi hari sebelumnya, lalu diperiksa ke Payment Gateway secara otomatis; yang belum final diperiksa ulang tiap malam."));
 
     const stlSelTenant = MugenUI.el("select");
     stlSelTenant.appendChild(MugenUI.el("option", { value: "" }, "Semua Toko"));
@@ -2364,12 +2364,15 @@ const PageSuperadmin = (() => {
     const stlInputTanggal = MugenUI.el("input", { type: "date" });
     const stlBtnTerbaru = MugenUI.el("button", { type: "button" }, "Tanggal Terbaru");
     let stlPakaiTerbaru = true;
-    const stlBtnFilter = MugenUI.el("button", { class: "btn-primary" }, "Tampilkan");
-    const stlBtnSusulan = MugenUI.el("button", { type: "button" }, "Periksa Semua yang Belum Diperiksa");
-    settlementCard.appendChild(MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;gap:8px;align-items:flex-end;" }, [
-      MugenUI.el("div", {}, [MugenUI.el("label", {}, "Toko"), MugenUI.selectIcon(MugenIcons.filter, stlSelTenant)]),
+    const _isiBtn = (ikon, teks) => [MugenUI.el("span", { class: "rf-btn-ikon", html: MugenIcons[ikon] || "" }), teks];
+    const stlBtnFilter = MugenUI.el("button", { class: "btn-primary rf-btn-ikon-teks" }, _isiBtn("search", "Tampilkan"));
+    const stlBtnSusulan = MugenUI.el("button", { type: "button", class: "rf-btn-susulan" }, _isiBtn("refreshCcw", "Periksa Semua yang Belum Diperiksa"));
+    settlementCard.appendChild(MugenUI.el("div", { class: "rf-filter-bar" }, [
+      MugenUI.el("div", {}, [MugenUI.el("label", {}, "Toko"), MugenUI.selectIcon(MugenIcons.toko, stlSelTenant)]),
       MugenUI.el("div", {}, [MugenUI.el("label", {}, "Status"), MugenUI.selectIcon(MugenIcons.statusCheck, stlSelStatus)]),
-      MugenUI.el("div", {}, [MugenUI.el("label", {}, "Tanggal"), stlInputTanggal]),
+      MugenUI.el("div", {}, [MugenUI.el("label", {}, "Tanggal"), MugenUI.el("div", { class: "rf-input-tanggal" }, [
+        MugenUI.el("span", { class: "rf-input-tanggal-ikon", html: MugenIcons.calendar }), stlInputTanggal,
+      ])]),
       stlBtnFilter,
       stlBtnTerbaru,
       stlBtnSusulan,
@@ -2426,12 +2429,21 @@ const PageSuperadmin = (() => {
           MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
         }
       });
-      const aksi = MugenUI.el("div", { class: "row", style: "align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px;" },
-        [btn, ...catatan]);
+      btn.classList.add("rf-btn-ikon-teks");
+      btn.prepend(MugenUI.el("span", { class: "rf-btn-ikon", html: MugenIcons.refreshCcw }));
+      const aksi = MugenUI.el("div", { class: "rf-aksi-periksa" }, [
+        btn,
+        MugenUI.el("div", { class: "rf-aksi-periksa-teks" }, [
+          MugenUI.el("div", { class: "rf-ket-judul" }, "Pemeriksaan Manual (H+1)"),
+          MugenUI.el("div", {}, "Tombol ini dapat digunakan mulai H+1 (hari setelah tanggal transaksi) untuk mencocokkan data dengan Payment Gateway. Ini hanya untuk pemeriksaan data, bukan proses settlement atau pencairan dana."),
+          ...catatan,
+        ]),
+      ]);
       stlRincianBody.innerHTML = "";
       stlRincianBody.appendChild(MugenUI.el("div", { class: "card", style: "margin-top:16px;" }, [
         MugenRekapFaspay.rincian(s, {
           tampilkanToko: true,
+          gaya: "lengkap",
           aksiTambahan: aksi,
           onTutup: () => { stlIdAktif = null; stlRincianBody.innerHTML = ""; muatSettlement(); },
         }),

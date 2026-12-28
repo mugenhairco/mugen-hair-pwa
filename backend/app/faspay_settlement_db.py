@@ -239,9 +239,7 @@ def preview_hari_berjalan(tenant_id: int) -> dict:
         transaksi_map, booking_map, pos_map = _peta_referensi(conn, settlement["items"])
     _perkaya_settlement(settlement, transaksi_map, booking_map, pos_map)
     settlement["status_tampil_label"] = "Belum Direkap"
-    settlement["keterangan_status"] = (
-        "Transaksi hari ini, belum direkap. Rekap resmi dibuat otomatis pukul 00.05 WIB "
-        "lalu diperiksa ke Payment Gateway malam harinya.")
+    settlement["keterangan_status"] = "Transaksi akan direkap otomatis oleh sistem."
     return settlement
 
 

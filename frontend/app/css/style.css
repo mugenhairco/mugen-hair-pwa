@@ -7798,3 +7798,21 @@ table.data-table tr.rf-baris-aktif td { background: #F5F3FF; }
   .rf-input-tanggal { max-width: none; flex-basis: 100%; }
   .rf-header-badge { max-width: none; width: 100%; }
 }
+
+/* --- Rekap Payment Gateway (Super Admin): filter, toko, pemeriksaan manual --- */
+.rf-filter-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; padding: 14px 16px; border-radius: 16px; border: 1px solid var(--border); background: var(--bg-card); margin: 10px 0 14px; }
+.rf-filter-bar > div { min-width: 180px; }
+.rf-filter-bar .rf-input-tanggal { max-width: none; }
+.rf-btn-ikon-teks { display: inline-flex; align-items: center; gap: 8px; }
+.rf-btn-susulan { display: inline-flex; align-items: center; gap: 8px; border-radius: 12px; border: 1px solid #C4B5FD; background: #F5F3FF; color: #4C1D95; font-weight: 700; }
+:root[data-theme="dark"] .rf-btn-susulan { background: rgba(124,58,237,0.18); border-color: rgba(124,58,237,0.4); color: #DDD6FE; }
+.rf-toko { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; white-space: nowrap; }
+.rf-toko-ikon { display: inline-flex; width: 30px; height: 30px; align-items: center; justify-content: center; border-radius: 8px; background: #EEF2FF; color: #4338CA; flex: none; }
+.rf-toko-ikon svg { width: 17px; height: 17px; }
+:root[data-theme="dark"] .rf-toko-ikon { background: rgba(99,102,241,0.2); color: #A5B4FC; }
+.rf-aksi-periksa { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; padding: 14px 16px; border-radius: 14px; background: #F5F3FF; border: 1px solid #DDD6FE; margin-bottom: 14px; }
+:root[data-theme="dark"] .rf-aksi-periksa { background: rgba(124,58,237,0.14); border-color: rgba(124,58,237,0.35); }
+.rf-aksi-periksa-teks { flex: 1 1 320px; font-size: 13.5px; line-height: 1.45; color: var(--text-dim); border-left: 1px solid #DDD6FE; padding-left: 18px; }
+.rf-aksi-periksa-teks .rf-ket-judul { color: var(--text); }
+.rf-aksi-periksa-teks .subtitle { margin-top: 6px; }
+@media (max-width: 640px) { .rf-aksi-periksa-teks { border-left: 0; padding-left: 0; } .rf-filter-bar > div { min-width: 100%; } }

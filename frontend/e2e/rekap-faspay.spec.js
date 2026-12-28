@@ -46,7 +46,7 @@ const HARI_INI_KOSONG = {
   jumlah_berhasil: 0, jumlah_menunggu: 0, jumlah_tidak_dibayar: 0, jumlah_perlu_tindakan: 0,
   nominal_berhasil: 0, nominal_menunggu: 0, nominal_tidak_dibayar: 0, nominal_perlu_tindakan: 0, items: [],
   status_tampil: "menunggu_pemeriksaan", status_tampil_label: "Belum Direkap",
-  keterangan_status: "Transaksi hari ini, belum direkap. Rekap resmi dibuat otomatis pukul 00.05 WIB lalu diperiksa ke Payment Gateway malam harinya.",
+  keterangan_status: "Transaksi akan direkap otomatis oleh sistem.",
 };
 
 const json = (data) => ({ status: 200, contentType: "application/json", headers: CORS, body: JSON.stringify(data) });
@@ -104,7 +104,7 @@ test.describe("Rekap Payment Gateway (tenant)", () => {
     await pasangApi(page);
     await bukaHalaman(page);
     await expect(page.locator(".page-topbar")).toContainText("Rekap Payment Gateway");
-    await expect(page.getByText("Rekap dibuat otomatis setiap hari pukul 00.05 WIB")).toBeVisible();
+    await expect(page.getByText("Rekap dibuat otomatis setiap hari pukul 00.05 WIB")).toHaveCount(0);   // lencana header dihapus
     await expect(page.locator('input[type="date"]')).toHaveValue("2026-12-27");
     // kotak ringkasan: total, nominal, berhasil, menunggu, tidak dibayar (dengan nominal)
     await expect(page.locator(".rf-tile")).toHaveCount(5);
@@ -125,6 +125,8 @@ test.describe("Rekap Payment Gateway (tenant)", () => {
     await bukaHalaman(page);
     await expect(page.locator('input[type="date"]')).toHaveValue("2026-12-28");
     await expect(page.locator(".rf-rincian .rf-pill").filter({ hasText: "Belum Direkap" })).toBeVisible();
+    await expect(page.getByText("Transaksi akan direkap otomatis oleh sistem.")).toBeVisible();
+    await expect(page.getByText("belum direkap. Rekap resmi")).toHaveCount(0);
     await expect(page.getByText("Booking #20")).toBeVisible();
     await expect(page.getByText("Rina")).toBeVisible();
     // baris hari ini ada di Riwayat Rekap Harian bersama rekap tersimpan, dan baris aktif ditandai

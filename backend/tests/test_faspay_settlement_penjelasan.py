@@ -234,6 +234,7 @@ def test_preview_hari_berjalan_menampilkan_transaksi_hari_ini_tanpa_menyimpan(si
     assert (hasil["jumlah_transaksi"], hasil["total_nominal"]) == (2, 100000)
     assert (hasil["jumlah_berhasil"], hasil["jumlah_menunggu"]) == (1, 1)
     assert hasil["status_tampil_label"] == "Belum Direkap"
+    assert hasil["keterangan_status"] == "Transaksi akan direkap otomatis oleh sistem."
     by_id = {i["snap_transaction_id"]: i for i in hasil["items"]}
     assert by_id[paid]["keterangan"] == "" and by_id[paid]["kategori"] == "berhasil"
     assert by_id[menunggu]["kategori"] == "menunggu" and by_id[menunggu]["keterangan"] == ""
