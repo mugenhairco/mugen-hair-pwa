@@ -48,14 +48,14 @@ test.describe("Logo QRIS + kode QR (POS)", () => {
     expect(Math.abs(h.jarakLogoQr - 26.4)).toBeLessThan(0.6);   // jarak logo ke QR: 16px lama + 65%
   });
 
-  test("kartu lebar: kode QR dibatasi (48% tinggi layar - 55px) supaya zoom 1/4 tetap muat; logo membesar sebanding (26% lebar QR)", async ({ page }) => {
+  test("kartu lebar: kode QR dibatasi (48% tinggi layar - 55px) supaya zoom 1/4 tetap muat; logo membesar sebanding (23,4% lebar QR)", async ({ page }) => {
     const h = await ukur(page, 1280, 900);
     expect(h.lebarGateway).toBeGreaterThan(800);          // kartu lebar
     expect(Math.abs(h.lebarQr - 377)).toBeLessThanOrEqual(2);   // 0,48 x 900 - 55
-    expect(Math.abs(h.tinggiLogo - 0.26 * h.lebarQr)).toBeLessThan(2);
+    expect(Math.abs(h.tinggiLogo - 0.234 * h.lebarQr)).toBeLessThan(2);
     const sedang = await ukur(page, 1280, 700);
     expect(Math.abs(sedang.lebarQr - 281)).toBeLessThanOrEqual(2);  // 0,48 x 700 - 55
-    expect(Math.abs(sedang.tinggiLogo - 0.26 * sedang.lebarQr)).toBeLessThan(2);
+    expect(Math.abs(sedang.tinggiLogo - 0.234 * sedang.lebarQr)).toBeLessThan(2);
     const pendek = await ukur(page, 1280, 400);
     expect(pendek.lebarQr).toBe(240);                      // batas bawah
   });
@@ -70,6 +70,6 @@ test.describe("Logo QRIS + kode QR (POS)", () => {
       return { qr: Math.round(kartu.querySelector("img").getBoundingClientRect().width), logo: kartu.querySelector(".pos-qris-logo svg").getBoundingClientRect().height };
     });
     expect(r.qr).toBe(364);                                // 380 - 2 x 8
-    expect(Math.abs(r.logo - 0.26 * 364)).toBeLessThan(2);
+    expect(Math.abs(r.logo - 0.234 * 364)).toBeLessThan(2);
   });
 });
