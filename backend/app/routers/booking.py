@@ -408,7 +408,7 @@ def _checkout_gateway_booking(booking: dict, channel: str, bank_code: str | None
     # konfigurasi Super Admin yang mungkin sudah berubah (lihat
     # snap_webhook.py::rekonsiliasi_manual()). VA TIDAK berubah (sudah
     # snapshot channel_code=bank_code sejak fitur multi-bank).
-    channel_code_qris = snap_advance_db.get_config_internal().get("snap_qris_channel_code") \
+    channel_code_qris = snap_advance_db.qris_channel_code_awal() \
         if channel == "qris" else None
     # FITUR BARU E-Wallet via Direct Debit: channel_code = bank_code (dipakai
     # ulang sebagai "channel_code yang dipilih customer" generik), SAMA

@@ -1856,7 +1856,6 @@ const PageSuperadmin = (() => {
     const inSnapProductionPublicKey = MugenUI.el("textarea", { rows: "4", placeholder: "-----BEGIN PUBLIC KEY----- (public key Faspay production, untuk verifikasi webhook)" });
     const inSnapProductionWebhookSecret = MugenUI.el("input", { type: "password", autocomplete: "off" });
     const inSnapChannelId = MugenUI.el("input", { type: "text", placeholder: "mis. 77001" });
-    const inSnapQrisChannelCode = MugenUI.el("select", {}, [MugenUI.el("option", { value: "" }, "-- pilih e-wallet QRIS --")]);
     const inSnapTimeout = MugenUI.el("input", { type: "number", min: "1" });
     const inSnapRetryMax = MugenUI.el("input", { type: "number", min: "0" });
 
@@ -1897,8 +1896,8 @@ const PageSuperadmin = (() => {
     snapAdvanceCard.appendChild(MugenUI.el("label", {}, "Bank VA Aktif (customer memilih salah satu saat checkout)"));
     const snapVaBankList = MugenUI.el("div", { style: "display:flex;flex-direction:column;gap:6px;margin:8px 0;" });
     snapAdvanceCard.appendChild(snapVaBankList);
-    snapAdvanceCard.appendChild(MugenUI.el("label", {}, "E-Wallet QRIS Default (channelCode Generate QRIS)"));
-    snapAdvanceCard.appendChild(MugenUI.selectIcon(MugenIcons.qris, inSnapQrisChannelCode));
+    snapAdvanceCard.appendChild(MugenUI.el("div", { class: "subtitle" },
+      "Penyedia QRIS (LinkAja, ShopeePay, CIMB) dipakai OTOMATIS: kalau satu gangguan dan QR tidak terbit, sistem langsung mencoba penyedia lainnya. Tidak perlu memilih."));
     snapAdvanceCard.appendChild(MugenUI.el("label", {}, "Timeout (detik)"));
     snapAdvanceCard.appendChild(inSnapTimeout);
     snapAdvanceCard.appendChild(MugenUI.el("label", {}, "Retry Max"));
@@ -1908,7 +1907,7 @@ const PageSuperadmin = (() => {
 
     snapAdvanceCard.appendChild(MugenUI.el("label", { style: "margin-top:8px;" }, "Channel Aktif"));
     snapAdvanceCard.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-top:2px;margin-bottom:6px;" },
-      "QRIS sekarang sudah diimplementasikan sesuai dokumen resmi Faspay -- centang untuk mengaktifkan (jangan lupa isi \"E-Wallet QRIS Default\" di atas). Dynamic E-Wallet (di luar QRIS) BELUM tersedia -- dokumen resmi belum diberikan, sengaja tidak ditebak. \"E-Wallet: ShopeePay/DANA/OVO\" (Direct Debit) SUDAH BISA diaktifkan (PERMINTAAN Owner), TAPI BELUM PERNAH divalidasi transaksi nyata ke Faspay -- coba transaksi kecil dulu sebelum diumumkan ke customer. Centang channel-nya di sini, LALU pilih provider spesifik mana saja yang aktif di daftar \"E-Wallet Direct Debit Aktif\" di bawah."));
+      "QRIS sekarang sudah diimplementasikan sesuai dokumen resmi Faspay -- centang untuk mengaktifkan. Dynamic E-Wallet (di luar QRIS) BELUM tersedia -- dokumen resmi belum diberikan, sengaja tidak ditebak. \"E-Wallet: ShopeePay/DANA/OVO\" (Direct Debit) SUDAH BISA diaktifkan (PERMINTAAN Owner), TAPI BELUM PERNAH divalidasi transaksi nyata ke Faspay -- coba transaksi kecil dulu sebelum diumumkan ke customer. Centang channel-nya di sini, LALU pilih provider spesifik mana saja yang aktif di daftar \"E-Wallet Direct Debit Aktif\" di bawah."));
     const snapChannelList = MugenUI.el("div", { style: "display:flex;flex-direction:column;gap:6px;margin:8px 0;" });
     snapAdvanceCard.appendChild(snapChannelList);
 
@@ -2025,13 +2024,6 @@ const PageSuperadmin = (() => {
         renderSnapDirectDebitEwalletList();
         for (const key of (cfg.snap_direct_debit_ewallet_aktif || []))
           if (snapDirectDebitEwalletCheckbox[key]) snapDirectDebitEwalletCheckbox[key].checked = true;
-        const qrisChannelLabel = cfg.qris_channel_code_label || {};
-        inSnapQrisChannelCode.innerHTML = "";
-        inSnapQrisChannelCode.appendChild(MugenUI.el("option", { value: "" }, "-- pilih e-wallet QRIS --"));
-        for (const [kode, label] of Object.entries(qrisChannelLabel)) {
-          inSnapQrisChannelCode.appendChild(MugenUI.el("option", { value: kode }, `${kode} -- ${label}`));
-        }
-        inSnapQrisChannelCode.value = cfg.snap_qris_channel_code || "";
         for (const key of (cfg.snap_channel_aktif || [])) if (snapChannelCheckbox[key]) snapChannelCheckbox[key].checked = true;
       } catch (e) { errorSnap.textContent = e.message; }
     }
@@ -2052,7 +2044,6 @@ const PageSuperadmin = (() => {
           timeout_detik: Number(inSnapTimeout.value) || 30,
           retry_max: Number(inSnapRetryMax.value) || 0, channel_aktif,
           channel_id: inSnapChannelId.value, va_bank_aktif,
-          qris_channel_code: inSnapQrisChannelCode.value,
           direct_debit_ewallet_aktif,
         }));
         MugenUI.toast("Konfigurasi SNAP Advance disimpan.", "success");

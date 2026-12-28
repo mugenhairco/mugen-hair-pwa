@@ -806,9 +806,7 @@ def _cek_transaksi_ke_faspay(transaksi: dict) -> tuple:
         if channel == "qris":
             if not transaksi.get("provider_transaction_id"):
                 return None, None, None, "provider_transaction_id (referenceNo) tidak tersedia -- tidak bisa memanggil Query Payment QRIS."
-            channel_code = transaksi.get("channel_code") or snap_advance_db.get_config_internal().get("snap_qris_channel_code")
-            if not channel_code:
-                return None, None, None, "channelCode QRIS platform belum dikonfigurasi Super Admin."
+            channel_code = transaksi.get("channel_code") or snap_advance_db.qris_channel_code_awal()
             data = snap_advance_client.query_payment_qris(
                 transaksi["payment_reference"], transaksi["provider_transaction_id"], channel_code,
             )

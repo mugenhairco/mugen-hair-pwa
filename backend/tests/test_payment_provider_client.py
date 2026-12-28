@@ -47,7 +47,8 @@ def test_dispatch_qris_memanggil_snap_advance_client_buat_transaksi_qris(monkeyp
 
     hasil = payment_provider_client.buat_transaksi("qris", "BOOKING-1-1-abc", 100000, {"whatsapp": "081234567890"})
     assert hasil == {"qr_url": "https://example.test/qr.png"}
-    assert dipanggil["args"] == ("BOOKING-1-1-abc", 100000, {"whatsapp": "081234567890"}, None)
+    # tanpa pilihan Super Admin pun jalan: penyedia pertama dalam daftar dicoba lebih dulu
+    assert dipanggil["args"] == ("BOOKING-1-1-abc", 100000, {"whatsapp": "081234567890"}, "715")
 
 
 def test_dispatch_qris_meneruskan_channel_code_apa_adanya(monkeypatch):
@@ -174,3 +175,31 @@ def test_catat_hasil_create_menyimpan_channel_code_yang_terpakai(single_tenant):
     hasil = snap_payment_db.catat_hasil_create_transaction(trx["id"], qr_url="https://x/qr.png",
                                                             status="PENDING", channel_code="842")
     assert hasil["channel_code"] == "842"
+
+
+def test_qris_tanpa_pilihan_super_admin_semua_penyedia_dicoba_otomatis(monkeypatch, app_client):
+    """Super Admin tidak perlu memilih penyedia QRIS: config kosong pun,
+    ketiganya dicoba berurutan sampai ada yang berhasil."""
+    import gateway_client_base
+    import snap_advance_db
+    snap_advance_db.update_config(qris_channel_code="")
+    dicoba = []
+
+    def _fake(payment_reference, amount, customer_details, *, channel_code=None):
+        dicoba.append(channel_code)
+        if channel_code != "842":
+            raise gateway_client_base.GatewayRequestError("gangguan")
+        return {"qr_url": "https://example.test/qr.png", "channel_code": channel_code}
+    monkeypatch.setattr(snap_advance_client, "buat_transaksi_qris", _fake)
+
+    hasil = payment_provider_client.buat_transaksi("qris", "BOOKING-1-1-abc", 100000, {"whatsapp": "081234567890"})
+    assert dicoba == ["715", "711", "842"]
+    assert hasil["channel_code"] == "842"
+
+
+def test_qris_pilihan_lama_di_config_dicoba_pertama(monkeypatch, app_client):
+    import snap_advance_db
+    snap_advance_db.update_config(qris_channel_code="711")
+    assert snap_advance_db.qris_channel_code_awal() == "711"
+    assert payment_provider_client._urutan_channel_qris(None) == ["711", "715", "842"]
+    assert payment_provider_client._urutan_channel_qris("842") == ["842", "715", "711"]

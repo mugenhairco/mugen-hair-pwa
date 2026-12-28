@@ -92,6 +92,16 @@ VA_CHANNEL_CODE_VALID = set(VA_CHANNEL_CODE_LABEL.keys())
 QRIS_CHANNEL_CODE_LABEL = {"715": "LinkAja QRIS", "711": "ShopeePay QRIS", "842": "CIMB QRIS"}
 QRIS_CHANNEL_CODE_VALID = set(QRIS_CHANNEL_CODE_LABEL.keys())
 
+
+def qris_channel_code_awal() -> str:
+    """Penyedia QRIS yang dicoba PERTAMA. Super Admin tidak lagi memilih
+    penyedia: ketiganya dicoba otomatis berurutan (lihat
+    payment_provider_client._buat_qris_dengan_alternatif()). Kalau config
+    lama masih menyimpan pilihan yang valid, itu yang dicoba pertama;
+    kalau kosong, penyedia pertama dalam daftar."""
+    kode = (get_config_internal().get("snap_qris_channel_code") or "").strip()
+    return kode if kode in QRIS_CHANNEL_CODE_VALID else next(iter(QRIS_CHANNEL_CODE_LABEL))
+
 # Daftar channelCode Direct Debit resmi (dokumen SNAP Direct Debit Faspay,
 # 14 kode -- dikonfirmasi Owner byte-demi-byte dari tabel resmi, BUKAN
 # tebakan) -- dipakai memvalidasi `channel_code` di

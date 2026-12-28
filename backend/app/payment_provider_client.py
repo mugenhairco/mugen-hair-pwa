@@ -79,15 +79,12 @@ def va_bank_aktif() -> dict:
 
 
 def _urutan_channel_qris(channel_code: str | None) -> list:
-    """Urutan percobaan QRIS: percobaan pertama memakai `channel_code`
-    APA ADANYA (None = snap_advance_client membaca config Super Admin),
-    lalu penyedia QRIS lain yang valid -- hanya kalau penyedia utama
-    (pilihan Super Admin / snapshot pemanggil) memang valid."""
-    utama = channel_code or snap_advance_db.get_config_internal().get("snap_qris_channel_code")
-    urutan = [channel_code]
-    if utama in snap_advance_db.QRIS_CHANNEL_CODE_VALID:
-        urutan += [k for k in snap_advance_db.QRIS_CHANNEL_CODE_LABEL if k != utama]
-    return urutan
+    """Urutan percobaan QRIS: `channel_code` pemanggil (snapshot) atau
+    penyedia awal, lalu SEMUA penyedia QRIS lain -- Super Admin tidak perlu
+    memilih penyedia, ketiganya dipakai otomatis."""
+    utama = channel_code if channel_code in snap_advance_db.QRIS_CHANNEL_CODE_VALID \
+        else snap_advance_db.qris_channel_code_awal()
+    return [utama] + [k for k in snap_advance_db.QRIS_CHANNEL_CODE_LABEL if k != utama]
 
 
 def _buat_qris_dengan_alternatif(payment_reference: str, amount: int, customer_details: dict,
