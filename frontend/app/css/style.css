@@ -8298,3 +8298,15 @@ button.rf-btn-kecil.rf-btn-pekat { min-height: 0; padding: 4px 12px; }
   .rf-tbl-riwayat table.data-table th:nth-child(5) { width: 5%; }
   .rf-tbl-riwayat .rf-pill { padding: 2px 5px; font-size: 10.5px; }
 }
+
+/* Rincian Transaksi (owner): kolom Metode disembunyikan -> kolom Waktu, Pelanggan, No. Transaksi,
+   Nominal, Status, Keterangan (Keterangan memakai sisa lebar). */
+.rf-tbl-rincian table.data-table { min-width: 640px; }
+.rf-tbl-rincian table.data-table th:nth-child(3) { width: 140px; }
+.rf-tbl-rincian table.data-table th:nth-child(4) { width: 100px; }
+.rf-tbl-rincian table.data-table th:nth-child(5) { width: 124px; }
+.rf-tbl-rincian table.data-table th:nth-child(6) { width: auto; }
+@container rfkanan (min-width: 900px) {
+  .rf-tbl-rincian table.data-table th:nth-child(5) { width: 134px; }
+  .rf-tbl-rincian table.data-table th:nth-child(6) { width: auto; }
+}
