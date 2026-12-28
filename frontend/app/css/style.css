@@ -8143,13 +8143,6 @@ button.rf-btn-kecil.rf-btn-pekat { min-height: 0; padding: 4px 12px; }
 .rf-tabel--tetap .rf-metode { display: flex; min-width: 0; }
 .rf-tabel--tetap .rf-metode .rf-trunc { flex: 1; }
 .rf-tabel--tetap .rf-pill { max-width: 100%; }
-.rf-tbl-rincian table.data-table { min-width: 740px; }
-.rf-tbl-rincian table.data-table th:nth-child(1) { width: 62px; }
-.rf-tbl-rincian table.data-table th:nth-child(2) { width: 12%; }
-.rf-tbl-rincian table.data-table th:nth-child(3) { width: 15%; }
-.rf-tbl-rincian table.data-table th:nth-child(4) { width: 16%; }
-.rf-tbl-rincian table.data-table th:nth-child(5) { width: 12%; }
-.rf-tbl-rincian table.data-table th:nth-child(6) { width: 144px; }
 .rf-tbl-riwayat table.data-table { min-width: 400px; }
 .rf-tbl-riwayat table.data-table th:nth-child(1) { width: 96px; }
 .rf-tbl-riwayat table.data-table th:nth-child(2) { width: 74px; }
@@ -8181,4 +8174,27 @@ button.rf-btn-detail.rf-btn-pekat, button.rf-btn-detail.rf-btn-sekunder { min-he
   .rf-tbl-riwayat table.data-table th:nth-child(4) { width: 150px; }
   .rf-tbl-riwayat table.data-table th:nth-child(5) { width: 130px; }
 }
-.rf-tbl-rincian table.data-table th:nth-child(7) { width: 130px; }
+
+/* Rincian transaksi (owner): kolom px tetap sesuai isi umum; hanya Pelanggan (sisa lebar) dan
+   Keterangan (2 baris) yang dipotong. Kalau kartu terlalu sempit, tabel digeser ke samping. */
+.rf-owner-kanan { container: rfkanan / inline-size; }
+.rf-tbl-rincian table.data-table { min-width: 774px; font-size: 12.5px; }
+.rf-tbl-rincian table.data-table th:nth-child(1) { width: 58px; }
+.rf-tbl-rincian table.data-table th:nth-child(3) { width: 146px; }
+.rf-tbl-rincian table.data-table th:nth-child(4) { width: 144px; }
+.rf-tbl-rincian table.data-table th:nth-child(5) { width: 86px; }
+.rf-tbl-rincian table.data-table th:nth-child(6) { width: 128px; }
+.rf-tbl-rincian table.data-table th:nth-child(7) { width: 112px; }
+.rf-tbl-rincian table.data-table th, .rf-tbl-rincian table.data-table td { padding-left: 5px; padding-right: 5px; }
+.rf-tbl-rincian .rf-pill { padding: 3px 9px; font-size: 12px; }
+.rf-tbl-rincian .rf-metode-ikon { width: 24px; height: 24px; border-radius: 7px; }
+.rf-tbl-rincian .rf-metode-ikon svg { width: 14px; height: 14px; }
+.rf-tbl-rincian .rf-metode { gap: 6px; }
+@container rfkanan (max-width: 799px) { .rf-tbl-rincian .rf-pill-ikon { display: none; } }
+@container rfkanan (min-width: 800px) {
+  .rf-tbl-rincian table.data-table th:nth-child(6) { width: 150px; }
+  .rf-tbl-rincian table.data-table th:nth-child(7) { width: 150px; }
+}
+/* judul kedua kartu sejajar (rata atas, tinggi kepala sama) */
+.rf-owner-kiri .rf-judul-kartu, .rf-owner-kanan .rf-judul-kartu { align-items: flex-start; min-height: 44px; }
+.rf-owner-kanan .rf-rincian { margin-top: 0; }
