@@ -1770,30 +1770,30 @@ button:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
    supaya tidak ketimpa oleh translateY animasi masuk/keluar. */
 .toast {
   position: fixed; top: calc(20px + var(--safe-top, env(safe-area-inset-top))); left: 50%; transform: translate(-50%, 0); z-index: 999;
-  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; column-gap: 11px; row-gap: 10px;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; column-gap: 10px; row-gap: 9px;
   background: var(--bg-card); border: 1px solid var(--border);
-  padding: 11px 13px 11px 11px; border-radius: 14px; box-shadow: var(--shadow-elevated);
+  padding: 10px 12px 10px 10px; border-radius: 12.6px; box-shadow: var(--shadow-elevated);
   animation: mugen-toast-in 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
   /* TAHAP 13: batasi lebar supaya pesan panjang tidak meluber ke luar
      layar sempit (HP kecil, mis. iPhone SE 375px atau lebih kecil). */
-  width: 352px;   /* diperkecil 20% dari 440px (permintaan Owner) */
+  width: 317px;   /* diperkecil 20% lalu 10% lagi dari 440px (permintaan Owner): 440 x 0,8 x 0,9 */
   max-width: calc(100vw - 32px);
 }
 /* Ubin ikon berwarna (RESTYLE): kotak membulat dengan tint sesuai jenis. */
-.toast-icon { flex-shrink: 0; width: 37px; height: 37px; border-radius: 10px; padding: 7px; box-sizing: border-box; color: var(--text-dim); background: var(--bg-input); }
+.toast-icon { flex-shrink: 0; width: 33px; height: 33px; border-radius: 9px; padding: 6px; box-sizing: border-box; color: var(--text-dim); background: var(--bg-input); }
 .toast-icon svg { width: 100%; height: 100%; display: block; }
 .toast-body { min-width: 0; padding-top: 1px; }
-.toast-title { font-weight: 800; font-size: 13.6px; color: var(--text); line-height: 1.25; }
-.toast-message { font-weight: 500; font-size: 11.2px; color: var(--text); line-height: 1.4; margin-top: 2px; overflow-wrap: anywhere; }
+.toast-title { font-weight: 800; font-size: 12.2px; color: var(--text); line-height: 1.25; }
+.toast-message { font-weight: 500; font-size: 10.1px; color: var(--text); line-height: 1.4; margin-top: 2px; overflow-wrap: anywhere; }
 .toast.success .toast-icon { color: var(--success); background: rgba(34, 197, 94, 0.16); }
 .toast.error .toast-icon { color: var(--danger); background: rgba(239, 68, 68, 0.15); }
 .toast.warning .toast-icon { color: var(--warning); background: rgba(245, 158, 11, 0.18); }
 .toast.info .toast-icon { color: #2563EB; background: rgba(59, 130, 246, 0.15); }
-button.toast-tutup { width: 22px; height: 22px; min-height: 0; padding: 3px; border: 0; background: transparent; box-shadow: none; color: var(--text); border-radius: 8px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+button.toast-tutup { width: 20px; height: 20px; min-height: 0; padding: 3px; border: 0; background: transparent; box-shadow: none; color: var(--text); border-radius: 8px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
 button.toast-tutup:hover { background: var(--bg-input); }
-button.toast-tutup svg { width: 16px; height: 16px; }
+button.toast-tutup svg { width: 14px; height: 14px; }
 /* Bar progres waktu: menyusut dari penuh ke kosong selama durasi toast. */
-.toast-progres { grid-column: 1 / -1; height: 6px; border-radius: 999px; background: var(--bg-input); overflow: hidden; }
+.toast-progres { grid-column: 1 / -1; height: 5px; border-radius: 999px; background: var(--bg-input); overflow: hidden; }
 .toast-progres-isi { height: 100%; width: 100%; border-radius: 999px; background: var(--accent); transform-origin: left center; animation: mugen-toast-progres linear both; }
 .toast.success .toast-progres-isi { background: var(--success); }
 .toast.error .toast-progres-isi { background: var(--danger); }
