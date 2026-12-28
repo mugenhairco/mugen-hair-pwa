@@ -8188,3 +8188,27 @@ button.rf-btn-kecil.rf-btn-pekat { min-height: 0; padding: 4px 12px; }
 .rf-tbl-riwayat table.data-table th { font-size: 12.5px; }
 .rf-tbl-riwayat table.data-table th, .rf-tbl-riwayat table.data-table td { padding-left: 4px; padding-right: 4px; }
 .rf-owner-kiri .rf-judul-kartu h2, .rf-owner-kanan .rf-judul-kartu h2 { font-size: 18px; }
+
+/* ===== Rekap Payment Gateway (owner): tulisan & baris lebih besar, kartu memanjang seperti gambar contoh ===== */
+.rf-owner-grid { align-items: stretch; min-height: calc(100vh - 150px); }
+.rf-owner-kiri, .rf-owner-kanan { height: auto; }
+/* tabel kiri: tulisan besar, baris lega, kolom mengisi lebar kartu */
+.rf-tbl-riwayat table.data-table th { font-size: 13.5px; padding-top: 12px; padding-bottom: 12px; }
+.rf-tbl-riwayat table.data-table td { font-size: 15.5px; padding-top: 15px; padding-bottom: 15px; }
+.rf-tbl-riwayat table.data-table th, .rf-tbl-riwayat table.data-table td { padding-left: 12px; padding-right: 12px; }
+.rf-tbl-riwayat table.data-table th:nth-child(1) { width: 38%; }
+.rf-tbl-riwayat table.data-table th:nth-child(2) { width: 24%; }
+.rf-tbl-riwayat table.data-table th:nth-child(3), .rf-tbl-riwayat table.data-table td:nth-child(3) { text-align: right; }
+.rf-tbl-riwayat table.data-table td:nth-child(1) .rf-sel-utama { font-size: 15.5px; }
+.rf-tbl-riwayat .rf-angka-biasa { font-weight: 700; }
+/* tabel kanan: sedikit lebih besar, baris lebih lega */
+.rf-tbl-rincian table.data-table { font-size: 13.5px; min-width: 770px; }
+.rf-tbl-rincian table.data-table td { padding-top: 13px; padding-bottom: 13px; }
+.rf-tbl-rincian table.data-table th { font-size: 13px; }
+.rf-tbl-rincian table.data-table th:nth-child(1) { width: 60px; }
+.rf-tbl-rincian table.data-table th:nth-child(2) { width: 116px; }
+.rf-tbl-rincian table.data-table th:nth-child(3) { width: 108px; }
+.rf-tbl-rincian table.data-table th:nth-child(4) { width: 150px; }
+.rf-tbl-rincian table.data-table th:nth-child(5) { width: 94px; }
+.rf-tbl-rincian table.data-table th:nth-child(6) { width: 122px; }
+@media (max-width: 1319px) { .rf-owner-grid { min-height: 0; align-items: start; } }
