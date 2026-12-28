@@ -104,6 +104,11 @@ const MugenRekapFaspay = (() => {
         { key: "tanggal", label: "Tanggal", format: (v) => MugenUI.el("span", { class: "rf-trunc rf-sel-utama", title: tanggalSingkat(v) }, tanggalSingkat(v)) },
         { key: "jumlah_transaksi", label: "Transaksi" },
         { key: "total_nominal", label: "Nominal", format: (v) => MugenUI.el("span", { class: "rf-trunc" }, MugenUI.formatRupiah(v)) },
+        {
+          // Transaksi yang tidak berhasil dibayar (kedaluwarsa / gagal / dibatalkan).
+          key: "jumlah_tidak_dibayar", label: "Tidak Dibayar",
+          format: (v) => MugenUI.el("span", { class: "rf-angka" + (v > 0 ? " rf-angka--merah" : " rf-angka--redup") }, String(v ?? 0)),
+        },
         { key: "status_tampil", label: "Status", format: (_, r) => statusRiwayatOwner(r) },
         {
           key: "aksi", label: "Aksi", format: (_, r) => {

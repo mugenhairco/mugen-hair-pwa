@@ -158,6 +158,35 @@ test.describe("Rekap Payment Gateway (tenant)", () => {
     expect(diminta.some((q) => q.tanggal_mulai === "2026-12-22" && q.tanggal_selesai === "2026-12-28")).toBe(true);
   });
 
+  test("Klik tanggal lain: kartu rincian langsung loading (bukan tanggal lama), lalu terisi tanggal baru", async ({ page }) => {
+    await pasangApi(page, { hariIni: HARI_INI_ADA });
+    // perlambat respons detail 27 Des supaya keadaan loading terlihat (didaftarkan SETELAH pasangApi: menang)
+    await page.route("**/api/settlement-faspay/7", async (r) => {
+      await new Promise((selesai) => setTimeout(selesai, 1500));
+      await r.fulfill(json(DETAIL));
+    });
+    await bukaHalaman(page);
+    await expect(page.locator(".rf-owner-kanan")).toContainText("Rincian Transaksi – 28 Des 2026");
+    await page.locator(".rf-owner-kiri tbody tr", { hasText: "27 Des 2026" }).getByRole("button", { name: /Lihat Detail/ }).click();
+    // langsung: baris aktif pindah dan kartu rincian loading, TIDAK lagi menampilkan 28 Des
+    await expect(page.locator(".rf-owner-kiri tr.rf-baris-aktif")).toContainText("27 Des 2026");
+    await expect(page.locator(".rf-owner-kanan .content-spinner-wrap")).toBeVisible();
+    await expect(page.locator(".rf-owner-kanan")).not.toContainText("28 Des 2026");
+    // selesai dimuat: rincian tanggal baru
+    await expect(page.locator(".rf-owner-kanan")).toContainText("Rincian Transaksi – 27 Des 2026", { timeout: 8000 });
+    await expect(page.locator(".rf-owner-kanan .content-spinner-wrap")).toHaveCount(0);
+  });
+
+  test("Kartu riwayat menambah kolom Tidak Dibayar di kartu lebar, disembunyikan di kartu sempit", async ({ page }) => {
+    await pasangApi(page);
+    await page.setViewportSize({ width: 1900, height: 900 });
+    await bukaHalaman(page);
+    await expect(page.locator(".rf-owner-kiri thead th")).toHaveText(["Tanggal", "Transaksi", "Nominal", "Tidak Dibayar", "Status", "Aksi"]);
+    await expect(page.locator(".rf-owner-kiri tbody tr").first().locator("td").nth(3)).toHaveText("1");
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await expect(page.locator(".rf-owner-kiri thead th", { hasText: "Tidak Dibayar" })).toBeHidden();
+  });
+
   test("Kolom berukuran tetap: teks panjang dipotong; tombol Lihat Detail jadi ikon mata kalau kartu sempit", async ({ page }) => {
     const panjang = JSON.parse(JSON.stringify(DETAIL));
     panjang.items[1].customer = "Nama Pelanggan Yang Sangat Panjang Sekali Sampai Tidak Muat Di Kolomnya";
