@@ -47,11 +47,13 @@ const MugenRekapFaspay = (() => {
   }
 
   // Label status transaksi versi pemilik toko (lebih singkat, muat di kolom tetap).
-  const LABEL_PENDEK_OWNER = { "Pembayaran Berhasil": "Berhasil", "Menunggu Konfirmasi": "Menunggu" };
+  const LABEL_PENDEK_OWNER = { "Pembayaran Berhasil": "Berhasil", "Menunggu Konfirmasi": "Menunggu", "Dibayar Terlambat": "Terlambat" };
   function statusTransaksiPillOwner(item) {
     const p = WARNA_PILL[item.status_transaksi_warna] || WARNA_PILL.kuning;
     const label = item.status_transaksi_label || "-";
-    return _pill(p.kelas, p.ikon, LABEL_PENDEK_OWNER[label] || label);
+    const pil = _pill(p.kelas, p.ikon, LABEL_PENDEK_OWNER[label] || label);
+    pil.title = label;   // label lengkap sebagai tooltip
+    return pil;
   }
 
   // `sub` (opsional): teks kecil di bawah angka, mis. nominal rupiah.
@@ -190,7 +192,7 @@ const MugenRekapFaspay = (() => {
       MugenUI.el("span", { class: "rf-judul-ikon rf-judul-ikon--kecil", html: (MugenIcons && MugenIcons.dokumen) || "" }),
       MugenUI.el("div", { class: "rf-kepala-teks" }, [
         MugenUI.el("h2", {}, `Rincian Transaksi – ${tanggalSingkat(s.tanggal)}`),
-        MugenUI.el("div", { class: "subtitle" }, "Daftar transaksi pembayaran online pada tanggal yang dipilih."),
+        MugenUI.el("div", { class: "subtitle" }, "Transaksi pembayaran online pada tanggal terpilih."),
       ]),
       MugenUI.el("span", { class: "rf-pill rf-pill--hijau rf-lencana-aktif" }, [_ikon("centang"), "Rekap Aktif"]),
     ]) : MugenUI.el("div", { class: "rf-rincian-kepala" }, [
@@ -259,7 +261,7 @@ const MugenRekapFaspay = (() => {
           { key: "customer", label: "Pelanggan", format: (v, r) => potong(v, [v, r.info_tambahan].filter(Boolean).join(" · ")) },
           { key: "no_transaksi", label: "No. Transaksi", format: (v, r) => potong(v, [v, r.order_id].filter(Boolean).join(" · ")) },
           {
-            key: "metode_label", label: "Metode Pembayaran",
+            key: "metode_label", label: "Metode",
             format: (v, r) => MugenUI.el("div", { class: "rf-metode" }, [_ikonMetode(r), potong(v)]),
           },
           { key: "nominal", label: "Nominal", format: (v) => MugenUI.el("strong", { class: "rf-trunc rf-nominal" }, MugenUI.formatRupiah(v)) },

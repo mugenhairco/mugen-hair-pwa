@@ -187,7 +187,7 @@ test.describe("Rekap Payment Gateway (tenant)", () => {
     await pasangApi(page);
     await bukaHalaman(page);
     await expect(page.locator(".rf-rincian tbody tr")).toHaveCount(3);
-    await expect(page.locator(".rf-rincian thead th")).toHaveText(["Waktu", "Pelanggan", "No. Transaksi", "Metode Pembayaran", "Nominal", "Status", "Keterangan"]);
+    await expect(page.locator(".rf-rincian thead th")).toHaveText(["Waktu", "Pelanggan", "No. Transaksi", "Metode", "Nominal", "Status", "Keterangan"]);
     const baris = page.locator(".rf-rincian tbody tr").first();
     await expect(baris).toContainText("20:27");
     await expect(baris).toContainText("POS-20261227-0045");
@@ -221,6 +221,8 @@ test.describe("Rekap Payment Gateway (tenant)", () => {
     await expect(page.locator(".rf-tab", { hasText: "Perlu Tindakan (1)" })).toBeVisible();
     await expect(page.locator(".rf-rincian tbody tr")).toContainText("Uang sudah masuk");
     await expect(page.locator(".rf-rincian tbody tr.rf-baris-tindakan")).toHaveCount(1);
-    await expect(page.locator(".rf-rincian .rf-pill--merah").filter({ hasText: "Dibayar Terlambat" })).toBeVisible();
+    const pilTerlambat = page.locator(".rf-rincian .rf-pill--merah").filter({ hasText: "Terlambat" });
+    await expect(pilTerlambat).toBeVisible();
+    await expect(pilTerlambat).toHaveAttribute("title", "Dibayar Terlambat");   // label lengkap di tooltip
   });
 });
