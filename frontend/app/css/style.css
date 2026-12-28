@@ -1770,30 +1770,30 @@ button:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
    supaya tidak ketimpa oleh translateY animasi masuk/keluar. */
 .toast {
   position: fixed; top: calc(20px + var(--safe-top, env(safe-area-inset-top))); left: 50%; transform: translate(-50%, 0); z-index: 999;
-  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; column-gap: 14px; row-gap: 12px;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; column-gap: 10px; row-gap: 9px;
   background: var(--bg-card); border: 1px solid var(--border);
-  padding: 14px 16px 14px 14px; border-radius: 18px; box-shadow: var(--shadow-elevated);
+  padding: 10px 12px 10px 10px; border-radius: 12.6px; box-shadow: var(--shadow-elevated);
   animation: mugen-toast-in 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
   /* TAHAP 13: batasi lebar supaya pesan panjang tidak meluber ke luar
      layar sempit (HP kecil, mis. iPhone SE 375px atau lebih kecil). */
-  width: 440px;
+  width: 317px;   /* diperkecil 20% lalu 10% lagi dari 440px (permintaan Owner): 440 x 0,8 x 0,9 */
   max-width: calc(100vw - 32px);
 }
 /* Ubin ikon berwarna (RESTYLE): kotak membulat dengan tint sesuai jenis. */
-.toast-icon { flex-shrink: 0; width: 46px; height: 46px; border-radius: 12px; padding: 9px; box-sizing: border-box; color: var(--text-dim); background: var(--bg-input); }
+.toast-icon { flex-shrink: 0; width: 33px; height: 33px; border-radius: 9px; padding: 6px; box-sizing: border-box; color: var(--text-dim); background: var(--bg-input); }
 .toast-icon svg { width: 100%; height: 100%; display: block; }
 .toast-body { min-width: 0; padding-top: 1px; }
-.toast-title { font-weight: 800; font-size: 17px; color: var(--text); line-height: 1.25; }
-.toast-message { font-weight: 500; font-size: 14px; color: var(--text); line-height: 1.4; margin-top: 2px; overflow-wrap: anywhere; }
+.toast-title { font-weight: 800; font-size: 12.2px; color: var(--text); line-height: 1.25; }
+.toast-message { font-weight: 500; font-size: 10.1px; color: var(--text); line-height: 1.4; margin-top: 2px; overflow-wrap: anywhere; }
 .toast.success .toast-icon { color: var(--success); background: rgba(34, 197, 94, 0.16); }
 .toast.error .toast-icon { color: var(--danger); background: rgba(239, 68, 68, 0.15); }
 .toast.warning .toast-icon { color: var(--warning); background: rgba(245, 158, 11, 0.18); }
 .toast.info .toast-icon { color: #2563EB; background: rgba(59, 130, 246, 0.15); }
-button.toast-tutup { width: 28px; height: 28px; min-height: 0; padding: 4px; border: 0; background: transparent; box-shadow: none; color: var(--text); border-radius: 8px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+button.toast-tutup { width: 20px; height: 20px; min-height: 0; padding: 3px; border: 0; background: transparent; box-shadow: none; color: var(--text); border-radius: 8px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
 button.toast-tutup:hover { background: var(--bg-input); }
-button.toast-tutup svg { width: 20px; height: 20px; }
+button.toast-tutup svg { width: 14px; height: 14px; }
 /* Bar progres waktu: menyusut dari penuh ke kosong selama durasi toast. */
-.toast-progres { grid-column: 1 / -1; height: 7px; border-radius: 999px; background: var(--bg-input); overflow: hidden; }
+.toast-progres { grid-column: 1 / -1; height: 5px; border-radius: 999px; background: var(--bg-input); overflow: hidden; }
 .toast-progres-isi { height: 100%; width: 100%; border-radius: 999px; background: var(--accent); transform-origin: left center; animation: mugen-toast-progres linear both; }
 .toast.success .toast-progres-isi { background: var(--success); }
 .toast.error .toast-progres-isi { background: var(--danger); }
@@ -5906,9 +5906,9 @@ button.pos-uang-chip.selected { border-color: var(--pos-ungu); color: var(--pos-
 
 /* Payment Gateway */
 .pos-qris-gateway { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 20px 8px 2px; }
-.pos-qris-logo { display: flex; justify-content: center; color: var(--text); line-height: 0; margin-bottom: 4px; }
-/* tinggi logo mengikuti lebar blok (= lebar kode QR): 26% lebar QR; 80px untuk browser lama tanpa satuan cqw */
-.pos-qris-logo svg { display: block; height: 80px; height: 26cqw; width: auto; shape-rendering: geometricPrecision; }
+.pos-qris-logo { display: flex; justify-content: center; color: var(--text); line-height: 0; margin-bottom: 6.4px; }
+/* tinggi logo mengikuti lebar blok (= lebar kode QR): 23,4% lebar QR (26% dikurangi 10%); 72px untuk browser lama tanpa satuan cqw */
+.pos-qris-logo svg { display: block; height: 72px; height: 23.4cqw; width: auto; shape-rendering: geometricPrecision; }
 /* kode QR TANPA bingkai/garis tepi sama sekali (permintaan Owner) */
 .pos-qris-gateway-qr { background: #fff; padding: 0; border: 0; border-radius: 0; box-shadow: none; outline: 0; width: 100%; }
 .pos-qris-gateway-qr img { display: block; width: 100%; max-width: none; height: auto; border: 0; border-radius: 0; }
@@ -8372,7 +8372,7 @@ table.data-table tr.rf-baris-aktif td { background: #EDE7FF; }
 /* ===== QRIS gateway di POS: layar memuat + efek sorotan (layar belakang redup, blok QR membesar 1/4) ===== */
 /* kode QR memenuhi kartu (jarak tipis di tepi). Dibatasi tinggi layar (48vh - 55px, minimal 240px) supaya tombol Cek Status tetap terlihat tanpa menggulir
    dan blok yang membesar 1/4 saat sorotan tetap muat di layar. Di HP/tablet tegak (kartu sempit) QR otomatis selebar kartu. */
-.pos-qris-blok { display: flex; flex-direction: column; align-items: center; gap: 12px; width: min(100%, max(240px, calc(48vh - 55px))); container-type: inline-size; }
+.pos-qris-blok { display: flex; flex-direction: column; align-items: center; gap: 20px; width: min(100%, max(240px, calc(48vh - 55px))); container-type: inline-size; }
 /* penanda memuat: ruang seukuran kode QR (tanpa kotak/bingkai), isinya loading standar aplikasi di tengah */
 .pos-qris-memuat { aspect-ratio: 1 / 1; background: transparent; }
 /* logo QRIS + kode QR tidak terlihat sampai kode QR selesai terbit/termuat, lalu muncul serentak */
@@ -8392,7 +8392,11 @@ table.data-table tr.rf-baris-aktif td { background: #EDE7FF; }
 /* membesar pelan dan halus (tanpa pantulan) supaya tidak mengejutkan */
 .pos-sorot-panel.zoom { transition: transform 0.95s cubic-bezier(0.25, 0.8, 0.25, 1); }
 /* menutup: kembali mulus ke ukuran & tempat semula, tanpa pantulan */
-.pos-sorot-panel.menutup { transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1), left 0.6s cubic-bezier(0.4, 0, 0.2, 1), top 0.6s cubic-bezier(0.4, 0, 0.2, 1); }
+.pos-sorot-panel.menutup { background-color: transparent; box-shadow: 0 0 0 rgba(0, 0, 0, 0);
+  transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1), left 0.6s cubic-bezier(0.4, 0, 0.2, 1), top 0.6s cubic-bezier(0.4, 0, 0.2, 1),
+    background-color 0.6s ease, box-shadow 0.6s ease; }
+/* saat menutup: layar kembali terang selama gerakan yang sama (0,6 dtk), kartu memudar menyatu dengan halaman -- tanpa letupan */
+.pos-sorot.menutup { transition: opacity 0.6s cubic-bezier(0.4, 0, 0.2, 1); }
 .pos-sorot-panel .pos-qris-gateway { padding: 0; }
 .pos-sorot-panel .pos-qris-logo, .pos-sorot-panel .pos-qris-merchant { color: #0F172A; }
 .pos-sorot-petunjuk { position: fixed; z-index: 3001; left: 0; right: 0; bottom: 18px; text-align: center; font-size: 13px; color: rgba(255, 255, 255, 0.85); opacity: 0; transition: opacity 0.4s ease 0.3s; pointer-events: none; }
