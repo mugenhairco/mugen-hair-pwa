@@ -785,15 +785,14 @@ _TIDAK_DIBERI = object()
 def _terjemahkan_transaksi_snap_ke_gateway(t: dict, booking_ringkas=_TIDAK_DIBERI) -> dict:
     """Migrasi Faspay SNAP Advance: terjemahkan SATU baris
     snap_payment_transactions ke bentuk baris booking_payment_transactions
-    (Xpress v4) yang SUDAH dikenal frontend (riwayat_transaksi.js/
-    booking.js TIDAK PERLU tahu ada dua tabel berbeda) -- dipakai list
-    (list_transaksi_gateway()) MAUPUN detail (detail_transaksi_snap())
-    supaya keduanya konsisten satu tempat.
+    (Xpress v4) yang SUDAH dikenal frontend (booking.js TIDAK PERLU
+    tahu ada dua tabel berbeda) -- dipakai detail (detail_transaksi_snap())
+    dan cek ulang. (Daftar Riwayat Transaksi tenant sudah dihapus.)
 
     BUGFIX PERFORMA (audit "susuri menyeluruh" -- "N+1 query di Riwayat
     Transaksi Gateway"): `booking_ringkas` opsional -- caller yang SUDAH
     mengambil ringkasan booking lewat booking_db.get_booking_ringkas_batch()
-    (list_transaksi_gateway(), banyak baris SEKALIGUS) bisa mengopernya di
+    (banyak baris SEKALIGUS) bisa mengopernya di
     sini LANGSUNG (termasuk None kalau booking_id ini TIDAK ditemukan di
     hasil batch) supaya TIDAK fetch ulang per baris. Caller tunggal
     (detail_transaksi_snap(), satu baris saja) biarkan default (sentinel
@@ -981,49 +980,6 @@ def buat_booking_mandiri(body: BookingMandiriBody, user: dict = Depends(require_
         return _checkout_gateway_booking(booking, body.channel, body.bank_code, tenant_id)
     except gateway_client_base.GatewayError as e:
         raise HTTPException(status_code=502, detail=f"Gagal membuat transaksi pembayaran: {e}")
-
-
-@router.get("/transactions")
-def list_transaksi_gateway(
-    tanggal_mulai: str = None, tanggal_selesai: str = None,
-    status_pembayaran: str = None, metode_pembayaran: str = None,
-    user: dict = Depends(require_menu_read("riwayat_transaksi")),
-):
-    """Riwayat Transaksi Tenant (Implementasi Payment Gateway & Riwayat
-    Transaksi Multi-Tenant) -- SELALU di-scope tenant_id dari akun login,
-    TIDAK PERNAH menerima tenant_id dari parameter request (lihat
-    booking_gateway_db.py::list_transaksi() untuk alasan lengkap isolasi
-    multi-tenant)."""
-    hasil_xpress = booking_gateway_db.list_transaksi(
-        tenant_id=user["tenant_id"], tanggal_mulai=tanggal_mulai, tanggal_selesai=tanggal_selesai,
-        status_pembayaran=status_pembayaran, metode_pembayaran=metode_pembayaran,
-    )
-    for t in hasil_xpress:
-        t["provider"] = "xpress"
-    # Migrasi Faspay SNAP Advance: gabung dengan transaksi SNAP (tabel
-    # TERPISAH, snap_payment_transactions) supaya Riwayat Transaksi tetap
-    # menampilkan SATU daftar utuh pasca migrasi checkout gateway ke SNAP --
-    # diterjemahkan ke bentuk baris booking_payment_transactions yang SUDAH
-    # dikenal frontend (riwayat_transaksi.js TIDAK PERLU berubah untuk
-    # list ini, lihat catatan modul). metode_pembayaran/status_pembayaran
-    # difilter di sini (bukan di query) karena datang dari sumber berbeda.
-    if metode_pembayaran is None or metode_pembayaran == "gateway":
-        daftar_snap = snap_payment_db.list_transaksi(user["tenant_id"], transaction_type=snap_payment_db.TRANSACTION_TYPE_BOOKING)
-        # BUGFIX PERFORMA -- lihat docstring booking_db.get_booking_ringkas_batch()
-        # dan _terjemahkan_transaksi_snap_ke_gateway() di atas: SATU batch
-        # untuk SEMUA baris, bukan satu get_booking() per baris.
-        ringkas_batch = booking_db.get_booking_ringkas_batch([t["booking_id"] for t in daftar_snap])
-        for t in daftar_snap:
-            baris = _terjemahkan_transaksi_snap_ke_gateway(t, ringkas_batch.get(t["booking_id"]))
-            if status_pembayaran is not None and baris["status_pembayaran"] != status_pembayaran:
-                continue
-            if tanggal_mulai is not None and baris["created_at"] < tanggal_mulai:
-                continue
-            if tanggal_selesai is not None and baris["created_at"] > tanggal_selesai:
-                continue
-            hasil_xpress.append(baris)
-    hasil_xpress.sort(key=lambda t: t["created_at"], reverse=True)
-    return hasil_xpress
 
 
 @router.get("/transactions/{transaksi_id}")

@@ -121,7 +121,7 @@ PERMISSION_TREE = {
 
     # ---- Riwayat Transaksi (Payment Gateway) -- label diperjelas supaya
     # tidak tertukar dengan Rekap > Transaksi (permintaan Owner) ----
-    "izin_riwayat_transaksi_lihat": ("Riwayat Transaksi (Payment Gateway)", None),
+    "izin_riwayat_transaksi_lihat": ("Lihat Detail Pembayaran Gateway (di menu Booking)", None),
     "izin_riwayat_transaksi": ("Cek Ulang Status Pembayaran Gateway", "izin_riwayat_transaksi_lihat"),
 
     # ---- Settlement Faspay ----

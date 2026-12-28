@@ -675,22 +675,10 @@ const MugenRouter = (() => {
       // Menu lama digabung jadi "Kas & Pengeluaran" -- alihkan bookmark/link lama.
       location.hash = "#/keuangan/kas-pengeluaran";
       return;
-    } else if (hash.startsWith("#/keuangan/riwayat-transaksi")) {
-      // Implementasi Payment Gateway & Riwayat Transaksi Multi-Tenant:
-      // riwayat transaksi Payment Gateway booking TOKO INI SENDIRI (lihat
-      // pages/riwayat_transaksi.js) -- pola akses SAMA PERSIS Pemasukan/
-      // Uang Kas di atas. Perlindungan sebenarnya tetap di backend
-      // (require_owner_or_staff di /api/booking/transactions, SELALU
-      // di-scope tenant_id dari akun login).
-      if (user.role !== "admin" && user.role !== "staff") {
-        location.hash = "#/dashboard";
-        return;
-      }
-      renderResult = _renderLazy(content, "PageRiwayatTransaksi", "js/pages/riwayat_transaksi.js");
     } else if (hash.startsWith("#/settlement-faspay")) {
       // Settlement Faspay per Terminal (Tenant): closing harian transaksi
       // Faspay SNAP Advance toko INI SENDIRI (lihat pages/settlement_faspay.js)
-      // -- pola akses SAMA PERSIS Riwayat Transaksi di atas. Perlindungan
+      // -- pola akses SAMA PERSIS menu Keuangan lain. Perlindungan
       // sebenarnya tetap di backend (require_menu_read("settlement_faspay")
       // di routers/faspay_settlement.py, SELALU di-scope tenant_id dari
       // akun login).

@@ -2068,61 +2068,6 @@ def test_public_snap_cek_ulang_gateway_error_502(app_client, monkeypatch):
     assert r.status_code == 502, r.text
 
 
-def test_list_transaksi_gateway_menggabung_xpress_dan_snap(app_client, monkeypatch):
-    """GET /api/booking/transactions (Riwayat Transaksi Tenant) SEKARANG
-    menggabung baris Xpress v4 (booking_payment_transactions) DAN SNAP
-    Advance (snap_payment_transactions, diterjemahkan bentuknya) dalam SATU
-    daftar -- masing-masing ditandai field "provider" yang benar."""
-    import auth_db
-    import booking_gateway_db
-    import payment_provider_client
-    tenant = _tenant_default_snap()
-    tenant_id = tenant["id"]
-    auth_db.tambah_user("ownermerge", "password123", role="admin", tenant_id=tenant_id)
-    r_login = app_client.post("/api/auth/login", json={"username": "ownermerge", "password": "password123"})
-    assert r_login.status_code == 200, r_login.text
-    headers = {"Authorization": f"Bearer {r_login.json()['token']}"}
-
-    # Baris Xpress v4 (lawas) -- dibuat langsung lewat booking_gateway_db,
-    # TIDAK lewat checkout (tidak relevan, hanya perlu ADA barisnya).
-    booking_xpress = _siapkan_booking(tenant_id, metode="gateway")
-    order_id = booking_gateway_db.buat_order_id(tenant_id, booking_xpress["id"])
-    booking_gateway_db.buat_transaksi(
-        order_id, tenant_id, tenant["nama_barbershop"], booking_xpress["id"], booking_xpress["customer_nama"],
-        booking_xpress["nama_barber"], booking_xpress["daftar_service"], booking_xpress["total_harga"],
-        checkout_token=None, checkout_redirect_url="https://example.test/pay",
-    )
-
-    # Baris SNAP -- lewat checkout sungguhan (endpoint publik).
-    _aktifkan_snap_orkestrasi()
-    barber_id = db.add_barber("Barber Merge", tenant_id=tenant_id)
-    service_id = db.add_service("Service Merge", 100000, tenant_id=tenant_id)
-    booking_db.update_payment_settings(metode_aktif=["qris", "gateway"], tenant_id=tenant_id)
-    monkeypatch.setattr(payment_provider_client, "buat_transaksi",
-                         lambda *a, **kw: {"va_number": "70212345678901"})
-    tanggal = (_hari_ini_wib() + timedelta(days=1)).isoformat()
-    body = {
-        "barber_id": barber_id, "tanggal": tanggal, "jam_mulai": "11:00", "service_ids": [service_id],
-        "customer_nama": "Citra", "customer_whatsapp": "081234567891", "metode_pembayaran": "gateway",
-        "channel": "va", "bank_code": "702",
-    }
-    r_checkout = app_client.post("/api/public/booking", params={"tenant": "mugen-hair-co"}, json=body)
-    assert r_checkout.status_code == 200, r_checkout.text
-
-    r = app_client.get("/api/booking/transactions", headers=headers)
-    assert r.status_code == 200, r.text
-    hasil = r.json()
-    providers = {row["provider"] for row in hasil}
-    assert providers == {"xpress", "snap_advance"}
-    baris_snap = next(row for row in hasil if row["provider"] == "snap_advance")
-    assert baris_snap["channel_pembayaran"] == "va"
-    # Status baru sukses dibuat -> "PENDING" (bukan "CREATED", orkestrasi
-    # checkout langsung menandainya begitu VA/QR berhasil diterbitkan) ->
-    # diterjemahkan "diproses" di kosakata gateway lawas.
-    assert baris_snap["status_pembayaran"] == "diproses"
-    assert baris_snap["nomor_transaksi"] == r_checkout.json()["nomor_transaksi"]
-
-
 def test_inspect_public_key_pem_valid():
     _, public_pem = _buat_keypair_rsa()
     hasil = core.inspect_public_key_pem(public_pem)

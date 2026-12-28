@@ -64,6 +64,19 @@ async function bukaHalaman(page) {
 }
 
 test.describe("Rekap Pembayaran Faspay (tenant)", () => {
+  test("Sidebar owner: Rekap Payment Gateway menu utama, Riwayat Transaksi sudah tidak ada", async ({ page }) => {
+    await pasangMock(page);
+    await login(page, "e2eowner", "e2eowner12345");
+    await expect(page.locator(".sidebar")).toBeVisible();
+    const menu = page.locator('.sidebar a[href="#/settlement-faspay"]');
+    await expect(menu).toBeVisible();
+    await expect(menu).toHaveText(/Rekap Payment Gateway/);
+    // menu utama: BUKAN anak di dalam submenu grup (Keuangan)
+    await expect(page.locator('.sidebar .nav-submenu a[href="#/settlement-faspay"]')).toHaveCount(0);
+    await expect(page.locator('.sidebar a[href="#/keuangan/riwayat-transaksi"]')).toHaveCount(0);
+    await expect(page.locator(".sidebar").getByText("Riwayat Transaksi")).toHaveCount(0);
+  });
+
   test("Tampil per hari: awalnya tanggal terbaru, ganti tanggal memanggil API satu hari saja", async ({ page }) => {
     const diminta = [];
     await page.route("**/api/settlement-faspay?*", (r) => {
