@@ -963,68 +963,6 @@ const PagePos = (() => {
     ]);
   }
 
-  // Ukur margin putih (quiet zone) bawaan gambar QR: cari kotak hitam terluar, taksir ukuran satu kotak (modul) dari
-  // deretan hitam teratas pola penanda sudut (7 modul), lalu hitung area potong = kode + SATU modul di tiap sisi.
-  // Mengembalikan null (tidak dipotong) kalau gambar tidak bisa dibaca (mis. server gambar tanpa CORS), tidak masuk akal,
-  // atau memang sudah rapat -- jadi kode QR tidak pernah terpotong.
-  function ukurKodeQrPos(url) {
-    return new Promise((resolve) => {
-      let selesai = false;
-      const akhir = (v) => { if (!selesai) { selesai = true; resolve(v); } };
-      setTimeout(() => akhir(null), 2500);
-      try {
-        const im = new Image();
-        im.crossOrigin = "anonymous";
-        im.onerror = () => akhir(null);
-        im.onload = () => {
-          try {
-            const nw = im.naturalWidth, nh = im.naturalHeight;
-            if (!nw || !nh) return akhir(null);
-            const sk = Math.min(1, 700 / Math.max(nw, nh));
-            const cw = Math.max(1, Math.round(nw * sk)), ch = Math.max(1, Math.round(nh * sk));
-            const c = document.createElement("canvas"); c.width = cw; c.height = ch;
-            const g = c.getContext("2d", { willReadFrequently: true });
-            g.fillStyle = "#fff"; g.fillRect(0, 0, cw, ch); g.drawImage(im, 0, 0, cw, ch);
-            const d = g.getImageData(0, 0, cw, ch).data;
-            const gelap = (x, y) => { const i = (y * cw + x) * 4; return d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114 < 128; };
-            let x0 = cw, y0 = ch, x1 = -1, y1 = -1;
-            for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) if (gelap(x, y)) {
-              if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
-            }
-            if (x1 < 0) return akhir(null);
-            const w = x1 - x0 + 1, h = y1 - y0 + 1;
-            let run = 0;
-            for (let x = x0; x <= x1 && gelap(x, Math.min(y0 + 1, ch - 1)); x++) run++;
-            const modul = run / 7;
-            if (!(modul >= 1) || w / modul < 15 || w / modul > 180) return akhir(null);
-            const S = Math.max(w, h) + 2 * modul;
-            if (S > Math.max(cw, ch) * 0.97) return akhir(null);   // sudah rapat, tidak perlu dipotong
-            const cx = (x0 + x1 + 1) / 2, cy = (y0 + y1 + 1) / 2;
-            akhir({ nw: nw, S: S / sk, cropX: (cx - S / 2) / sk, cropY: (cy - S / 2) / sk });
-          } catch (e) { akhir(null); }   // kanvas "tercemar" (tanpa CORS) -> jangan dipotong
-        };
-        im.src = url;
-      } catch (e) { akhir(null); }
-    });
-  }
-
-  // Terapkan potongan: gambar QR TETAP berukuran semula (kotak-kotaknya tidak membesar), tetapi kotak putih
-  // pembungkusnya (dan blok QRIS) dikecilkan sehingga tersisa jarak selebar satu modul dari kotak hitam ke tepi.
-  // Kelebihan margin bawaan gambar terpotong tepi kotak. Tinggi logo dipertahankan lewat --logo-cqw.
-  function terapkanPotongQrPos(gambar, p) {
-    const kotak = gambar.parentElement;
-    const blok = kotak.closest(".pos-qris-blok");
-    const rasio = p.S / p.nw;   // lebar kotak baru relatif terhadap lebar gambar yang ditampilkan
-    if (blok) {
-      blok.style.width = `calc(min(100%, max(300px, calc(63vh - 80px))) * ${rasio})`;
-      blok.style.setProperty("--logo-cqw", String(26 / rasio));
-    }
-    kotak.classList.add("pos-qris-rapat");
-    gambar.style.width = (p.nw / p.S * 100) + "%";
-    gambar.style.marginLeft = (-(p.cropX / p.S) * 100) + "%";
-    gambar.style.marginTop = (-(p.cropY / p.S) * 100) + "%";
-  }
-
   // Tahan blok QRIS (logo + kode QR) tetap tak terlihat -- yang tampil hanya loading standar aplikasi
   // (MugenUI.loadingRing, tiga bola) di tengahnya -- sampai `gambar` (kode QR) benar-benar termuat. Setelah itu
   // logo QRIS dan kode QR muncul SERENTAK (fade-in). `gambar` kosong = tahan terus (layar memuat).
@@ -1035,16 +973,9 @@ const PagePos = (() => {
     gateway.appendChild(cincin);
     if (!gambar) return;
     let selesai = false;
-    let selesaiSiap;
-    gateway.__siap = new Promise((r) => { selesaiSiap = r; });   // dipakai efek sorotan: tunggu sampai blok benar-benar tampil
-    const tampil = async () => {
+    const tampil = () => {
       if (selesai) return; selesai = true;
-      try {
-        const p = await ukurKodeQrPos(gambar.currentSrc || gambar.src);
-        if (p) terapkanPotongQrPos(gambar, p);
-      } catch (e) { /* tidak dipotong */ }
       gateway.classList.remove("pos-qris-tunggu"); cincin.remove();
-      selesaiSiap();
     };
     if (gambar.complete && gambar.naturalWidth > 0) tampil();
     else {
@@ -1074,16 +1005,13 @@ const PagePos = (() => {
       if (!document.body.contains(blok)) return;
       blok.scrollIntoView({ block: "center" });
       const r = blok.getBoundingClientRect();
-      // sama dengan padding .pos-sorot-panel di CSS: hanya ruang di atas logo; samping & bawah 0 karena jarak
-      // satu modul dari kotak hitam ke tepi panel sudah ada di dalam kotak QR yang dipotong
-      const PAD_ATAS = 18, PAD_SAMPING = 0, PAD_BAWAH = 0;
-      const lebarPanel = r.width + 2 * PAD_SAMPING, tinggiPanel = r.height + PAD_ATAS + PAD_BAWAH;
-      const skala = Math.max(1, Math.min(1.25, (window.innerHeight - 48 - 48) / tinggiPanel, (window.innerWidth - 24) / lebarPanel));
+      const PAD = 10;   // sama dengan padding .pos-sorot-panel di CSS (tipis: jarak QR ke tepi panel putih)
+      const skala = Math.max(1, Math.min(1.25, (window.innerHeight - 2 * PAD - 48) / (r.height + 2 * PAD), (window.innerWidth - 24) / (r.width + 2 * PAD)));
       const lapis = MugenUI.el("div", { class: "pos-sorot" });
       const salinan = blok.cloneNode(true);
       salinan.style.width = r.width + "px";
       const panel = MugenUI.el("div", { class: "pos-sorot-panel", role: "dialog", "aria-label": "Kode QRIS" }, [salinan]);
-      panel.style.cssText = `left:${r.left - PAD_SAMPING}px;top:${r.top - PAD_ATAS}px;width:${lebarPanel}px;height:${tinggiPanel}px;`;
+      panel.style.cssText = `left:${r.left - PAD}px;top:${r.top - PAD}px;width:${r.width + 2 * PAD}px;height:${r.height + 2 * PAD}px;`;
       const petunjuk = MugenUI.el("div", { class: "pos-sorot-petunjuk" }, "Ketuk kartu QRIS untuk menutup");
       document.body.append(lapis, panel, petunjuk);
       blok.style.visibility = "hidden";
@@ -1101,10 +1029,10 @@ const PagePos = (() => {
         // kartu kembali ke posisi & ukuran semula (posisi dihitung ulang kalau halaman sempat bergeser), layar kembali terang
         const r2 = blok.getBoundingClientRect();
         panel.classList.add("menutup");
-        panel.style.left = (r2.left - PAD_SAMPING) + "px"; panel.style.top = (r2.top - PAD_ATAS) + "px";
+        panel.style.left = (r2.left - PAD) + "px"; panel.style.top = (r2.top - PAD) + "px";
         panel.style.transform = "scale(1)";
         lapis.classList.remove("tampil"); petunjuk.classList.remove("tampil");
-        setTimeout(bersihkan, 400);
+        setTimeout(bersihkan, 680);
       }
       function tombol(e) { if (e.key === "Escape") tutup(); }
       panel.addEventListener("click", tutup);   // hanya kartu putih QRIS yang menutup
@@ -1122,9 +1050,7 @@ const PagePos = (() => {
     }
     // tunggu gambar QR benar-benar termuat, lalu jeda singkat supaya tampil dulu baru disorot
     const jalankan = () => setTimeout(mulai, 480);   // beri waktu logo + QR selesai fade-in dulu
-    const gw = root.querySelector(".pos-qris-gateway");
-    if (gw && gw.__siap) gw.__siap.then(jalankan);   // blok sudah tampil serentak (termasuk potongan margin QR)
-    else if (img.complete && img.naturalWidth > 0) jalankan();
+    if (img.complete && img.naturalWidth > 0) jalankan();
     else img.addEventListener("load", jalankan, { once: true });
   }
 

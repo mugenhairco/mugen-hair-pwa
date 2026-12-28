@@ -10,29 +10,16 @@ test.use({ serviceWorkers: "block" });
 const LOCAL = (u) => u.replace("https://api.rivoirsett.com", "http://127.0.0.1:8031");
 const CORS = { "access-control-allow-origin": "*" };
 
-// Gambar QR contoh: 33 x 33 modul dengan pola penanda sudut 7x7 dan margin putih bawaan 4 modul (1 modul = 10px).
 function urlQrContoh() {
-  const N = 33, M = 4, T = N + 2 * M;
-  const penanda = (x, y) => (x < 7 && y < 7) || (x >= N - 7 && y < 7) || (x < 7 && y >= N - 7);
-  const nyala = (x, y) => {
-    if (penanda(x, y)) {
-      const lx = x >= N - 7 ? x - (N - 7) : x, ly = y >= N - 7 ? y - (N - 7) : y;
-      return lx === 0 || ly === 0 || lx === 6 || ly === 6 || (lx >= 2 && lx <= 4 && ly >= 2 && ly <= 4);
-    }
-    return ((x * 7 + y * 13 + x * y) % 5) < 2;
-  };
+  const N = 21, M = 4, T = N + 2 * M;
   let rects = "";
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (nyala(x, y)) rects += `<rect x='${x + M}' y='${y + M}' width='1' height='1'/>`;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (((x * 7 + y * 13 + x * y) % 5) < 2) rects += `<rect x='${x + M}' y='${y + M}' width='1' height='1'/>`;
   return "data:image/svg+xml;utf8," + encodeURIComponent(
     `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${T} ${T}' width='${T * 10}' height='${T * 10}' shape-rendering='crispEdges'><rect width='${T}' height='${T}' fill='#fff'/>${rects}</svg>`);
 }
 
-async function siapkan(page, { jedaMs = 0, gagal = false, jedaGambarMs = 0, kanvasTercemar = false } = {}) {
+async function siapkan(page, { jedaMs = 0, gagal = false, jedaGambarMs = 0 } = {}) {
   await page.setViewportSize({ width: 1280, height: 900 });
-  if (kanvasTercemar) {
-    // meniru gambar dari server tanpa izin CORS: membaca piksel kanvas melempar SecurityError
-    await page.addInitScript(() => { CanvasRenderingContext2D.prototype.getImageData = function () { throw new DOMException("Canvas tercemar", "SecurityError"); }; });
-  }
   await login(page, "e2eowner", "e2eowner12345");
   await page.route("**/api/pos/pengaturan", async (route) => {
     const resp = await route.fetch({ url: LOCAL(route.request().url()) });
@@ -99,8 +86,6 @@ test.describe("POS: layar QRIS gateway (memuat + sorotan)", () => {
     await expect(page.locator(".pos-sorot")).toHaveCount(0);
     const tinggiBlok = () => page.locator(".pos-qris-gateway").evaluate((e) => Math.round(e.getBoundingClientRect().height));
     const tinggiMemuat = await tinggiBlok();
-    const lebarQrAwal = await page.locator(".pos-qris-gateway-qr").first().evaluate((e) => e.getBoundingClientRect().width);
-    const tinggiLogoAwal = await page.locator(".pos-qris-logo svg").first().evaluate((e) => e.getBoundingClientRect().height);
 
     // 2) transaksi terbit tetapi gambar QR belum termuat: masih hanya loading, tulisan QRIS tetap tersembunyi
     await expect(page.locator(".pos-qris-gateway-qr img")).toHaveCount(1, { timeout: 10000 });
@@ -113,34 +98,19 @@ test.describe("POS: layar QRIS gateway (memuat + sorotan)", () => {
     // 3) gambar QR termuat: logo QRIS dan kode QR muncul SERENTAK, penanda memuat hilang
     await expect(page.locator(".pos-qris-gateway.pos-qris-tunggu")).toHaveCount(0, { timeout: 10000 });
     await expect(page.locator(".pos-qris-tunggu-cincin")).toHaveCount(0);
-    // kode QR diperbesar hingga hampir memenuhi kotaknya: margin bawaan 4 modul dipotong, tersisa 1 modul
-    const potong = await page.locator(".pos-qris-gateway-qr img").first().evaluate((e) => ({
-      lebar: parseFloat(e.style.width), kiri: parseFloat(e.style.marginLeft), atas: parseFloat(e.style.marginTop),
-      kotak: e.parentElement.classList.contains("pos-qris-rapat"),
-    }));
-    expect(potong.kotak).toBe(true);
-    expect(Math.abs(potong.lebar - (41 / 35) * 100)).toBeLessThan(0.8);                       // gambar 41 modul = 117% lebar kotak 35 modul
-    expect(Math.abs(potong.kiri + (3 / 35) * 100)).toBeLessThan(0.8);
-    expect(Math.abs(potong.atas + (3 / 35) * 100)).toBeLessThan(0.8);
     const buka = await page.evaluate(() => window.__buka);
-    // bingkai putih mengecil (tersisa jarak satu modul), kode QR dan logo TETAP berukuran semula
-    const akhir = await page.locator(".pos-qris-gateway-qr").first().evaluate((e) => {
-      const i = e.querySelector("img").getBoundingClientRect(), l = document.querySelector(".pos-qris-logo svg").getBoundingClientRect();
-      return { kotak: e.getBoundingClientRect().width, gambar: i.width, logo: l.height };
-    });
-    expect(Math.abs(akhir.gambar - lebarQrAwal)).toBeLessThan(1.5);                          // ukuran QR sama seperti sebelum diperbesar
-    expect(Math.abs(akhir.kotak - lebarQrAwal * (35 / 41))).toBeLessThan(1.5);               // kotak putih = kode + 1 modul tiap sisi
-    expect(Math.abs(akhir.logo - tinggiLogoAwal)).toBeLessThan(1.5);                         // logo tidak ikut mengecil
-    expect(await tinggiBlok()).toBeLessThan(tinggiMemuat);
+    expect(Math.abs((await tinggiBlok()) - tinggiMemuat)).toBeLessThan(3);                     // tata letak tetap sama saat semuanya muncul
     expect(buka).toEqual({ ada: true, siap: true });                                          // saat dibuka, gambar QR sudah termuat
     await expect(page.locator(".pos-qris-logo svg").first()).toBeVisible();
     await expect(page.locator(".pos-qris-gateway .pos-qris-merchant")).toHaveCount(0);        // nama toko tidak ditampilkan
     const panel = page.locator(".pos-sorot-panel");
     await expect(panel).toBeVisible({ timeout: 5000 });
-    await page.waitForTimeout(800);   // gerakan membesar selesai
+    await page.waitForTimeout(1300);   // gerakan membesar (0,95 dtk) selesai
     const skala = await panel.evaluate((e) => new DOMMatrix(getComputedStyle(e).transform).a);
     expect(skala).toBeGreaterThan(1.2);
-    expect(skala).toBeLessThan(1.27);                                                         // membesar 1/4
+    expect(skala).toBeLessThan(1.27);
+    // gerakan membesar pelan (bukan kilat yang mengejutkan)
+    expect(await panel.evaluate((e) => parseFloat(getComputedStyle(e).transitionDuration))).toBeGreaterThanOrEqual(0.8);                                                         // membesar 1/4
     expect(await page.locator(".pos-sorot").evaluate((e) => getComputedStyle(e).opacity)).toBe("1");
     const lapis = await page.locator(".pos-sorot").boundingBox();
     expect(lapis.width).toBeGreaterThanOrEqual(1279);                                          // menutup seluruh layar
@@ -154,7 +124,7 @@ test.describe("POS: layar QRIS gateway (memuat + sorotan)", () => {
     await page.waitForTimeout(500);
     await expect(page.locator(".pos-sorot-panel")).toHaveCount(1);
     await expect(page.locator(".pos-sorot")).toHaveCount(1);
-    const asal = await page.locator(".pos-qris-blok").first().boundingBox();                 // posisi kartu asli (tersembunyi selama sorotan)
+    const asal = await page.locator(".pos-sorot-panel").boundingBox();
     await panel.click();
     // menutup mulus: layar kembali terang dan kartu mengecil bertahap (bukan hilang mendadak)
     await page.waitForTimeout(120);
@@ -171,15 +141,6 @@ test.describe("POS: layar QRIS gateway (memuat + sorotan)", () => {
     expect(Math.abs((kembali.x + kembali.width / 2) - (asal.x + asal.width / 2))).toBeLessThan(2);
     expect(Math.abs((kembali.y + kembali.height / 2) - (asal.y + asal.height / 2))).toBeLessThan(2);
     await expect(page.getByRole("button", { name: /Cek Status Pembayaran/ })).toBeVisible();
-  });
-
-  test("gambar QR tidak bisa dibaca pikselnya (tanpa izin CORS): tidak dipotong sama sekali, blok tetap tampil", async ({ page }) => {
-    await siapkan(page, { jedaMs: 300, jedaGambarMs: 400, kanvasTercemar: true });
-    await page.getByRole("button", { name: /Buat Pembayaran/ }).click();
-    await expect(page.locator(".pos-qris-gateway.pos-qris-tunggu")).toHaveCount(0, { timeout: 10000 });
-    const img = page.locator(".pos-qris-gateway-qr img").first();
-    await expect(img).toBeVisible();
-    expect(await img.evaluate((e) => e.style.width + "|" + e.style.marginLeft + "|" + e.parentElement.classList.contains("pos-qris-rapat"))).toBe("||false");
   });
 
   test("kalau pembuatan QR gagal: layar memuat hilang, kembali ke layar pembayaran dengan pesan error", async ({ page }) => {
