@@ -100,7 +100,7 @@ const MugenRekapFaspay = (() => {
       { key: "status_tampil", label: "Status", format: (_, r) => statusPill(r.status_tampil, r.status_tampil_label) },
       {
         key: "aksi", label: "Aksi", format: (_, r) => {
-          const btn = MugenUI.el("button", { type: "button", class: "rf-btn-detail" }, "Lihat Detail");
+          const btn = MugenUI.el("button", { type: "button", class: "rf-btn-sekunder rf-btn-detail" }, "Lihat Detail");
           btn.addEventListener("click", () => onDetail && onDetail(r, btn));
           return btn;
         },

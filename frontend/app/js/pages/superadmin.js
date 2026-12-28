@@ -2362,11 +2362,11 @@ const PageSuperadmin = (() => {
     ]);
     // Tampil PER HARI saja: awalnya tanggal terbaru yang punya rekap.
     const stlInputTanggal = MugenUI.el("input", { type: "date" });
-    const stlBtnTerbaru = MugenUI.el("button", { type: "button" }, "Tanggal Terbaru");
+    const stlBtnTerbaru = MugenUI.el("button", { type: "button", class: "rf-btn-sekunder" }, "Tanggal Terbaru");
     let stlPakaiTerbaru = true;
     const _isiBtn = (ikon, teks) => [MugenUI.el("span", { class: "rf-btn-ikon", html: MugenIcons[ikon] || "" }), teks];
-    const stlBtnFilter = MugenUI.el("button", { class: "btn-primary rf-btn-ikon-teks" }, _isiBtn("search", "Tampilkan"));
-    const stlBtnSusulan = MugenUI.el("button", { type: "button", class: "rf-btn-susulan" }, _isiBtn("refreshCcw", "Periksa Semua yang Belum Diperiksa"));
+    const stlBtnFilter = MugenUI.el("button", { type: "button", class: "rf-btn-utama rf-btn-ikon-teks" }, _isiBtn("search", "Tampilkan"));
+    const stlBtnSusulan = MugenUI.el("button", { type: "button", class: "rf-btn-sekunder rf-btn-ikon-teks" }, _isiBtn("refreshCcw", "Periksa Semua yang Belum Diperiksa"));
     settlementCard.appendChild(MugenUI.el("div", { class: "rf-filter-bar" }, [
       MugenUI.el("div", {}, [MugenUI.el("label", {}, "Toko"), MugenUI.selectIcon(MugenIcons.toko, stlSelTenant)]),
       MugenUI.el("div", {}, [MugenUI.el("label", {}, "Status"), MugenUI.selectIcon(MugenIcons.statusCheck, stlSelStatus)]),
@@ -2404,7 +2404,7 @@ const PageSuperadmin = (() => {
       // browser) supaya patokan "hari ini" SAMA dengan server (WIB).
       const bisaPeriksa = MugenUI.isoHariIniWib() > s.submitted_at.split("T")[0];
       const sudah = !!s.h1_dijalankan_at;
-      const btn = MugenUI.el("button", { class: "btn-primary", type: "button" },
+      const btn = MugenUI.el("button", { class: "rf-btn-utama", type: "button" },
         sudah ? "Periksa Ulang ke Payment Gateway" : "Periksa ke Payment Gateway Sekarang");
       const catatan = [];
       if (sudah) {

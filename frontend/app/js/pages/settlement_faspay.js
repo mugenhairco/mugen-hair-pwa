@@ -44,7 +44,7 @@ const PageSettlementFaspay = (() => {
     const inputTanggal = MugenUI.el("input", { type: "date", "aria-label": "Pilih tanggal" });
     const btnKemarin = MugenUI.el("button", { type: "button", class: "rf-nav-btn", "aria-label": "Hari sebelumnya", html: MugenIcons.chevronKiri });
     const btnBesok = MugenUI.el("button", { type: "button", class: "rf-nav-btn", "aria-label": "Hari berikutnya", html: MugenIcons.chevronKanan });
-    const btnHariIni = MugenUI.el("button", { type: "button", class: "rf-hari-ini" }, "Hari Ini");
+    const btnHariIni = MugenUI.el("button", { type: "button", class: "rf-btn-sekunder" }, "Hari Ini");
     root.appendChild(MugenUI.el("div", { class: "card rf-bar-tanggal" }, [
       MugenUI.el("span", { class: "rf-bar-label" }, "Pilih Tanggal"),
       MugenUI.el("div", { class: "rf-input-tanggal" }, [
@@ -60,7 +60,7 @@ const PageSettlementFaspay = (() => {
     root.appendChild(riwayatCard);
     root.appendChild(wadahRincian);
 
-    const btnUnduh = MugenUI.el("button", { type: "button", class: "rf-btn-unduh" }, [
+    const btnUnduh = MugenUI.el("button", { type: "button", class: "rf-btn-sekunder rf-btn-ikon-teks" }, [
       MugenUI.el("span", { class: "rf-btn-ikon", html: MugenIcons.download }), "Unduh Rekap",
     ]);
     riwayatCard.appendChild(MugenUI.el("div", { class: "rf-riwayat-kepala" }, [
