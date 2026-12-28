@@ -473,7 +473,7 @@ const PageSuperadmin = (() => {
     // ---------------------------------------------------------------
     // 1. DAFTAR TENANT
     // ---------------------------------------------------------------
-    const btnBukaFormToko = MugenUI.el("button", { type: "button", class: "rf-btn-sekunder rf-btn-ikon-teks" },
+    const btnBukaFormToko = MugenUI.el("button", { type: "button", class: "rf-btn-pekat rf-btn-ikon-teks" },
       [MugenUI.el("span", { class: "rf-btn-ikon", html: MugenIcons.plus || "+" }), "Buat Toko Baru"]);
     listCard.appendChild(MugenUI.el("div", { class: "rf-riwayat-kepala" }, [MugenUI.el("h2", {}, "Daftar Toko"), btnBukaFormToko]));
     const listBody = MugenUI.el("div");
@@ -869,7 +869,7 @@ const PageSuperadmin = (() => {
       for (const k of Object.keys(LABEL_STATUS_SUBS)) selStatus.appendChild(MugenUI.el("option", { value: k }, LABEL_STATUS_SUBS[k]));
       selStatus.value = sub.status;
       const _tglBaca = (iso) => MugenUI.el("input", { type: "text", readonly: "readonly", value: iso ? MugenRekapFaspay.tanggalSingkat(iso.split("T")[0]) : "-", "aria-readonly": "true" });
-      const btnSimpanPerubahan = MugenUI.el("button", { type: "button", class: "rf-btn-utama rf-btn-ikon-teks" }, [_ik("refreshCcw"), "Simpan Perubahan"]);
+      const btnSimpanPerubahan = MugenUI.el("button", { type: "button", class: "rf-btn-pekat rf-btn-ikon-teks" }, [_ik("refreshCcw"), "Simpan Perubahan"]);
       const btnResetSubs = MugenUI.el("button", { type: "button", class: "rf-btn-sekunder rf-btn-ikon-teks" }, [_ik("refreshCcw"), "Reset Langganan"]);
       const errPackageStatus = MugenUI.el("div", { class: "login-error" });
 
@@ -894,7 +894,7 @@ const PageSuperadmin = (() => {
       // --- Trial per toko ---
       const infoTrial = sub.trial_start ? `${formatWaktu(sub.trial_start)} s/d ${formatWaktu(sub.trial_end)}` : "belum diatur";
       const inputTrialHariTenant = MugenUI.el("input", { type: "number", min: "1", placeholder: "hari" });
-      const btnSetTrial = MugenUI.el("button", { type: "button", class: "rf-btn-utama" }, "Simpan");
+      const btnSetTrial = MugenUI.el("button", { type: "button", class: "rf-btn-pekat" }, "Simpan");
       const errTrial = MugenUI.el("div", { class: "login-error" });
       btnSetTrial.addEventListener("click", async () => {
         errTrial.textContent = "";
@@ -2368,7 +2368,7 @@ const PageSuperadmin = (() => {
         MugenUI.el("option", { value: "direct_debit" }, "E-Wallet"),
       ]);
       const inputCari = MugenUI.el("input", { type: "text", placeholder: `Cari ${idKolomLabel}, nama toko, atau nomor transaksi...` });
-      const btnFilter = MugenUI.el("button", { type: "button", class: "rf-btn-utama rf-btn-ikon-teks" }, [_ik("filter"), "Terapkan Filter"]);
+      const btnFilter = MugenUI.el("button", { type: "button", class: "rf-btn-pekat rf-btn-ikon-teks" }, [_ik("filter"), "Terapkan Filter"]);
       const btnExport = MugenUI.el("button", { type: "button", class: "rf-btn-sekunder rf-btn-ikon-teks" }, [_ik("download"), "Export CSV"]);
       const _tgl = (input) => MugenUI.el("div", { class: "rf-input-tanggal" }, [_ik("calendar", "rf-input-tanggal-ikon"), input]);
 
@@ -2573,7 +2573,7 @@ const PageSuperadmin = (() => {
     const stlBtnTerbaru = MugenUI.el("button", { type: "button", class: "rf-btn-sekunder" }, "Tanggal Terbaru");
     let stlPakaiTerbaru = true;
     const _isiBtn = (ikon, teks) => [MugenUI.el("span", { class: "rf-btn-ikon", html: MugenIcons[ikon] || "" }), teks];
-    const stlBtnFilter = MugenUI.el("button", { type: "button", class: "rf-btn-utama rf-btn-ikon-teks" }, _isiBtn("search", "Tampilkan"));
+    const stlBtnFilter = MugenUI.el("button", { type: "button", class: "rf-btn-pekat rf-btn-ikon-teks" }, _isiBtn("search", "Tampilkan"));
     const stlBtnSusulan = MugenUI.el("button", { type: "button", class: "rf-btn-sekunder rf-btn-ikon-teks" }, _isiBtn("refreshCcw", "Periksa Semua yang Belum Diperiksa"));
     settlementCard.appendChild(MugenUI.el("div", { class: "rf-filter-bar" }, [
       MugenUI.el("div", {}, [MugenUI.el("label", {}, "Toko"), MugenUI.selectIcon(MugenIcons.toko, stlSelTenant)]),
@@ -2723,7 +2723,7 @@ const PageSuperadmin = (() => {
     const trfInputMulai = MugenUI.el("input", { type: "date" });
     const trfInputSelesai = MugenUI.el("input", { type: "date" });
     const _inputTgl = (input) => MugenUI.el("div", { class: "rf-input-tanggal" }, [_ikonSpan("calendar", "rf-input-tanggal-ikon"), input]);
-    const trfBtnFilter = MugenUI.el("button", { type: "button", class: "rf-btn-utama rf-btn-ikon-teks" }, [_ikonSpan("search"), "Tampilkan"]);
+    const trfBtnFilter = MugenUI.el("button", { type: "button", class: "rf-btn-pekat rf-btn-ikon-teks" }, [_ikonSpan("search"), "Tampilkan"]);
     transferCard.appendChild(MugenUI.el("div", { class: "rf-filter-bar" }, [
       MugenUI.el("div", {}, [MugenUI.el("label", {}, "Dari Tanggal"), _inputTgl(trfInputMulai)]),
       MugenUI.el("div", {}, [MugenUI.el("label", {}, "Sampai Tanggal"), _inputTgl(trfInputSelesai)]),
@@ -2765,7 +2765,7 @@ const PageSuperadmin = (() => {
         const overlay = MugenUI.el("div", { class: "modal-overlay" });
         const baris = (k, v) => MugenUI.el("div", { class: "rf-modal-baris" }, [MugenUI.el("span", {}, k), MugenUI.el("span", { class: "rf-modal-titik" }, ":"), MugenUI.el("strong", {}, v)]);
         const btnBatal = MugenUI.el("button", { type: "button", class: "rf-btn-sekunder" }, "Batal");
-        const btnOk = MugenUI.el("button", { type: "button", class: "rf-btn-utama rf-btn-ikon-teks" }, "Konfirmasi Transfer");
+        const btnOk = MugenUI.el("button", { type: "button", class: "rf-btn-pekat rf-btn-ikon-teks" }, "Konfirmasi Transfer");
         const tutup = (hasil) => { document.removeEventListener("keydown", onKey); overlay.remove(); resolve(hasil); };
         const onKey = (e) => { if (e.key === "Escape") tutup(false); };
         const x = MugenUI.el("button", { type: "button", class: "rf-tutup", "aria-label": "Tutup", html: MugenIcons.close });
