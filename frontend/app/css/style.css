@@ -7817,17 +7817,13 @@ table.data-table tr.rf-baris-aktif td { background: #F5F3FF; }
 .rf-aksi-periksa-teks .subtitle { margin-top: 6px; }
 @media (max-width: 640px) { .rf-aksi-periksa-teks { border-left: 0; padding-left: 0; } .rf-filter-bar > div { min-width: 100%; } }
 
-/* --- Rekap Payment Gateway: SATU gaya tombol (ungu) di semua tampilan ---
-   Utama = ungu pekat (aksi inti: Tampilkan, Periksa ke Payment Gateway).
-   Sekunder = ungu muda (semua tombol lain: Tanggal Terbaru, Hari Ini, Unduh, Lihat Detail, Periksa Semua). */
-button.rf-btn-utama { min-height: 42px; padding: 8px 18px; border-radius: 12px; font-weight: 700; background: #5B21B6; border: 1px solid #5B21B6; color: #fff; }
-button.rf-btn-utama:hover:not(:disabled) { background: #4C1D95; border-color: #4C1D95; }
-button.rf-btn-utama:active:not(:disabled) { background: #3B0764; border-color: #3B0764; }
-button.rf-btn-utama:disabled { opacity: 0.5; cursor: not-allowed; }
-button.rf-btn-sekunder { min-height: 42px; padding: 8px 18px; border-radius: 12px; font-weight: 700; background: #F5F3FF; border: 1px solid #C4B5FD; color: #4C1D95; }
-button.rf-btn-sekunder:hover:not(:disabled) { background: #EDE9FE; border-color: #A78BFA; }
-button.rf-btn-sekunder:disabled { opacity: 0.5; cursor: not-allowed; }
+/* --- Rekap Payment Gateway: SATU gaya tombol di semua tampilan: ungu MUDA ---
+   Semua tombol (Tampilkan, Periksa ke Payment Gateway, Tanggal Terbaru, Periksa Semua,
+   Hari Ini, Unduh Rekap, Lihat Detail) memakai tampilan yang sama. */
+button.rf-btn-utama, button.rf-btn-sekunder { min-height: 42px; padding: 8px 18px; border-radius: 12px; font-weight: 700; background: #F5F3FF; border: 1px solid #C4B5FD; color: #4C1D95; }
+button.rf-btn-utama:hover:not(:disabled), button.rf-btn-sekunder:hover:not(:disabled) { background: #EDE9FE; border-color: #A78BFA; }
+button.rf-btn-utama:active:not(:disabled), button.rf-btn-sekunder:active:not(:disabled) { background: #DDD6FE; border-color: #A78BFA; }
+button.rf-btn-utama:disabled, button.rf-btn-sekunder:disabled { opacity: 0.5; cursor: not-allowed; }
 button.rf-btn-sekunder.rf-btn-detail { min-height: 0; padding: 6px 14px; font-size: 13px; }
-:root[data-theme="dark"] button.rf-btn-sekunder { background: rgba(124,58,237,0.18); border-color: rgba(124,58,237,0.4); color: #DDD6FE; }
-:root[data-theme="dark"] button.rf-btn-sekunder:hover:not(:disabled) { background: rgba(124,58,237,0.28); }
-:root[data-theme="dark"] button.rf-btn-utama { background: #7C3AED; border-color: #7C3AED; }
+:root[data-theme="dark"] button.rf-btn-utama, :root[data-theme="dark"] button.rf-btn-sekunder { background: rgba(124,58,237,0.18); border-color: rgba(124,58,237,0.4); color: #DDD6FE; }
+:root[data-theme="dark"] button.rf-btn-utama:hover:not(:disabled), :root[data-theme="dark"] button.rf-btn-sekunder:hover:not(:disabled) { background: rgba(124,58,237,0.28); }
