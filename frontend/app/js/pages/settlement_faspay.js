@@ -95,12 +95,24 @@ const PageSettlementFaspay = (() => {
       return MugenApi.get(`/api/settlement-faspay/${hasil[0].id}`);
     }
 
+    let nomorPilihan = 0;   // penanda klik terakhir: respons lama tidak boleh menimpa pilihan yang lebih baru
+
+    function gambarMemuat() {
+      wadahRincian.innerHTML = "";
+      wadahRincian.appendChild(MugenUI.skeleton("card", { lines: 10 }));
+    }
+
     async function pilihTanggal(tanggal) {
+      const saya = ++nomorPilihan;
       tanggalAktif = tanggal;
-      gambarRiwayat();
+      gambarRiwayat();      // tombol & baris aktif langsung pindah
+      gambarMemuat();       // kartu rincian langsung loading, bukan menampilkan tanggal lama
       try {
-        gambarDetail(await ambilDetail(tanggal), tanggal);
+        const detail = await ambilDetail(tanggal);
+        if (saya !== nomorPilihan) return;
+        gambarDetail(detail, tanggal);
       } catch (e) {
+        if (saya !== nomorPilihan) return;
         wadahRincian.innerHTML = "";
         wadahRincian.appendChild(MugenUI.errorState(e.message));
       }
