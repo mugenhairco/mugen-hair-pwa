@@ -5909,8 +5909,9 @@ button.pos-uang-chip.selected { border-color: var(--pos-ungu); color: var(--pos-
 .pos-qris-logo { display: flex; justify-content: center; color: var(--text); line-height: 0; margin-bottom: 6.4px; }
 /* tinggi logo mengikuti lebar blok (= lebar kode QR): 23,4% lebar QR (26% dikurangi 10%); 72px untuk browser lama tanpa satuan cqw */
 .pos-qris-logo svg { display: block; height: 72px; height: 23.4cqw; width: auto; shape-rendering: geometricPrecision; }
-/* kode QR TANPA bingkai/garis tepi sama sekali (permintaan Owner) */
-.pos-qris-gateway-qr { background: #fff; padding: 0; border: 0; border-radius: 0; box-shadow: none; outline: 0; width: 100%; }
+/* kode QR TANPA bingkai/garis tepi (permintaan Owner), tetapi dengan ruang kosong putih di sekelilingnya (10% lebar tiap sisi)
+   supaya jarak ke tepi kartu lega dan QR mudah dipindai, berapa pun margin bawaan gambar dari penyedia */
+.pos-qris-gateway-qr { background: #fff; padding: 10%; box-sizing: border-box; border: 0; border-radius: 0; box-shadow: none; outline: 0; width: 100%; }
 .pos-qris-gateway-qr img { display: block; width: 100%; max-width: none; height: auto; border: 0; border-radius: 0; }
 .pos-aman-baris {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; padding: 8px 12px;

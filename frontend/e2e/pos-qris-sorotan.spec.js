@@ -11,7 +11,7 @@ const LOCAL = (u) => u.replace("https://api.rivoirsett.com", "http://127.0.0.1:8
 const CORS = { "access-control-allow-origin": "*" };
 
 function urlQrContoh() {
-  const N = 21, M = 4, T = N + 2 * M;
+  const N = 21, M = 0, T = N + 2 * M;
   let rects = "";
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (((x * 7 + y * 13 + x * y) % 5) < 2) rects += `<rect x='${x + M}' y='${y + M}' width='1' height='1'/>`;
   return "data:image/svg+xml;utf8," + encodeURIComponent(
