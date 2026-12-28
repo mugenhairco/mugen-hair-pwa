@@ -8190,7 +8190,8 @@ button.rf-btn-kecil.rf-btn-pekat { min-height: 0; padding: 4px 12px; }
 .rf-owner-kiri .rf-judul-kartu h2, .rf-owner-kanan .rf-judul-kartu h2 { font-size: 18px; }
 
 /* ===== Rekap Payment Gateway (owner): tulisan & baris lebih besar, kartu memanjang seperti gambar contoh ===== */
-.rf-owner-grid { align-items: stretch; min-height: calc(100vh - 150px); }
+/* tinggi tiap kartu mengikuti banyaknya baris datanya (tidak dipaksa memanjang sampai dasar layar) */
+.rf-owner-grid { align-items: start; }
 .rf-owner-kiri, .rf-owner-kanan { height: auto; }
 /* tabel kiri: tulisan besar, baris lega, kolom mengisi lebar kartu */
 .rf-tbl-riwayat table.data-table th { font-size: 13.5px; padding-top: 12px; padding-bottom: 12px; }
@@ -8211,4 +8212,3 @@ button.rf-btn-kecil.rf-btn-pekat { min-height: 0; padding: 4px 12px; }
 .rf-tbl-rincian table.data-table th:nth-child(4) { width: 150px; }
 .rf-tbl-rincian table.data-table th:nth-child(5) { width: 94px; }
 .rf-tbl-rincian table.data-table th:nth-child(6) { width: 122px; }
-@media (max-width: 1319px) { .rf-owner-grid { min-height: 0; align-items: start; } }
