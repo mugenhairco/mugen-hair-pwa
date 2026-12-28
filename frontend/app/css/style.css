@@ -8130,7 +8130,7 @@ button.rf-btn-kecil.rf-btn-pekat { min-height: 0; padding: 4px 12px; }
 .rf-sales-grid .rf-btn-detail { padding: 4px 8px; font-size: 12px; white-space: nowrap; }
 
 /* --- Rekap Payment Gateway (owner): dua kartu berdampingan, kolom berukuran tetap --- */
-.rf-owner-grid { display: grid; grid-template-columns: minmax(580px, 42%) minmax(0, 1fr); gap: 16px; align-items: start; }
+.rf-owner-grid { display: grid; grid-template-columns: minmax(340px, 32%) minmax(0, 1fr); gap: 16px; align-items: start; }
 .rf-owner-kiri, .rf-owner-kanan { min-width: 0; margin-bottom: 0; }
 .rf-kepala-teks { flex: 1; min-width: 0; }
 .rf-lencana-aktif { flex: none; align-self: flex-start; }
@@ -8143,7 +8143,7 @@ button.rf-btn-kecil.rf-btn-pekat { min-height: 0; padding: 4px 12px; }
 .rf-tabel--tetap .rf-metode .rf-trunc { flex: 1; }
 .rf-tabel--tetap .rf-pill { max-width: 100%; }
 .rf-tbl-riwayat table.data-table th:nth-child(2), .rf-tbl-riwayat table.data-table td:nth-child(2) { text-align: center; }
-@media (max-width: 1399px) { .rf-owner-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1319px) { .rf-owner-grid { grid-template-columns: minmax(0, 1fr); } }
 .rf-tabel--tetap table.data-table th { text-transform: none; letter-spacing: 0; font-size: 12.5px; }
 
 /* Rincian transaksi (owner): kolom px tetap sesuai isi umum; hanya Pelanggan (sisa lebar) dan
@@ -8177,15 +8177,14 @@ button.rf-btn-kecil.rf-btn-pekat { min-height: 0; padding: 4px 12px; }
 .rf-tbl-riwayat table.data-table th { white-space: normal; line-height: 1.2; text-align: center; }
 .rf-tbl-riwayat table.data-table td { text-align: center; white-space: nowrap; }
 .rf-tbl-riwayat table.data-table th:nth-child(1), .rf-tbl-riwayat table.data-table td:nth-child(1),
-.rf-tbl-riwayat table.data-table th:nth-child(2), .rf-tbl-riwayat table.data-table td:nth-child(2) { text-align: left; }
+.rf-tbl-riwayat table.data-table th:nth-child(3), .rf-tbl-riwayat table.data-table td:nth-child(3) { text-align: left; }
 .rf-tbl-riwayat table.data-table td[colspan] { text-align: left; white-space: normal; }
 .rf-tbl-riwayat table.data-table tbody tr.rf-baris-klik { cursor: pointer; }
 .rf-tbl-riwayat table.data-table tbody tr.rf-baris-klik:hover td { background: #F5F3FF; }
 .rf-tbl-riwayat table.data-table tbody tr.rf-baris-klik:focus-visible { outline: 2px solid #5B21B6; outline-offset: -2px; }
 .rf-tbl-riwayat .rf-angka-biasa { font-weight: 600; }
-.rf-tbl-riwayat table.data-table th:nth-child(1) { min-width: 104px; width: 104px; }
-.rf-tbl-riwayat table.data-table th:nth-child(2) { min-width: 108px; width: 108px; }
-.rf-tbl-riwayat table.data-table th:nth-child(n+3) { width: 14%; }
-.rf-tbl-riwayat table.data-table th { font-size: 12px; }
+.rf-tbl-riwayat table.data-table th:nth-child(1) { width: 36%; }
+.rf-tbl-riwayat table.data-table th:nth-child(2) { width: 24%; }
+.rf-tbl-riwayat table.data-table th { font-size: 12.5px; }
 .rf-tbl-riwayat table.data-table th, .rf-tbl-riwayat table.data-table td { padding-left: 4px; padding-right: 4px; }
 .rf-owner-kiri .rf-judul-kartu h2, .rf-owner-kanan .rf-judul-kartu h2 { font-size: 18px; }

@@ -88,20 +88,16 @@ const MugenRekapFaspay = (() => {
   }
 
   // Tabel riwayat rekap. `tampilkanToko`: kolom nama toko (Super Admin).
-  // `gaya: "owner"`: kolom ringkas (Tanggal, Nominal, Transaksi, Tidak Dibayar, Menunggu,
-  // Berhasil, Perlu Tindakan); baris diklik untuk membuka rincian harinya.
+  // `gaya: "owner"`: kolom ringkas (Tanggal, Transaksi, Total Nominal); baris diklik untuk
+  // membuka rincian harinya. Rincian status (Berhasil/Menunggu/Tidak Dibayar/Perlu Tindakan)
+  // ada di pil di atas tabel rincian.
   function tabelRiwayat(data, { onDetail, tampilkanToko = false, idAktif = null, tanggalAktif = null, emptyText, gaya = "ringkas" } = {}) {
     if (gaya === "owner") {
       // Satu baris = satu hari; KLIK BARIS untuk membuka rinciannya (tanpa kolom Status/Aksi).
-      const angka = (v) => MugenUI.el("span", { class: "rf-angka-biasa" }, String(v ?? 0));
       const tabel = MugenUI.buildTable([
         { key: "tanggal", label: "Tanggal", format: (v) => MugenUI.el("span", { class: "rf-sel-utama" }, tanggalSingkat(v)) },
-        { key: "total_nominal", label: "Nominal", format: (v) => MugenUI.formatRupiah(v) },
-        { key: "jumlah_transaksi", label: "Transaksi", format: angka },
-        { key: "jumlah_tidak_dibayar", label: "Tidak Dibayar", format: angka },
-        { key: "jumlah_menunggu", label: "Menunggu", format: angka },
-        { key: "jumlah_berhasil", label: "Berhasil", format: angka },
-        { key: "jumlah_perlu_tindakan", label: "Perlu Tindakan", format: angka },
+        { key: "jumlah_transaksi", label: "Transaksi", format: (v) => MugenUI.el("span", { class: "rf-angka-biasa" }, String(v ?? 0)) },
+        { key: "total_nominal", label: "Total Nominal", format: (v) => MugenUI.el("span", { class: "rf-angka-biasa" }, MugenUI.formatRupiah(v)) },
       ], data, {
         emptyText: emptyText || "Belum ada rekap pembayaran.",
         rowClass: (r) => (tanggalAktif != null && r.tanggal === tanggalAktif ? "rf-baris-aktif" : ""),
