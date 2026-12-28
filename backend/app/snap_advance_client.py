@@ -331,8 +331,9 @@ def buat_transaksi_qris(payment_reference: str, amount: int, customer_details: d
     cfg = snap_advance_db.get_config_internal()
     _cfg_wajib(cfg, "snap_merchant_id")
     if channel_code is None:
-        _cfg_wajib(cfg, "snap_qris_channel_code")
-        channel_code = cfg["snap_qris_channel_code"]
+        channel_code = snap_advance_db.qris_channel_code_awal()
+        if channel_code is None:
+            raise core.GatewayNotConfiguredError("Belum ada penyedia QRIS yang dicentang aktif oleh Super Admin.")
     if channel_code not in snap_advance_db.QRIS_CHANNEL_CODE_VALID:
         raise core.GatewayNotConfiguredError(f"channelCode QRIS belum/tidak valid: {channel_code!r}.")
     customer_details = customer_details or {}

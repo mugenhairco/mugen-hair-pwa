@@ -569,6 +569,7 @@ def buat_transaksi(tenant_id: int, jasa_items: list = None, produk_items: list =
         snap_row["id"], provider_transaction_id=hasil.get("provider_transaction_id"),
         va_number=hasil.get("va_number"), qr_content=hasil.get("qr_content"), qr_url=hasil.get("qr_url"),
         expired_at=hasil.get("expired_at"), provider_response=hasil.get("provider_response"), status="PENDING",
+        channel_code=hasil.get("channel_code") if channel == "qris" else None,
     )
     with get_conn() as conn:
         conn.execute("UPDATE pos_transaksi SET payment_reference = ? WHERE id = ?",

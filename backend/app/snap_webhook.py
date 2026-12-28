@@ -539,7 +539,7 @@ def rekonsiliasi_manual(transaksi_id: int, tenant_id: int) -> dict:
         # channel_code masih NULL) supaya transaksi QRIS lama tetap bisa
         # direkonsiliasi, bukan tiba-tiba error.
         channel_code_qris = transaksi.get("channel_code") \
-            or snap_advance_db.get_config_internal()["snap_qris_channel_code"]
+            or snap_advance_db.qris_channel_code_awal()
         hasil_provider = snap_advance_client.cek_status_transaksi(
             transaksi["payment_reference"], channel="qris",
             original_reference_no=transaksi["provider_transaction_id"],

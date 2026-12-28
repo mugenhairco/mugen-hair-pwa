@@ -236,7 +236,7 @@ def _proses_checkout(user: dict, body: CheckoutBody) -> dict:
     # QRIS AKTIF SAAT INI ke baris transaksi, supaya rekonsiliasi transaksi
     # lama nanti pakai channel code saat transaksi dibuat, bukan config
     # Super Admin terbaru (lihat snap_webhook.py::rekonsiliasi_manual()).
-    channel_code_qris = snap_advance_db.get_config_internal().get("snap_qris_channel_code") \
+    channel_code_qris = snap_advance_db.qris_channel_code_awal() \
         if body.channel == "qris" else None
     row = snap_payment_db.buat_transaksi(
         snap_payment_db.TRANSACTION_TYPE_SAAS_BILLING, user["tenant_id"], paket["harga"],
@@ -290,6 +290,7 @@ def _proses_checkout(user: dict, body: CheckoutBody) -> dict:
         row["id"], provider_transaction_id=hasil.get("provider_transaction_id"),
         va_number=hasil.get("va_number"), qr_content=hasil.get("qr_content"), qr_url=hasil.get("qr_url"),
         expired_at=hasil.get("expired_at"), provider_response=hasil.get("provider_response"), status="PENDING",
+        channel_code=hasil.get("channel_code") if body.channel == "qris" else None,
     )
     return {
         **invoice, "channel": body.channel, "payment_reference": row["payment_reference"],

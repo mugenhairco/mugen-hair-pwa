@@ -125,7 +125,7 @@ PERMISSION_TREE = {
     "izin_riwayat_transaksi": ("Cek Ulang Status Pembayaran Gateway", "izin_riwayat_transaksi_lihat"),
 
     # ---- Settlement Faspay ----
-    "izin_settlement_faspay_lihat": ("Settlement Faspay", None),
+    "izin_settlement_faspay_lihat": ("Rekap Payment Gateway", None),
 
     # ---- Kasbon (tampilan admin -- lihat semua karyawan) ----
     "izin_kasbon_lihat": ("Kasbon", None),

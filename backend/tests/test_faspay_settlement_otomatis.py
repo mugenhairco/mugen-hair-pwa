@@ -181,6 +181,8 @@ def test_endpoint_cron_fail_closed_kalau_secret_belum_diisi(single_tenant, monke
 
 def test_endpoint_cron_menjalankan_settlement_otomatis(single_tenant, monkeypatch):
     monkeypatch.setattr(cron_settlement_faspay, "_SECRET", "rahasia-uji")
+    # pemeriksaan ke Payment Gateway di latar belakang tidak ikut jalan di test ini
+    monkeypatch.setattr(faspay_settlement_db, "mulai_pemeriksaan_otomatis_di_belakang", lambda: None)
     tid = single_tenant["tenant_id"]
     _buat_transaksi_snap(tid, _tgl(1))
     r = single_tenant["client"].post("/api/cron/settlement-faspay-harian", headers={"X-Cron-Secret": "rahasia-uji"})

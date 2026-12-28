@@ -115,7 +115,7 @@ const MugenNav = (() => {
         izin: "izin_riwayat_transaksi_lihat" },
       // Settlement Faspay per Terminal (Tenant): closing harian transaksi
       // Faspay SNAP Advance toko ini sendiri (lihat pages/settlement_faspay.js).
-      { hash: "#/settlement-faspay", label: "Settlement Faspay", roles: ["admin", "staff"], izin: "izin_settlement_faspay_lihat" },
+      { hash: "#/settlement-faspay", label: "Rekap Payment Gateway", roles: ["admin", "staff"], izin: "izin_settlement_faspay_lihat" },
     ]},
     // Modul Karyawan -- Fase 1: Slip Gaji, Fase 2: Kasbon, Fase 3: Komisi,
     // Fase 4: Reimburse, Fase 5: Izin & Cuti. `children` dirender sebagai

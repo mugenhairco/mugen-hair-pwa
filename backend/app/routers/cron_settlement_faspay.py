@@ -7,7 +7,11 @@ header `X-Cron-Secret`. Secret TERPISAH dari cron lain (env var
 CRON_SETTLEMENT_FASPAY_SECRET, diisi manual di dashboard Render, TIDAK
 PERNAH ikut git). Fail-CLOSED kalau env var belum diisi.
 
-Logika lengkap: faspay_settlement_db.py::jalankan_settlement_otomatis()."""
+Logika lengkap: faspay_settlement_db.py::jalankan_settlement_otomatis().
+Setelah rekap dibuat, pemeriksaan ke Payment Gateway (rekonsiliasi) dimulai di
+latar belakang (jalankan_pemeriksaan_otomatis()) dan endpoint langsung
+membalas -- memanggil Payment Gateway per transaksi bisa lama. Yang belum
+final diperiksa ulang pada panggilan malam berikutnya."""
 
 import logging
 import os
@@ -28,7 +32,10 @@ def pemicu_settlement_faspay_harian(x_cron_secret: str | None = Header(default=N
     if not _SECRET or x_cron_secret != _SECRET:
         raise HTTPException(status_code=403, detail="Tidak diizinkan.")
     try:
-        return faspay_settlement_db.jalankan_settlement_otomatis()
+        hasil = faspay_settlement_db.jalankan_settlement_otomatis()
+        faspay_settlement_db.mulai_pemeriksaan_otomatis_di_belakang()
+        hasil["pemeriksaan"] = "dimulai di latar belakang"
+        return hasil
     except Exception as e:
         logger.error("Settlement Faspay otomatis GAGAL: %s: %s", type(e).__name__, e)
         raise HTTPException(status_code=500, detail="Settlement otomatis gagal, lihat log server.")
