@@ -20,14 +20,16 @@ test.describe("Brand (sidebar + halaman Login) — nama tenant dihapus, logo dip
     await expect(brandBox).toBeVisible();
     // TIDAK ada elemen teks nama tenant di kotak brand sidebar sama sekali.
     await expect(brandBox.locator(".brand-name")).toHaveCount(0);
-    await expect(brandBox.locator("span")).toHaveCount(0);
+    // Desain sidebar baru: logo dalam kotak putih + teks platform "Rivoir / POS · Point of Sale"
+    // (identitas platform, BUKAN nama tenant).
+    await expect(brandBox.locator(".brand-judul")).toHaveText("Rivoir");
+    await expect(brandBox.locator(".brand-sub")).toHaveText("POS · Point of Sale");
 
     const logo = brandBox.locator(".brand-logo");
     await expect(logo).toHaveCount(1);
     const lebar = await logo.evaluate((el) => parseFloat(getComputedStyle(el).width));
-    // Ukuran LAMA (sebelum perbaikan ini) adalah 52px -- harus jauh lebih
-    // besar sekarang, bukan cuma beda tipis.
-    expect(lebar).toBeGreaterThan(80);
+    // Kotak logo tetap 44px (lihat ".sidebar .brand-logo" di style.css).
+    expect(lebar).toBeGreaterThanOrEqual(40);
 
     // SELALU ada gambar (logo tenant milik sendiri ATAU fallback Rivoir),
     // TIDAK PERNAH dibiarkan kosong/tersembunyi seperti dulu -- TIDAK
@@ -66,12 +68,8 @@ test.describe("Brand (sidebar + halaman Login) — nama tenant dihapus, logo dip
     // (APIRequestContext terpisah dari halaman -- lihat catatan panjang soal
     // page.route()/route.fetch() kehilangan isi body multipart/form-data di
     // book-public-no-logo.spec.js, keterbatasan Playwright bukan bug app).
-    // REVISI (Owner: "masih kecil, mungkin karena banyak bagian kosong"):
-    // SEBELUM perbaikan ini, ".sidebar .brand-logo" pakai width=height tetap
-    // (kotak persegi) + object-fit:contain -- logo LEBAR jadi disusutkan ke
-    // lebar kotak lalu ditengahkan vertikal, menyisakan spasi kosong besar
-    // di atas+bawah. SESUDAH perbaikan: width/height:auto + max-width/
-    // max-height membiarkan logo mengikuti rasio aspek ASLINYA sendiri.
+    // Desain sidebar terbaru (restyle sidebar): logo dimasukkan ke kotak putih persegi 44x44
+    // dengan object-fit: contain, di samping teks "Rivoir / POS · Point of Sale".
     const token = await page.evaluate(() => localStorage.getItem("mugen_token"));
     const uploadRes = await page.request.post(`${API_LOCAL}/api/pengaturan/logo`, {
       headers: { Authorization: `Bearer ${token}` },
@@ -91,12 +89,11 @@ test.describe("Brand (sidebar + halaman Login) — nama tenant dihapus, logo dip
       const cs = getComputedStyle(el);
       return { lebar: parseFloat(cs.width), tinggi: parseFloat(cs.height) };
     });
-    // Bug lama: dipaksa kotak persegi -> lebar === tinggi. Sekarang logo
-    // lebar (rasio ~2.98:1) harus tampil JELAS lebih lebar dari tingginya.
-    expect(lebar).toBeGreaterThan(tinggi * 2);
-    // Tetap dibatasi max-width/max-height (".sidebar .brand-logo"), tidak
-    // meluber keluar kotak brand.
-    expect(lebar).toBeLessThanOrEqual(181);
-    expect(tinggi).toBeLessThanOrEqual(111);
+    // Desain sidebar baru: logo SELALU dalam kotak putih persegi 44x44 (object-fit: contain), jadi logo
+    // lebar tetap muat utuh di dalam kotak -- tidak melebar keluar dan tidak memotong ttulisan sebelahnya.
+    expect(lebar).toBeLessThanOrEqual(44);
+    expect(tinggi).toBeLessThanOrEqual(44);
+    expect(await logo.evaluate((el) => getComputedStyle(el).objectFit)).toBe("contain");
+    await expect(page.locator(".sidebar .brand .brand-judul")).toBeVisible();
   });
 });

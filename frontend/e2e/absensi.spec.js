@@ -26,9 +26,10 @@ test.describe("Absensi — Check In", () => {
     await page.waitForTimeout(2000);
 
     // Toast sukses SENGAJA disembunyikan app-wide (lihat ui.js::toast()) --
-    // bukti Check In berhasil yang benar: tombol Check In berubah disabled
-    // (backend re-render status via load()).
-    await expect(btnCheckIn).toBeDisabled({ timeout: 10000 });
+    // bukti Check In berhasil yang benar: tombol utama berganti jadi "Check Out"
+    // (backend re-render status via load()) dan tidak ada lagi tombol "Check In".
+    await expect(page.locator('button:has-text("Check Out")').first()).toBeEnabled({ timeout: 10000 });
+    await expect(page.locator('button:has-text("Check In")')).toHaveCount(0);
   });
 
   // BUGFIX (laporan Owner: tab "Riwayat Absensi Saya" tidak otomatis
