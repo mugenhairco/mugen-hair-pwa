@@ -70,12 +70,16 @@ def test_dispatch_qris_meneruskan_channel_code_apa_adanya(monkeypatch):
     assert hasil["channel_code"] == "711"
 
 
-def test_dispatch_direct_debit_melempar_pending_faspay():
-    """Registrasi/Account Binding Direct Debit belum dikonfirmasi Faspay --
-    channel ini SENGAJA tidak boleh dipakai checkout sama sekali, seam
-    menolaknya SEBELUM menyentuh snap_advance_client.py."""
-    with pytest.raises(snap_advance_client.SnapAdvancePendingError):
+def test_dispatch_direct_debit_tanpa_channel_code_ditolak():
+    """Direct Debit dibuka TERBATAS untuk E-Wallet (ShopeePay/DANA/OVO): channel_code
+    WAJIB diisi -- tanpa itu seam menolak SEBELUM menyentuh snap_advance_client.py."""
+    with pytest.raises(ValueError, match="channel_code"):
         payment_provider_client.buat_transaksi("direct_debit", "BOOKING-1-1-abc", 100000, {})
+
+
+def test_dispatch_direct_debit_channel_code_belum_dibuka_ditolak():
+    with pytest.raises(ValueError, match="belum dibuka"):
+        payment_provider_client.buat_transaksi("direct_debit", "BOOKING-1-1-abc", 100000, {}, channel_code="999")
 
 
 def test_dispatch_channel_tidak_dikenal_raise_valueerror():

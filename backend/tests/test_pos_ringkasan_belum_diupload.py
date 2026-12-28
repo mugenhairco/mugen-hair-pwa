@@ -3,7 +3,7 @@
 Barber Terkait, dan Total Transaksi yang AKAN diupload -- lihat
 pos_db.ringkasan_belum_diupload() (dipakai get_transaksi_hari_ini()["belum_diupload"])."""
 
-from datetime import datetime
+from datetime import datetime, time
 
 import booking_db
 import database as db
@@ -11,7 +11,10 @@ import pos_db
 import rekap_gabungan_db
 from booking_db import WIB, _hari_ini_wib
 
-_WAKTU_TETAP_SEBELUM_BUKA = datetime(2026, 1, 15, 9, 0, tzinfo=WIB)
+# Tanggal transaksi POS selalu hari ini (WIB) sungguhan, jadi jam palsu booking harus pada
+# HARI YANG SAMA (jam 09:00, sebelum toko buka) -- tanggal tetap membuat test ini gagal
+# begitu lewat batas "maks N hari ke depan" booking.
+_WAKTU_TETAP_SEBELUM_BUKA = datetime.combine(datetime.now(WIB).date(), time(9, 0), tzinfo=WIB)
 
 
 def _bayar_pos_cash(tenant_id, barber_id, service_id, tips=0):

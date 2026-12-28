@@ -1918,7 +1918,7 @@ ALTER TABLE bookings ADD COLUMN IF NOT EXISTS notifikasi_push_pembayaran_terkiri
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS diupload_ke_rekap INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS diupload_at TEXT;
 
--- BUGFIX PERFORMA "Sudah Booking?" (lihat booking_whatsapp_normalized_
+-- BUGFIX PERFORMA "Sudah Booking" (lihat booking_whatsapp_normalized_
 -- migrasi.py jalur SQLite untuk penjelasan lengkap) -- hasil
 -- booking_db.py::_normalisasi_whatsapp(customer_whatsapp) disimpan di sini
 -- saat booking dibuat, supaya cari_booking_terbaru_whatsapp() bisa lookup

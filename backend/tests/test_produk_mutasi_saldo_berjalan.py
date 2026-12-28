@@ -20,7 +20,10 @@ import database as db
 HARI_INI = datetime.now().strftime("%Y-%m-%d")
 
 
-def test_sisa_stok_saldo_berjalan_urutan_kronologis(single_tenant):
+def test_sisa_stok_saldo_berjalan_urutan_kronologis(single_tenant, monkeypatch):
+    # Restock/Jual/Tester hanya boleh hari ini s.d. 2 hari ke belakang (db._sekarang()) --
+    # tanggal data uji dibuat tetap, jadi waktu "sekarang" dikunci di awal rentang.
+    monkeypatch.setattr(db, "_sekarang", lambda: datetime(2026, 12, 1, 12, 0))
     tenant_id = single_tenant["tenant_id"]
     produk_id = db.tambah_produk("Produk Saldo Berjalan", harga_modal=10000, harga_jual=30000, tenant_id=tenant_id)
 
@@ -47,11 +50,12 @@ def test_sisa_stok_saldo_berjalan_urutan_kronologis(single_tenant):
     assert mutasi[-1]["sisa_stok"] == 11
 
 
-def test_sisa_stok_saldo_berjalan_ikut_koreksi_rahasia_walau_tidak_ditampilkan(single_tenant):
+def test_sisa_stok_saldo_berjalan_ikut_koreksi_rahasia_walau_tidak_ditampilkan(single_tenant, monkeypatch):
     """Koreksi Stok Rahasia TETAP TIDAK tercatat/terlihat di Riwayat Mutasi
     (perilaku lama, lihat test_produk_stok_rahasia.py) -- TAPI efeknya ke
     saldo tetap harus ikut terhitung di baris-baris SESUDAHNYA, persis
     seperti get_stok_produk() memperlakukannya."""
+    monkeypatch.setattr(db, "_sekarang", lambda: datetime(2026, 12, 1, 12, 0))
     tenant_id = single_tenant["tenant_id"]
     produk_id = db.tambah_produk("Produk Rahasia Saldo", harga_modal=10000, harga_jual=30000, tenant_id=tenant_id)
 
@@ -74,12 +78,13 @@ def test_sisa_stok_saldo_berjalan_ikut_koreksi_rahasia_walau_tidak_ditampilkan(s
     assert baris_10des["sisa_stok"] == 17
 
 
-def test_sisa_stok_saldo_berjalan_konsisten_dengan_filter_tanggal(single_tenant):
+def test_sisa_stok_saldo_berjalan_konsisten_dengan_filter_tanggal(single_tenant, monkeypatch):
     """Filter tanggal_mulai/tanggal_selesai (dipakai halaman & arsip PDF)
     HANYA memengaruhi baris mana yang DITAMPILKAN, bukan hilangnya baris
     DI LUAR rentang dari perhitungan saldo -- baris yang difilter TETAP
     menampilkan saldo berjalan yang benar relatif terhadap SELURUH
     riwayat, bukan cuma yang ada di jendela filter itu."""
+    monkeypatch.setattr(db, "_sekarang", lambda: datetime(2026, 11, 1, 12, 0))
     tenant_id = single_tenant["tenant_id"]
     produk_id = db.tambah_produk("Produk Filter Saldo", harga_modal=10000, harga_jual=30000, tenant_id=tenant_id)
 

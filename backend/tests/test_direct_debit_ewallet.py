@@ -136,7 +136,7 @@ def test_buat_transaksi_direct_debit_dispatch_ke_client(single_tenant, monkeypat
 
 def test_public_pengaturan_menyertakan_direct_debit_ewallet_aktif(app_client):
     _aktifkan_snap_direct_debit(["713"])
-    r = app_client.get("/api/public/pengaturan", params={"tenant": "mugen-hair-co"})
+    r = app_client.get("/api/public/booking/pengaturan", params={"tenant": "mugen-hair-co"})
     assert r.status_code == 200, r.text
     assert r.json()["snap_direct_debit_ewallet_aktif"] == {"713": "ShopeePay App"}
 

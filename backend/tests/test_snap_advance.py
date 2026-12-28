@@ -823,13 +823,15 @@ def test_channel_valid_menyertakan_direct_debit():
     assert "direct_debit" in snap_payment_db.CHANNEL_VALID
 
 
-def test_direct_debit_belum_selectable_super_admin():
-    """SESUAI keputusan arsitektur: berbeda dari "ewallet", endpoint payment
-    Direct Debit LEBIH terkonfirmasi -- TAPI prasyarat binding-nya belum,
-    jadi TETAP tidak boleh dipilih Super Admin sebagai channel aktif."""
-    assert "direct_debit" not in snap_advance_db.CHANNEL_LABEL
+def test_direct_debit_ewallet_selectable_super_admin_bertanda_belum_teruji():
+    """Direct Debit dibuka TERBATAS sebagai E-Wallet (ShopeePay/DANA/OVO) atas
+    permintaan Owner -- boleh dipilih Super Admin, tetapi labelnya menandai
+    "belum teruji ke Faspay". "ewallet" (channel lama) tetap tidak dikenal."""
+    assert "direct_debit" in snap_advance_db.CHANNEL_LABEL
+    assert "belum teruji" in snap_advance_db.CHANNEL_LABEL["direct_debit"]
+    assert "ewallet" not in snap_advance_db.CHANNEL_LABEL
     with pytest.raises(ValueError):
-        snap_advance_db.update_config(channel_aktif=["direct_debit"])
+        snap_advance_db.update_config(channel_aktif=["ewallet"])
 
 
 def test_buat_binding_booking_wajib_customer_identifier(single_tenant):
