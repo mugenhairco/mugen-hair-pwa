@@ -217,6 +217,34 @@ def preview_settlement(tenant_id: int, tanggal: str) -> dict:
     }
 
 
+def hari_ini_wib() -> str:
+    return datetime.now(WIB).date().isoformat()
+
+
+def preview_hari_berjalan(tenant_id: int) -> dict:
+    """Transaksi HARI INI (WIB) milik satu toko dalam bentuk yang sama dengan
+    rincian rekap (kategori, keterangan, nomor transaksi, nama customer),
+    TANPA menyimpan apa pun. Rekap resmi baru dibuat pukul 00.05 WIB besok
+    dan baru diperiksa ke Payment Gateway malam harinya."""
+    tanggal = hari_ini_wib()
+    ringkas = preview_settlement(tenant_id, tanggal)
+    settlement = {
+        "id": None, "tenant_id": tenant_id, "tanggal": tanggal, "belum_direkap": True,
+        "jumlah_transaksi": ringkas["jumlah_transaksi"], "total_nominal": ringkas["total_nominal"],
+        "jumlah_match": ringkas["jumlah_match"], "jumlah_warning": ringkas["jumlah_warning"],
+        "status_rekonsiliasi": ringkas["status_rekonsiliasi"], "submitted_at": None,
+        "h1_dijalankan_at": None, "items": ringkas["items"],
+    }
+    with get_conn() as conn:
+        transaksi_map, booking_map, pos_map = _peta_referensi(conn, settlement["items"])
+    _perkaya_settlement(settlement, transaksi_map, booking_map, pos_map)
+    settlement["status_tampil_label"] = "Belum Direkap"
+    settlement["keterangan_status"] = (
+        "Transaksi hari ini, belum direkap. Rekap resmi dibuat otomatis pukul 00.05 WIB "
+        "lalu diperiksa ke Payment Gateway malam harinya.")
+    return settlement
+
+
 def sudah_ada_settlement(tenant_id: int, tanggal: str) -> bool:
     with get_conn() as conn:
         row = conn.execute(
@@ -334,6 +362,33 @@ def jalankan_settlement_otomatis(hari_susulan: int = HARI_SUSULAN_OTOMATIS) -> d
     return ringkasan
 
 
+def _peta_referensi(conn, items: list) -> tuple:
+    """(transaksi_map, booking_map, pos_map) untuk memperkaya item rekap."""
+    transaksi_map = {}
+    ids = [i["snap_transaction_id"] for i in items]
+    if ids:
+        marks = ",".join("?" for _ in ids)
+        trx_rows = conn.execute(
+            "SELECT id, created_at, expired_at, transaction_type, booking_id, pos_transaksi_id, "
+            f"subscription_invoice_id, lifetime_purchase_id FROM snap_payment_transactions WHERE id IN ({marks})", ids,
+        ).fetchall()
+        transaksi_map = {r["id"]: dict(r) for r in trx_rows}
+    booking_map, pos_map = {}, {}
+    booking_ids = sorted({t["booking_id"] for t in transaksi_map.values() if t.get("booking_id")})
+    if booking_ids:
+        marks_b = ",".join("?" for _ in booking_ids)
+        booking_map = {r["id"]: dict(r) for r in conn.execute(
+            f"SELECT id, customer_nama, tanggal, jam_mulai FROM bookings WHERE id IN ({marks_b})", booking_ids,
+        ).fetchall()}
+    pos_ids = sorted({t["pos_transaksi_id"] for t in transaksi_map.values() if t.get("pos_transaksi_id")})
+    if pos_ids:
+        marks_p = ",".join("?" for _ in pos_ids)
+        pos_map = {r["id"]: dict(r) for r in conn.execute(
+            f"SELECT id, tanggal, dibuat_oleh FROM pos_transaksi WHERE id IN ({marks_p})", pos_ids,
+        ).fetchall()}
+    return transaksi_map, booking_map, pos_map
+
+
 def get_settlement(settlement_id: int, tenant_id: int = None) -> dict | None:
     """`tenant_id` diisi dari endpoint tenant-login (isolasi Tenant ->
     Terminal -> Periode) -- None untuk Super Admin, pola sama persis
@@ -352,28 +407,7 @@ def get_settlement(settlement_id: int, tenant_id: int = None) -> dict | None:
             "SELECT * FROM faspay_settlement_items WHERE settlement_id = ? ORDER BY id ASC", (settlement_id,),
         ).fetchall()
         settlement["items"] = [dict(i) for i in items]
-        transaksi_map = {}
-        ids = [i["snap_transaction_id"] for i in settlement["items"]]
-        if ids:
-            marks = ",".join("?" for _ in ids)
-            trx_rows = conn.execute(
-                "SELECT id, created_at, expired_at, transaction_type, booking_id, pos_transaksi_id, "
-                f"subscription_invoice_id, lifetime_purchase_id FROM snap_payment_transactions WHERE id IN ({marks})", ids,
-            ).fetchall()
-            transaksi_map = {r["id"]: dict(r) for r in trx_rows}
-        booking_map, pos_map = {}, {}
-        booking_ids = sorted({t["booking_id"] for t in transaksi_map.values() if t.get("booking_id")})
-        if booking_ids:
-            marks_b = ",".join("?" for _ in booking_ids)
-            booking_map = {r["id"]: dict(r) for r in conn.execute(
-                f"SELECT id, customer_nama, tanggal, jam_mulai FROM bookings WHERE id IN ({marks_b})", booking_ids,
-            ).fetchall()}
-        pos_ids = sorted({t["pos_transaksi_id"] for t in transaksi_map.values() if t.get("pos_transaksi_id")})
-        if pos_ids:
-            marks_p = ",".join("?" for _ in pos_ids)
-            pos_map = {r["id"]: dict(r) for r in conn.execute(
-                f"SELECT id, tanggal, dibuat_oleh FROM pos_transaksi WHERE id IN ({marks_p})", pos_ids,
-            ).fetchall()}
+        transaksi_map, booking_map, pos_map = _peta_referensi(conn, settlement["items"])
     _perkaya_settlement(settlement, transaksi_map, booking_map, pos_map)
     return settlement
 

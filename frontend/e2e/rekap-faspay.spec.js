@@ -40,7 +40,20 @@ const DETAIL_TINDAKAN = {
   ],
 };
 
+const HARI_INI_KOSONG = {
+  id: null, tanggal: "2026-12-28", belum_direkap: true, jumlah_transaksi: 0, total_nominal: 0,
+  jumlah_berhasil: 0, jumlah_menunggu: 0, jumlah_tidak_dibayar: 0, jumlah_perlu_tindakan: 0, items: [],
+  status_tampil: "menunggu_pemeriksaan", status_tampil_label: "Belum Direkap",
+  keterangan_status: "Transaksi hari ini, belum direkap. Rekap resmi dibuat otomatis pukul 00.05 WIB lalu diperiksa ke Payment Gateway malam harinya.",
+};
+
+async function pasangHariIni(page, data = HARI_INI_KOSONG) {
+  await page.route("**/api/settlement-faspay/hari-berjalan", (r) =>
+    r.fulfill({ status: 200, contentType: "application/json", headers: CORS, body: JSON.stringify(data) }));
+}
+
 async function pasangMock(page) {
+  await pasangHariIni(page);
   await page.route("**/api/settlement-faspay?*", (r) =>
     r.fulfill({ status: 200, contentType: "application/json", headers: CORS, body: JSON.stringify([RINGKAS]) }));
   await page.route("**/api/settlement-faspay/7", (r) =>
@@ -48,6 +61,7 @@ async function pasangMock(page) {
 }
 
 async function pasangMockTindakan(page) {
+  await pasangHariIni(page);
   const ringkas = { ...DETAIL_TINDAKAN };
   delete ringkas.items;
   await page.route("**/api/settlement-faspay?*", (r) =>
@@ -64,6 +78,22 @@ async function bukaHalaman(page) {
 }
 
 test.describe("Rekap Pembayaran Faspay (tenant)", () => {
+  test("Transaksi hari ini tampil langsung (belum direkap) dengan rincian per transaksi", async ({ page }) => {
+    const hariIni = {
+      ...HARI_INI_KOSONG, jumlah_transaksi: 1, total_nominal: 75000, jumlah_berhasil: 1,
+      items: [{ id: 31, order_id: "ORD-031", waktu_wib: "10:15", no_transaksi: "Booking #20", jenis_label: "Booking", customer: "Rina", info_tambahan: "", metode_label: "QRIS", nominal: 75000, status_pembayaran: "PAID", kategori: "berhasil", ada_perbedaan: false, keterangan: "", status_transaksi_label: "Pembayaran Berhasil", status_transaksi_warna: "hijau" }],
+    };
+    await pasangMock(page);
+    await pasangHariIni(page, hariIni);
+    await bukaHalaman(page);
+    await expect(page.getByText("Transaksi Hari Ini")).toBeVisible();
+    await expect(page.getByText("belum direkap").first()).toBeVisible();
+    await expect(page.getByText("1 transaksi, total")).toBeVisible();
+    await page.locator(".card", { hasText: "Transaksi Hari Ini" }).getByRole("button", { name: "Lihat Detail" }).click();
+    await expect(page.getByText("Booking #20")).toBeVisible();
+    await expect(page.getByText("Rina")).toBeVisible();
+  });
+
   test("Sidebar owner: Rekap Payment Gateway menu utama, Riwayat Transaksi sudah tidak ada", async ({ page }) => {
     await pasangMock(page);
     await login(page, "e2eowner", "e2eowner12345");

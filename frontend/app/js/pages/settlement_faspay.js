@@ -26,9 +26,11 @@ const PageSettlementFaspay = (() => {
       return;
     }
 
+    const hariIniCard = MugenUI.el("div", { class: "card" });
     const wadahTiles = MugenUI.el("div");
     const riwayatCard = MugenUI.el("div", { class: "card" });
     const wadahRincian = MugenUI.el("div");
+    root.appendChild(hariIniCard);
     root.appendChild(wadahTiles);
     root.appendChild(riwayatCard);
     root.appendChild(wadahRincian);
@@ -81,6 +83,37 @@ const PageSettlementFaspay = (() => {
       }
     }
 
+    // Transaksi HARI INI (belum direkap): dibaca langsung, supaya transaksi
+    // yang baru masuk bisa dilihat tanpa menunggu rekap pukul 00.05 WIB.
+    async function muatHariIni() {
+      hariIniCard.innerHTML = "";
+      hariIniCard.appendChild(MugenUI.el("h2", {}, "Transaksi Hari Ini"));
+      try {
+        const h = await MugenApi.get("/api/settlement-faspay/hari-berjalan");
+        hariIniCard.appendChild(MugenUI.el("div", { class: "subtitle" }, h.keterangan_status));
+        const ringkas = MugenUI.el("div", { style: "display:flex;flex-wrap:wrap;gap:16px;align-items:center;margin-top:8px;" }, [
+          MugenUI.el("div", {}, `${h.tanggal} -- ${h.jumlah_transaksi} transaksi, total ${MugenUI.formatRupiah(h.total_nominal)}`),
+        ]);
+        if (h.jumlah_transaksi > 0) {
+          const btn = MugenUI.el("button", { type: "button" }, "Lihat Detail");
+          btn.addEventListener("click", () => {
+            idAktif = null;
+            gambarTiles(h);
+            wadahRincian.innerHTML = "";
+            const kartu = MugenUI.el("div", { class: "card" }, [
+              MugenRekapFaspay.rincian(h, { onTutup: () => { wadahRincian.innerHTML = ""; gambarTiles(daftar[0]); } }),
+            ]);
+            wadahRincian.appendChild(kartu);
+            kartu.scrollIntoView({ behavior: "smooth", block: "start" });
+          });
+          ringkas.appendChild(btn);
+        }
+        hariIniCard.appendChild(ringkas);
+      } catch (e) {
+        hariIniCard.appendChild(MugenUI.errorState(e.message));
+      }
+    }
+
     async function muat(tanggal) {
       await MugenUI.refreshInto(riwayatBody, async () => {
         try {
@@ -101,7 +134,7 @@ const PageSettlementFaspay = (() => {
     }
     btnTampil.addEventListener("click", () => { if (inputTanggal.value) muat(inputTanggal.value); });
     btnTerbaru.addEventListener("click", () => muat("terbaru"));
-    await muat("terbaru");
+    await Promise.all([muatHariIni(), muat("terbaru")]);
   }
 
   return { render };

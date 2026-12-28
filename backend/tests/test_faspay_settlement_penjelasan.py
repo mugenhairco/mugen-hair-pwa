@@ -208,3 +208,61 @@ def test_daftar_rekap_per_satu_hari_dan_terbaru(single_tenant):
     assert faspay_settlement_db.list_settlements(tenant_id=tid, tanggal="2026-01-01") == []
     # tanpa parameter tanggal: perilaku lama (semua)
     assert len(faspay_settlement_db.list_settlements(tenant_id=tid)) == 2
+
+
+# ----------------------------- transaksi hari ini (belum direkap) -----------------------------
+
+def _buat_hari_ini(tenant_id, *, status, amount=50000):
+    trx = snap_payment_db.buat_transaksi(
+        snap_payment_db.TRANSACTION_TYPE_BOOKING, tenant_id, amount, booking_id=1, channel="qris")
+    snap_payment_db.catat_hasil_create_transaction(trx["id"], provider_transaction_id=f"PROV-{trx['id']}")
+    if status != "CREATED":
+        snap_payment_db.update_status(trx["id"], status, sumber="test")
+    return trx["id"]
+
+
+def test_preview_hari_berjalan_menampilkan_transaksi_hari_ini_tanpa_menyimpan(single_tenant):
+    tid = single_tenant["tenant_id"]
+    paid = _buat_hari_ini(tid, status="PAID", amount=60000)
+    menunggu = _buat_hari_ini(tid, status="PENDING", amount=40000)
+    with get_conn() as conn:
+        conn.execute("UPDATE snap_payment_transactions SET created_at = ? WHERE id IN (?, ?)",
+                     (datetime.utcnow().isoformat(timespec="seconds"), paid, menunggu))
+    hasil = faspay_settlement_db.preview_hari_berjalan(tid)
+    assert hasil["id"] is None and hasil["belum_direkap"] is True
+    assert hasil["tanggal"] == faspay_settlement_db.hari_ini_wib()
+    assert (hasil["jumlah_transaksi"], hasil["total_nominal"]) == (2, 100000)
+    assert (hasil["jumlah_berhasil"], hasil["jumlah_menunggu"]) == (1, 1)
+    assert hasil["status_tampil_label"] == "Belum Direkap"
+    by_id = {i["snap_transaction_id"]: i for i in hasil["items"]}
+    assert by_id[paid]["keterangan"] == "" and by_id[paid]["kategori"] == "berhasil"
+    assert by_id[menunggu]["kategori"] == "menunggu" and by_id[menunggu]["keterangan"] == ""
+    assert by_id[paid]["no_transaksi"]                      # kolom referensi ikut terisi
+    with get_conn() as conn:                               # TIDAK menyimpan rekap apa pun
+        assert conn.execute("SELECT COUNT(*) AS n FROM faspay_settlements").fetchone()["n"] == 0
+
+
+def test_preview_hari_berjalan_hanya_hari_ini_dan_toko_sendiri(two_tenants):
+    a, b = two_tenants["tenant_a"], two_tenants["tenant_b"]
+    hari_ini_a = _buat_hari_ini(a, status="PAID")
+    kemarin_a = _buat_hari_ini(a, status="PAID")
+    hari_ini_b = _buat_hari_ini(b, status="PAID")
+    with get_conn() as conn:
+        conn.execute("UPDATE snap_payment_transactions SET created_at = ? WHERE id IN (?, ?)",
+                     (datetime.utcnow().isoformat(timespec="seconds"), hari_ini_a, hari_ini_b))
+        conn.execute("UPDATE snap_payment_transactions SET created_at = ? WHERE id = ?",
+                     ((datetime.utcnow() - timedelta(days=2)).isoformat(timespec="seconds"), kemarin_a))
+    ids_a = {i["snap_transaction_id"] for i in faspay_settlement_db.preview_hari_berjalan(a)["items"]}
+    assert ids_a == {hari_ini_a}
+
+
+def test_endpoint_hari_berjalan_milik_toko_login(single_tenant):
+    tid, client, headers = single_tenant["tenant_id"], single_tenant["client"], single_tenant["headers"]
+    trx = _buat_hari_ini(tid, status="PAID")
+    with get_conn() as conn:
+        conn.execute("UPDATE snap_payment_transactions SET created_at = ? WHERE id = ?",
+                     (datetime.utcnow().isoformat(timespec="seconds"), trx))
+    r = client.get("/api/settlement-faspay/hari-berjalan", headers=headers)
+    assert r.status_code == 200, r.text
+    assert r.json()["jumlah_transaksi"] == 1 and r.json()["belum_direkap"] is True
+    assert client.get("/api/settlement-faspay/hari-berjalan").status_code in (401, 403)
