@@ -96,7 +96,12 @@ H1_DIPASTIKAN_TIDAK_DIBAYAR = "dipastikan_tidak_dibayar"
 H1_DIBAYAR_TERLAMBAT = "dibayar_terlambat"
 H1_BELUM_TERCATAT = "belum_tercatat"
 H1_BELUM_FINAL = "belum_final"
+# gagal_cek_sementara: pemanggilan ke Payment Gateway gagal karena gangguan
+# sambungan/timeout -> diperiksa ulang malam berikutnya (bukan masalah data).
+H1_GAGAL_CEK_SEMENTARA = "gagal_cek_sementara"
+TANDA_SEMENTARA = "[sementara] "  # awalan pesan error sementara dari _cek_transaksi_ke_faspay()
 H1_AMAN = {H1_FINAL_MATCH, H1_DIPASTIKAN_TIDAK_DIBAYAR}
+H1_DIULANG = {H1_BELUM_FINAL, H1_GAGAL_CEK_SEMENTARA}  # diperiksa ulang malam berikutnya
 H1_PERLU_TINDAKAN = {H1_DIBAYAR_TERLAMBAT, H1_BELUM_TERCATAT}
 
 # Channel SNAP yang Inquiry-nya SUDAH diimplementasikan sungguhan (lihat
@@ -482,118 +487,125 @@ def _hitung_status_tampil(settlement: dict, mismatch_lain: int, perlu_tindakan: 
     return "sesuai", "Sesuai"
 
 
+def _sebab_tidak_bisa_dicek(detail: str) -> str:
+    """Terjemahkan pesan teknis jadi sebab singkat berbahasa biasa."""
+    d = (detail or "").lower()
+    if "channel_code spesifik" in d or "direct debit" in d or "e-wallet" in d:
+        return "metode e-wallet belum bisa dicek otomatis"
+    if "va_number" in d:
+        return "nomor VA tidak tersimpan"
+    if "channel_code (bank va)" in d:
+        return "kode bank VA tidak tersimpan"
+    if "provider_transaction_id" in d:
+        return "nomor referensi QRIS tidak tersimpan"
+    if "channelcode qris" in d:
+        return "kode channel QRIS belum diatur"
+    if "tidak didukung" in d or "refund" in d:
+        return "status refund belum didukung"
+    return "sebab teknis"
+
+
 def _keterangan_pemeriksaan(item: dict):
-    """Keterangan khusus kalau pemeriksaan ke Payment Gateway menemukan
-    sesuatu yang perlu dijelaskan; None kalau tidak ada (belum diperiksa /
+    """Keterangan singkat HANYA kalau pemeriksaan ke Payment Gateway
+    menemukan masalah / belum tuntas; None kalau tidak ada (belum diperiksa /
     cocok / dipastikan tidak dibayar -- ditangani _keterangan_item)."""
     h1 = item.get("h1_match_status")
     detail = item.get("h1_match_detail") or ""
-    penutup = "Ini perbedaan data antara dua sistem, bukan kesalahan pelanggan. Tim Rivoir akan memeriksanya."
+    status = item["status_pembayaran"]
     if h1 == H1_DIBAYAR_TERLAMBAT:
-        return (f"Pelanggan membayar SETELAH batas waktu {BATAS_WAKTU_MENIT} menit habis. Uang sudah masuk ke Payment Gateway, "
-                "tetapi booking sudah dibatalkan otomatis oleh sistem. Perlu ditindaklanjuti: hubungi pelanggan, "
-                "lalu buat booking ulang atau kembalikan dananya.")
+        return (f"Dibayar setelah batas waktu {BATAS_WAKTU_MENIT} menit: uang sudah masuk, tetapi booking sudah "
+                "dibatalkan otomatis. Hubungi pelanggan untuk booking ulang atau pengembalian dana.")
     if h1 == H1_BELUM_TERCATAT:
-        return ("Payment Gateway mencatat pembayaran ini sudah masuk, tetapi kabarnya belum tercatat di Rivoir. "
-                "Uang sudah diterima. Perlu ditindaklanjuti: tim Rivoir akan menyamakan datanya.")
+        return "Payment Gateway mencatat sudah dibayar, tetapi belum tercatat di Rivoir. Tim Rivoir akan menyamakan."
     if h1 == H1_BELUM_FINAL:
-        return ("Payment Gateway belum memberi hasil akhir (kode pembayaran ini masih berlaku di sana). "
-                "Akan diperiksa ulang otomatis malam berikutnya.")
+        return "Kode pembayaran masih berlaku di Payment Gateway. Dicek lagi otomatis malam berikutnya."
     if h1 == H1_STATUS_MISMATCH:
         m = re.search(r"Status lokal '(\w+)' vs status Faspay '(\w+)'", detail)
         if m:
-            return (f"Catatan Rivoir menulis \"{_LABEL_STATUS.get(m.group(1), m.group(1))}\", "
-                    f"tetapi catatan Payment Gateway menulis \"{_LABEL_STATUS.get(m.group(2), m.group(2))}\". {penutup}")
-        return f"Status pembayaran di Rivoir berbeda dengan di Payment Gateway. {penutup}"
+            return (f"Rivoir: {_LABEL_STATUS.get(m.group(1), m.group(1))}. Payment Gateway: "
+                    f"{_LABEL_STATUS.get(m.group(2), m.group(2))}. Tim Rivoir akan memeriksa.")
+        return "Status di Rivoir berbeda dengan Payment Gateway. Tim Rivoir akan memeriksa."
     if h1 == H1_AMOUNT_MISMATCH:
         m = re.search(r"Nominal lokal Rp([\d,]+) vs Faspay Rp([\d,]+)", detail)
         if m:
             x = _rupiah(m.group(1).replace(",", ""))
             y = _rupiah(m.group(2).replace(",", ""))
-            return f"Nominal di Rivoir {x}, sedangkan di Payment Gateway {y}. {penutup}"
-        return f"Nominal di Rivoir berbeda dengan di Payment Gateway. {penutup}"
+            return f"Nominal Rivoir {x}, Payment Gateway {y}. Tim Rivoir akan memeriksa."
+        return "Nominal di Rivoir berbeda dengan Payment Gateway. Tim Rivoir akan memeriksa."
     if h1 == H1_REFERENCE_MISMATCH:
-        return f"Nomor referensi transaksi di Rivoir berbeda dengan di Payment Gateway. {penutup}"
-    if h1 in (H1_TIDAK_BISA_DICEK, H1_MISSING_DI_FASPAY):
-        return "Belum bisa dicocokkan otomatis ke Payment Gateway untuk transaksi ini. Tim Rivoir akan memeriksanya manual."
+        return "Nomor referensi berbeda dengan Payment Gateway. Tim Rivoir akan memeriksa."
     return None
 
 
 def _keterangan_item(item: dict, transaksi: dict | None, waktu_closing) -> str:
+    """Keterangan SINGKAT. Pembayaran berhasil (dan tidak ada masalah) =
+    kosong; penyebab hanya ditulis untuk yang tidak berhasil / bermasalah.
+    Kalau pengecekan ke Payment Gateway gagal untuk transaksi yang tidak
+    berhasil, sebabnya ditambahkan di belakang kalimat utamanya."""
     status = item["status_pembayaran"]
-    channel = item.get("payment_method")
     perhatian = _keterangan_pemeriksaan(item)
     if perhatian:
         return perhatian
     h1 = item.get("h1_match_status")
     dipastikan = h1 in H1_AMAN  # sudah diperiksa ke Payment Gateway & tidak ada masalah
-    sudah_dipastikan = " Sudah dipastikan ke Payment Gateway." if dipastikan else ""
 
     if status == "PAID":
+        return ""
+    # kalimat tambahan kalau pengecekan ke Payment Gateway tidak berhasil
+    sufiks = None
+    if h1 in (H1_TIDAK_BISA_DICEK, H1_MISSING_DI_FASPAY):
+        sufiks = f"Belum bisa dicek ke Payment Gateway: {_sebab_tidak_bisa_dicek(item.get('h1_match_detail'))}."
+    elif h1 == H1_GAGAL_CEK_SEMENTARA:
+        sufiks = "Pengecekan ke Payment Gateway gagal sementara, dicoba lagi otomatis malam berikutnya."
+    tambah = f" {sufiks}" if sufiks else ""
+
+    if status == "EXPIRED":
         if dipastikan:
-            return "Pembayaran diterima dan sesuai dengan catatan Payment Gateway."
-        return ("Pembayaran diterima (berdasarkan kabar dari Payment Gateway). "
-                "Pemeriksaan akhir ke Payment Gateway belum dilakukan.")
-    if status == "EXPIRED" or h1 == H1_DIPASTIKAN_TIDAK_DIBAYAR:
-        if channel == "qris":
-            aksi = "tidak scan QRIS"
-        elif channel == "va":
-            aksi = "tidak transfer ke Virtual Account"
-        else:
-            aksi = "tidak menyelesaikan pembayaran di aplikasi e-wallet"
-        if status != "EXPIRED":
-            # tadinya menunggu, kini dipastikan tidak dibayar
-            return (f"Tidak ada pembayaran sampai batas waktu habis ({aksi}). Sudah dipastikan ke Payment "
-                    "Gateway: transaksi ini tidak dibayar. Ini bukan kesalahan aplikasi.")
-        if dipastikan:
-            return (f"Pelanggan tidak membayar sampai batas waktu {BATAS_WAKTU_MENIT} menit habis ({aksi}), "
-                    "sehingga transaksi otomatis dibatalkan. Sudah dipastikan ke Payment Gateway. "
-                    "Ini bukan kesalahan aplikasi.")
-        return (f"Tidak ada pembayaran yang tercatat sampai batas waktu {BATAS_WAKTU_MENIT} menit habis ({aksi}), "
-                "sehingga transaksi otomatis dibatalkan. Akan dipastikan ke Payment Gateway.")
+            return f"Pelanggan tidak membayar sampai batas waktu {BATAS_WAKTU_MENIT} menit, jadi transaksi otomatis dibatalkan."
+        return (f"Tidak ada pembayaran sampai batas waktu {BATAS_WAKTU_MENIT} menit. "
+                + (sufiks or "Akan dipastikan ke Payment Gateway."))
+    if h1 == H1_DIPASTIKAN_TIDAK_DIBAYAR:
+        return "Pelanggan tidak membayar sampai batas waktu habis (sudah dipastikan Payment Gateway)."
     if status == "FAILED":
-        return ("Pembayaran ditolak atau gagal diproses oleh bank atau e-wallet pelanggan, dan Payment Gateway "
-                f"memberi kabar gagal. Bukan kesalahan aplikasi Rivoir.{sudah_dipastikan}")
+        return "Pembayaran ditolak atau gagal diproses oleh bank atau e-wallet pelanggan." + tambah
     if status == "CANCELLED":
-        return f"Transaksi dibatalkan sebelum dibayar, jadi tidak ada uang yang masuk.{sudah_dipastikan}"
+        return "Dibatalkan sebelum dibayar. Tidak ada uang yang masuk." + tambah
     # CREATED / PENDING: belum ada kabar akhir dari Payment Gateway
-    batas = _parse_waktu(transaksi.get("expired_at")) if transaksi else None
-    if batas is not None and waktu_closing is not None and batas < waktu_closing:
-        return ("Batas waktu pembayaran sudah lewat, tetapi belum ada kabar dari Payment Gateway. Bisa jadi "
-                "pelanggan tidak membayar, bisa juga kabarnya belum sampai. Akan dipastikan otomatis ke "
-                "Payment Gateway.")
-    return ("Belum ada kabar akhir dari Payment Gateway (belum diketahui sudah dibayar atau belum). "
-            "Akan dipastikan otomatis ke Payment Gateway.")
+    return "Belum ada kabar dari Payment Gateway. " + (sufiks or "Akan dipastikan otomatis.")
 
 
-def _keterangan_status(settlement: dict, kode: str, perlu_tindakan: int, mismatch_lain: int, belum_final: int) -> str:
+def _keterangan_status(settlement: dict, kode: str, perlu_tindakan: int, mismatch_lain: int, belum_final: int,
+                       tidak_bisa: int = 0) -> str:
     if kode == "menunggu_pemeriksaan" and not settlement.get("h1_dijalankan_at"):
-        return ("Rekap ini sudah dibuat otomatis oleh sistem. Pemeriksaan ke Payment Gateway dilakukan "
-                "otomatis setiap malam setelah rekap dibuat.")
+        return "Rekap dibuat otomatis oleh sistem. Pemeriksaan ke Payment Gateway berjalan otomatis setiap malam."
     if kode == "menunggu_pemeriksaan":
-        return (f"Sebagian transaksi ({belum_final}) belum mendapat hasil akhir dari Payment Gateway karena kode "
-                "pembayarannya masih berlaku di sana. Akan diperiksa ulang otomatis tiap malam.")
+        return f"{belum_final} transaksi belum mendapat hasil akhir dari Payment Gateway. Dicek lagi otomatis tiap malam."
     if kode == "perlu_tindakan":
-        return (f"Ada {perlu_tindakan} transaksi yang perlu ditindaklanjuti: uang sudah masuk ke Payment Gateway "
-                "tetapi booking sudah dibatalkan atau belum tercatat di Rivoir. Lihat tab \"Perlu Tindakan\".")
+        return f"Ada {perlu_tindakan} transaksi yang perlu ditindaklanjuti (lihat tab \"Perlu Tindakan\")."
     if kode == "ada_perbedaan":
-        return (f"Rekap ini sudah diperiksa ke Payment Gateway. Ada {mismatch_lain} transaksi yang datanya "
-                "berbeda atau belum bisa dicocokkan; tim Rivoir sedang memeriksanya. Lihat keterangan di tiap transaksi.")
-    return "Rekap ini sudah diperiksa ke Payment Gateway dan semua datanya sesuai."
+        return f"Ada {mismatch_lain} transaksi yang datanya berbeda dengan Payment Gateway. Tim Rivoir sedang memeriksa."
+    teks = "Semua transaksi sudah diperiksa dan sesuai dengan Payment Gateway."
+    if tidak_bisa:
+        teks = (f"Pemeriksaan selesai. {tidak_bisa} transaksi belum bisa dicek otomatis ke Payment Gateway "
+                "(akan dicek manual oleh tim Rivoir).")
+    return teks
 
 
 def _hitung_kategori(items: list) -> dict:
     hitung = {KATEGORI_BERHASIL: 0, KATEGORI_MENUNGGU: 0, KATEGORI_TIDAK_DIBAYAR: 0, KATEGORI_PERLU_TINDAKAN: 0}
     belum_final = 0
     mismatch_lain = 0
+    tidak_bisa = 0
     for it in items:
         hitung[_kategori_item(it)] += 1
         h1 = it.get("h1_match_status")
-        if h1 == H1_BELUM_FINAL:
+        if h1 in H1_DIULANG:
             belum_final += 1
+        elif h1 in (H1_TIDAK_BISA_DICEK, H1_MISSING_DI_FASPAY):
+            tidak_bisa += 1
         elif h1 is not None and h1 not in H1_AMAN and h1 not in H1_PERLU_TINDAKAN:
             mismatch_lain += 1
-    return {"hitung": hitung, "belum_final": belum_final, "mismatch_lain": mismatch_lain}
+    return {"hitung": hitung, "belum_final": belum_final, "mismatch_lain": mismatch_lain, "tidak_bisa": tidak_bisa}
 
 
 def _isi_ringkasan(settlement: dict, items: list) -> tuple:
@@ -608,7 +620,8 @@ def _isi_ringkasan(settlement: dict, items: list) -> tuple:
     settlement["jumlah_belum_final"] = h["belum_final"]
     kode, label = _hitung_status_tampil(settlement, h["mismatch_lain"], hitung[KATEGORI_PERLU_TINDAKAN], h["belum_final"])
     settlement["status_tampil"], settlement["status_tampil_label"] = kode, label
-    return kode, hitung[KATEGORI_PERLU_TINDAKAN], h["mismatch_lain"], h["belum_final"]
+    settlement["jumlah_tidak_bisa_dicek"] = h["tidak_bisa"]
+    return kode, hitung[KATEGORI_PERLU_TINDAKAN], h["mismatch_lain"], h["belum_final"], h["tidak_bisa"]
 
 
 def _referensi_item(trx: dict | None, item: dict, booking_map: dict, pos_map: dict) -> dict:
@@ -664,8 +677,8 @@ def _perkaya_settlement(settlement: dict, transaksi_map: dict, booking_map: dict
         item.update(_referensi_item(trx, item, booking_map or {}, pos_map or {}))
         item["waktu_wib"] = _waktu_wib(trx.get("created_at") if trx else item.get("timestamp_transaksi"))
         item["ada_perbedaan"] = item.get("h1_match_status") not in (None, *H1_AMAN)
-    kode, perlu, lain, belum = _isi_ringkasan(settlement, settlement["items"])
-    settlement["keterangan_status"] = _keterangan_status(settlement, kode, perlu, lain, belum)
+    kode, perlu, lain, belum, tidak_bisa = _isi_ringkasan(settlement, settlement["items"])
+    settlement["keterangan_status"] = _keterangan_status(settlement, kode, perlu, lain, belum, tidak_bisa)
 
 
 def list_settlements(tenant_id: int = None, status: str = None,
@@ -728,8 +741,8 @@ def jalankan_pemeriksaan_otomatis(hari: int = HARI_PEMERIKSAAN_OTOMATIS) -> dict
                 (batas_bawah,),
             ).fetchall()
             belum_final = {r["settlement_id"] for r in conn.execute(
-                "SELECT DISTINCT settlement_id FROM faspay_settlement_items WHERE h1_match_status = ?",
-                (H1_BELUM_FINAL,),
+                "SELECT DISTINCT settlement_id FROM faspay_settlement_items WHERE h1_match_status IN (?, ?)",
+                (H1_BELUM_FINAL, H1_GAGAL_CEK_SEMENTARA),
             ).fetchall()}
         ringkasan = {"diperiksa": 0, "belum_waktunya": 0, "gagal": 0}
         for r in rekap:
@@ -827,8 +840,11 @@ def _cek_transaksi_ke_faspay(transaksi: dict) -> tuple:
                 "tanpa menebak (lihat catatan modul faspay_settlement_db.py)."
             )
         return None, None, None, f"Channel tidak dikenal: {channel!r}."
-    except core.GatewayError as e:
+    except core.GatewayNotConfiguredError as e:
         return None, None, None, str(e)
+    except core.GatewayError as e:
+        # gangguan sambungan / timeout / penolakan sementara: diulang malam berikutnya
+        return None, None, None, TANDA_SEMENTARA + str(e)
     except ValueError as e:
         return None, None, None, str(e)
 
@@ -928,13 +944,15 @@ def jalankan_rekonsiliasi_h1(settlement_id: int, dijalankan_oleh: str) -> dict:
             else:
                 transaksi = dict(transaksi)
                 status_gateway, nominal_faspay, reference_faspay, error = _cek_transaksi_ke_faspay(transaksi)
-                if error is not None:
+                if error is not None and error.startswith(TANDA_SEMENTARA):
+                    h1_status, h1_detail = H1_GAGAL_CEK_SEMENTARA, error[len(TANDA_SEMENTARA):]
+                elif error is not None:
                     h1_status, h1_detail = H1_TIDAK_BISA_DICEK, error
                 else:
                     h1_status, h1_detail = _bandingkan_h1(transaksi, status_gateway, nominal_faspay, reference_faspay)
             # "belum_final" bukan masalah (diperiksa ulang malam berikutnya);
             # yang dihitung sebagai bermasalah hanya hasil di luar H1_AMAN.
-            if h1_status not in H1_AMAN and h1_status != H1_BELUM_FINAL:
+            if h1_status not in H1_AMAN and h1_status not in H1_DIULANG:
                 jumlah_final_mismatch += 1
             conn.execute(
                 "UPDATE faspay_settlement_items SET h1_match_status = ?, h1_match_detail = ?, h1_checked_at = ? "

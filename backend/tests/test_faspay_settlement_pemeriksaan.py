@@ -97,7 +97,7 @@ def test_kode_sudah_habis_masa_berlaku_dan_tidak_dibayar_dipastikan_tidak_dibaya
     assert it["h1_match_status"] == "dipastikan_tidak_dibayar"
     assert it["kategori"] == "tidak_dibayar"
     assert it["status_transaksi_label"] == "Tidak Dibayar"
-    assert "Sudah dipastikan ke Payment Gateway" in it["keterangan"]
+    assert it["keterangan"] == "Pelanggan tidak membayar sampai batas waktu habis (sudah dipastikan Payment Gateway)."
     assert (hasil["jumlah_menunggu"], hasil["jumlah_tidak_dibayar"]) == (0, 1)
     assert hasil["jumlah_final_mismatch"] == 0
     assert hasil["status_tampil"] == "sesuai"
@@ -110,8 +110,7 @@ def test_expired_di_rivoir_dan_tidak_dibayar_di_gateway_cocok(single_tenant, mon
     _mock_va(monkeypatch, flag="01")
     it = _item(_periksa(rekap), trx)
     assert it["h1_match_status"] == "final_match"
-    assert "Pelanggan tidak membayar sampai batas waktu 15 menit habis" in it["keterangan"]
-    assert "Sudah dipastikan ke Payment Gateway" in it["keterangan"]
+    assert it["keterangan"] == "Pelanggan tidak membayar sampai batas waktu 15 menit, jadi transaksi otomatis dibatalkan."
 
 
 def test_dibayar_terlambat_masuk_perlu_tindakan(single_tenant, monkeypatch):
@@ -124,8 +123,8 @@ def test_dibayar_terlambat_masuk_perlu_tindakan(single_tenant, monkeypatch):
     assert it["h1_match_status"] == "dibayar_terlambat"
     assert it["kategori"] == "perlu_tindakan"
     assert (it["status_transaksi_label"], it["status_transaksi_warna"]) == ("Dibayar Terlambat", "merah")
-    assert "membayar SETELAH batas waktu 15 menit" in it["keterangan"]
-    assert "Uang sudah masuk" in it["keterangan"] and "booking sudah dibatalkan" in it["keterangan"]
+    assert "Dibayar setelah batas waktu 15 menit: uang sudah masuk" in it["keterangan"]
+    assert "booking sudah dibatalkan otomatis" in it["keterangan"]
     assert hasil["jumlah_perlu_tindakan"] == 1 and hasil["jumlah_tidak_dibayar"] == 0
     assert hasil["status_tampil"] == "perlu_tindakan" and hasil["status_tampil_label"] == "Perlu Tindakan"
     assert hasil["jumlah_final_mismatch"] == 1 and hasil["status_rekonsiliasi"] == "FINAL_MISMATCH"
@@ -154,7 +153,7 @@ def test_belum_final_bukan_masalah_dan_menahan_status_menunggu(single_tenant, mo
     it = _item(hasil, trx)
     assert it["h1_match_status"] == "belum_final"
     assert it["kategori"] == "menunggu"
-    assert "diperiksa ulang otomatis malam berikutnya" in it["keterangan"]
+    assert "Dicek lagi otomatis malam berikutnya" in it["keterangan"]
     assert hasil["jumlah_final_mismatch"] == 0
     assert hasil["jumlah_belum_final"] == 1
     assert hasil["status_tampil"] == "menunggu_pemeriksaan"
@@ -284,3 +283,56 @@ def test_endpoint_cron_memulai_pemeriksaan_di_latar_belakang(single_tenant, monk
     assert r.status_code == 200
     assert r.json()["pemeriksaan"] == "dimulai di latar belakang"
     assert dipanggil == [True]
+
+
+# ----------------------------- keterangan singkat & gagal cek -----------------------------
+
+def test_pembayaran_berhasil_yang_tidak_bisa_dicek_tanpa_keterangan_dan_bukan_perbedaan(single_tenant):
+    tid = single_tenant["tenant_id"]
+    trx = _buat(tid, _tgl(2), status="PAID")
+    rekap = _rekap(tid, _tgl(2))
+    with get_conn() as conn:  # tidak ada nomor VA -> tidak bisa dicek
+        conn.execute("UPDATE snap_payment_transactions SET va_number = NULL WHERE id = ?", (trx,))
+    hasil = _periksa(rekap)
+    it = _item(hasil, trx)
+    assert it["h1_match_status"] == "tidak_bisa_dicek"
+    assert it["kategori"] == "berhasil"
+    assert it["keterangan"] == ""                       # berhasil -> tanpa keterangan
+    assert hasil["status_tampil"] == "sesuai"           # bukan "Ada Perbedaan"
+    assert "1 transaksi belum bisa dicek otomatis" in hasil["keterangan_status"]
+
+
+def test_tidak_bisa_dicek_untuk_yang_tidak_berhasil_menyebut_sebab_singkat(single_tenant):
+    tid = single_tenant["tenant_id"]
+    trx = _buat(tid, _tgl(2), status="FAILED")
+    rekap = _rekap(tid, _tgl(2))
+    with get_conn() as conn:
+        conn.execute("UPDATE snap_payment_transactions SET va_number = NULL WHERE id = ?", (trx,))
+    it = _item(_periksa(rekap), trx)
+    assert it["keterangan"] == ("Pembayaran ditolak atau gagal diproses oleh bank atau e-wallet pelanggan. "
+                                "Belum bisa dicek ke Payment Gateway: nomor VA tidak tersimpan.")
+
+
+def test_gangguan_sambungan_dicoba_lagi_dan_bukan_perbedaan(single_tenant, monkeypatch):
+    import gateway_client_base as core
+    tid = single_tenant["tenant_id"]
+    trx = _buat(tid, _tgl(2), status="PAID")
+    gagal = _buat(tid, _tgl(2), status="FAILED")
+    rekap = _rekap(tid, _tgl(2))
+
+    def _timeout(ref, va, kode):
+        raise core.GatewayTimeoutError("timeout")
+    monkeypatch.setattr(snap_advance_client, "inquiry_status_va", _timeout)
+    hasil = _periksa(rekap)
+    assert _item(hasil, trx)["h1_match_status"] == "gagal_cek_sementara"
+    assert _item(hasil, trx)["keterangan"] == ""        # berhasil -> tanpa keterangan
+    assert _item(hasil, gagal)["keterangan"] == ("Pembayaran ditolak atau gagal diproses oleh bank atau e-wallet pelanggan. "
+                                                 "Pengecekan ke Payment Gateway gagal sementara, dicoba lagi otomatis malam berikutnya.")
+    assert hasil["jumlah_final_mismatch"] == 0
+    assert hasil["status_tampil"] == "menunggu_pemeriksaan"
+
+    # malam berikutnya sambungan pulih -> diperiksa ulang otomatis sampai tuntas
+    _mock_va(monkeypatch, flag="00")
+    assert faspay_settlement_db.jalankan_pemeriksaan_otomatis()["diperiksa"] == 1
+    s = faspay_settlement_db.get_settlement(rekap)
+    assert _item(s, trx)["h1_match_status"] == "final_match"

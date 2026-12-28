@@ -169,7 +169,7 @@ const MugenRekapFaspay = (() => {
           { key: "metode_label", label: "Metode" },
           { key: "nominal", label: "Nominal", format: MugenUI.formatRupiah },
           { key: "status_pembayaran", label: "Status Transaksi", format: (_, r) => statusTransaksiPill(r) },
-          { key: "keterangan", label: "Keterangan", format: (v) => MugenUI.el("div", { class: "rf-ket-sel" }, v || "-") },
+          { key: "keterangan", label: "Keterangan", format: (v) => (v ? MugenUI.el("div", { class: "rf-ket-sel" }, v) : "") },
         ],
         baris,
         {

@@ -50,19 +50,17 @@ def test_kedaluwarsa_qris_sebelum_diperiksa_tidak_menuduh_pelanggan(single_tenan
     assert it["kategori"] == "tidak_dibayar"
     assert it["metode_label"] == "QRIS"
     assert it["status_transaksi_label"] == "Tidak Dibayar" and it["status_transaksi_warna"] == "abu"
-    assert "Tidak ada pembayaran yang tercatat sampai batas waktu 15 menit habis" in it["keterangan"]
-    assert "tidak scan QRIS" in it["keterangan"]
-    assert "Akan dipastikan ke Payment Gateway" in it["keterangan"]
+    assert it["keterangan"] == "Tidak ada pembayaran sampai batas waktu 15 menit. Akan dipastikan ke Payment Gateway."
     assert "Faspay" not in it["keterangan"]
     assert it["ada_perbedaan"] is False
 
 
-def test_kedaluwarsa_va_menyebut_transfer_virtual_account(single_tenant):
+def test_kedaluwarsa_va_metodenya_virtual_account(single_tenant):
     tid = single_tenant["tenant_id"]
     trx = _buat(tid, status="EXPIRED", channel="va")
     it = _item(_settlement(tid), trx)
     assert it["metode_label"] == "Virtual Account"
-    assert "tidak transfer ke Virtual Account" in it["keterangan"]
+    assert it["kategori"] == "tidak_dibayar"
 
 
 def test_gagal_dan_dibatalkan_masuk_tidak_dibayar_dengan_penjelasan_sendiri(single_tenant):
@@ -71,11 +69,9 @@ def test_gagal_dan_dibatalkan_masuk_tidak_dibayar_dengan_penjelasan_sendiri(sing
     batal = _buat(tid, status="CANCELLED")
     s = _settlement(tid)
     assert _item(s, gagal)["kategori"] == "tidak_dibayar"
-    assert "bank atau e-wallet" in _item(s, gagal)["keterangan"]
-    assert "Faspay" not in _item(s, gagal)["keterangan"]
-    assert "Bukan kesalahan aplikasi Rivoir" in _item(s, gagal)["keterangan"]
+    assert _item(s, gagal)["keterangan"] == "Pembayaran ditolak atau gagal diproses oleh bank atau e-wallet pelanggan."
     assert _item(s, batal)["kategori"] == "tidak_dibayar"
-    assert "dibatalkan sebelum dibayar" in _item(s, batal)["keterangan"]
+    assert _item(s, batal)["keterangan"] == "Dibatalkan sebelum dibayar. Tidak ada uang yang masuk."
 
 
 def test_menunggu_setelah_batas_waktu_lewat_tidak_disebut_tidak_dibayar(single_tenant):
@@ -84,9 +80,7 @@ def test_menunggu_setelah_batas_waktu_lewat_tidak_disebut_tidak_dibayar(single_t
     it = _item(_settlement(tid), trx)
     # settlement tanggal lampau: batas waktu 15 menit pasti sudah lewat saat closing
     assert it["kategori"] == "menunggu"
-    assert "Batas waktu pembayaran sudah lewat" in it["keterangan"]
-    assert "belum ada kabar dari Payment Gateway" in it["keterangan"]
-    assert "kabarnya belum sampai" in it["keterangan"]
+    assert it["keterangan"] == "Belum ada kabar dari Payment Gateway. Akan dipastikan otomatis."
 
 
 def test_menunggu_biasa_tanpa_klaim_penyebab(single_tenant):
@@ -94,7 +88,7 @@ def test_menunggu_biasa_tanpa_klaim_penyebab(single_tenant):
     trx = _buat(tid, status="CREATED", expired_menit=60 * 24 * 365 * 30)  # batas jauh di masa depan
     it = _item(_settlement(tid), trx)
     assert it["kategori"] == "menunggu"
-    assert "Belum ada kabar akhir dari Payment Gateway" in it["keterangan"]
+    assert it["keterangan"] == "Belum ada kabar dari Payment Gateway. Akan dipastikan otomatis."
 
 
 def test_berhasil_sebelum_dan_sesudah_diperiksa(single_tenant, monkeypatch):
@@ -103,7 +97,7 @@ def test_berhasil_sebelum_dan_sesudah_diperiksa(single_tenant, monkeypatch):
     s = _settlement(tid)
     it = _item(s, trx)
     assert it["kategori"] == "berhasil"
-    assert "Pemeriksaan akhir ke Payment Gateway belum dilakukan" in it["keterangan"]
+    assert it["keterangan"] == ""   # pembayaran berhasil: tanpa keterangan
     assert s["status_tampil"] == "menunggu_pemeriksaan"
     assert s["status_tampil_label"] == "Menunggu Pemeriksaan"
 
@@ -116,8 +110,8 @@ def test_berhasil_sebelum_dan_sesudah_diperiksa(single_tenant, monkeypatch):
                      ((datetime.now(WIB) - timedelta(days=1)).isoformat(timespec="seconds"), s["id"]))
     hasil = faspay_settlement_db.jalankan_rekonsiliasi_h1(s["id"], "superadmin")
     assert hasil["status_tampil"] == "sesuai" and hasil["status_tampil_label"] == "Sesuai"
-    assert "sesuai dengan catatan Payment Gateway" in _item(hasil, trx)["keterangan"]
-    assert "semua datanya sesuai" in hasil["keterangan_status"]
+    assert _item(hasil, trx)["keterangan"] == ""
+    assert "sesuai dengan Payment Gateway" in hasil["keterangan_status"]
 
 
 def test_perbedaan_status_dijelaskan_bukan_salah_pelanggan(single_tenant, monkeypatch):
@@ -135,11 +129,8 @@ def test_perbedaan_status_dijelaskan_bukan_salah_pelanggan(single_tenant, monkey
     it = _item(hasil, trx)
     assert hasil["status_tampil"] == "ada_perbedaan"
     assert it["ada_perbedaan"] is True
-    assert "menulis \"sudah dibayar\"" in it["keterangan"]
-    assert "menulis \"gagal\"" in it["keterangan"]
-    assert "bukan kesalahan pelanggan" in it["keterangan"]
+    assert it["keterangan"] == "Rivoir: sudah dibayar. Payment Gateway: gagal. Tim Rivoir akan memeriksa."
     assert "1 transaksi" in hasil["keterangan_status"]
-    assert "Payment Gateway" in it["keterangan"] and "Faspay" not in it["keterangan"]
 
 
 def test_perbedaan_nominal_menyebut_kedua_angka(single_tenant, monkeypatch):
