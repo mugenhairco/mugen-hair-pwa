@@ -489,6 +489,8 @@ def _label_status_transaksi(item: dict, kategori: str) -> tuple:
         return "Gagal", "abu"
     if status == "CANCELLED":
         return "Dibatalkan", "abu"
+    if status == "EXPIRED":
+        return "Kedaluwarsa", "oranye"
     return "Tidak Dibayar", "abu"
 
 

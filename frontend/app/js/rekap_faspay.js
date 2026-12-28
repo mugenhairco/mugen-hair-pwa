@@ -40,6 +40,7 @@ const MugenRekapFaspay = (() => {
     kuning: { kelas: "rf-pill--kuning", ikon: "clock" },
     abu: { kelas: "rf-pill--abu", ikon: "xCircle" },
     merah: { kelas: "rf-pill--merah", ikon: "alertTriangle" },
+    oranye: { kelas: "rf-pill--oranye", ikon: "clock" },
   };
   function statusTransaksiPill(item) {
     const p = WARNA_PILL[item.status_transaksi_warna] || WARNA_PILL.kuning;
@@ -111,7 +112,7 @@ const MugenRekapFaspay = (() => {
     return pil;
   }
 
-  const IKON_TAB_OWNER = { berhasil: "centang", menunggu: "clock", tidak_dibayar: "close", perlu_tindakan: "alertTriangle" };
+  const IKON_TAB_OWNER = { berhasil: "centang", menunggu: "clock", tidak_dibayar: "close", kedaluwarsa: "clock", perlu_tindakan: "alertTriangle" };
 
   // Penjelasan arti tiap Status Rekap (ditampilkan di bawah tabel riwayat, pemilik toko).
   function keteranganStatusRekap() {
@@ -278,6 +279,8 @@ const MugenRekapFaspay = (() => {
 
     if (aksiTambahan) wadah.appendChild(aksiTambahan);
 
+    // Pemilik toko: transaksi berstatus EXPIRED (tidak dibayar sampai batas waktu) punya pil sendiri.
+    const kedaluwarsa = (i) => i.kategori === "tidak_dibayar" && i.status_pembayaran === "EXPIRED";
     const TAB = lengkap ? [
       { kunci: "semua", label: `Daftar Transaksi (${items.length})` },
       { kunci: "berhasil", label: `Pembayaran Berhasil (${s.jumlah_berhasil})` },
@@ -287,7 +290,8 @@ const MugenRekapFaspay = (() => {
       { kunci: "semua", label: `Semua (${items.length})` },
       { kunci: "berhasil", label: `Berhasil (${s.jumlah_berhasil})` },
       { kunci: "menunggu", label: `Menunggu (${s.jumlah_menunggu})` },
-      { kunci: "tidak_dibayar", label: `Tidak Dibayar (${s.jumlah_tidak_dibayar})` },
+      { kunci: "tidak_dibayar", label: `Tidak Dibayar (${items.filter((i) => i.kategori === "tidak_dibayar" && !kedaluwarsa(i)).length})` },
+      { kunci: "kedaluwarsa", label: `Kedaluwarsa (${items.filter(kedaluwarsa).length})` },
     ];
     if (s.jumlah_perlu_tindakan > 0) {
       TAB.push({ kunci: "perlu_tindakan", label: `Perlu Tindakan (${s.jumlah_perlu_tindakan})`, merah: true });
@@ -298,7 +302,10 @@ const MugenRekapFaspay = (() => {
 
     function tampilkan(kunci) {
       for (const k of Object.keys(tombolTab)) tombolTab[k].classList.toggle("aktif", k === kunci);
-      const baris = kunci === "semua" ? items : items.filter((i) => i.kategori === kunci);
+      const baris = kunci === "semua" ? items
+        : kunci === "kedaluwarsa" ? items.filter(kedaluwarsa)
+        : (owner && kunci === "tidak_dibayar") ? items.filter((i) => i.kategori === "tidak_dibayar" && !kedaluwarsa(i))
+        : items.filter((i) => i.kategori === kunci);
       isiTabel.innerHTML = "";
       const kolWaktu = { key: "waktu_wib", label: "Waktu", format: (v) => v || "-" };
       if (owner) {

@@ -27,7 +27,7 @@ const DETAIL = {
     { id: 3, order_id: "ORD-003", waktu_wib: "09:10", no_transaksi: "Booking #13", jenis_label: "Booking", customer: "Ani", info_tambahan: "Jadwal: 29 Des 2026 13:00", metode_label: "QRIS", nominal: 125000, status_pembayaran: "EXPIRED", kategori: "tidak_dibayar", ada_perbedaan: false,
       keterangan: "Tidak ada pembayaran sampai batas waktu 15 menit. Akan dipastikan ke Payment Gateway.",
       keterangan_singkat: "Tidak ada pembayaran",
-      status_transaksi_label: "Tidak Dibayar", status_transaksi_warna: "abu" },
+      status_transaksi_label: "Kedaluwarsa", status_transaksi_warna: "oranye" },
   ],
 };
 
@@ -211,9 +211,10 @@ test.describe("Rekap Payment Gateway (tenant)", () => {
     // rincian status ada di pil di atas tabel rincian (jumlah per kelompok)
     await expect(page.locator(".rf-owner-kanan .rf-tab", { hasText: "Berhasil (1)" })).toBeVisible();
     await expect(page.locator(".rf-owner-kanan .rf-tab", { hasText: "Menunggu (1)" })).toBeVisible();
-    await expect(page.locator(".rf-owner-kanan .rf-tab", { hasText: "Tidak Dibayar (1)" })).toBeVisible();
+    await expect(page.locator(".rf-owner-kanan .rf-tab", { hasText: "Tidak Dibayar (0)" })).toBeVisible();
+    await expect(page.locator(".rf-owner-kanan .rf-tab", { hasText: "Kedaluwarsa (1)" })).toBeVisible();   // status EXPIRED punya pil sendiri
     // pil filter berikon berwarna; kepala kartu berpita ungu
-    await expect(page.locator(".rf-owner-kanan .rf-tab .rf-tab-ikon")).toHaveCount(3);
+    await expect(page.locator(".rf-owner-kanan .rf-tab .rf-tab-ikon")).toHaveCount(4);
     await expect(page.locator(".rf-owner-kanan .rf-tab-ikon--berhasil svg")).toHaveCount(1);
     await expect(page.locator(".rf-owner-kiri .rf-judul-kartu")).toHaveCSS("border-top-left-radius", "16px");
     // label "Rekap Aktif" tetap ada
@@ -289,7 +290,7 @@ test.describe("Rekap Payment Gateway (tenant)", () => {
     // pembayaran berhasil: kolom Keterangan hanya tanda "–"
     await expect(page.locator(".rf-rincian tbody tr").first().locator("td").last()).toHaveText("–");
 
-    await page.locator(".rf-tab", { hasText: "Tidak Dibayar (1)" }).click();
+    await page.locator(".rf-tab", { hasText: "Kedaluwarsa (1)" }).click();
     await expect(page.locator(".rf-rincian tbody tr")).toHaveCount(1);
 
     await page.locator(".rf-tab", { hasText: "Menunggu (1)" }).click();

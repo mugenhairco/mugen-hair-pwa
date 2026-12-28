@@ -8362,3 +8362,11 @@ table.data-table tr.rf-baris-aktif td { background: #EDE7FF; }
   border-top: 10px solid var(--bg-card); background-clip: padding-box;
 }
 .rf-owner-kiri table.data-table thead th, .rf-owner-kanan table.data-table thead th { border-bottom: none; }
+
+/* Status "Kedaluwarsa" (tidak dibayar sampai batas waktu) + pil filter pemilik toko lebih ringkas */
+.rf-pill--oranye { background: #FFEDD5; color: #9A3412; }
+:root[data-theme="dark"] .rf-pill--oranye { background: rgba(249,115,22,0.2); color: #FDBA74; }
+.rf-tab-ikon--kedaluwarsa { color: #EA580C; }
+.rf-owner-kanan .rf-tab-bar { gap: 6px; }
+.rf-owner-kanan .rf-tab { padding: 6px 12px; font-size: 13px; gap: 5px; }
+.rf-owner-kanan .rf-tab-ikon svg { width: 15px; height: 15px; }
