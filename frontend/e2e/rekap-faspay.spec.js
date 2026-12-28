@@ -212,6 +212,10 @@ test.describe("Rekap Payment Gateway (tenant)", () => {
     await expect(page.locator(".rf-owner-kanan .rf-tab", { hasText: "Berhasil (1)" })).toBeVisible();
     await expect(page.locator(".rf-owner-kanan .rf-tab", { hasText: "Menunggu (1)" })).toBeVisible();
     await expect(page.locator(".rf-owner-kanan .rf-tab", { hasText: "Tidak Dibayar (1)" })).toBeVisible();
+    // pil filter berikon berwarna; kepala kartu berpita ungu
+    await expect(page.locator(".rf-owner-kanan .rf-tab .rf-tab-ikon")).toHaveCount(3);
+    await expect(page.locator(".rf-owner-kanan .rf-tab-ikon--berhasil svg")).toHaveCount(1);
+    await expect(page.locator(".rf-owner-kiri .rf-judul-kartu")).toHaveCSS("border-top-left-radius", "16px");
     // label "Rekap Aktif" tetap ada
     await expect(page.locator(".rf-owner-kanan .rf-lencana-aktif")).toHaveText(/Rekap Aktif/);
     // baris bisa dipilih lewat keyboard

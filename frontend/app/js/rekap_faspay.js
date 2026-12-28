@@ -111,6 +111,8 @@ const MugenRekapFaspay = (() => {
     return pil;
   }
 
+  const IKON_TAB_OWNER = { berhasil: "centang", menunggu: "clock", tidak_dibayar: "close", perlu_tindakan: "alertTriangle" };
+
   // Penjelasan arti tiap Status Rekap (ditampilkan di bawah tabel riwayat, pemilik toko).
   function keteranganStatusRekap() {
     const baris = [
@@ -352,7 +354,10 @@ const MugenRekapFaspay = (() => {
       ));
     }
     for (const t of TAB) {
-      const b = MugenUI.el("button", { type: "button", class: "rf-tab" + (t.merah ? " rf-tab--merah" : ""), role: "tab" }, t.label);
+      // Pemilik toko: tiap pil filter berikon berwarna (centang hijau, jam oranye, silang merah, segitiga).
+      const ikonTab = owner && IKON_TAB_OWNER[t.kunci];
+      const b = MugenUI.el("button", { type: "button", class: "rf-tab" + (t.merah ? " rf-tab--merah" : ""), role: "tab" },
+        ikonTab ? [MugenUI.el("span", { class: "rf-tab-ikon rf-tab-ikon--" + t.kunci, html: (MugenIcons && MugenIcons[ikonTab]) || "" }), t.label] : t.label);
       b.addEventListener("click", () => tampilkan(t.kunci));
       tombolTab[t.kunci] = b;
       barTab.appendChild(b);
