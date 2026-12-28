@@ -8116,3 +8116,15 @@ button.rf-btn-kecil.rf-btn-pekat { min-height: 0; padding: 4px 12px; }
 .rf-pk-dua-kotak { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.3fr); }
 .rf-pk-fitur-grid { grid-template-columns: 1fr; }
 @media (max-width: 760px) { .rf-pk-dua-kotak { grid-template-columns: 1fr; } }
+
+/* Sales & Referral: kolom kanan tidak boleh melebarkan halaman (tabel menggulir di dalam kartunya) */
+.rf-sales-grid { grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); margin-bottom: 16px; }
+.rf-sales-grid > * { min-width: 0; margin-bottom: 0; }
+.rf-sales-grid--penuh { grid-template-columns: minmax(0, 1fr); }
+.rf-judul-seksi { margin: 22px 0 12px; }
+@media (max-width: 1100px) { .rf-sales-grid { grid-template-columns: minmax(0, 1fr); } }
+.rf-sales-grid .rf-tabel table.data-table th, .rf-sales-grid--penuh .rf-tabel table.data-table th { text-transform: none; letter-spacing: 0; white-space: normal; line-height: 1.2; font-size: 12.5px; }
+.rf-sales-grid .rf-tabel table.data-table th, .rf-sales-grid .rf-tabel table.data-table td { padding-left: 3px; padding-right: 3px; }
+.rf-sales-grid .rf-tabel table.data-table td { font-size: 13px; }
+.rf-sales-grid .rf-pill { padding: 3px 8px; font-size: 12px; white-space: nowrap; }
+.rf-sales-grid .rf-btn-detail { padding: 4px 8px; font-size: 12px; white-space: nowrap; }
