@@ -8389,15 +8389,15 @@ table.data-table tr.rf-baris-aktif td { background: #EDE7FF; }
 .pos-sorot.tampil { opacity: 1; }
 .pos-sorot-panel {
   position: fixed; z-index: 3001; box-sizing: border-box; padding: 10px 6.2px; background: #fff; border-radius: 14px; cursor: pointer;
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.45); color: #0F172A; transform-origin: center center; display: flex; justify-content: center; align-items: center;
+  box-shadow: none; color: #0F172A; transform-origin: center center; display: flex; justify-content: center; align-items: center;
 }
 /* membesar pelan dan halus (tanpa pantulan) supaya tidak mengejutkan */
 .pos-sorot-panel > .pos-qris-blok { flex: none; }   /* lebar blok tetap (ukuran QR & logo tidak berubah) meski kartu putih lebih sempit */
 .pos-sorot-panel.zoom { transition: transform 0.95s cubic-bezier(0.25, 0.8, 0.25, 1); }
 /* menutup: kembali mulus ke ukuran & tempat semula, tanpa pantulan */
-.pos-sorot-panel.menutup { background-color: transparent; box-shadow: 0 0 0 rgba(0, 0, 0, 0);
+.pos-sorot-panel.menutup { background-color: transparent;
   transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1), left 0.6s cubic-bezier(0.4, 0, 0.2, 1), top 0.6s cubic-bezier(0.4, 0, 0.2, 1),
-    background-color 0.6s ease, box-shadow 0.6s ease; }
+    background-color 0.6s ease; }
 /* saat menutup: layar kembali terang selama gerakan yang sama (0,6 dtk), kartu memudar menyatu dengan halaman -- tanpa letupan */
 .pos-sorot.menutup { transition: opacity 0.6s cubic-bezier(0.4, 0, 0.2, 1); }
 .pos-sorot-panel .pos-qris-gateway { padding: 0; }

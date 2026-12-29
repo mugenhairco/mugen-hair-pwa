@@ -109,6 +109,7 @@ test.describe("POS: layar QRIS gateway (memuat + sorotan)", () => {
     const skala = await panel.evaluate((e) => new DOMMatrix(getComputedStyle(e).transform).a);
     expect(skala).toBeGreaterThan(1.2);
     expect(skala).toBeLessThan(1.27);
+    expect(await panel.evaluate((e) => getComputedStyle(e).boxShadow)).toBe("none");              // kartu tanpa bayangan saat membesar
     expect(await panel.evaluate((e) => getComputedStyle(e).borderTopLeftRadius)).toBe("14px");   // lengkung sudut kartu dikurangi sedikit (22px -> 14px)
     // kartu putih lebih sempit (kiri/kanan dikurangi 38%), tinggi tetap; tulisan petunjuk persis di bawah kartu
     const geo = await page.evaluate(() => {
@@ -148,7 +149,7 @@ test.describe("POS: layar QRIS gateway (memuat + sorotan)", () => {
     const tutupInfo = await page.evaluate(() => {
       const l = document.querySelector(".pos-sorot"), p = document.querySelector(".pos-sorot-panel");
       const csl = getComputedStyle(l), csp = getComputedStyle(p);
-      return { durLapis: parseFloat(csl.transitionDuration), durLatar: csp.transitionProperty.includes("box-shadow") && csp.transitionProperty.includes("background-color") };
+      return { durLapis: parseFloat(csl.transitionDuration), durLatar: csp.transitionProperty.includes("background-color") };
     });
     expect(tutupInfo.durLapis).toBeGreaterThanOrEqual(0.55);
     expect(tutupInfo.durLatar).toBe(true);
