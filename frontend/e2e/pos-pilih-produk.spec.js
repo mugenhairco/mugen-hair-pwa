@@ -113,4 +113,52 @@ test.describe("POS: modal Pilih Produk", () => {
     await expect(modal.locator(".ppm-baris", { hasText: "Hair Tonic" }).locator(".ppm-qty")).toHaveText("2");
     await expect(modal.locator(".ppm-ringkas-nilai")).toHaveText("1 jenis · 2 pcs");
   });
+
+  test("kartu tidak berubah jadi bulat: radius sudut tetap 24px setelah dibuka-tutup berulang (morph dari tombol)", async ({ page }) => {
+    await bukaModal(page);
+    const modal = page.locator(".pos-produk-modal");
+    for (let i = 0; i < 3; i++) {
+      await page.waitForTimeout(600);   // animasi buka selesai
+      const radius = await modal.evaluate((e) => getComputedStyle(e).borderTopLeftRadius);
+      expect(radius).toBe("24px");
+      const kotak = await modal.boundingBox();
+      expect(kotak.height).toBeGreaterThan(kotak.width * 0.8);   // tetap kartu persegi panjang, bukan lingkaran/oval
+      await modal.getByRole("button", { name: "Batal" }).click();
+      await page.waitForTimeout(500);
+      await page.getByRole("button", { name: /Tambah Produk/ }).click();
+      await expect(page.locator(".pos-produk-modal-overlay.open")).toBeVisible();
+    }
+  });
+
+  test("Draft: pilihan produk memakai modal Pilih Produk yang sama (Tambahkan ke Transaksi mengisi draft)", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await login(page, "e2eowner", "e2eowner12345");
+    await page.route("**/api/pos/pengaturan", async (route) => {
+      const resp = await route.fetch({ url: LOCAL(route.request().url()) });
+      const j = await resp.json();
+      j.produk = PRODUK;
+      await route.fulfill({ response: resp, json: j });
+    });
+    await page.locator(".nav-item:has-text('Point of Sale'), a:has-text('Point of Sale')").first().click();
+    await page.waitForTimeout(1200);
+    await page.getByRole("button", { name: /Draft/ }).first().click();
+    await page.getByRole("button", { name: /Draft Baru/ }).click();
+    await page.locator(".pos-draft-form .mugen-dropdown").first().click();
+    await page.locator(".mugen-dropdown-option, .mugen-dropdown li, [role=option]").first().click();
+    await page.locator(".pos-draft-form input[type=text]").fill("Pelanggan Uji");
+    await page.getByRole("button", { name: "Simpan Draft" }).click();
+    await page.getByRole("button", { name: /Lanjutkan Transaksi/ }).click();
+    await page.getByRole("button", { name: /\+ Tambah Produk/ }).click();
+    const modal = page.locator(".pos-produk-modal");
+    await expect(modal.locator("h3")).toHaveText("Pilih Produk");            // modal yang sama dengan tab Kasir
+    await expect(modal.locator(".ppm-baris")).toHaveCount(4);
+    await modal.locator(".ppm-baris", { hasText: "Hair Clay" }).getByRole("button", { name: /Tambah Hair Clay/ }).click();
+    await modal.locator(".ppm-baris", { hasText: "Hair Clay" }).getByRole("button", { name: /Tambah Hair Clay/ }).click();
+    await expect(modal.locator(".ppm-ringkas-nilai")).toHaveText("1 jenis · 2 pcs");
+    await modal.getByRole("button", { name: /Tambahkan ke Transaksi/ }).click();
+    await expect(page.locator(".pos-produk-modal-overlay.open")).toHaveCount(0);
+    const terpilih = page.locator(".pos-produk-terpilih-row", { hasText: "Hair Clay" });
+    await expect(terpilih).toBeVisible();
+    await expect(terpilih.locator(".pos-qty-value")).toHaveText("2");
+  });
 });

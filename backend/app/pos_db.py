@@ -313,6 +313,12 @@ def _lengkapi(row: dict) -> dict:
         if s is not None:
             kelompok[bid].append({"id": s["id"], "nama": s["nama"], "harga": s["harga"]})
 
+    # Barber yang HANYA menerima tips (tanpa service) tetap ditampilkan -- tips-nya milik transaksi ini.
+    for bid in tips_per_barber:
+        if bid not in kelompok:
+            kelompok[bid] = []
+            barber_urutan.append(bid)
+
     row["daftar_barber"] = []
     row["daftar_service"] = []
     for bid in barber_urutan:
@@ -407,7 +413,7 @@ def buat_transaksi(tenant_id: int, jasa_items: list = None, produk_items: list =
     jasa_items = jasa_items or []
     produk_items = produk_items or []
     if not jasa_items and not produk_items:
-        raise ValueError("Pilih minimal satu Service atau Produk.")
+        raise ValueError("Pilih minimal satu Service, Produk, atau isi Tips.")
 
     total = 0
     jasa_bersih = []  # [{"barber_id": int, "service_ids": [...], "tips": int}]
@@ -417,10 +423,12 @@ def buat_transaksi(tenant_id: int, jasa_items: list = None, produk_items: list =
         tips = int(item.get("tips") or 0)
         if bid is None:
             raise ValueError("Barber wajib dipilih untuk setiap entri di keranjang.")
-        if not sids:
-            raise ValueError("Pilih minimal satu Service untuk setiap barber di keranjang.")
         if tips < 0:
             raise ValueError("Tips tidak boleh negatif.")
+        # PERMINTAAN Owner: tips boleh dicatat TANPA memilih service (mis. customer hanya memberi tips) --
+        # Barber tetap WAJIB (dicek di atas); tanpa service, tips harus lebih dari 0.
+        if not sids and tips <= 0:
+            raise ValueError("Pilih minimal satu Service atau isi Tips untuk setiap barber di keranjang.")
         _pastikan_barber_tenant_sama(bid, tenant_id)
         for sid in sids:
             s = get_service(sid)
@@ -1147,7 +1155,7 @@ def get_transaksi_hari_ini(tenant_id: int, tanggal: str) -> dict:
         # barisnya (service ATAU produk) menghapus SELURUH transaksi POS
         # itu (satu kesatuan satu pembayaran, lihat hapus_transaksi_lunas()).
         for b in pos["daftar_barber"]:
-            if not b["daftar_service"]:
+            if not b["daftar_service"] and not b["tips"]:
                 continue
             for s in b["daftar_service"]:
                 _tambah_agregat(s["nama"], s["harga"])
@@ -1158,7 +1166,7 @@ def get_transaksi_hari_ini(tenant_id: int, tanggal: str) -> dict:
                 # Dipakai dropdown "Filter Barber" di pages/pos.js -- id, BUKAN
                 # nama (nama bisa sama antar barber berbeda, walau jarang).
                 "barber_id": b["barber_id"], "nama_barber": b["nama"],
-                "daftar_service": ", ".join(s["nama"] for s in b["daftar_service"]),
+                "daftar_service": ", ".join(s["nama"] for s in b["daftar_service"]) or "Tips saja",
                 "nominal": sum(s["harga"] for s in b["daftar_service"]),
                 # FITUR Tampilkan Tips (PERMINTAAN Owner): tips tetap TIDAK
                 # ikut "nominal" di atas (nominal = harga service murni,

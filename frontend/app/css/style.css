@@ -8565,3 +8565,75 @@ button.btn-primary.pgw-simpan:hover { background: #5B21B6; }
   .ppm-total-nilai { font-size: 19px; }
   .ppm-qty-btn { width: 32px; height: 32px; }
 }
+
+/* ===== Booking List: modal "Jadwal Ulang" (kepala berikon, Barber, Tanggal + Jam, kartu Service, ringkasan, Batal/Simpan) ===== */
+.modal-box--jadwal { max-width: 560px; padding: 22px 22px 20px; border-radius: 24px; }
+.modal-box--jadwal.modal-box--info { padding-top: 22px; }
+.rs-kepala { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; padding-right: 40px; }
+.rs-kepala-ikon { flex: none; display: inline-flex; width: 52px; height: 52px; align-items: center; justify-content: center; border-radius: 16px; background: #EDE9FE; color: #6D28D9; }
+.rs-kepala-ikon svg { width: 26px; height: 26px; }
+.rs-kepala h3 { margin: 0; font-size: 21px; font-weight: 800; line-height: 1.2; }
+.rs-kepala-sub { margin-top: 3px; font-size: 14px; color: var(--text-dim); }
+.rs-form > label { display: block; margin: 12px 0 6px; font-size: 14px; font-weight: 700; }
+.rs-dua { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.rs-dua label { display: block; margin: 12px 0 6px; font-size: 14px; font-weight: 700; }
+.rs-input-ikon { display: flex; align-items: center; gap: 10px; padding: 0 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-card); }
+.rs-input-ikon:focus-within { border-color: #8B5CF6; box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.15); }
+.rs-ikon { flex: none; display: inline-flex; width: 20px; height: 20px; color: var(--text); }
+.rs-ikon svg { width: 100%; height: 100%; }
+.rs-input-ikon input { flex: 1; min-width: 0; margin: 0; padding: 11px 0; border: 0; outline: 0; background: transparent; box-shadow: none; font-size: 15px; font-weight: 600; }
+.rs-service { max-height: 230px; overflow-y: auto; border: 1px solid var(--border); border-radius: 14px; padding: 2px 14px; background: var(--bg-card); }
+.rs-service-baris { display: flex; align-items: center; gap: 12px; width: auto; margin: 0; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 16px; font-weight: 700; cursor: pointer; }
+.rs-service-baris:last-child { border-bottom: 0; }
+.rs-service-baris input[type=checkbox] { flex: none; width: 22px; height: 22px; margin: 0; accent-color: #6D28D9; }
+.rs-service-nama { flex: 1; min-width: 0; }
+.rs-service-harga { flex: none; font-size: 15px; font-weight: 600; }
+.rs-ringkas { display: flex; align-items: center; gap: 14px; margin-top: 14px; padding: 12px 16px; border-radius: 16px; background: #F3EEFF; }
+.rs-ringkas-ikon { flex: none; display: inline-flex; width: 48px; height: 48px; align-items: center; justify-content: center; border-radius: 14px; background: #E4DAFF; color: #6D28D9; }
+.rs-ringkas-ikon svg { width: 24px; height: 24px; }
+.rs-ringkas-teks { flex: 1; min-width: 0; }
+.rs-ringkas-judul { font-size: 16px; font-weight: 800; }
+.rs-ringkas-sub { margin-top: 2px; font-size: 13.5px; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-ringkas-sekat { align-self: stretch; width: 1px; background: #D4C7F7; margin: 2px 0; }
+.rs-total { flex: none; text-align: left; }
+.rs-total-label { font-size: 13px; font-weight: 700; }
+.rs-total-nilai { font-size: 22px; font-weight: 900; color: #5B21B6; }
+.rs-tombol { display: grid; grid-template-columns: 1fr 1.5fr; gap: 12px; margin-top: 16px; }
+.rs-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 0; padding: 14px 16px; border-radius: 14px; font-size: 16px; font-weight: 800; cursor: pointer; box-shadow: none; }
+.rs-btn-batal { background: #fff; border: 2px solid #7C3AED; color: #1E1B4B; }
+.rs-btn-simpan { border: 2px solid #6D28D9; background: linear-gradient(180deg, #7C3AED, #5B21B6); color: #fff; }
+.rs-btn-simpan:disabled { opacity: 0.6; }
+.rs-btn-ikon { display: inline-flex; width: 20px; height: 20px; }
+.rs-btn-ikon svg { width: 100%; height: 100%; }
+:root[data-theme="dark"] .rs-ringkas { background: rgba(124, 58, 237, 0.18); }
+:root[data-theme="dark"] .rs-total-nilai { color: #C4B5FD; }
+:root[data-theme="dark"] .rs-btn-batal { background: transparent; color: var(--text); }
+@media (max-width: 480px) {
+  .rs-dua { grid-template-columns: 1fr; gap: 0; }
+  .rs-tombol { grid-template-columns: 1fr; }
+  .rs-ringkas { gap: 10px; padding: 10px 12px; }
+  .rs-total-nilai { font-size: 19px; }
+}
+
+/* ===== Menu aksi berikon (tombol "⋮", dipakai Booking List): kartu putih rapi, ikon di kiri, baris disorot saat disentuh ===== */
+.aksi-menu--ikon { min-width: 230px; padding: 8px; border-radius: 16px; border-color: var(--border); box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16); gap: 2px; }
+.aksi-menu--ikon .aksi-menu-item { display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 10px; font-size: 14.5px; font-weight: 600; transition: background 120ms ease, color 120ms ease; }
+.aksi-menu-ikon { flex: none; display: inline-flex; width: 22px; height: 22px; }
+.aksi-menu-ikon svg { width: 100%; height: 100%; }
+.aksi-menu--ikon .aksi-menu-item:hover, .aksi-menu--ikon .aksi-menu-item:focus-visible { background: #EDE7FF; color: #5B21B6; }
+.aksi-menu--ikon .aksi-menu-item.danger { color: #B91C1C; }
+.aksi-menu--ikon .aksi-menu-item.danger:hover, .aksi-menu--ikon .aksi-menu-item.danger:focus-visible { background: #FEE2E2; color: #B91C1C; }
+:root[data-theme="dark"] .aksi-menu--ikon .aksi-menu-item:hover { background: rgba(124, 58, 237, 0.25); color: #EDE9FE; }
+:root[data-theme="dark"] .aksi-menu--ikon .aksi-menu-item.danger { color: #FCA5A5; }
+:root[data-theme="dark"] .aksi-menu--ikon .aksi-menu-item.danger:hover { background: rgba(239, 68, 68, 0.2); }
+
+/* ===== Menu Booking: pil tab lebih PIPIH (tinggi dikurangi; ukuran font TETAP 14px) supaya tulisan tampak penuh di dalam pil ===== */
+.mugen-tabs.mugen-tabs--pil.bk-tabs-pipih { padding: 7px 10px 4px; border-radius: 14px; }
+.mugen-tabs.mugen-tabs--pil.bk-tabs-pipih .mt-scroll { padding: 2px 2px 5px; }
+.mugen-tabs.mugen-tabs--pil.bk-tabs-pipih .mt-scroll button.mt-tab { min-height: 30px; padding: 3px 14px; border-radius: 10px; gap: 7px; line-height: 1.2; }
+.mugen-tabs--pil.bk-tabs-pipih .mt-ikon, .mugen-tabs--pil.bk-tabs-pipih .mt-ikon svg { width: 18px; height: 18px; }
+.mugen-tabs.mugen-tabs--pil.bk-tabs-pipih button.mt-next { width: 30px; height: 30px; min-height: 30px; margin-bottom: 4px; }
+.mugen-tabs--pil.bk-tabs-pipih button.mt-next svg { width: 16px; height: 16px; }
+@media (max-width: 480px) {
+  .mugen-tabs.mugen-tabs--pil.bk-tabs-pipih .mt-scroll button.mt-tab { min-height: 30px; padding: 3px 12px; }
+}
