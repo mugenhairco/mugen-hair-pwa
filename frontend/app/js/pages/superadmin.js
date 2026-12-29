@@ -205,7 +205,7 @@ const PageSuperadmin = (() => {
     // Faspay SNAP Advance: SATU-SATUNYA provider pembayaran (booking + billing SaaS) -- lihat snap_advance_db.py.
     // Kartu Faspay Xpress v4 (legacy, tidak pernah dipakai transaksi) dihapus dari tampilan Super Admin atas permintaan Owner;
     // data konfigurasi lamanya di database & endpoint backend-nya TIDAK disentuh.
-    const snapAdvanceCard = MugenUI.el("div", { class: "card" });
+    const snapAdvanceCard = MugenUI.el("div", { class: "pgw-halaman" });
     const auditCard = MugenUI.el("div", { class: "card" });
     // Implementasi Payment Gateway & Riwayat Transaksi Multi-Tenant: pusat
     // monitoring SELURUH transaksi platform (booking customer + langganan
@@ -1868,9 +1868,6 @@ const PageSuperadmin = (() => {
     // lagi dari checkout mana pun, hanya untuk transaksi lama yang masih
     // berjalan lewatnya.
     // ---------------------------------------------------------------
-    snapAdvanceCard.appendChild(MugenUI.el("h2", {}, "Faspay SNAP Advance"));
-    snapAdvanceCard.appendChild(MugenUI.el("div", { class: "subtitle" },
-      "Provider AKTIF untuk checkout booking (metode Payment Gateway) & billing SaaS -- VA & QRIS sudah diimplementasikan sesuai dokumen resmi Faspay & LANGSUNG dipakai customer/Owner begitu channel-nya dicentang aktif di bawah. Direct Debit & Registrasi/Account Binding-nya MASIH PENDING FASPAY -- belum bisa dipilih customer sama sekali sampai dikonfirmasi."));
 
     const inSnapEnv = MugenUI.el("select", {}, [
       MugenUI.el("option", { value: "sandbox" }, "Sandbox"),
@@ -1887,11 +1884,11 @@ const PageSuperadmin = (() => {
     // sama dipakai kedua environment, cuma domain yang beda).
     const inSnapSandboxClientSecret = MugenUI.el("input", { type: "password", autocomplete: "off" });
     const inSnapSandboxPrivateKey = MugenUI.el("textarea", { rows: "4", placeholder: "-----BEGIN PRIVATE KEY-----" });
-    const inSnapSandboxPublicKey = MugenUI.el("textarea", { rows: "4", placeholder: "-----BEGIN PUBLIC KEY----- (public key Faspay sandbox, untuk verifikasi webhook)" });
+    const inSnapSandboxPublicKey = MugenUI.el("textarea", { rows: "4", placeholder: "-----BEGIN PUBLIC KEY-----" });
     const inSnapSandboxWebhookSecret = MugenUI.el("input", { type: "password", autocomplete: "off" });
     const inSnapProductionClientSecret = MugenUI.el("input", { type: "password", autocomplete: "off" });
     const inSnapProductionPrivateKey = MugenUI.el("textarea", { rows: "4", placeholder: "-----BEGIN PRIVATE KEY-----" });
-    const inSnapProductionPublicKey = MugenUI.el("textarea", { rows: "4", placeholder: "-----BEGIN PUBLIC KEY----- (public key Faspay production, untuk verifikasi webhook)" });
+    const inSnapProductionPublicKey = MugenUI.el("textarea", { rows: "4", placeholder: "-----BEGIN PUBLIC KEY-----" });
     const inSnapProductionWebhookSecret = MugenUI.el("input", { type: "password", autocomplete: "off" });
     const inSnapChannelId = MugenUI.el("input", { type: "text", placeholder: "mis. 77001" });
     const inSnapTimeout = MugenUI.el("input", { type: "number", min: "1" });
@@ -1901,83 +1898,193 @@ const PageSuperadmin = (() => {
     const inSnapMasaPos = MugenUI.el("input", { type: "number", min: "5", max: "1440", placeholder: "15" });
     const inSnapMasaBilling = MugenUI.el("input", { type: "number", min: "0", max: "1440", placeholder: "0" });
 
-    snapAdvanceCard.appendChild(MugenUI.el("label", {}, "Environment"));
-    snapAdvanceCard.appendChild(MugenUI.selectIcon(MugenIcons.filter, inSnapEnv));
-    snapAdvanceCard.appendChild(MugenUI.el("label", {}, "Sandbox Base URL"));
-    snapAdvanceCard.appendChild(inSnapSandboxUrl);
-    snapAdvanceCard.appendChild(MugenUI.el("label", {}, "Production Base URL"));
-    snapAdvanceCard.appendChild(inSnapProductionUrl);
-    snapAdvanceCard.appendChild(MugenUI.el("label", {}, "Merchant ID"));
-    snapAdvanceCard.appendChild(inSnapMerchantId);
-    snapAdvanceCard.appendChild(MugenUI.el("label", {}, "Partner ID"));
-    snapAdvanceCard.appendChild(inSnapPartnerId);
-    snapAdvanceCard.appendChild(MugenUI.el("label", {}, "Client ID (opsional -- TIDAK dipakai signature Create VA/QRIS/Direct Debit, klarifikasi resmi Faspay)"));
-    snapAdvanceCard.appendChild(inSnapClientId);
-    snapAdvanceCard.appendChild(MugenUI.el("h3", { style: "margin-top:16px;" }, "Kredensial Sandbox"));
-    snapAdvanceCard.appendChild(MugenUI.el("label", {}, "Client Secret (opsional -- TIDAK dipakai signature Create VA/QRIS/Direct Debit, klarifikasi resmi Faspay)"));
-    snapAdvanceCard.appendChild(inSnapSandboxClientSecret);
-    snapAdvanceCard.appendChild(MugenUI.el("label", {}, "Private Key (RSA, milik merchant -- untuk menandatangani permintaan)"));
-    snapAdvanceCard.appendChild(inSnapSandboxPrivateKey);
-    snapAdvanceCard.appendChild(MugenUI.el("label", {}, "Public Key Faspay (untuk memverifikasi webhook masuk)"));
-    snapAdvanceCard.appendChild(inSnapSandboxPublicKey);
-    snapAdvanceCard.appendChild(MugenUI.el("label", {}, "Webhook Secret (kalau ada)"));
-    snapAdvanceCard.appendChild(inSnapSandboxWebhookSecret);
 
-    snapAdvanceCard.appendChild(MugenUI.el("h3", { style: "margin-top:16px;" }, "Kredensial Production"));
-    snapAdvanceCard.appendChild(MugenUI.el("label", {}, "Client Secret (opsional -- TIDAK dipakai signature Create VA/QRIS/Direct Debit, klarifikasi resmi Faspay)"));
-    snapAdvanceCard.appendChild(inSnapProductionClientSecret);
-    snapAdvanceCard.appendChild(MugenUI.el("label", {}, "Private Key (RSA, milik merchant -- untuk menandatangani permintaan)"));
-    snapAdvanceCard.appendChild(inSnapProductionPrivateKey);
-    snapAdvanceCard.appendChild(MugenUI.el("label", {}, "Public Key Faspay (untuk memverifikasi webhook masuk)"));
-    snapAdvanceCard.appendChild(inSnapProductionPublicKey);
-    snapAdvanceCard.appendChild(MugenUI.el("label", {}, "Webhook Secret (kalau ada)"));
-    snapAdvanceCard.appendChild(inSnapProductionWebhookSecret);
 
-    snapAdvanceCard.appendChild(MugenUI.el("label", { style: "margin-top:16px;" }, "CHANNEL-ID (identifier layanan API Faspay, BUKAN kode bank -- diberikan Faspay, mis. 77001)"));
-    snapAdvanceCard.appendChild(inSnapChannelId);
-    snapAdvanceCard.appendChild(MugenUI.el("label", {}, "Bank VA Aktif (customer memilih salah satu saat checkout)"));
     const snapQrisList = MugenUI.el("div", { style: "display:flex;flex-direction:column;gap:6px;margin:8px 0;" });
     const snapQrisCheckbox = {};
     const snapVaBankList = MugenUI.el("div", { style: "display:flex;flex-direction:column;gap:6px;margin:8px 0;" });
-    snapAdvanceCard.appendChild(snapVaBankList);
-    snapAdvanceCard.appendChild(MugenUI.el("label", {}, "Penyedia QRIS Aktif"));
-    snapAdvanceCard.appendChild(MugenUI.el("div", { class: "subtitle" },
-      "Centang penyedia QRIS yang boleh dipakai. Customer tidak memilih penyedia: sistem memakai yang dicentang secara berurutan, dan kalau satu gangguan (QR tidak terbit) langsung mencoba yang lain."));
-    snapAdvanceCard.appendChild(snapQrisList);
-    snapAdvanceCard.appendChild(MugenUI.el("label", {}, "Timeout (detik)"));
-    snapAdvanceCard.appendChild(inSnapTimeout);
-    snapAdvanceCard.appendChild(MugenUI.el("label", {}, "Retry Max"));
-    snapAdvanceCard.appendChild(inSnapRetryMax);
-    snapAdvanceCard.appendChild(MugenUI.el("h3", { style: "margin-top:16px;" }, "Masa Berlaku Pembayaran"));
-    snapAdvanceCard.appendChild(MugenUI.el("div", { class: "subtitle" },
-      "Berapa lama QR/Virtual Account bisa dibayar, dalam menit (5-1440). Dikirim ke Faspay sebagai expiredDate (VA) dan validityPeriod (QRIS), jadi QR/VA ikut mati di Faspay. Untuk Booking dan POS, angka yang sama juga jadi batas pembatalan otomatis di aplikasi. Hanya berlaku untuk transaksi BARU."));
-    snapAdvanceCard.appendChild(MugenUI.el("label", {}, "Booking (menit)"));
-    snapAdvanceCard.appendChild(inSnapMasaBooking);
-    snapAdvanceCard.appendChild(MugenUI.el("label", {}, "POS / Kasir (menit)"));
-    snapAdvanceCard.appendChild(inSnapMasaPos);
-    snapAdvanceCard.appendChild(MugenUI.el("label", {}, "Billing langganan & lisensi (menit, 0 = sampai akhir hari)"));
-    snapAdvanceCard.appendChild(inSnapMasaBilling);
-    snapAdvanceCard.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-top:4px;" },
-      `URL Payment Notification SNAP Advance (TIGA path terpisah, satu per produk -- sesuai klarifikasi resmi Faspay, BUKAN lagi satu URL gabungan): VA ${MUGEN_API_BASE}/v1.0/transfer-va/payment -- QRIS ${MUGEN_API_BASE}/v1.0/qr/qr-mpm-notify -- Direct Debit ${MUGEN_API_BASE}/v1.0/debit/notify`));
 
-    snapAdvanceCard.appendChild(MugenUI.el("label", { style: "margin-top:8px;" }, "Channel Aktif"));
-    snapAdvanceCard.appendChild(MugenUI.el("div", { class: "subtitle", style: "margin-top:2px;margin-bottom:6px;" },
-      "QRIS sekarang sudah diimplementasikan sesuai dokumen resmi Faspay -- centang untuk mengaktifkan. Dynamic E-Wallet (di luar QRIS) BELUM tersedia -- dokumen resmi belum diberikan, sengaja tidak ditebak. \"E-Wallet: ShopeePay/DANA/OVO\" (Direct Debit) SUDAH BISA diaktifkan (PERMINTAAN Owner), TAPI BELUM PERNAH divalidasi transaksi nyata ke Faspay -- coba transaksi kecil dulu sebelum diumumkan ke customer. Centang channel-nya di sini, LALU pilih provider spesifik mana saja yang aktif di daftar \"E-Wallet Direct Debit Aktif\" di bawah."));
     const snapChannelList = MugenUI.el("div", { style: "display:flex;flex-direction:column;gap:6px;margin:8px 0;" });
-    snapAdvanceCard.appendChild(snapChannelList);
 
     // FITUR BARU E-Wallet via Direct Debit (PERMINTAAN Owner, BELUM TERUJI
     // ke Faspay -- lihat snap_advance_db.py): pola SAMA PERSIS "Bank VA
     // Aktif" di atas (renderSnapVaBankList()), daftar provider spesifik
     // (ShopeePay/DANA/OVO) yang customer bisa pilih saat checkout.
-    snapAdvanceCard.appendChild(MugenUI.el("label", {}, "E-Wallet Direct Debit Aktif (BELUM TERUJI -- coba transaksi kecil dulu)"));
     const snapDirectDebitEwalletList = MugenUI.el("div", { style: "display:flex;flex-direction:column;gap:6px;margin:8px 0;" });
-    snapAdvanceCard.appendChild(snapDirectDebitEwalletList);
 
     const errorSnap = MugenUI.el("div", { class: "login-error" });
-    const btnSimpanSnap = MugenUI.el("button", { class: "btn-primary" }, "Simpan SNAP Advance");
-    snapAdvanceCard.appendChild(errorSnap);
-    snapAdvanceCard.appendChild(MugenUI.el("div", { style: "margin-top:12px;" }, btnSimpanSnap));
+    const btnSimpanSnap = MugenUI.el("button", { class: "btn-primary" }, "Simpan Konfigurasi");
+
+    // ===== Tampilan halaman Payment Gateway (kartu per seksi + navigasi seksi di kiri, mengikuti desain contoh) =====
+    // Semua field, nama input, dan logika muat/simpan di atas/bawah TIDAK berubah -- hanya penataan tampilannya.
+    const pgwIk = (nama, kelas) => MugenUI.el("span", { class: kelas || "pgw-ikon", html: MugenIcons[nama] || "" });
+    const pgwTeks = (el, teks, kelas) => MugenUI.el(el, kelas ? { class: kelas } : {}, teks);
+    const pgwKolom = (label, input, bantu, kelas) => MugenUI.el("div", { class: "pgw-kolom" + (kelas ? " " + kelas : "") }, [
+      MugenUI.el("label", {}, label), input,
+      ...(bantu ? [MugenUI.el("div", { class: "pgw-bantu" }, bantu)] : []),
+    ]);
+    function pgwSeksi(id, ikon, judul, sub, isi) {
+      return MugenUI.el("section", { class: "card pgw-seksi", id: "pgw-seksi-" + id }, [
+        MugenUI.el("div", { class: "pgw-seksi-kepala" }, [
+          pgwIk(ikon, "pgw-seksi-ikon"),
+          MugenUI.el("div", {}, [MugenUI.el("h2", {}, judul), MugenUI.el("div", { class: "subtitle" }, sub)]),
+        ]),
+        MugenUI.el("div", { class: "pgw-seksi-isi" }, isi),
+      ]);
+    }
+
+    // Kolom rahasia: isi disamarkan + tombol mata (tampilkan/sembunyikan) + penanda "Sudah diisi" dari server.
+    const pgwTerisi = {};
+    function pgwRahasia(kunci, label, input, bantu) {
+      const textarea = input.tagName === "TEXTAREA";
+      input.classList.add("pgw-input-rahasia");
+      if (textarea) { input.rows = 2; input.classList.add("pgw-tersembunyi"); }
+      const mata = MugenUI.el("button", { type: "button", class: "pgw-mata", title: "Tampilkan / sembunyikan", "aria-label": "Tampilkan atau sembunyikan", html: MugenIcons.mataCoret || MugenIcons.mata || "" });
+      mata.addEventListener("click", () => {
+        const sembunyi = textarea ? input.classList.toggle("pgw-tersembunyi") : (input.type = input.type === "password" ? "text" : "password") === "password";
+        mata.innerHTML = (sembunyi ? MugenIcons.mataCoret : MugenIcons.mata) || "";
+      });
+      const lencana = MugenUI.el("span", { class: "pgw-sudah", hidden: "" }, [pgwIk("statusCheck", "pgw-sudah-ikon"), "Sudah diisi"]);
+      pgwTerisi[kunci] = (terisi) => { lencana.hidden = !terisi; };
+      return MugenUI.el("div", { class: "pgw-kolom" }, [
+        MugenUI.el("label", {}, label),
+        MugenUI.el("div", { class: "pgw-rahasia" + (textarea ? " pgw-rahasia--area" : "") }, [input, mata]),
+        lencana, ...(bantu ? [MugenUI.el("div", { class: "pgw-bantu" }, bantu)] : []),
+      ]);
+    }
+
+    // Environment: dua pilihan bulat (Sandbox / Production); nilainya tetap disimpan di <select> inSnapEnv (tersembunyi).
+    inSnapEnv.hidden = true;
+    const pgwEnvTombol = {};
+    function segarkanEnvPgw() { for (const k of Object.keys(pgwEnvTombol)) pgwEnvTombol[k].classList.toggle("aktif", inSnapEnv.value === k); }
+    for (const [k, nama] of [["sandbox", "Sandbox"], ["production", "Production"]]) {
+      const t = MugenUI.el("button", { type: "button", class: "pgw-env-pilihan", "aria-pressed": "false" }, [MugenUI.el("span", { class: "pgw-radio" }), nama]);
+      t.addEventListener("click", () => { inSnapEnv.value = k; segarkanEnvPgw(); });
+      pgwEnvTombol[k] = t;
+    }
+    segarkanEnvPgw();
+
+    const pgwSalin = (url, nama) => {
+      const tombol = MugenUI.el("button", { type: "button", class: "pgw-salin", title: "Salin", "aria-label": "Salin " + nama, html: MugenIcons.salin || "" });
+      tombol.addEventListener("click", async () => {
+        try { await navigator.clipboard.writeText(url); MugenUI.toast("Alamat webhook " + nama + " disalin.", "success"); }
+        catch (e) { MugenUI.toast("Gagal menyalin otomatis -- salin manual dari kolom.", "error"); }
+      });
+      return MugenUI.el("div", { class: "pgw-webhook-baris" }, [
+        MugenUI.el("span", { class: "pgw-webhook-nama" }, nama),
+        MugenUI.el("div", { class: "pgw-webhook-url" }, [MugenUI.el("input", { type: "text", readonly: "", value: url, "aria-label": "Alamat webhook " + nama }), tombol]),
+      ]);
+    };
+
+    const pgwSeksiUtama = pgwSeksi("utama", "setting", "Konfigurasi Utama", "Pengaturan umum Faspay SNAP Advance.", [
+      MugenUI.el("div", { class: "pgw-env" }, [
+        MugenUI.el("span", { class: "pgw-env-label" }, "Environment"),
+        pgwEnvTombol.sandbox, pgwEnvTombol.production,
+        MugenUI.el("div", { class: "pgw-peringatan" }, [pgwIk("alertTriangle", "pgw-peringatan-ikon"), "Pastikan kredensial Production sudah benar sebelum diaktifkan."]),
+        inSnapEnv,
+      ]),
+      MugenUI.el("div", { class: "pgw-grid pgw-grid--2" }, [
+        pgwKolom("Base URL Sandbox", inSnapSandboxUrl), pgwKolom("Base URL Production", inSnapProductionUrl),
+      ]),
+      MugenUI.el("div", { class: "pgw-grid pgw-grid--3" }, [
+        pgwKolom("Merchant ID", inSnapMerchantId), pgwKolom("Partner ID", inSnapPartnerId),
+        pgwKolom("Client ID (Opsional)", inSnapClientId, "Tidak dipakai signature Create VA/QRIS/Direct Debit (klarifikasi resmi Faspay)."),
+      ]),
+    ]);
+
+    const pgwKredensial = (id, judul, sub, awal, f) => pgwSeksi(id, "layers", judul, sub, [
+      MugenUI.el("div", { class: "pgw-grid pgw-grid--4" }, [
+        pgwRahasia(awal + "Cs", "Client Secret", f.cs, "Opsional -- tidak dipakai signature Create VA/QRIS/Direct Debit."),
+        pgwRahasia(awal + "Pk", "Private Key RSA", f.pk, "Milik merchant, untuk menandatangani permintaan."),
+        pgwRahasia(awal + "Pub", "Faspay Public Key", f.pub, "Untuk memverifikasi webhook masuk."),
+        pgwRahasia(awal + "Ws", "Webhook Secret", f.ws, "Kalau ada."),
+      ]),
+    ]);
+    const pgwSeksiSandbox = pgwKredensial("sandbox", "Kredensial Sandbox", "Kredensial untuk lingkungan Sandbox (uji coba).", "sb",
+      { cs: inSnapSandboxClientSecret, pk: inSnapSandboxPrivateKey, pub: inSnapSandboxPublicKey, ws: inSnapSandboxWebhookSecret });
+    const pgwSeksiProduction = pgwKredensial("production", "Kredensial Production", "Kredensial untuk lingkungan Production (aktif).", "pr",
+      { cs: inSnapProductionClientSecret, pk: inSnapProductionPrivateKey, pub: inSnapProductionPublicKey, ws: inSnapProductionWebhookSecret });
+
+    const pgwSeksiKanal = pgwSeksi("kanal", "kartuBayar", "Kanal Pembayaran", "Atur kanal pembayaran yang digunakan di Rivoir.", [
+      MugenUI.el("div", { class: "pgw-kanal" }, [
+        MugenUI.el("div", { class: "pgw-kanal-kiri" }, [
+          pgwKolom("Channel-ID", inSnapChannelId, "Identifier layanan API Faspay (bukan kode bank), diberikan Faspay."),
+          MugenUI.el("div", { class: "pgw-kolom" }, [MugenUI.el("label", {}, "Kanal Pembayaran Aktif"), snapChannelList]),
+        ]),
+        MugenUI.el("div", { class: "pgw-kotak-daftar" }, [MugenUI.el("label", {}, "QRIS Provider Aktif"), snapQrisList]),
+        MugenUI.el("div", { class: "pgw-kotak-daftar" }, [MugenUI.el("label", {}, "E-Wallet Direct Debit Aktif"), snapDirectDebitEwalletList]),
+        MugenUI.el("div", { class: "pgw-kotak-daftar pgw-kotak-bank" }, [MugenUI.el("label", {}, "Bank VA Aktif"), snapVaBankList]),
+      ]),
+      MugenUI.el("div", { class: "pgw-bantu" }, "Bank VA: customer memilih salah satu saat checkout. QRIS: customer tidak memilih penyedia, sistem memakai yang dicentang secara berurutan dan, kalau satu gangguan (QR tidak terbit), langsung mencoba yang lain. E-Wallet (ShopeePay/DANA/OVO) belum pernah divalidasi transaksi nyata ke Faspay -- coba transaksi kecil dulu sebelum diumumkan ke customer."),
+    ]);
+
+    const pgwSeksiTransaksi = pgwSeksi("transaksi", "filter", "Pengaturan Transaksi", "Pengaturan teknis transaksi dan masa berlaku pembayaran.", [
+      MugenUI.el("div", { class: "pgw-transaksi" }, [
+        MugenUI.el("div", {}, [
+          MugenUI.el("h3", {}, "Pengaturan Teknis"),
+          MugenUI.el("div", { class: "pgw-grid pgw-grid--2" }, [pgwKolom("Timeout (detik)", inSnapTimeout), pgwKolom("Retry Max", inSnapRetryMax)]),
+        ]),
+        MugenUI.el("div", {}, [
+          MugenUI.el("h3", {}, "Masa Berlaku Pembayaran"),
+          MugenUI.el("div", { class: "pgw-grid pgw-grid--3" }, [
+            pgwKolom("Booking (menit)", inSnapMasaBooking), pgwKolom("POS / Kasir (menit)", inSnapMasaPos),
+            pgwKolom("Billing langganan & lisensi (menit)", inSnapMasaBilling, "0 = sampai akhir hari."),
+          ]),
+        ]),
+      ]),
+      MugenUI.el("div", { class: "pgw-bantu" }, "Berapa lama QR/Virtual Account bisa dibayar, dalam menit (5-1440). Dikirim ke Faspay sebagai expiredDate (VA) dan validityPeriod (QRIS), jadi QR/VA ikut mati di Faspay. Untuk Booking dan POS, angka yang sama juga jadi batas pembatalan otomatis di aplikasi. Hanya berlaku untuk transaksi BARU."),
+    ]);
+
+    const pgwSeksiWebhook = pgwSeksi("webhook", "tautan", "Alamat Webhook", "Endpoint notifikasi pembayaran dari Faspay ke sistem Rivoir (tiga path terpisah, satu per produk, sesuai klarifikasi resmi Faspay).", [
+      pgwSalin(`${MUGEN_API_BASE}/v1.0/transfer-va/payment`, "Virtual Account (VA)"),
+      pgwSalin(`${MUGEN_API_BASE}/v1.0/qr/qr-mpm-notify`, "QRIS"),
+      pgwSalin(`${MUGEN_API_BASE}/v1.0/debit/notify`, "Direct Debit (E-Wallet)"),
+    ]);
+
+    btnSimpanSnap.className = "btn-primary pgw-simpan";
+    btnSimpanSnap.innerHTML = "";
+    btnSimpanSnap.append(pgwIk("simpan", "pgw-simpan-ikon"), "Simpan Konfigurasi");
+
+    // Navigasi seksi (kiri di layar lebar, deretan tombol di layar sempit).
+    const pgwDaftarSeksi = [
+      ["utama", "setting", "Konfigurasi Utama", pgwSeksiUtama], ["sandbox", "layers", "Kredensial Sandbox", pgwSeksiSandbox],
+      ["production", "layers", "Kredensial Production", pgwSeksiProduction], ["kanal", "kartuBayar", "Kanal Pembayaran", pgwSeksiKanal],
+      ["transaksi", "filter", "Pengaturan Transaksi", pgwSeksiTransaksi], ["webhook", "tautan", "Alamat Webhook", pgwSeksiWebhook],
+    ];
+    const pgwNavTombol = {};
+    const pgwNav = MugenUI.el("nav", { class: "pgw-nav", "aria-label": "Seksi Payment Gateway" }, pgwDaftarSeksi.map(([id, ikon, nama, kartu]) => {
+      const t = MugenUI.el("button", { type: "button", class: "pgw-nav-item" + (id === "utama" ? " aktif" : "") }, [pgwIk(ikon, "pgw-nav-ikon"), nama]);
+      t.addEventListener("click", () => {
+        for (const k of Object.keys(pgwNavTombol)) pgwNavTombol[k].classList.toggle("aktif", k === id);
+        kartu.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+      pgwNavTombol[id] = t;
+      return t;
+    }));
+
+    snapAdvanceCard.append(
+      MugenUI.el("div", { class: "rf-judul-halaman" }, [
+        MugenUI.el("span", { class: "rf-judul-ikon", html: MugenIcons.kartuBayar || "" }),
+        MugenUI.el("div", {}, [
+          MugenUI.el("h2", {}, "Payment Gateway"),
+          MugenUI.el("div", { class: "subtitle" }, "Pengaturan penyedia pembayaran untuk Booking dan Billing SaaS Rivoir."),
+        ]),
+      ]),
+      MugenUI.el("div", { class: "pgw-provider" }, [
+        MugenUI.el("span", { class: "pgw-provider-ikon", html: MugenIcons.perisai || MugenIcons.kartuBayar || "" }),
+        MugenUI.el("div", {}, [
+          MugenUI.el("div", { class: "pgw-provider-nama" }, ["Faspay SNAP Advance", MugenUI.el("span", { class: "pgw-pill-aktif" }, "Aktif")]),
+          MugenUI.el("div", { class: "subtitle" }, "Digunakan untuk pembayaran booking (checkout), POS, dan billing langganan SaaS. VA dan QRIS langsung dipakai customer/Owner begitu kanalnya dicentang aktif. Registrasi/Account Binding Direct Debit masih menunggu Faspay."),
+        ]),
+      ]),
+      MugenUI.el("div", { class: "pgw-tata" }, [
+        pgwNav,
+        MugenUI.el("div", { class: "pgw-isi" }, [
+          pgwSeksiUtama, pgwSeksiSandbox, pgwSeksiProduction, pgwSeksiKanal, pgwSeksiTransaksi, pgwSeksiWebhook,
+          errorSnap, MugenUI.el("div", { class: "pgw-simpan-baris" }, btnSimpanSnap),
+        ]),
+      ]),
+    );
 
     let snapChannelLabel = {};
     const snapChannelCheckbox = {};
@@ -1989,8 +2096,11 @@ const PageSuperadmin = (() => {
         const cb = MugenUI.el("input", { type: "checkbox" });
         cb.checked = sudahAda ? sudahAda.checked : false;
         snapChannelCheckbox[key] = cb;
-        snapChannelList.appendChild(MugenUI.el("div", { style: "display:flex;align-items:center;gap:8px;" }, [
-          cb, MugenUI.el("span", {}, snapChannelLabel[key] || key),
+        const namaKanal = String(snapChannelLabel[key] || key);
+        const belumTeruji = /belum teruji/i.test(namaKanal);
+        snapChannelList.appendChild(MugenUI.el("div", { class: "pgw-baris-centang" }, [
+          cb, MugenUI.el("span", {}, namaKanal.replace(/\s*\(belum teruji[^)]*\)/i, "")),
+          ...(belumTeruji ? [MugenUI.el("span", { class: "pgw-pill-belum" }, "Belum teruji")] : []),
         ]));
       }
     }
@@ -2080,6 +2190,11 @@ const PageSuperadmin = (() => {
         inSnapProductionWebhookSecret.value = "";
         inSnapProductionWebhookSecret.placeholder = cfg.snap_production_webhook_secret_terisi ? "(sudah diisi -- kosongkan supaya tidak berubah)" : "";
         inSnapChannelId.value = cfg.snap_channel_id || "";
+        segarkanEnvPgw();
+        pgwTerisi.sbCs(!!cfg.snap_sandbox_client_secret_terisi); pgwTerisi.sbPk(!!cfg.snap_sandbox_private_key_terisi);
+        pgwTerisi.sbPub(!!cfg.snap_sandbox_faspay_public_key); pgwTerisi.sbWs(!!cfg.snap_sandbox_webhook_secret_terisi);
+        pgwTerisi.prCs(!!cfg.snap_production_client_secret_terisi); pgwTerisi.prPk(!!cfg.snap_production_private_key_terisi);
+        pgwTerisi.prPub(!!cfg.snap_production_faspay_public_key); pgwTerisi.prWs(!!cfg.snap_production_webhook_secret_terisi);
         inSnapTimeout.value = cfg.snap_timeout_detik || 30;
         inSnapRetryMax.value = cfg.snap_retry_max || 3;
         inSnapMasaBooking.value = cfg.snap_masa_berlaku_booking_menit ?? 15;
