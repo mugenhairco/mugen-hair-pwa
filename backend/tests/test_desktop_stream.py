@@ -8,6 +8,7 @@ aliran() dan fungsi endpoint diuji langsung."""
 
 import asyncio
 import threading
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -202,4 +203,48 @@ def test_endpoint_mengembalikan_aliran_sse_dan_melepas_saat_ditutup():
         assert "terhubung" in await resp.body_iterator.__anext__()
         await resp.body_iterator.aclose()
         assert desktop_stream.jumlah_pelanggan(9) == 0
+    asyncio.run(_jalan())
+
+
+# ---- umur sambungan: putus & cek login ulang hanya pukul 00:00 dan 12:00 WIB ----
+
+_WIB = timezone(timedelta(hours=7))
+
+
+def test_batas_berikut_pagi_menuju_tengah_hari():
+    assert desktop_stream.detik_sampai_batas_berikut(datetime(2026, 12, 29, 10, 0, 0, tzinfo=_WIB)) == 2 * 3600
+
+
+def test_batas_berikut_siang_menuju_tengah_malam():
+    assert desktop_stream.detik_sampai_batas_berikut(datetime(2026, 12, 29, 13, 0, 0, tzinfo=_WIB)) == 11 * 3600
+
+
+def test_batas_tepat_pada_jam_batas_menunggu_12_jam():
+    assert desktop_stream.detik_sampai_batas_berikut(datetime(2026, 12, 29, 12, 0, 0, tzinfo=_WIB)) == 12 * 3600
+    assert desktop_stream.detik_sampai_batas_berikut(datetime(2026, 12, 29, 0, 0, 0, tzinfo=_WIB)) == 12 * 3600
+
+
+def test_batas_sebelum_tengah_malam_dan_waktu_utc_dikonversi_ke_wib():
+    # 23:59:50 WIB -> tersisa 10 dtk, tapi minimal UMUR_MIN_DETIK
+    assert desktop_stream.detik_sampai_batas_berikut(datetime(2026, 12, 29, 23, 59, 50, tzinfo=_WIB)) == desktop_stream.UMUR_MIN_DETIK
+    # 03:00 UTC = 10:00 WIB -> 2 jam ke 12:00 WIB
+    assert desktop_stream.detik_sampai_batas_berikut(datetime(2026, 12, 29, 3, 0, 0, tzinfo=timezone.utc)) == 2 * 3600
+
+
+def test_batas_tidak_pernah_lebih_dari_12_jam_dan_umur_maks_pengaman_12_jam():
+    for jam in range(24):
+        d = desktop_stream.detik_sampai_batas_berikut(datetime(2026, 12, 29, jam, 30, 0, tzinfo=_WIB))
+        assert desktop_stream.UMUR_MIN_DETIK <= d <= 12 * 3600
+    assert desktop_stream.UMUR_MAKS_DETIK == 12 * 3600
+
+
+def test_endpoint_memakai_umur_sampai_batas_berikut(monkeypatch):
+    monkeypatch.setattr(desktop_stream, "detik_sampai_batas_berikut", lambda *a, **k: 0.05)
+
+    async def _jalan():
+        req = SimpleNamespace(is_disconnected=_tidak_terputus)
+        resp = await router_desktop_stream.stream(req, user={"tenant_id": 11, "role": "admin"})
+        potongan = [x async for x in resp.body_iterator]
+        assert any("event: tutup" in x for x in potongan)  # server menutup setelah umur habis
+        assert desktop_stream.jumlah_pelanggan(11) == 0
     asyncio.run(_jalan())

@@ -18,7 +18,8 @@ router = APIRouter(prefix="/api/desktop", tags=["desktop"])
 async def stream(request: Request, user: dict = Depends(require_owner_or_staff)):
     pelanggan = desktop_stream.daftar(user["tenant_id"], user["role"], asyncio.get_running_loop())
     return StreamingResponse(
-        desktop_stream.aliran(pelanggan, request.is_disconnected),
+        desktop_stream.aliran(pelanggan, request.is_disconnected,
+                              umur_maks=desktop_stream.detik_sampai_batas_berikut()),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache, no-transform",

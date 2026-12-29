@@ -25,6 +25,7 @@ import json
 import logging
 import threading
 from collections import deque
+from datetime import datetime, timedelta, timezone
 
 logger = logging.getLogger("mugen.desktop_stream")
 
@@ -34,9 +35,28 @@ logger = logging.getLogger("mugen.desktop_stream")
 MAKS_SAMBUNGAN_PER_TENANT = 30
 ANTREAN_MAKS = 200
 HEARTBEAT_DETIK = 25
-# Sambungan ditutup server setelah ini supaya klien menyambung ulang dan
-# login-nya diperiksa ulang (sesi yang sudah dicabut tidak terus menerima).
-UMUR_MAKS_DETIK = 60 * 60
+# Sambungan ditutup server supaya klien menyambung ulang dan login-nya
+# diperiksa ulang (sesi yang sudah dicabut tidak terus menerima). Satu tenant
+# memakai SATU aplikasi desktop, jadi cukup 2 kali sehari: tepat pukul 00:00
+# dan 12:00 WIB (lihat detik_sampai_batas_berikut) -> hanya 2 query cek login
+# per hari per aplikasi, bukan 24. UMUR_MAKS_DETIK = batas atas pengaman.
+UMUR_MAKS_DETIK = 12 * 60 * 60
+WIB = timezone(timedelta(hours=7))
+JAM_BATAS_WIB = (0, 12)
+UMUR_MIN_DETIK = 30  # sambungan yang dibuka tepat sebelum batas tidak langsung putus lagi
+
+
+def detik_sampai_batas_berikut(sekarang: datetime | None = None) -> float:
+    """Detik dari `sekarang` sampai pukul 00:00 / 12:00 WIB berikutnya
+    (minimal UMUR_MIN_DETIK, maksimal 12 jam)."""
+    s = (sekarang or datetime.now(WIB)).astimezone(WIB)
+    kandidat = []
+    for jam in JAM_BATAS_WIB:
+        t = s.replace(hour=jam, minute=0, second=0, microsecond=0)
+        if t <= s:
+            t += timedelta(days=1)
+        kandidat.append(t)
+    return max((min(kandidat) - s).total_seconds(), UMUR_MIN_DETIK)
 
 _lock = threading.Lock()
 _pelanggan: dict[int, deque] = {}   # tenant_id -> deque[Pelanggan] (terlama di kiri)
