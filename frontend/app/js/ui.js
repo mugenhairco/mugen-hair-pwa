@@ -739,10 +739,22 @@ const MugenUI = (() => {
       const scaleY = asalRect.height / akhirRect.height;
       const dx = (asalRect.left + asalRect.width / 2) - (akhirRect.left + akhirRect.width / 2);
       const dy = (asalRect.top + asalRect.height / 2) - (akhirRect.top + akhirRect.height / 2);
+      // BUGFIX (kartu kadang "bulat"): radius AKHIR harus dari CSS kotak itu sendiri. Kalau diambil apa adanya, pada pembukaan
+      // KEDUA dan seterusnya yang terbaca adalah radius inline sisa tutup() sebelumnya (= radius tombol, bisa pil/999px) --
+      // kotak besar lalu berhenti dengan radius sebesar itu dan tampil seperti lingkaran/oval.
+      // Transisi dimatikan sesaat: kalau tidak, mengosongkan radius inline memulai transisi dari nilai lama dan yang terbaca
+      // masih nilai lama (radius tombol).
+      const radiusInline = box.style.borderRadius, transisiInline = box.style.transition;
+      box.style.transition = "none";
+      box.style.borderRadius = "";
+      const radiusAkhirCss = getComputedStyle(box).borderRadius;
+      box.style.borderRadius = radiusInline;
+      void box.offsetWidth;   // terapkan nilai balik saat transisi masih mati
+      box.style.transition = transisiInline;
       return {
         transform: `translate(${dx}px, ${dy}px) scale(${scaleX}, ${scaleY})`,
         radiusAsal: getComputedStyle(asalEl).borderRadius || "8px",
-        radiusAkhir: getComputedStyle(box).borderRadius,
+        radiusAkhir: radiusAkhirCss,
       };
     }
 
