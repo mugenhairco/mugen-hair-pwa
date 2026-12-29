@@ -2292,7 +2292,7 @@
 // live_chat*.py/baileys-service/index.js -- field/endpoint BARU murni
 // tambahan (opsional, default None/null), TIDAK mengubah mekanisme pesan
 // biasa/notifikasi/unread badge/webhook/polling yang sudah ada.
-const ASSET_VERSION = "691";
+const ASSET_VERSION = "692";
 const CACHE_NAME = "mugen-hair-shell-v" + ASSET_VERSION;
 
 // Path navigasi ("/", "/index.html") SENGAJA TIDAK diberi query ?v= --
@@ -2342,11 +2342,11 @@ const _APP_SHELL_BER_VERSI = [
   // terdaftar di sini juga (lihat catatan v70->v71 di dekat
   // booking_notif.js -- semua modul app-wide sejak boot wajib masuk
   // APP_SHELL, lazy ATAU tidak).
+  "/app/js/live_chat_suara.js",
   "/app/js/live_chat_widget.js",
   "/app/js/push_notif.js",
   "/app/js/desktop_bounce.js",
   "/app/js/desktop_stream.js",
-  "/app/sounds/live_chat_notif.wav",
   "/app/js/rekap_faspay.js",
   "/app/js/native_app.js",
   "/app/js/page_loader.js",

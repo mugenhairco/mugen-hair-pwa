@@ -225,29 +225,41 @@ const MugenLiveChatWidget = (() => {
     return !!user && (user.role === "admin" || user.role === "staff");
   }
 
-  // ---- Suara file (semua perangkat) ----
-  // Dimuat sekali (fetch + decodeAudioData), lalu dipakai ulang; gagal apa pun ->
-  // nada sintetis. Diputar lewat Web Audio dan jalur antrean/suspend yang sama
-  // dengan nada sintetis (suspend setelah bunyi tetap berlaku di HP/browser,
-  // hanya dilewati di aplikasi desktop).
-  const SUARA_URL = "sounds/live_chat_notif.wav";
+  // ---- Suara dari data tertanam (semua perangkat) ----
+  // Data PCM 16-bit ada di js/live_chat_suara.js (window.MugenLiveChatSuara), jadi
+  // TIDAK ada fetch/decode file saat bunyi dan notifikasi PERTAMA pun sudah memakai
+  // suara ini. Dibangun jadi AudioBuffer sekali lalu dipakai ulang; diputar lewat
+  // Web Audio dan jalur antrean/suspend yang sama dengan nada sintetis (suspend
+  // setelah bunyi tetap berlaku di HP/browser, hanya dilewati di aplikasi desktop).
+  // Data tidak ada/rusak -> null -> nada sintetis.
   let _bufferSuara = null;
-  let _bufferSuaraMemuat = false;
 
-  function _muatBufferSuara(ctx) {
-    if (_bufferSuara || _bufferSuaraMemuat) return;
-    _bufferSuaraMemuat = true;
-    fetch(SUARA_URL)
-      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error("HTTP " + r.status))))
-      .then((b) => ctx.decodeAudioData(b))
-      .then((buf) => { _bufferSuara = buf; })
-      .catch(() => { _bufferSuaraMemuat = false; /* coba lagi pada notifikasi berikutnya */ });
+  function _ambilBufferSuara(ctx) {
+    if (_bufferSuara) return _bufferSuara;
+    try {
+      const d = window.MugenLiveChatSuara;
+      if (!d || !d.pcm16Base64 || !d.sampleRate) return null;
+      const bin = atob(d.pcm16Base64);
+      const n = bin.length >> 1;
+      if (n < 1) return null;
+      const buf = ctx.createBuffer(1, n, d.sampleRate);
+      const ch = buf.getChannelData(0);
+      for (let i = 0; i < n; i++) {
+        let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8);
+        if (v >= 32768) v -= 65536;
+        ch[i] = v / 32768;
+      }
+      _bufferSuara = buf;
+      return buf;
+    } catch (e) {
+      return null;
+    }
   }
 
-  function _mainkanBufferSuara(ctx, gainPuncak) {
+  function _mainkanBufferSuara(ctx, gainPuncak, buffer) {
     return new Promise((resolve) => {
       const src = ctx.createBufferSource();
-      src.buffer = _bufferSuara;
+      src.buffer = buffer;
       const gain = ctx.createGain();
       gain.gain.value = Math.max(gainPuncak, 0.0001);
       src.connect(gain);
@@ -278,11 +290,11 @@ const MugenLiveChatWidget = (() => {
   // booking_notif.js::playChime()) supaya _nonaktifkanMekanismeSuara()
   // bisa hentikan SEMUANYA dengan benar saat logout.
   function _bangunDanMainkanNada(ctx, gainPuncak) {
-    // Pakai file suara (sudah diperhalus) kalau sudah termuat -- diputar lewat
-    // Web Audio (BUKAN elemen <audio>, supaya tidak muncul lagi masalah
-    // "Now Playing"/ducking di iOS). Belum termuat/gagal -> nada sintetis di bawah.
-    if (_bufferSuara) return _mainkanBufferSuara(ctx, gainPuncak);
-    _muatBufferSuara(ctx);
+    // Pakai suara tertanam (sudah diperhalus) -- Web Audio, BUKAN elemen <audio>,
+    // supaya tidak muncul lagi masalah "Now Playing"/ducking di iOS. Data tidak
+    // tersedia -> nada sintetis di bawah.
+    const bufferSuara = _ambilBufferSuara(ctx);
+    if (bufferSuara) return _mainkanBufferSuara(ctx, gainPuncak, bufferSuara);
     return new Promise((resolve) => {
       const now = ctx.currentTime + TUNDA_MULAI_S;
       const puncak = Math.max(gainPuncak, 0.0001);
