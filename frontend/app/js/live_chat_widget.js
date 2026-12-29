@@ -182,6 +182,14 @@ const MugenLiveChatWidget = (() => {
   // nada lama (permintaan Owner eksplisit), tetap beda jelas dari dua-nada
   // Booking (interval, durasi, timbre semua beda).
   let _audioCtx = null;
+  // Aplikasi desktop (Electron/Windows): lihat catatan _DESKTOP di booking_notif.js --
+  // suspend/resume tiap bunyi + puncak gain 1 yang bertumpuk = "kresek". Context
+  // dibiarkan berjalan, nada dimulai setelah jeda singkat, dan semua nada lewat
+  // satu gain master supaya jumlah puncak (fundamental + harmonik + nada tumpang
+  // tindih) tidak melewati 1.0 (clipping).
+  const _DESKTOP = /Electron\//.test((typeof navigator !== "undefined" && navigator.userAgent) || "");
+  const TUNDA_MULAI_S = _DESKTOP ? 0.08 : 0; // HP/browser: perilaku lama tidak berubah
+  const GAIN_MASTER = _DESKTOP ? 0.35 : 1;
   let _listenerUnlockTerpasang = false;
   // SEMUA oscillator yang SEDANG main (fundamental + partial harmonik,
   // KEDUA nada) -- dipakai _nonaktifkanMekanismeSuara() untuk hentikan
@@ -238,8 +246,11 @@ const MugenLiveChatWidget = (() => {
   // bisa hentikan SEMUANYA dengan benar saat logout.
   function _bangunDanMainkanNada(ctx, gainPuncak) {
     return new Promise((resolve) => {
-      const now = ctx.currentTime;
-      const puncak = Math.max(gainPuncak, 0.0001); // exponentialRamp tidak boleh menuju 0 PERSIS.
+      const now = ctx.currentTime + TUNDA_MULAI_S;
+      const puncak = Math.max(gainPuncak, 0.0001);
+      const master = ctx.createGain();
+      master.gain.value = GAIN_MASTER;
+      master.connect(ctx.destination); // exponentialRamp tidak boleh menuju 0 PERSIS.
       const notes = [
         { freq: 1318.51, start: 0, dur: 0.3 }, // E6
         { freq: 1760.00, start: 0.18, dur: 0.42 }, // A6 -- tumpang tindih legato dengan nada pertama.
@@ -257,8 +268,9 @@ const MugenLiveChatWidget = (() => {
         gain.gain.setValueAtTime(0.0001, mulai);
         gain.gain.linearRampToValueAtTime(puncak, mulai + 0.018); // attack cepat.
         gain.gain.exponentialRampToValueAtTime(0.0001, selesai); // decay lembut.
+        gain.gain.linearRampToValueAtTime(0, selesai + 0.03); // NOL penuh sebelum stop -> tanpa "klik".
         osc.connect(gain);
-        gain.connect(ctx.destination);
+        gain.connect(master);
         osc.start(mulai);
         osc.stop(selesai + 0.05);
         _oscAktifSet.add(osc);
@@ -275,8 +287,9 @@ const MugenLiveChatWidget = (() => {
         gainHarmonik.gain.setValueAtTime(0.0001, mulai);
         gainHarmonik.gain.linearRampToValueAtTime(puncakHarmonik, mulai + 0.018);
         gainHarmonik.gain.exponentialRampToValueAtTime(0.0001, selesai);
+        gainHarmonik.gain.linearRampToValueAtTime(0, selesai + 0.03);
         oscHarmonik.connect(gainHarmonik);
-        gainHarmonik.connect(ctx.destination);
+        gainHarmonik.connect(master);
         oscHarmonik.start(mulai);
         oscHarmonik.stop(selesai + 0.05);
         _oscAktifSet.add(oscHarmonik);
@@ -342,7 +355,7 @@ const MugenLiveChatWidget = (() => {
       // jadi 0 berarti benar-benar tidak ada antrean lagi di belakang.
       if (_jumlahMenungguGiliran <= 0) {
         const ctx = _getAudioCtx();
-        if (ctx && ctx.state === "running") ctx.suspend().catch(() => {});
+        if (!_DESKTOP && ctx && ctx.state === "running") ctx.suspend().catch(() => {});
       }
     }
   }

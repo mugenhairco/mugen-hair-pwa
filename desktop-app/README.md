@@ -12,6 +12,9 @@ Folder ini terpisah total dari `backend/` dan `frontend/`.
 - Jendela sendiri, ikon Rivoir, hanya satu jendela aktif. **Selalu dibuka layar penuh** (tanpa title bar/logo
   di pojok kiri); **F11** (Ctrl+Cmd+F di macOS) keluar/masuk layar penuh, Alt+F4 menutup aplikasi. Ukuran &
   posisi jendela normal tetap diingat untuk saat layar penuh dimatikan.
+- **Ikon tray** (dekat jam Windows): menutup jendela (X / Alt+F4) hanya menyembunyikannya, aplikasi tetap berjalan
+  sehingga notifikasi booking baru & Live Chat tetap masuk. Klik ikon = buka lagi; klik kanan = *Buka Rivoir*,
+  *Jalankan otomatis saat Windows menyala* (opsional, mulai tersembunyi), dan **Keluar** (menutup sungguhan).
 - Login, Dashboard, POS, Booking, Rekap, dst berjalan persis seperti di browser.
 - Link ke luar Rivoir (WhatsApp, halaman payment gateway, dsb.) dibuka di browser bawaan sistem;
   halaman Rivoir/subdomain toko (`*.rivoirsett.com`) tetap di dalam aplikasi.

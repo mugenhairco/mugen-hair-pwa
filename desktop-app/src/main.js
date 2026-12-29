@@ -4,7 +4,7 @@
 // (sama seperti membuka PWA di browser), JADI setiap deploy frontend/backend
 // otomatis terlihat tanpa perlu build ulang aplikasi desktop. Tidak ada
 // salinan frontend/ di sini.
-const { app, BrowserWindow, Menu, shell, ipcMain, screen } = require("electron");
+const { app, BrowserWindow, Menu, Tray, nativeImage, shell, ipcMain, screen } = require("electron");
 const fs = require("fs");
 const path = require("path");
 
@@ -12,6 +12,9 @@ const START_URL = process.env.RIVOIR_URL || "https://rivoirsett.com/app/";
 const HOST_INTERNAL = /^(?:[a-z0-9-]+\.)*rivoirsett\.com$/i;
 
 let jendela = null;
+let tray = null;
+let sedangKeluar = false; // true hanya saat pengguna memilih "Keluar" (menu/tray) -- menutup jendela (X, Alt+F4) HANYA menyembunyikan ke tray
+const MULAI_TERSEMBUNYI = process.argv.includes("--tersembunyi"); // dipakai saat jalan otomatis bersama Windows
 
 function urlInternal(url) {
   try {
@@ -57,6 +60,46 @@ function simpanState(win) {
   } catch (e) { /* tidak kritis */ }
 }
 
+function tampilkanJendela() {
+  if (!jendela) { buatJendela(); return; }
+  if (jendela.isMinimized()) jendela.restore();
+  if (!jendela.isVisible()) jendela.show();
+  jendela.focus();
+}
+
+function keluarSungguhan() {
+  sedangKeluar = true;
+  app.quit();
+}
+
+// Ikon di baki sistem (dekat jam): aplikasi TETAP berjalan di latar belakang saat
+// jendela ditutup, jadi sambungan notifikasi (booking baru / Live Chat) tidak putus.
+function buatTray() {
+  try {
+    let ikon = nativeImage.createFromPath(path.join(__dirname, "icon.png"));
+    if (!ikon.isEmpty()) ikon = ikon.resize({ width: 32, height: 32 });
+    tray = new Tray(ikon);
+    tray.setToolTip("Rivoir");
+    const bangunMenu = () => Menu.buildFromTemplate([
+      { label: "Buka Rivoir", click: () => tampilkanJendela() },
+      { type: "separator" },
+      {
+        label: "Jalankan otomatis saat Windows menyala",
+        type: "checkbox",
+        checked: !!app.getLoginItemSettings().openAtLogin,
+        visible: process.platform === "win32" || process.platform === "darwin",
+        click: (item) => {
+          try { app.setLoginItemSettings({ openAtLogin: item.checked, args: item.checked ? ["--tersembunyi"] : [] }); } catch (e) { /* tidak kritis */ }
+        },
+      },
+      { type: "separator" },
+      { label: "Keluar", click: () => keluarSungguhan() },
+    ]);
+    tray.on("click", () => tampilkanJendela());
+    tray.setContextMenu(bangunMenu());
+  } catch (e) { /* tray tidak tersedia (mis. Linux tanpa AppIndicator): jendela tetap bisa ditutup normal */ tray = null; }
+}
+
 function buatMenu() {
   const adaMac = process.platform === "darwin";
   const templat = [
@@ -69,7 +112,7 @@ function buatMenu() {
         { type: "separator" },
         { label: "Buka di Browser", click: () => bukaDiBrowser(jendela ? jendela.webContents.getURL() : START_URL) },
         { type: "separator" },
-        adaMac ? { role: "close", label: "Tutup Jendela" } : { role: "quit", label: "Keluar" },
+        adaMac ? { role: "close", label: "Tutup Jendela" } : { label: "Keluar", click: () => keluarSungguhan() },
       ],
     },
     { label: "Edit", submenu: [{ role: "undo", label: "Urungkan" }, { role: "redo", label: "Ulangi" }, { type: "separator" }, { role: "cut", label: "Potong" }, { role: "copy", label: "Salin" }, { role: "paste", label: "Tempel" }, { role: "selectAll", label: "Pilih Semua" }] },
@@ -110,10 +153,12 @@ function buatJendela() {
       nodeIntegration: false,
       sandbox: true,
       spellcheck: false,
+      // Jendela disembunyikan ke tray tetap harus menerima kabar real-time tanpa timer diperlambat.
+      backgroundThrottling: false,
     },
   });
   if (st.maksimal && !jendela.isFullScreen()) jendela.maximize();
-  jendela.once("ready-to-show", () => jendela.show());
+  jendela.once("ready-to-show", () => { if (!MULAI_TERSEMBUNYI || !tray) jendela.show(); });
 
   // Link di luar Rivoir (WhatsApp, gateway pembayaran, dsb.) dibuka di browser
   // bawaan sistem; link Rivoir sendiri (mis. pratinjau PDF) tetap di dalam app.
@@ -141,7 +186,11 @@ function buatJendela() {
     callback(diizinkan.has(permission) && urlInternal(details.requestingUrl || wc.getURL()));
   });
 
-  jendela.on("close", () => simpanState(jendela));
+  jendela.on("close", (e) => {
+    simpanState(jendela);
+    // Ditutup (X / Alt+F4) -> sembunyikan ke tray supaya notifikasi tetap masuk.
+    if (!sedangKeluar && tray) { e.preventDefault(); jendela.hide(); }
+  });
   jendela.on("resize", () => { if (!jendela.isMaximized() && !jendela.isFullScreen()) jendela._batasNormal = jendela.getBounds(); });
   jendela.on("closed", () => { jendela = null; });
 
@@ -152,20 +201,21 @@ function buatJendela() {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on("second-instance", () => {
-    if (jendela) {
-      if (jendela.isMinimized()) jendela.restore();
-      jendela.focus();
-    }
-  });
+  app.on("second-instance", () => tampilkanJendela());
+  app.on("before-quit", () => { sedangKeluar = true; });
 
   ipcMain.on("rivoir:coba-lagi", () => { if (jendela) jendela.loadURL(START_URL); });
+  // Klik pemberitahuan sistem saat jendela disembunyikan di tray -> munculkan lagi.
+  ipcMain.on("rivoir:tampilkan", () => tampilkanJendela());
 
   app.whenReady().then(() => {
     buatMenu();
     buatJendela();
+    buatTray();
     app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) buatJendela(); });
   });
 
+  // Jendela hanya disembunyikan ke tray (bukan dihancurkan), jadi event ini tidak
+  // terpicu saat pengguna menutup jendela; keluar sungguhan lewat menu/tray "Keluar".
   app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
 }
