@@ -13,7 +13,7 @@ test.describe("Super Admin: tanpa kartu Faspay Xpress v4", () => {
     expect(sumber).not.toContain("Nama provider Payment Gateway");
     expect(sumber).not.toContain("/api/superadmin/payment-gateway/config");
     expect(sumber).not.toContain("/api/superadmin/billing/gateway-config");
-    expect(sumber).toContain("Faspay SNAP Advance");
+    expect(sumber).not.toContain("pgw-provider");           // kartu provider "Faspay SNAP Advance - Aktif" juga dihapus
     expect(sumber).toContain("snapAdvanceCard");
   });
 });

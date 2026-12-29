@@ -9,12 +9,13 @@ test.describe("Super Admin: Payment Gateway (tampilan baru)", () => {
     await login(page, "e2esuper", "e2esuper12345");
     await page.locator("a:has-text('Payment Gateway'), .nav-item:has-text('Payment Gateway')").first().click();
     await expect(page.locator(".pgw-halaman")).toBeVisible({ timeout: 10000 });
+    // tunggu konfigurasi selesai dimuat (kalau tidak, hasil muat bisa menimpa isian/pilihan tes)
+    await expect(page.locator("#pgw-seksi-transaksi input[type=number]").first()).toHaveValue("30");
   });
 
-  test("hanya Faspay SNAP Advance (Aktif); enam menu seksi ada; kartu Xpress tidak ada", async ({ page }) => {
-    await expect(page.locator(".pgw-provider-nama")).toContainText("Faspay SNAP Advance");
-    await expect(page.locator(".pgw-pill-aktif")).toHaveText("Aktif");
-    await expect(page.locator(".pgw-halaman")).not.toContainText(/Xpress/i);
+  test("tanpa kartu/tulisan provider (Faspay SNAP Advance, Xpress); enam menu seksi ada", async ({ page }) => {
+    await expect(page.locator(".pgw-provider, .pgw-pill-aktif")).toHaveCount(0);
+    await expect(page.locator(".pgw-halaman")).not.toContainText(/Xpress|SNAP Advance/i);
     for (const judul of ["Konfigurasi Utama", "Kredensial Sandbox", "Kredensial Production", "Kanal Pembayaran", "Pengaturan Transaksi", "Alamat Webhook"]) {
       await expect(page.locator(".pgw-seksi h2", { hasText: judul })).toHaveCount(1);
       await expect(page.locator(".pgw-nav-item", { hasText: judul })).toHaveCount(1);
@@ -73,7 +74,9 @@ test.describe("Super Admin: Payment Gateway (tampilan baru)", () => {
 
   test("isian di seksi yang sedang tersembunyi tetap ikut tersimpan", async ({ page }) => {
     await page.locator(".pgw-nav-item", { hasText: "Pengaturan Transaksi" }).click();
-    await page.locator("#pgw-seksi-transaksi input[type=number]").first().fill("45");   // Timeout
+    const timeout = page.locator("#pgw-seksi-transaksi input[type=number]").first();
+    await expect(timeout).toHaveValue("30");   // tunggu konfigurasi selesai dimuat dulu (supaya tidak menimpa isian)
+    await timeout.fill("45");
     await page.locator(".pgw-nav-item", { hasText: "Konfigurasi Utama" }).click();   // seksi transaksi kini tersembunyi
     let terkirim = null;
     await page.route("**/api/superadmin/snap-advance/config", async (route) => {

@@ -1976,7 +1976,7 @@ const PageSuperadmin = (() => {
       ]);
     };
 
-    const pgwSeksiUtama = pgwSeksi("utama", "setting", "Konfigurasi Utama", "Pengaturan umum Faspay SNAP Advance.", [
+    const pgwSeksiUtama = pgwSeksi("utama", "setting", "Konfigurasi Utama", "Pengaturan umum penyedia pembayaran.", [
       MugenUI.el("div", { class: "pgw-env" }, [
         MugenUI.el("span", { class: "pgw-env-label" }, "Environment"),
         pgwEnvTombol.sandbox, pgwEnvTombol.production,
@@ -2073,13 +2073,6 @@ const PageSuperadmin = (() => {
         MugenUI.el("div", {}, [
           MugenUI.el("h2", {}, "Payment Gateway"),
           MugenUI.el("div", { class: "subtitle" }, "Pengaturan penyedia pembayaran untuk Booking dan Billing SaaS Rivoir."),
-        ]),
-      ]),
-      MugenUI.el("div", { class: "pgw-provider" }, [
-        MugenUI.el("span", { class: "pgw-provider-ikon", html: MugenIcons.perisai || MugenIcons.kartuBayar || "" }),
-        MugenUI.el("div", {}, [
-          MugenUI.el("div", { class: "pgw-provider-nama" }, ["Faspay SNAP Advance", MugenUI.el("span", { class: "pgw-pill-aktif" }, "Aktif")]),
-          MugenUI.el("div", { class: "subtitle" }, "Digunakan untuk pembayaran booking (checkout), POS, dan billing langganan SaaS. VA dan QRIS langsung dipakai customer/Owner begitu kanalnya dicentang aktif. Registrasi/Account Binding Direct Debit masih menunggu Faspay."),
         ]),
       ]),
       MugenUI.el("div", { class: "pgw-tata" }, [
