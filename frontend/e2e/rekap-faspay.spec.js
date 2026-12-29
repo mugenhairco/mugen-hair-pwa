@@ -90,13 +90,21 @@ const HARI_INI_ADA = {
 };
 
 test.describe("Rekap Payment Gateway (tenant)", () => {
-  test("Sidebar owner: Rekap Payment Gateway menu utama, Riwayat Transaksi sudah tidak ada", async ({ page }) => {
+  test("Sidebar owner: Payment Gateway di MENU UTAMA tepat di bawah Input Data, Riwayat Transaksi sudah tidak ada", async ({ page }) => {
     await pasangApi(page);
     await login(page, "e2eowner", "e2eowner12345");
     await expect(page.locator(".sidebar")).toBeVisible();
     const menu = page.locator('.sidebar a[href="#/settlement-faspay"]');
     await expect(menu).toBeVisible();
-    await expect(menu).toHaveText(/Rekap Payment Gateway/);
+    await expect(menu).toHaveAttribute("aria-label", "Payment Gateway");
+    await expect(page.locator(".sidebar").getByText("Rekap Payment Gateway")).toHaveCount(0);   // nama lama sudah diganti
+    // urutan: Input Data lalu Payment Gateway, masih dalam bagian MENU UTAMA (sebelum judul OPERASIONAL)
+    const urutan = await page.locator(".sidebar .nav-bagian, .sidebar nav a").evaluateAll((els) =>
+      els.map((e) => (e.classList.contains("nav-bagian") ? "#" + e.textContent.trim() : (e.getAttribute("aria-label") || e.textContent.trim()))));
+    const iInput = urutan.findIndex((t) => t === "Input Data"), iPg = urutan.findIndex((t) => t === "Payment Gateway");
+    const iOperasional = urutan.findIndex((t) => t === "#OPERASIONAL");
+    expect(iPg).toBe(iInput + 1);
+    expect(iPg).toBeLessThan(iOperasional);
     // menu utama: BUKAN anak di dalam submenu grup (Keuangan)
     await expect(page.locator('.sidebar .nav-submenu a[href="#/settlement-faspay"]')).toHaveCount(0);
     await expect(page.locator('.sidebar a[href="#/keuangan/riwayat-transaksi"]')).toHaveCount(0);
@@ -107,7 +115,7 @@ test.describe("Rekap Payment Gateway (tenant)", () => {
     await pasangApi(page);
     await page.setViewportSize({ width: 1600, height: 900 });
     await bukaHalaman(page);
-    await expect(page.locator(".rf-header h1")).toContainText("Rekap Payment Gateway");   // judul sama dengan menu lain (pageTitle)
+    await expect(page.locator(".rf-header h1")).toContainText("Payment Gateway");   // judul sama dengan menu lain (pageTitle)
     await expect(page.getByText("Rekap dibuat otomatis setiap hari pukul 00.05 WIB")).toHaveCount(0);   // lencana header dihapus
     // yang dihapus: pilih tanggal, Hari Ini, kartu ringkasan, Unduh Rekap
     await expect(page.locator('input[type="date"]')).toHaveCount(0);
@@ -252,6 +260,19 @@ test.describe("Rekap Payment Gateway (tenant)", () => {
     await expect(ket.nth(2)).toContainText("Sedang Diperiksa: proses pemeriksaan ke Payment Gateway.");
     await expect(ket.nth(3)).toContainText("Perlu Tindakan: ada transaksi yang perlu ditangani.");
     await expect(page.locator(".rf-owner-kiri")).not.toContainText("Faspay");
+  });
+
+  test("Rincian Transaksi: transaksi terbaru di baris paling atas (walau data datang urut terlama dulu)", async ({ page }) => {
+    const terbalik = JSON.parse(JSON.stringify(DETAIL));
+    terbalik.items = [...terbalik.items].sort((a, b) => a.waktu_wib.localeCompare(b.waktu_wib));   // 09:10, 14:05, 20:27
+    await pasangApi(page, { rekap: { [RINGKAS.tanggal]: { ringkas: RINGKAS, detail: terbalik } } });
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await bukaHalaman(page);
+    const waktu = page.locator(".rf-rincian tbody tr td:first-child");
+    await expect(waktu).toHaveCount(3);
+    await expect(waktu.nth(0)).toContainText("20:27");   // terbaru
+    await expect(waktu.nth(1)).toContainText("14:05");
+    await expect(waktu.nth(2)).toContainText("09:10");   // terlama
   });
 
   test("Kolom berukuran tetap: teks panjang dipotong dan lebar kolom tidak berubah antar tab", async ({ page }) => {

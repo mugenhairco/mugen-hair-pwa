@@ -236,7 +236,10 @@ const MugenRekapFaspay = (() => {
     const lengkap = gaya === "lengkap";   // Super Admin: kotak status + keterangan + aksi pemeriksaan
     const owner = gaya === "owner";       // Pemilik toko: kepala berikon, tanpa baris info, kolom tetap
     const wadah = MugenUI.el("div", { class: "rf-rincian" });
-    const items = s.items || [];
+    // Pemilik toko: transaksi TERBARU di baris paling atas (jam terbesar dulu; kalau jamnya sama, id transaksi terbesar dulu).
+    const terbaruDulu = (a, b) => String(b.waktu_wib || "").localeCompare(String(a.waktu_wib || ""))
+      || (Number(b.snap_transaction_id) || 0) - (Number(a.snap_transaction_id) || 0);
+    const items = owner ? [...(s.items || [])].sort(terbaruDulu) : (s.items || []);
     const kepala = owner ? MugenUI.el("div", { class: "rf-judul-halaman rf-judul-kartu" }, [
       MugenUI.el("span", { class: "rf-judul-ikon rf-judul-ikon--kecil", html: (MugenIcons && MugenIcons.dokumen) || "" }),
       MugenUI.el("div", { class: "rf-kepala-teks" }, [

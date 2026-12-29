@@ -108,9 +108,10 @@ const MugenNav = (() => {
       { hash: "#/keuangan/kas-pengeluaran", label: "Kas & Pengeluaran", roles: ["admin", "staff"],
         izin: "izin_uang_kas_lihat", izinAlt: "izin_pengeluaran_lihat" },
     ]},
-    // Rekap Payment Gateway: menu UTAMA (bukan lagi sub-menu Keuangan) -- rekap harian
+    // Payment Gateway (dulu "Rekap Payment Gateway"; PERMINTAAN Owner: nama diganti dan dipindah ke MENU UTAMA,
+    // tepat di bawah Input Data -- lihat BAGIAN_MENU): rekap harian
     // transaksi pembayaran online toko ini sendiri (lihat pages/settlement_faspay.js).
-    { hash: "#/settlement-faspay", label: "Rekap Payment Gateway", roles: ["admin", "staff"],
+    { hash: "#/settlement-faspay", label: "Payment Gateway", roles: ["admin", "staff"],
       izin: "izin_settlement_faspay_lihat", icon: MugenIcons.gateway },
     // Modul Karyawan -- Fase 1: Slip Gaji, Fase 2: Kasbon, Fase 3: Komisi,
     // Fase 4: Reimburse, Fase 5: Izin & Cuti. `children` dirender sebagai
@@ -161,9 +162,9 @@ const MugenNav = (() => {
   // Pengelompokan sidebar (RESTYLE): label -> [bagian, urutan dalam bagian].
   const JUDUL_BAGIAN = ["MENU UTAMA", "OPERASIONAL", "KEUANGAN", "INTEGRASI & AKUN"];
   const BAGIAN_MENU = {
-    "Dashboard": [0, 0], "Point of Sale": [0, 1], "Booking": [0, 2], "Rekap": [0, 3], "Input Data": [0, 4],
+    "Dashboard": [0, 0], "Point of Sale": [0, 1], "Booking": [0, 2], "Rekap": [0, 3], "Input Data": [0, 4], "Payment Gateway": [0, 5],
     "Karyawan": [1, 0], "Absensi": [1, 1], "Operasional Kru": [1, 2], "Produk": [1, 3],
-    "Keuangan": [2, 0], "Rekap Payment Gateway": [2, 1],
+    "Keuangan": [2, 0],
     "WhatsApp": [3, 0], "Billing": [3, 1], "Setting": [3, 2],
   };
 
