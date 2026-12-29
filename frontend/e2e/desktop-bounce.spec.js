@@ -40,6 +40,35 @@ test.describe("Aplikasi desktop (Electron) — pantulan scroll", () => {
   });
 });
 
+test.describe("Aplikasi desktop (Electron) — pantulan scroll layar sentuh", () => {
+  test.use({ userAgent: UA_ELECTRON, hasTouch: true });
+
+  test("Jari menarik saat mentok bawah: bergeser; jari diangkat: memantul kembali", async ({ page }) => {
+    await siapkan(page);
+    const cdp = await page.context().newCDPSession(page);
+    const kirim = (type, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: 700, y }] });
+    await kirim("touchStart", 400);
+    for (let y = 380; y >= 300; y -= 20) await kirim("touchMove", y); // jari ke atas = dorong melewati dasar
+    await expect.poll(() => transform(page)).toMatch(/translate3d\(0px, -\d/);
+    await page.waitForTimeout(300); // jari masih menempel: TIDAK boleh lepas sendiri
+    expect(await transform(page)).toMatch(/translate3d\(0px, -\d/);
+    await kirim("touchEnd");
+    await expect.poll(() => transform(page), { timeout: 3000 }).toBe("");
+  });
+
+  test("Mentok atas: jari menarik ke bawah bergeser lalu kembali saat diangkat", async ({ page }) => {
+    await siapkan(page);
+    await page.evaluate(() => { document.querySelector(".content").scrollTop = 0; });
+    const cdp = await page.context().newCDPSession(page);
+    const kirim = (type, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: 700, y }] });
+    await kirim("touchStart", 200);
+    for (let y = 220; y <= 300; y += 20) await kirim("touchMove", y);
+    await expect.poll(() => transform(page)).toMatch(/translate3d\(0px, \d/);
+    await kirim("touchEnd");
+    await expect.poll(() => transform(page), { timeout: 3000 }).toBe("");
+  });
+});
+
 test.describe("Browser biasa — tanpa efek pantulan buatan", () => {
   test("Mentok bawah tidak menambah transform", async ({ page }) => {
     await siapkan(page);
