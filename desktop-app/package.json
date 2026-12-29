@@ -1,6 +1,6 @@
 {
   "name": "rivoir-desktop",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Aplikasi desktop Rivoir (Windows, macOS, Linux) -- pembungkus Electron yang memuat https://rivoirsett.com/app/ langsung, TIDAK membundel salinan frontend/ (lihat README.md di folder ini)",
   "private": true,
   "main": "src/main.js",
