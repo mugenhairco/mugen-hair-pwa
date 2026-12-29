@@ -48,6 +48,9 @@ function bacaState() {
 }
 function simpanState(win) {
   try {
+    // Aplikasi selalu dibuka layar penuh: batas jendela saat layar penuh = ukuran
+    // layar, BUKAN ukuran jendela normal -> jangan menimpa state yang tersimpan.
+    if (win.isFullScreen()) return;
     const maksimal = win.isMaximized();
     const b = maksimal ? (win._batasNormal || win.getNormalBounds()) : win.getBounds();
     fs.writeFileSync(berkasState(), JSON.stringify({ ...b, maksimal }));
@@ -98,6 +101,9 @@ function buatJendela() {
     icon: path.join(__dirname, "icon.png"),
     backgroundColor: "#F5F7FA",
     autoHideMenuBar: true,
+    // Langsung layar penuh: title bar (logo R + nama jendela + tombol) tidak tampil.
+    // Keluar/masuk lagi lewat F11 (Ctrl+Cmd+F di macOS); Alt+F4 menutup aplikasi.
+    fullscreen: true,
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,
@@ -106,7 +112,7 @@ function buatJendela() {
       spellcheck: false,
     },
   });
-  if (st.maksimal) jendela.maximize();
+  if (st.maksimal && !jendela.isFullScreen()) jendela.maximize();
   jendela.once("ready-to-show", () => jendela.show());
 
   // Link di luar Rivoir (WhatsApp, gateway pembayaran, dsb.) dibuka di browser
@@ -136,7 +142,7 @@ function buatJendela() {
   });
 
   jendela.on("close", () => simpanState(jendela));
-  jendela.on("resize", () => { if (!jendela.isMaximized()) jendela._batasNormal = jendela.getBounds(); });
+  jendela.on("resize", () => { if (!jendela.isMaximized() && !jendela.isFullScreen()) jendela._batasNormal = jendela.getBounds(); });
   jendela.on("closed", () => { jendela = null; });
 
   jendela.loadURL(START_URL);

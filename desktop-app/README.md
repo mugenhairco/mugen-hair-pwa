@@ -9,7 +9,9 @@ berubah (ikon, nama, perilaku jendela, dst).
 Folder ini terpisah total dari `backend/` dan `frontend/`.
 
 ## Fitur aplikasi
-- Jendela sendiri (ukuran & posisi diingat), ikon Rivoir, hanya satu jendela aktif.
+- Jendela sendiri, ikon Rivoir, hanya satu jendela aktif. **Selalu dibuka layar penuh** (tanpa title bar/logo
+  di pojok kiri); **F11** (Ctrl+Cmd+F di macOS) keluar/masuk layar penuh, Alt+F4 menutup aplikasi. Ukuran &
+  posisi jendela normal tetap diingat untuk saat layar penuh dimatikan.
 - Login, Dashboard, POS, Booking, Rekap, dst berjalan persis seperti di browser.
 - Link ke luar Rivoir (WhatsApp, halaman payment gateway, dsb.) dibuka di browser bawaan sistem;
   halaman Rivoir/subdomain toko (`*.rivoirsett.com`) tetap di dalam aplikasi.
