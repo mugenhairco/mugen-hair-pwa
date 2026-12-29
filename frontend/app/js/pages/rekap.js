@@ -1041,6 +1041,13 @@ const PageRekap = (() => {
     // pernah akan terjadi.
     let _transaksiLoadSelesai = Promise.resolve();
 
+    // PERMINTAAN Owner (pemuatan tab Transaksi harus DILANJUTKAN, bukan diulang dari awal): kalau user pindah ke
+    // tab lain saat tab Transaksi masih memuat lalu kembali, tampilan Transaksi yang baru "menumpang" pada sesi
+    // muat yang SAMA (data bertahap yang sudah terkumpul ditampilkan langsung, hasil berikutnya diarahkan ke
+    // tampilan baru) -- TIDAK ada fetch baru. Dipegang di scope render() (hidup selama halaman Rekap terbuka).
+    // { url, berjalan, batal, fullSelesai, akumulasi, cepatTampil, selesaiPromise, pemirsa:{tampil,selesaikanRing,galat} }
+    let _sesiMuatTransaksi = null;
+
     async function renderBody() {
       body.innerHTML = "";
       if (!isAdmin) { await renderTransaksi(); return; }
@@ -1190,6 +1197,9 @@ const PageRekap = (() => {
       // jadi tanggal yang sedang dilihat tetap valid & lebih enak
       // dipertahankan (user cuma ganti "siapa", bukan "tanggal berapa").
       let _tanggalDipilihUser = null;
+      // true HANYA setelah user menavigasi tanggal sendiri (panah/nomor halaman). Selama false, tanggal default
+      // dihitung ulang setiap data bertambah (mis. data hari ini baru tiba di tengah pemuatan bertahap).
+      let _tanggalManual = false;
       function _taruhRingTransaksiDiHeader(headerRow) {
         if (!_ringLoadingTransaksi) return;
         if (!_ringTransaksiSudahPindah) {
@@ -1714,7 +1724,7 @@ const PageRekap = (() => {
           // benar kecuali Bulan/Tahun baru saja diganti, yang me-reset
           // variabel ini ke null lewat listener di bawah).
           let slideIndex;
-          if (_tanggalDipilihUser && tanggalUnik.includes(_tanggalDipilihUser)) {
+          if (_tanggalManual && _tanggalDipilihUser && tanggalUnik.includes(_tanggalDipilihUser)) {
             slideIndex = tanggalUnik.indexOf(_tanggalDipilihUser);
           } else {
             // PERMINTAAN Owner ("default-nya harusnya tampilkan halaman
@@ -1731,8 +1741,20 @@ const PageRekap = (() => {
             // belum ada di bulan yang difilter (bulan lain sedang dilihat),
             // mundur ke tanggal TERAKHIR SEBELUM hari ini (BUKAN tanggal
             // depan manapun) supaya tidak "melompat" ke booking advance.
+            //
+            // PERMINTAAN Owner (default H-1): saat Rekap dibuka, tanggal yang tampil adalah KEMARIN (mis. hari ini
+            // tanggal 27 -> tampil tanggal 26), KECUALI data hari ini sudah ada di Rekap (user sudah mengupload
+            // transaksi POS hari ini) -- maka yang tampil hari ini. Kalau bulan yang dilihat tidak memuat tanggal
+            // itu (mis. hari ini tanggal 1, atau bulan lain), jatuh ke aturan lama di bawah.
             const _hariIni = MugenUI.isoHariIniWib();
-            slideIndex = tanggalUnik.indexOf(_hariIni);
+            const _kemarin = (() => {
+              const [yy, mm, dd] = _hariIni.split("-").map(Number);
+              const d = new Date(Date.UTC(yy, mm - 1, dd - 1));
+              return `${d.getUTCFullYear()}-${_dua(d.getUTCMonth() + 1)}-${_dua(d.getUTCDate())}`;
+            })();
+            const _hariIniAdaData = rows.some((r) => r.tanggal === _hariIni);
+            slideIndex = tanggalUnik.indexOf(_hariIniAdaData ? _hariIni : _kemarin);
+            if (slideIndex === -1) slideIndex = tanggalUnik.indexOf(_hariIni);
             if (slideIndex === -1) {
               slideIndex = tanggalUnik.length - 1;
               while (slideIndex >= 0 && tanggalUnik[slideIndex] > _hariIni) slideIndex -= 1;
@@ -1808,7 +1830,7 @@ const PageRekap = (() => {
 
             const btnSebelumnya = MugenUI.el("button", { type: "button", class: "rekap-page-arrow", "aria-label": "Tanggal sebelumnya" }, "‹");
             btnSebelumnya.disabled = slideIndex <= 0;
-            btnSebelumnya.addEventListener("click", () => { slideIndex -= 1; _tanggalDipilihUser = tanggalUnik[slideIndex]; renderSlide(); });
+            btnSebelumnya.addEventListener("click", () => { slideIndex -= 1; _tanggalDipilihUser = tanggalUnik[slideIndex]; _tanggalManual = true; renderSlide(); });
             pager.appendChild(btnSebelumnya);
 
             for (const p of _daftarHalamanPaginasi(slideIndex, totalHalaman)) {
@@ -1822,13 +1844,13 @@ const PageRekap = (() => {
                 "aria-label": `Tanggal ${MugenUI.namaTanggalIndo(tanggalUnik[p])}`,
                 ...(p === slideIndex ? { "aria-current": "page" } : {}),
               }, String(p + 1));
-              btnNomor.addEventListener("click", () => { slideIndex = p; _tanggalDipilihUser = tanggalUnik[slideIndex]; renderSlide(); });
+              btnNomor.addEventListener("click", () => { slideIndex = p; _tanggalDipilihUser = tanggalUnik[slideIndex]; _tanggalManual = true; renderSlide(); });
               pager.appendChild(btnNomor);
             }
 
             const btnBerikutnya = MugenUI.el("button", { type: "button", class: "rekap-page-arrow", "aria-label": "Tanggal berikutnya" }, "›");
             btnBerikutnya.disabled = slideIndex >= totalHalaman - 1;
-            btnBerikutnya.addEventListener("click", () => { slideIndex += 1; _tanggalDipilihUser = tanggalUnik[slideIndex]; renderSlide(); });
+            btnBerikutnya.addEventListener("click", () => { slideIndex += 1; _tanggalDipilihUser = tanggalUnik[slideIndex]; _tanggalManual = true; renderSlide(); });
             pager.appendChild(btnBerikutnya);
 
             navRow.appendChild(labelBox);
@@ -1855,7 +1877,6 @@ const PageRekap = (() => {
 
       // Token pembanding "load() mana yang paling baru" -- lihat pemakaiannya
       // di load() tepat di bawah (FITUR Muat Bertahap).
-      let _tokenMuatTransaksiTerakhir = null;
 
       async function load(opts = {}) {
         const qs = new URLSearchParams({ tahun: selTahun.value, bulan: selBulan.value });
@@ -1890,6 +1911,30 @@ const PageRekap = (() => {
         // untuk kenapa (gerbang Bulanan/Pengeluaran supaya tidak rebutan
         // jalur server dengan tab ini). _selesai() dipanggil di SEMUA jalur
         // keluar fungsi ini (cache-instan, sukses, maupun gagal).
+        // Tampilan ini sendiri (dipakai sesi muat untuk menampilkan hasil ke tab yang SEDANG tampil).
+        const pemirsaIni = {
+          tampil: (d) => renderDenganData(d),
+          selesaikanRing: () => _selesaikanRingTransaksi(),
+          galat: (e) => tableWrap.replaceChildren(MugenUI.errorState(e.message)),
+        };
+        // LANJUTKAN sesi yang masih berjalan untuk filter yang sama (user pindah tab lalu kembali) -- tanpa fetch baru.
+        if (opts.bisaDariCache && _sesiMuatTransaksi && _sesiMuatTransaksi.berjalan && !_sesiMuatTransaksi.batal
+            && _sesiMuatTransaksi.url === url) {
+          const sesiLama = _sesiMuatTransaksi;
+          sesiLama.pemirsa = pemirsaIni;
+          _transaksiLoadSelesai = sesiLama.selesaiPromise;
+          if (sesiLama.akumulasi.length) {
+            // data bertahap yang sudah terkumpul langsung tampil; ring kecil di samping judul sampai sesi selesai
+            _ringLoadingTransaksi = MugenUI.loadingRing(24);
+            _ringTransaksiSudahPindah = true;
+            renderDenganData(sesiLama.akumulasi);
+          } else {
+            _ringLoadingTransaksi = MugenUI.loadingRing(80);
+            tableWrap.appendChild(MugenUI.el("div", { style: "display:flex;justify-content:center;padding:40px 0;" }, _ringLoadingTransaksi.el));
+          }
+          return;
+        }
+
         let _selesai;
         _transaksiLoadSelesai = new Promise((resolve) => { _selesai = resolve; });
 
@@ -1922,11 +1967,14 @@ const PageRekap = (() => {
         // menimpa (full-month SELALU menang kalau sempat lebih dulu,
         // karena itu satu-satunya yang representasi "benar" utk disimpan
         // ke cache -- probe satu-satu TIDAK pernah disimpan ke cache).
-        const tokenMuat = (_tokenMuatTransaksiTerakhir = Symbol());
+        // Sesi muat baru: sesi lama (kalau masih berjalan) dibatalkan -- filter diganti / muat ulang.
+        if (_sesiMuatTransaksi) _sesiMuatTransaksi.batal = true;
+        const sesi = _sesiMuatTransaksi = {
+          url, berjalan: true, batal: false, fullSelesai: false, akumulasi: [], cepatTampil: false,
+          selesaiPromise: _transaksiLoadSelesai, pemirsa: pemirsaIni,
+        };
         const tahunF = Number(selTahun.value), bulanF = Number(selBulan.value);
         const barberIdF = null; // daftar selalu semua karyawan (filter Karyawan hanya untuk PDF)
-        let dataAkumulasi = [];
-        let dataCepatTampil = false;
 
         // Buang ring loading LAMA kalau masih ada (mis. filter diganti
         // lagi sebelum load() sebelumnya sempat selesai) -- jangan sampai
@@ -1966,16 +2014,16 @@ const PageRekap = (() => {
 
           let sisaJatah = JATAH_HARI;
           while (sisaJatah > 0 && cursor >= awalBulanDipilih) {
-            if (tokenMuat !== _tokenMuatTransaksiTerakhir) return; // full-month sudah menang duluan
+            if (sesi.batal || sesi.fullSelesai) return; // full-month sudah menang duluan / sesi digantikan
             const qsHari = new URLSearchParams({ tanggal: fmt(cursor) });
             if (barberIdF) qsHari.set("barber_id", barberIdF);
             try {
               const dataHari = await MugenApi.get(`/api/rekap/transaksi?${qsHari}`);
-              if (tokenMuat !== _tokenMuatTransaksiTerakhir) return;
+              if (sesi.batal || sesi.fullSelesai) return;
               if (!dataHari.__offline && Array.isArray(dataHari) && dataHari.length) {
-                dataAkumulasi = dataAkumulasi.concat(dataHari);
-                renderDenganData(dataAkumulasi);
-                dataCepatTampil = true;
+                sesi.akumulasi = sesi.akumulasi.concat(dataHari);
+                sesi.pemirsa.tampil(sesi.akumulasi);
+                sesi.cepatTampil = true;
               }
             } catch (e) {
               // Satu hari gagal -- lewati saja, tetap hitung jatah, lanjut ke hari sebelumnya.
@@ -1987,40 +2035,41 @@ const PageRekap = (() => {
 
         try {
           const data = await MugenApi.get(url, { useCache: true });
-          if (tokenMuat !== _tokenMuatTransaksiTerakhir) return;
-          _tokenMuatTransaksiTerakhir = Symbol(); // hentikan probe satu-satu di atas kalau masih berjalan
+          if (sesi.batal) return;
+          sesi.fullSelesai = true; // hentikan probe satu-satu di atas kalau masih berjalan
           if (!data.__offline) {
             // Cache offline (data.__offline) SENGAJA tidak disimpan ke sini --
             // bukan representasi data yang sebenarnya berhasil dimuat barusan.
             _simpanKeCache("transaksi", MugenState.getUser().id, url, data);
             MugenState.tandaiHalamanBersih("rekap_transaksi");
           }
-          renderDenganData(data);
+          sesi.pemirsa.tampil(data);
           // Fetch satu-bulan-penuh (otoritatif) selesai -- ring loading
           // (kalau masih ada) capai 100% lalu dilepas (PERMINTAAN Owner,
           // Pola B).
-          _selesaikanRingTransaksi();
+          sesi.pemirsa.selesaikanRing();
         } catch (e) {
-          if (tokenMuat !== _tokenMuatTransaksiTerakhir) return;
+          if (sesi.batal) return;
           // Jangan biarkan ring nyangkut selamanya kalau fetch satu-bulan-
           // penuh gagal (baik probe satu-satu sempat menampilkan sesuatu
           // atau tidak).
-          _selesaikanRingTransaksi();
+          sesi.pemirsa.selesaikanRing();
           // Kalau probe satu-satu SUDAH menampilkan data yang valid, biarkan
           // apa adanya (jangan ditimpa pesan error) -- user tetap lihat
           // data yang benar, cuma belum lengkap satu bulan penuh.
-          if (!dataCepatTampil) {
+          if (!sesi.cepatTampil) {
             // BUGFIX Scroll Jump: replaceChildren() atomic, pola sama di atas.
-            tableWrap.replaceChildren(MugenUI.errorState(e.message));
+            sesi.pemirsa.galat(e);
           }
         } finally {
+          sesi.berjalan = false;
           _selesai();
         }
       }
       // REVISI UI/UX Premium (Contextual Loading): tanpa overlay layar penuh
       // -- skeleton di dalam tableWrap sendiri (di atas) sudah jadi feedback yang cukup.
-      selBulan.addEventListener("change", () => { _tanggalDipilihUser = null; load(); });
-      selTahun.addEventListener("change", () => { _tanggalDipilihUser = null; load(); });
+      selBulan.addEventListener("change", () => { _tanggalDipilihUser = null; _tanggalManual = false; load(); });
+      selTahun.addEventListener("change", () => { _tanggalDipilihUser = null; _tanggalManual = false; load(); });
       load({ bisaDariCache: true });
     }
 
@@ -2104,7 +2153,15 @@ const PageRekap = (() => {
         // server bersamaan. Kalau tab Transaksi tidak pernah disentuh sama
         // sekali sesi ini, Promise ini sudah ter-resolve dari awal (lihat
         // deklarasinya di render()) -- tidak ada penundaan sama sekali.
+        // PERMINTAAN Owner: selama menunggu tab Transaksi selesai, tab ini TIDAK boleh kosong -- tampilkan penanda
+        // loading (skeleton) seperti tab lain, lalu dilepas tepat sebelum refreshInto() memasang skeleton/hasilnya.
+        let _skeletonTunggu = null;
+        if (tableWrap.children.length === 0) {
+          _skeletonTunggu = MugenUI.skeleton("table", { cols: 11, rows: 4 });
+          tableWrap.appendChild(_skeletonTunggu);
+        }
         await _transaksiLoadSelesai;
+        if (_skeletonTunggu && _skeletonTunggu.parentNode === tableWrap) tableWrap.innerHTML = "";
 
         // REVISI UI/UX Premium: refreshInto() (skeleton tabel + crossfade,
         // TANPA mengosongkan tableWrap sebelum fetch selesai -- lihat
@@ -2192,7 +2249,15 @@ const PageRekap = (() => {
 
         // FITUR "Muat Bertahap" (PERMINTAAN Owner): lihat catatan panjang
         // di load() renderBulanan() di atas -- pola SAMA PERSIS.
+        // PERMINTAAN Owner: selama menunggu tab Transaksi selesai, tab ini TIDAK boleh kosong -- tampilkan penanda
+        // loading (skeleton) seperti tab lain, lalu dilepas tepat sebelum refreshInto() memasang skeleton/hasilnya.
+        let _skeletonTunggu = null;
+        if (listWrap.children.length === 0) {
+          _skeletonTunggu = MugenUI.skeleton("table", { cols: 5, rows: 4 });
+          listWrap.appendChild(_skeletonTunggu);
+        }
         await _transaksiLoadSelesai;
+        if (_skeletonTunggu && _skeletonTunggu.parentNode === listWrap) listWrap.innerHTML = "";
 
         // REVISI UI/UX Premium: refreshInto() (skeleton tabel + crossfade,
         // TANPA mengosongkan listWrap sebelum fetch selesai) menggantikan
