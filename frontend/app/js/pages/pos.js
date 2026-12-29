@@ -1726,34 +1726,77 @@ const PagePos = (() => {
         }
       }
 
-      const produkListEl = MugenUI.el("div");
+      // ===== Modal "Pilih Produk" =====
+      // Pilihan di dalam modal berupa DRAFT (draftProduk): jumlah baru berlaku setelah "Tambahkan ke Transaksi";
+      // "Batal" / tombol X / klik di luar kotak membuang perubahan. Tidak ada filter kategori (tidak diperlukan).
+      let draftProduk = {};
+      const produkListEl = MugenUI.el("div", { class: "ppm-daftar" });
+      const ppmJumlahProduk = MugenUI.el("span", { class: "ppm-jumlah" }, "");
+      const ppmJenisPcs = MugenUI.el("div", { class: "ppm-ringkas-nilai" }, "");
+      const ppmTotalProduk = MugenUI.el("div", { class: "ppm-total-nilai" }, "");
+
+      function renderRingkasanDraft() {
+        const ids = Object.keys(draftProduk).map(Number).filter((id) => draftProduk[id] > 0);
+        let pcs = 0, total = 0;
+        for (const id of ids) {
+          const p = pengaturan.produk.find((x) => x.id === id);
+          if (!p) continue;
+          pcs += draftProduk[id]; total += p.harga_jual * draftProduk[id];
+        }
+        ppmJenisPcs.textContent = `${ids.length} jenis · ${pcs} pcs`;
+        ppmTotalProduk.textContent = rp(total);
+      }
+
+      function ubahDraftProduk(p, delta) {
+        const qtyBaru = Math.max(0, Math.min(p.stok, (draftProduk[p.id] || 0) + delta));
+        if (qtyBaru > 0) draftProduk[p.id] = qtyBaru; else delete draftProduk[p.id];
+      }
+
+      function buatBarisProduk(p) {
+        const qty = draftProduk[p.id] || 0;
+        const habis = p.stok <= 0;
+        const baris = MugenUI.el("div", { class: "ppm-baris" + (qty > 0 ? " terpilih" : "") + (habis ? " habis" : "") });
+        const segarkan = () => { baris.replaceWith(buatBarisProduk(p)); renderRingkasanDraft(); };
+        let aksi;
+        if (habis) {
+          aksi = MugenUI.el("span", { class: "ppm-habis" }, "Stok Habis");
+        } else {
+          const btnMinus = MugenUI.el("button", { type: "button", class: "ppm-qty-btn", "aria-label": `Kurangi ${p.nama}` }, "−");
+          const btnPlus = MugenUI.el("button", { type: "button", class: "ppm-qty-btn ppm-qty-plus" + (qty > 0 ? " aktif" : ""), "aria-label": `Tambah ${p.nama}` }, "+");
+          btnMinus.disabled = qty <= 0;
+          btnPlus.disabled = qty >= p.stok;
+          btnMinus.addEventListener("click", (e) => { e.stopPropagation(); ubahDraftProduk(p, -1); segarkan(); });
+          btnPlus.addEventListener("click", (e) => { e.stopPropagation(); ubahDraftProduk(p, 1); segarkan(); });
+          aksi = MugenUI.el("div", { class: "ppm-stepper" }, [btnMinus, MugenUI.el("span", { class: "ppm-qty" }, String(qty)), btnPlus]);
+        }
+        baris.append(
+          MugenUI.el("span", { class: "ppm-avatar", html: MugenIcons.produk }),
+          MugenUI.el("div", { class: "ppm-info" }, [
+            MugenUI.el("div", { class: "ppm-nama" }, p.nama),
+            MugenUI.el("div", { class: "ppm-meta" }, [
+              MugenUI.el("span", { class: "ppm-harga" }, rp(p.harga_jual)),
+              MugenUI.el("span", { class: "ppm-sekat" }),
+              MugenUI.el("span", { class: "ppm-stok" + (habis ? " habis" : "") }, `Stok: ${p.stok}`),
+            ]),
+          ]),
+          aksi,
+          MugenUI.el("span", { class: "ppm-centang" + (qty > 0 ? " aktif" : ""), html: MugenIcons.centang || "✓" }),
+        );
+        return baris;
+      }
+
       function renderDaftarProdukDropdown(query) {
         produkListEl.innerHTML = "";
         const q = (query || "").trim().toLowerCase();
         // Pencarian substring fleksibel -- cocok di MANA PUN dalam nama, tidak peka huruf besar/kecil.
         const hasil = pengaturan.produk.filter((p) => !q || p.nama.toLowerCase().includes(q));
+        ppmJumlahProduk.textContent = `${hasil.length} produk`;
+        renderRingkasanDraft();
         if (!hasil.length) {
           produkListEl.appendChild(MugenUI.el("div", { class: "mugen-dropdown-empty" }, "Produk tidak ditemukan."));
           return;
         }
-        for (const p of hasil) {
-          const terpilih = (state.produk[p.id] || 0) > 0;
-          const row = MugenUI.el("div", { class: "pos-produk-option" + (terpilih ? " selected" : "") }, [
-            MugenUI.el("div", { class: "pos-produk-option-check" }, "✓"),
-            MugenUI.el("div", { class: "pos-produk-option-info" }, [
-              MugenUI.el("div", { class: "pos-produk-option-nama" }, p.nama),
-              MugenUI.el("div", { class: "pos-produk-option-meta" }, `${rp(p.harga_jual)}/pcs · stok ${p.stok}`),
-            ]),
-            buatQtyStepper(p),
-          ]);
-          row.addEventListener("click", (e) => {
-            if (e.target.closest(".pos-qty-btn")) return; // tombol +/- menangani sendiri
-            if (p.stok <= 0) return;
-            ubahQtyProduk(p, 1); // klik baris = tambah 1 (pilih baru ATAU tambah qty kalau sudah terpilih)
-            renderDaftarProdukDropdown(searchProdukInput.value);
-          });
-          produkListEl.appendChild(row);
-        }
+        for (const p of hasil) produkListEl.appendChild(buatBarisProduk(p));
       }
 
       function ubahQtyProduk(p, delta) {
@@ -1765,7 +1808,7 @@ const PagePos = (() => {
       }
 
       const searchProdukInput = MugenUI.el("input", {
-        type: "text", class: "mugen-dropdown-search", placeholder: "Cari produk…",
+        type: "text", class: "ppm-cari-input", placeholder: "Cari nama produk...", "aria-label": "Cari nama produk",
       });
       searchProdukInput.addEventListener("input", () => renderDaftarProdukDropdown(searchProdukInput.value));
       const triggerProduk = MugenUI.el("button", { type: "button", class: "pos-btn-lembut pos-btn-tambah-produk" }, [
@@ -1778,15 +1821,35 @@ const PagePos = (() => {
       // "pilih" membuat instance BARU, bersihkan yang lama dulu.
       document.querySelectorAll(".pos-produk-modal-overlay").forEach((n) => n.remove());
       const btnTutupModalProduk = MugenUI.el("button", {
-        type: "button", class: "pos-produk-modal-close", "aria-label": "Tutup",
-      }, "✕");
-      const modalBoxProduk = MugenUI.el("div", { class: "pos-produk-modal" }, [
+        type: "button", class: "pos-produk-modal-close", "aria-label": "Tutup", html: MugenIcons.close,
+      });
+      const btnBatalProduk = MugenUI.el("button", { type: "button", class: "ppm-btn ppm-btn-batal" }, "Batal");
+      const btnTambahProduk = MugenUI.el("button", { type: "button", class: "ppm-btn ppm-btn-tambah" }, [
+        MugenUI.el("span", { class: "ppm-btn-ikon", html: MugenIcons.plusLingkaran }), "Tambahkan ke Transaksi",
+      ]);
+      const modalBoxProduk = MugenUI.el("div", { class: "pos-produk-modal", role: "dialog", "aria-label": "Pilih Produk" }, [
         MugenUI.el("div", { class: "pos-produk-modal-header" }, [
-          MugenUI.el("h3", {}, "Pilih Produk"),
+          MugenUI.el("span", { class: "ppm-kepala-ikon", html: MugenIcons.produk }),
+          MugenUI.el("div", { class: "ppm-kepala-teks" }, [
+            MugenUI.el("h3", {}, "Pilih Produk"),
+            MugenUI.el("div", { class: "ppm-kepala-sub" }, "Tambahkan produk ke transaksi."),
+          ]),
           btnTutupModalProduk,
         ]),
-        MugenUI.el("div", { class: "pos-produk-modal-search-wrap" }, [searchProdukInput]),
+        MugenUI.el("div", { class: "pos-produk-modal-search-wrap" }, [
+          MugenUI.el("div", { class: "ppm-cari" }, [MugenUI.el("span", { class: "ppm-cari-ikon", html: MugenIcons.search }), searchProdukInput]),
+        ]),
+        MugenUI.el("div", { class: "ppm-judul-daftar" }, [MugenUI.el("h4", {}, "Daftar Produk"), ppmJumlahProduk]),
         MugenUI.el("div", { class: "pos-produk-modal-list" }, [produkListEl]),
+        MugenUI.el("div", { class: "ppm-bawah" }, [
+          MugenUI.el("div", { class: "ppm-ringkas" }, [
+            MugenUI.el("span", { class: "ppm-ringkas-ikon", html: MugenIcons.keranjang }),
+            MugenUI.el("div", {}, [MugenUI.el("div", { class: "ppm-ringkas-label" }, "Produk Dipilih"), ppmJenisPcs]),
+            MugenUI.el("span", { class: "ppm-ringkas-sekat" }),
+            MugenUI.el("div", {}, [MugenUI.el("div", { class: "ppm-ringkas-label" }, "Total Produk"), ppmTotalProduk]),
+          ]),
+          MugenUI.el("div", { class: "ppm-tombol" }, [btnBatalProduk, btnTambahProduk]),
+        ]),
       ]);
       const modalOverlayProduk = MugenUI.el("div", { class: "pos-produk-modal-overlay" }, [modalBoxProduk]);
       document.body.appendChild(modalOverlayProduk);
@@ -1797,6 +1860,7 @@ const PagePos = (() => {
       let morphProduk;
       function bukaModalProduk() {
         modalOverlayProduk.classList.add("open");
+        draftProduk = { ...state.produk };   // mulai dari pilihan yang sudah ada di transaksi
         searchProdukInput.value = "";
         renderDaftarProdukDropdown("");
         if (morphProduk === undefined) morphProduk = MugenUI.morphDariTombol(modalBoxProduk, triggerProduk);
@@ -1808,6 +1872,15 @@ const PagePos = (() => {
       }
       triggerProduk.addEventListener("click", bukaModalProduk);
       btnTutupModalProduk.addEventListener("click", tutupModalProduk);
+      btnBatalProduk.addEventListener("click", tutupModalProduk);   // Batal: pilihan di modal dibuang
+      // Tambahkan ke Transaksi: pilihan modal menggantikan isi produk transaksi (qty 0 tidak ikut).
+      btnTambahProduk.addEventListener("click", () => {
+        for (const k of Object.keys(state.produk)) delete state.produk[k];
+        for (const [id, q] of Object.entries(draftProduk)) if (q > 0) state.produk[id] = q;
+        renderProdukTerpilih();
+        renderTotal();
+        tutupModalProduk();
+      });
       // Klik di overlay gelap (BUKAN di kotak modal-nya) = tutup juga.
       modalOverlayProduk.addEventListener("pointerdown", (e) => {
         if (e.target === modalOverlayProduk) tutupModalProduk();

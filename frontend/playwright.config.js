@@ -28,6 +28,8 @@ module.exports = defineConfig({
     {
       command: "python3 e2e_server.py",
       cwd: "../backend",
+      // akun Super Admin khusus E2E (dibuat bootstrap backend sekali; tidak ada di database produksi)
+      env: { SUPERADMIN_BOOTSTRAP_USERNAME: "e2esuper", SUPERADMIN_BOOTSTRAP_PASSWORD: "e2esuper12345" },
       url: "http://127.0.0.1:8031/api/health",
       timeout: 30_000,
       reuseExistingServer: !process.env.CI,

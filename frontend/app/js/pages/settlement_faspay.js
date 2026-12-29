@@ -31,7 +31,7 @@ const PageSettlementFaspay = (() => {
     // Judul SAMA seperti menu lain (MugenUI.pageTitle) supaya posisinya konsisten.
     root.appendChild(MugenUI.el("div", { class: "rf-header" }, [
       MugenUI.el("div", {}, [
-        MugenUI.pageTitle("Rekap Payment Gateway", MugenIcons.gateway),
+        MugenUI.pageTitle("Payment Gateway", MugenIcons.gateway),
         MugenUI.el("div", { class: "subtitle" }, "Rangkuman dan rincian transaksi pembayaran online (QRIS, Virtual Account, e-wallet) per tanggal."),
       ]),
     ]));
