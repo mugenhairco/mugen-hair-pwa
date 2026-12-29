@@ -65,7 +65,8 @@ test("suara: Electron tidak suspend/resume context tiap bunyi; chat lewat gain m
   expect(chat).toMatch(/GAIN_MASTER\s*=\s*_DESKTOP \? 0\.35 : 1/);
   expect(chat).toMatch(/gain\.connect\(master\)/);
   expect(chat).toMatch(/gainHarmonik\.connect\(master\)/);
-  expect(chat).not.toMatch(/gain\.connect\(ctx\.destination\)/);
+  // nada sintetis lewat master; satu-satunya sambungan langsung ke destination = pemutar file desktop (buffer)
+  expect((chat.match(/gain\.connect\(ctx\.destination\)/g) || []).length).toBe(1);
   expect(chat).toMatch(/!_DESKTOP && ctx && ctx\.state === "running"\) ctx\.suspend/);
   expect(booking.match(/!_DESKTOP && panggilanAktif <= 0/g).length).toBeGreaterThanOrEqual(3);
   expect(booking).toMatch(/linearRampToValueAtTime\(0, now \+ n\.start \+ n\.dur/);

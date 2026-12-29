@@ -32,8 +32,19 @@
 const { test, expect } = require("./fixtures");
 const { login } = require("./helpers");
 
-function _pasangPerekamAudioContext(page) {
+async function _pasangPerekamAudioContext(page) {
+  // Tes-tes di file ini menguji MEKANISME antrean/suspend dengan nada SINTETIS
+  // (jumlah oscillator & lama bunyi ~0.65 dtk). File suara sungguhan
+  // (sounds/live_chat_notif.wav, 1.9 dtk) dicegat supaya nada sintetis yang
+  // dipakai -- pemutaran file diuji terpisah di live-chat-suara.spec.js.
+  // (page.route TIDAK menjangkau permintaan yang dilayani service worker/precache,
+  // jadi fetch-nya yang digagalkan langsung di halaman.)
   return page.addInitScript(() => {
+    const fetchAsli = window.fetch.bind(window);
+    window.fetch = (url, ...sisa) =>
+      String(url && url.url ? url.url : url).includes("live_chat_notif.wav")
+        ? Promise.reject(new Error("diblokir tes"))
+        : fetchAsli(url, ...sisa);
     window.__audioContextsDibuat = [];
     const AsliCtx = window.AudioContext || window.webkitAudioContext;
     function CtxTerekam(...args) {

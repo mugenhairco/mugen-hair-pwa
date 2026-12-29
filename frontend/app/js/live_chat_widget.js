@@ -225,6 +225,39 @@ const MugenLiveChatWidget = (() => {
     return !!user && (user.role === "admin" || user.role === "staff");
   }
 
+  // ---- Suara file (semua perangkat) ----
+  // Dimuat sekali (fetch + decodeAudioData), lalu dipakai ulang; gagal apa pun ->
+  // nada sintetis. Diputar lewat Web Audio dan jalur antrean/suspend yang sama
+  // dengan nada sintetis (suspend setelah bunyi tetap berlaku di HP/browser,
+  // hanya dilewati di aplikasi desktop).
+  const SUARA_URL = "sounds/live_chat_notif.wav";
+  let _bufferSuara = null;
+  let _bufferSuaraMemuat = false;
+
+  function _muatBufferSuara(ctx) {
+    if (_bufferSuara || _bufferSuaraMemuat) return;
+    _bufferSuaraMemuat = true;
+    fetch(SUARA_URL)
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error("HTTP " + r.status))))
+      .then((b) => ctx.decodeAudioData(b))
+      .then((buf) => { _bufferSuara = buf; })
+      .catch(() => { _bufferSuaraMemuat = false; /* coba lagi pada notifikasi berikutnya */ });
+  }
+
+  function _mainkanBufferSuara(ctx, gainPuncak) {
+    return new Promise((resolve) => {
+      const src = ctx.createBufferSource();
+      src.buffer = _bufferSuara;
+      const gain = ctx.createGain();
+      gain.gain.value = Math.max(gainPuncak, 0.0001);
+      src.connect(gain);
+      gain.connect(ctx.destination);
+      _oscAktifSet.add(src);
+      src.addEventListener("ended", () => { _oscAktifSet.delete(src); resolve(); });
+      src.start(ctx.currentTime + TUNDA_MULAI_S);
+    });
+  }
+
   // Nada ORISINAL dua-nada menaik (E6 -> A6, interval kuart sempurna --
   // BEDA dari pola Booking yang B5->E6) dengan satu partial harmonik
   // oktaf (amplitudo kecil) di tiap nada untuk kesan "lonceng"/shimmer
@@ -245,6 +278,11 @@ const MugenLiveChatWidget = (() => {
   // booking_notif.js::playChime()) supaya _nonaktifkanMekanismeSuara()
   // bisa hentikan SEMUANYA dengan benar saat logout.
   function _bangunDanMainkanNada(ctx, gainPuncak) {
+    // Pakai file suara (sudah diperhalus) kalau sudah termuat -- diputar lewat
+    // Web Audio (BUKAN elemen <audio>, supaya tidak muncul lagi masalah
+    // "Now Playing"/ducking di iOS). Belum termuat/gagal -> nada sintetis di bawah.
+    if (_bufferSuara) return _mainkanBufferSuara(ctx, gainPuncak);
+    _muatBufferSuara(ctx);
     return new Promise((resolve) => {
       const now = ctx.currentTime + TUNDA_MULAI_S;
       const puncak = Math.max(gainPuncak, 0.0001);
