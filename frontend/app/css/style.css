@@ -8496,3 +8496,72 @@ button.btn-primary.pgw-simpan:hover { background: #5B21B6; }
 @media (max-width: 640px) {
   .pgw-grid--2, .pgw-grid--3, .pgw-grid--4, .pgw-kanal { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ===== POS: modal "Pilih Produk" (kepala berikon, pencarian, baris produk dengan stepper, ringkasan, Batal/Tambahkan) ===== */
+.pos-produk-modal { max-width: 560px; border-radius: 24px; }
+.pos-produk-modal-header { gap: 14px; padding: 18px 20px 14px; align-items: center; justify-content: flex-start; }
+.ppm-kepala-ikon { flex: none; display: inline-flex; width: 52px; height: 52px; align-items: center; justify-content: center; border-radius: 50%; background: #EDE9FE; color: #6D28D9; }
+.ppm-kepala-ikon svg { width: 26px; height: 26px; }
+.ppm-kepala-teks { flex: 1; min-width: 0; }
+.pos-produk-modal-header h3 { font-size: 22px; font-weight: 800; }
+.ppm-kepala-sub { margin-top: 2px; font-size: 14px; color: var(--text-dim); }
+.pos-produk-modal-close svg { width: 16px; height: 16px; }
+.pos-produk-modal-close { width: 38px; height: 38px; }
+.pos-produk-modal-search-wrap { padding: 14px 20px 6px; }
+.ppm-cari { display: flex; align-items: center; gap: 10px; padding: 0 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg-input); }
+.ppm-cari:focus-within { border-color: #8B5CF6; box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.15); }
+.ppm-cari-ikon { display: inline-flex; width: 20px; height: 20px; flex: none; color: var(--text-dim); }
+.ppm-cari-ikon svg { width: 100%; height: 100%; }
+.ppm-cari-input { flex: 1; min-width: 0; margin: 0; padding: 13px 0; border: 0; outline: 0; background: transparent; box-shadow: none; font-size: 15px; }
+.ppm-judul-daftar { flex: none; display: flex; align-items: baseline; justify-content: space-between; padding: 10px 22px 8px; }
+.ppm-judul-daftar h4 { margin: 0; font-size: 16px; font-weight: 800; }
+.ppm-jumlah { font-size: 13px; color: var(--text-dim); }
+.pos-produk-modal-list { padding: 0 14px 10px; border-top: 1px solid var(--border); }
+.ppm-baris { display: flex; align-items: center; gap: 12px; padding: 10px 8px; border-radius: 14px; border-bottom: 1px solid transparent; }
+.ppm-baris + .ppm-baris { border-top: 1px solid var(--border); border-top-left-radius: 0; border-top-right-radius: 0; }
+.ppm-baris.terpilih { background: #F3EEFF; border-top-color: transparent; }
+.ppm-baris.terpilih + .ppm-baris { border-top-color: transparent; }
+.ppm-avatar { flex: none; display: inline-flex; width: 46px; height: 46px; align-items: center; justify-content: center; border-radius: 12px; background: #EDE9FE; color: #6D28D9; }
+.ppm-avatar svg { width: 22px; height: 22px; }
+.ppm-info { flex: 1; min-width: 0; }
+.ppm-nama { font-size: 16px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ppm-meta { display: flex; align-items: center; gap: 10px; margin-top: 3px; flex-wrap: wrap; }
+.ppm-harga { font-size: 16px; font-weight: 800; color: #5B21B6; }
+.ppm-sekat { width: 1px; height: 14px; background: var(--border); }
+.ppm-stok { padding: 2px 10px; border-radius: 999px; background: #DCFCE7; color: #166534; font-size: 12.5px; font-weight: 600; }
+.ppm-stok.habis { background: #FEE2E2; color: #B91C1C; }
+.ppm-stepper { display: flex; align-items: center; gap: 4px; flex: none; padding: 2px; border-radius: 999px; background: var(--bg-input); }
+.ppm-qty { min-width: 32px; text-align: center; font-size: 16px; font-weight: 700; }
+.ppm-qty-btn { width: 36px; height: 36px; min-height: 0; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; border: 2px solid #A78BFA; background: #fff; color: #6D28D9; font-size: 20px; font-weight: 700; line-height: 1; cursor: pointer; box-shadow: none; }
+.ppm-qty-btn:disabled { opacity: 0.4; cursor: default; }
+.ppm-qty-btn.aktif { background: #6D28D9; border-color: #6D28D9; color: #fff; }
+.ppm-habis { flex: none; padding: 9px 20px; border-radius: 10px; background: var(--bg-input); color: var(--text-dim); font-size: 14px; font-weight: 600; }
+.ppm-centang { flex: none; display: inline-flex; width: 28px; height: 28px; align-items: center; justify-content: center; border-radius: 7px; background: #6D28D9; color: #fff; opacity: 0; }
+.ppm-centang svg { width: 17px; height: 17px; stroke-width: 3; }
+.ppm-centang.aktif { opacity: 1; }
+.ppm-baris.habis .ppm-centang { display: none; }
+.ppm-bawah { flex: none; padding: 12px 18px 18px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 12px; }
+.ppm-ringkas { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-radius: 16px; background: #F3EEFF; }
+.ppm-ringkas-ikon { flex: none; display: inline-flex; width: 48px; height: 48px; align-items: center; justify-content: center; border-radius: 14px; background: #E4DAFF; color: #6D28D9; }
+.ppm-ringkas-ikon svg { width: 24px; height: 24px; }
+.ppm-ringkas-label { font-size: 13px; color: var(--text-dim); }
+.ppm-ringkas-nilai { font-size: 17px; font-weight: 800; }
+.ppm-ringkas-sekat { align-self: stretch; width: 1px; background: #D4C7F7; margin: 2px 4px; }
+.ppm-total-nilai { font-size: 22px; font-weight: 900; color: #5B21B6; }
+.ppm-tombol { display: grid; grid-template-columns: 1fr 1.5fr; gap: 12px; }
+.ppm-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 0; padding: 14px 16px; border-radius: 14px; font-size: 16px; font-weight: 800; cursor: pointer; box-shadow: none; }
+.ppm-btn-batal { background: #fff; border: 2px solid #7C3AED; color: #1E1B4B; }
+.ppm-btn-tambah { border: 2px solid #6D28D9; background: linear-gradient(180deg, #7C3AED, #5B21B6); color: #fff; }
+.ppm-btn-ikon { display: inline-flex; width: 22px; height: 22px; }
+.ppm-btn-ikon svg { width: 100%; height: 100%; }
+:root[data-theme="dark"] .ppm-baris.terpilih, :root[data-theme="dark"] .ppm-ringkas { background: rgba(124, 58, 237, 0.18); }
+:root[data-theme="dark"] .ppm-harga, :root[data-theme="dark"] .ppm-total-nilai { color: #C4B5FD; }
+:root[data-theme="dark"] .ppm-qty-btn { background: transparent; }
+:root[data-theme="dark"] .ppm-btn-batal { background: transparent; color: var(--text); }
+@media (max-width: 480px) {
+  .pos-produk-modal { height: 90vh; }
+  .ppm-tombol { grid-template-columns: 1fr; }
+  .ppm-ringkas { gap: 10px; padding: 10px 12px; }
+  .ppm-total-nilai { font-size: 19px; }
+  .ppm-qty-btn { width: 32px; height: 32px; }
+}
