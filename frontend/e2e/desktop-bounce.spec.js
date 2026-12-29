@@ -69,6 +69,25 @@ test.describe("Aplikasi desktop (Electron) — pantulan scroll layar sentuh", ()
   });
 });
 
+test.describe("Aplikasi desktop (Electron) — isi lebih pendek dari layar (layar penuh)", () => {
+  test.use({ userAgent: UA_ELECTRON });
+
+  test("Halaman tanpa overflow tetap memantul saat didorong (roda)", async ({ page }) => {
+    await page.setViewportSize({ width: 1200, height: 2400 }); // sangat tinggi => isi tidak perlu digulir
+    await login(page, "e2eowner", "e2eowner12345");
+    await page.goto("/app/#/pengaturan");
+    await page.waitForTimeout(1500);
+    const meluap = await page.evaluate(() => { const c = document.querySelector(".content"); return c.scrollHeight > c.clientHeight + 1; });
+    expect(meluap).toBe(false);
+    await page.mouse.move(700, 600);
+    await page.mouse.wheel(0, 100);
+    await expect.poll(() => transform(page)).toMatch(/translate3d\(0px, -\d/);
+    await expect.poll(() => transform(page), { timeout: 3000 }).toBe("");
+    await page.mouse.wheel(0, -100);
+    await expect.poll(() => transform(page)).toMatch(/translate3d\(0px, \d/);
+  });
+});
+
 test.describe("Browser biasa — tanpa efek pantulan buatan", () => {
   test("Mentok bawah tidak menambah transform", async ({ page }) => {
     await siapkan(page);

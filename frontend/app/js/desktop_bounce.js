@@ -27,11 +27,15 @@ const MugenDesktopBounce = (() => {
 
   function cariScroller(el) {
     for (let n = el; n && n !== document.documentElement; n = n.parentElement) {
-      if (n === document.body) return null;
+      if (n === document.body) break;
       const oy = getComputedStyle(n).overflowY;
       if ((oy === "auto" || oy === "scroll") && n.scrollHeight > n.clientHeight + 1) return n;
     }
-    return null;
+    // Isi halaman yang LEBIH PENDEK dari layar (mis. layar penuh di monitor
+    // tinggi) tidak punya yang bisa digulir, tetapi tetap harus memantul seperti
+    // di iOS/macOS: pakai area isi utama (.content) sebagai sasaran pantulan.
+    const isi = el && el.closest ? el.closest(".content") : null;
+    return isi || null;
   }
 
   function init() {
