@@ -57,12 +57,15 @@ const MugenDesktopStream = (() => {
       if (Notification.permission === "default") await Notification.requestPermission();
       if (Notification.permission !== "granted") return;
       const n = new Notification(event.title || "Pesan baru", {
+        silent: true, // bunyi sudah dimainkan chime Live Chat Rivoir; jangan tumpuk dengan nada bawaan Windows
         body: event.body || "",
         icon: "../icons/icon-192.png",
       });
       const nomor = event.data.nomor_wa;
       n.onclick = () => {
         try {
+          // jendela mungkin disembunyikan di tray (aplikasi desktop) -> munculkan dulu
+          if (window.rivoirDesktop && window.rivoirDesktop.tampilkan) window.rivoirDesktop.tampilkan();
           window.focus();
           if (nomor && typeof MugenLiveChatWidget !== "undefined") MugenLiveChatWidget.bukaKontak(nomor);
         } catch (e) { /* abaikan */ }

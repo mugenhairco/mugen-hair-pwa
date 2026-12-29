@@ -31,6 +31,12 @@ const MugenBookingNotif = (() => {
   let lastCount = null; // null = belum pernah polling sukses (baseline belum diketahui)
   let reminderTimer = null;
   let audioCtx = null;
+  // Aplikasi desktop (Electron/Windows): suspend() -> resume() berulang membangunkan
+  // perangkat audio dari idle TIAP bunyi, dan itu terdengar "kresek" di awal nada.
+  // Di Windows tidak ada masalah audio ducking seperti Safari/iOS/macOS, jadi di
+  // Electron context dibiarkan berjalan (senyap) -- tidak disuspend setelah chime.
+  const _DESKTOP = /Electron\//.test((typeof navigator !== "undefined" && navigator.userAgent) || "");
+  const TUNDA_MULAI_S = _DESKTOP ? 0.08 : 0; // (hanya desktop) beri perangkat audio waktu stabil sebelum nada pertama (anti-"tik" di awal)
   let _listenerUnlockTerpasang = false;
   // BUGFIX (audit lanjutan): oscillator "penutup" (oscTerakhir, lihat
   // playChime() di bawah) dari SETIAP panggilan playChime() yang masih
@@ -125,7 +131,7 @@ const MugenBookingNotif = (() => {
     const ctx = _getAudioCtx();
     if (ctx && _perluResume(ctx)) {
       ctx.resume().then(() => {
-        if (panggilanAktif <= 0 && ctx.state === "running") ctx.suspend().catch(() => {});
+        if (!_DESKTOP && panggilanAktif <= 0 && ctx.state === "running") ctx.suspend().catch(() => {});
       }).catch(() => {});
     }
   }
@@ -232,7 +238,7 @@ const MugenBookingNotif = (() => {
     let oscTerakhir = null;
     let akhirTerakhir = -1; // start+dur milik oscTerakhir -- dipakai cari nada yang SELESAI paling akhir, DIPERBARUI per iterasi (lihat BUGFIX di bawah).
     try {
-      const now = ctx.currentTime;
+      const now = ctx.currentTime + TUNDA_MULAI_S;
       // Dua nada menaik (B5 -> E6), sine wave lembut, amplop volume landai
       // (attack cepat 20ms, decay eksponensial) -- durasi total ~1 detik,
       // sedikit lebih panjang dari bunyi notifikasi sekilas biasa supaya
@@ -269,6 +275,7 @@ const MugenBookingNotif = (() => {
         gain.gain.setValueAtTime(0.0001, now + n.start);
         gain.gain.linearRampToValueAtTime(1, now + n.start + 0.02);
         gain.gain.exponentialRampToValueAtTime(0.001, now + n.start + n.dur);
+        gain.gain.linearRampToValueAtTime(0, now + n.start + n.dur + 0.04); // turun ke NOL sebelum osc.stop -> tidak ada "klik" di ujung
         osc.connect(gain);
         gain.connect(master);
         osc.start(now + n.start);
@@ -304,7 +311,7 @@ const MugenBookingNotif = (() => {
             // manapun), tidak menggantung "running" tanpa batas waktu, DAN
             // tidak pernah memotong chime panggilan lain yang masih aktif.
             panggilanAktif -= 1;
-            if (panggilanAktif <= 0 && audioCtx && audioCtx.state === "running") {
+            if (!_DESKTOP && panggilanAktif <= 0 && audioCtx && audioCtx.state === "running") {
               audioCtx.suspend().catch(() => {});
             }
           };
@@ -321,7 +328,7 @@ const MugenBookingNotif = (() => {
       // tidak pernah memotongnya.
       if (sudahMenghitung && !oscTerakhir) {
         panggilanAktif -= 1;
-        if (panggilanAktif <= 0 && audioCtx && audioCtx.state === "running") {
+        if (!_DESKTOP && panggilanAktif <= 0 && audioCtx && audioCtx.state === "running") {
           audioCtx.suspend().catch(() => {});
         }
       }
@@ -378,10 +385,11 @@ const MugenBookingNotif = (() => {
       if (Notification.permission === "default") await Notification.requestPermission();
       if (Notification.permission !== "granted") return;
       const n = new Notification("Booking baru", {
+        silent: true, // bunyi sudah dimainkan chime Rivoir; jangan tumpuk dengan nada bawaan Windows (terdengar kresek)
         body: selisih > 1 ? `${selisih} booking baru menunggu konfirmasi.` : "Ada booking baru menunggu konfirmasi.",
         icon: "../icons/icon-192.png",
       });
-      n.onclick = () => { try { window.focus(); location.hash = "#/booking"; } catch (e) { /* abaikan */ } };
+      n.onclick = () => { try { if (window.rivoirDesktop && window.rivoirDesktop.tampilkan) window.rivoirDesktop.tampilkan(); window.focus(); location.hash = "#/booking"; } catch (e) { /* abaikan */ } };
     } catch (e) { /* pemberitahuan bersifat tambahan, jangan ganggu polling */ }
   }
 

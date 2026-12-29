@@ -182,6 +182,12 @@ const MugenLiveChatWidget = (() => {
   // nada lama (permintaan Owner eksplisit), tetap beda jelas dari dua-nada
   // Booking (interval, durasi, timbre semua beda).
   let _audioCtx = null;
+  // Aplikasi desktop (Electron/Windows): lihat catatan _DESKTOP di booking_notif.js --
+  // suspend/resume tiap bunyi + puncak gain 1 yang bertumpuk = "kresek". Context
+  // dibiarkan berjalan dan nada dimulai setelah jeda singkat; volume jumlah semua
+  // partial dijaga di bawah 1.0 (NADA_LEVEL) supaya tidak clipping.
+  const _DESKTOP = /Electron\//.test((typeof navigator !== "undefined" && navigator.userAgent) || "");
+  const TUNDA_MULAI_S = _DESKTOP ? 0.08 : 0; // HP/browser: perilaku lama tidak berubah
   let _listenerUnlockTerpasang = false;
   // SEMUA oscillator yang SEDANG main (fundamental + partial harmonik,
   // KEDUA nada) -- dipakai _nonaktifkanMekanismeSuara() untuk hentikan
@@ -217,80 +223,84 @@ const MugenLiveChatWidget = (() => {
     return !!user && (user.role === "admin" || user.role === "staff");
   }
 
-  // Nada ORISINAL dua-nada menaik (E6 -> A6, interval kuart sempurna --
-  // BEDA dari pola Booking yang B5->E6) dengan satu partial harmonik
-  // oktaf (amplitudo kecil) di tiap nada untuk kesan "lonceng"/shimmer
-  // lembut, lebih kaya dari sine tunggal polos (lihat REVISI KARAKTER
-  // NADA di atas untuk alasan lengkap kenapa ini BUKAN rekonstruksi nada
-  // sistem Apple). Total durasi 0.6 detik (0.2 detik lebih panjang dari
-  // nada lama 0.4 detik, permintaan Owner eksplisit), nada kedua mulai
-  // SEDIKIT tumpang tindih (legato) dengan nada pertama untuk transisi
-  // yang halus, bukan dua bunyi terpisah. `gainPuncak` HAMPIR NOL untuk
-  // pemanasan unlock (lihat _unlockAudioPesanMasuk()) supaya nyaris tidak
-  // terdengar TAPI tetap benar-benar start()/stop() lewat jalur ANTRIAN
-  // YANG SAMA (lihat catatan panjang di atas kenapa ini penting untuk
-  // race condition), `gainPuncak`=1 untuk notifikasi sungguhan. Resolve()
-  // dipanggil tepat saat oscillator fundamental nada KEDUA (yang selesai
-  // paling akhir) benar-benar berhenti (event-driven lewat onended, BUKAN
-  // tebakan durasi lewat setTimeout) -- SEMUA oscillator (fundamental+
-  // harmonik, kedua nada) dilacak di _oscAktifSet (pola sama persis
-  // booking_notif.js::playChime()) supaya _nonaktifkanMekanismeSuara()
-  // bisa hentikan SEMUANYA dengan benar saat logout.
+  // ---- Nada Live Chat (SINTETIS, semua perangkat) ----
+  // Diturunkan dari analisis spektrum "racikan halus2" (PERMINTAAN Owner: dijadikan
+  // sintetis dulu sebelum masuk Rivoir): suaranya ternyata hanya tiga bagian --
+  // (1) nada utama sinus 2110 Hz yang meluruh perlahan (kurva volume di bawah,
+  // diukur dari rekaman), (2) kilau sinus 5792 Hz yang meluruh cepat (tau ~0.09 dtk)
+  // untuk kesan "ting" di awal, (3) transien sinus 2552 Hz sangat singkat di awal.
+  // Murni osilator Web Audio (TANPA file, TANPA data rekaman, TANPA elemen <audio>)
+  // -- jalur yang sama dengan nada lama, jadi aman untuk iOS (tidak jadi pemutar
+  // "Now Playing"). Mirip tetapi tidak identik dengan rekamannya (ekor lebih bersih).
+  const NADA_LEVEL = 1.6; // puncak jumlah ketiga partial ~0.6 skala penuh -- aman dari clipping
+  const NADA_UTAMA_HZ = 2110;
+  const NADA_UTAMA_KURVA = [ // [detik, amplitudo] -- diinterpolasi linear
+    [0, 0], [0.012, 0.26], [0.10, 0.264], [0.175, 0.227], [0.25, 0.160], [0.325, 0.137],
+    [0.40, 0.135], [0.475, 0.115], [0.55, 0.112], [0.625, 0.098], [0.70, 0.069],
+    [0.775, 0.047], [0.85, 0.030], [0.925, 0.020], [1.0, 0.017], [1.2, 0.010],
+    [1.5, 0.003], [1.9, 0],
+  ];
+  const NADA_KILAU = { hz: 5792, amp: 0.17, tau: 0.09, tahan: 0.8 };
+  const NADA_TRANSIEN = { hz: 2552, amp: 0.04, tau: 0.02, tahan: 0.2 };
+
+  // Satu partial yang meluruh eksponensial lalu dipaksa NOL penuh sebelum stop()
+  // (tanpa "klik" di ujung). Dilacak di _oscAktifSet supaya logout bisa
+  // menghentikannya (lihat _nonaktifkanMekanismeSuara()).
+  function _partialMeluruh(ctx, tujuan, mulai, p, skala) {
+    const osc = ctx.createOscillator();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(p.hz, mulai);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0, mulai);
+    gain.gain.linearRampToValueAtTime(p.amp * skala, mulai + 0.003);
+    gain.gain.setTargetAtTime(0, mulai + 0.003, p.tau);
+    gain.gain.setValueAtTime(0, mulai + p.tahan);
+    osc.connect(gain);
+    gain.connect(tujuan);
+    osc.start(mulai);
+    osc.stop(mulai + p.tahan + 0.02);
+    _oscAktifSet.add(osc);
+    osc.addEventListener("ended", () => _oscAktifSet.delete(osc));
+    return osc;
+  }
+
+  // `gainPuncak` HAMPIR NOL untuk pemanasan unlock (lihat _unlockAudioPesanMasuk())
+  // -- pemanasan cukup memutar transien pendek (0.2 dtk) supaya antrean pertama
+  // tidak tertahan 1.9 dtk -- TAPI tetap benar-benar start()/stop() lewat jalur
+  // ANTRIAN YANG SAMA (penting untuk race condition resume/suspend), dan
+  // `gainPuncak`=1 untuk notifikasi sungguhan. Resolve() dipanggil tepat saat
+  // oscillator yang selesai PALING AKHIR benar-benar berhenti (event-driven lewat
+  // onended, BUKAN tebakan durasi lewat setTimeout).
   function _bangunDanMainkanNada(ctx, gainPuncak) {
     return new Promise((resolve) => {
-      const now = ctx.currentTime;
-      const puncak = Math.max(gainPuncak, 0.0001); // exponentialRamp tidak boleh menuju 0 PERSIS.
-      const notes = [
-        { freq: 1318.51, start: 0, dur: 0.3 }, // E6
-        { freq: 1760.00, start: 0.18, dur: 0.42 }, // A6 -- tumpang tindih legato dengan nada pertama.
-      ];
-      let akhirTerakhir = -1;
-      let oscTerakhir = null;
-      for (const n of notes) {
-        const mulai = now + n.start;
-        const selesai = mulai + n.dur;
-
-        const osc = ctx.createOscillator();
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(n.freq, mulai);
-        const gain = ctx.createGain();
-        gain.gain.setValueAtTime(0.0001, mulai);
-        gain.gain.linearRampToValueAtTime(puncak, mulai + 0.018); // attack cepat.
-        gain.gain.exponentialRampToValueAtTime(0.0001, selesai); // decay lembut.
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(mulai);
-        osc.stop(selesai + 0.05);
-        _oscAktifSet.add(osc);
-        osc.addEventListener("ended", () => _oscAktifSet.delete(osc));
-
-        // Partial harmonik satu oktaf di atas fundamental, amplitudo
-        // jauh lebih kecil (18% puncak) -- shimmer lonceng, bukan nada
-        // kedua yang menonjol.
-        const oscHarmonik = ctx.createOscillator();
-        oscHarmonik.type = "sine";
-        oscHarmonik.frequency.setValueAtTime(n.freq * 2, mulai);
-        const gainHarmonik = ctx.createGain();
-        const puncakHarmonik = Math.max(puncak * 0.18, 0.0001);
-        gainHarmonik.gain.setValueAtTime(0.0001, mulai);
-        gainHarmonik.gain.linearRampToValueAtTime(puncakHarmonik, mulai + 0.018);
-        gainHarmonik.gain.exponentialRampToValueAtTime(0.0001, selesai);
-        oscHarmonik.connect(gainHarmonik);
-        gainHarmonik.connect(ctx.destination);
-        oscHarmonik.start(mulai);
-        oscHarmonik.stop(selesai + 0.05);
-        _oscAktifSet.add(oscHarmonik);
-        oscHarmonik.addEventListener("ended", () => _oscAktifSet.delete(oscHarmonik));
-
-        // Oscillator fundamental yang jadwalnya selesai PALING AKHIR --
-        // itu (bukan partial harmoniknya) yang dipasangi onended untuk
-        // me-resolve Promise, lihat catatan panjang di atas fungsi ini.
-        if (selesai > akhirTerakhir) {
-          akhirTerakhir = selesai;
-          oscTerakhir = osc;
-        }
+      const mulai = ctx.currentTime + TUNDA_MULAI_S;
+      const skala = Math.max(gainPuncak, 0.0001) * NADA_LEVEL;
+      const master = ctx.createGain();
+      master.gain.value = 1;
+      master.connect(ctx.destination);
+      const pemanasan = gainPuncak < 0.001;
+      const transien = _partialMeluruh(ctx, master, mulai, NADA_TRANSIEN, skala);
+      if (pemanasan) {
+        transien.onended = () => resolve();
+        return;
       }
-      oscTerakhir.onended = () => resolve();
+      _partialMeluruh(ctx, master, mulai, NADA_KILAU, skala);
+      const utama = ctx.createOscillator();
+      utama.type = "sine";
+      utama.frequency.setValueAtTime(NADA_UTAMA_HZ, mulai);
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0, mulai);
+      for (let i = 1; i < NADA_UTAMA_KURVA.length; i++) {
+        gain.gain.linearRampToValueAtTime(NADA_UTAMA_KURVA[i][1] * skala, mulai + NADA_UTAMA_KURVA[i][0]);
+      }
+      utama.connect(gain);
+      gain.connect(master);
+      const akhir = mulai + NADA_UTAMA_KURVA[NADA_UTAMA_KURVA.length - 1][0];
+      utama.start(mulai);
+      utama.stop(akhir + 0.05);
+      _oscAktifSet.add(utama);
+      utama.addEventListener("ended", () => _oscAktifSet.delete(utama));
+      utama.onended = () => resolve(); // nada utama berakhir PALING AKHIR (1.9 dtk)
     });
   }
 
@@ -342,7 +352,7 @@ const MugenLiveChatWidget = (() => {
       // jadi 0 berarti benar-benar tidak ada antrean lagi di belakang.
       if (_jumlahMenungguGiliran <= 0) {
         const ctx = _getAudioCtx();
-        if (ctx && ctx.state === "running") ctx.suspend().catch(() => {});
+        if (!_DESKTOP && ctx && ctx.state === "running") ctx.suspend().catch(() => {});
       }
     }
   }
