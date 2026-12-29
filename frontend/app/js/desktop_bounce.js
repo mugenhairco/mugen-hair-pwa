@@ -3,7 +3,9 @@
 // tidak punya overscroll elastis bawaan seperti macOS/iOS, jadi disimulasikan
 // di sini lewat event roda mouse/touchpad: begitu area yang discroll sudah
 // mentok atas/bawah dan pengguna masih menggulir, area itu bergeser sedikit
-// (makin berat makin jauh) lalu memantul kembali ke posisi semula.
+// (makin berat makin jauh) lalu memantul kembali ke posisi semula. Layar
+// sentuh (laptop touchscreen) ditangani lewat event touch yang sama: tarik
+// terus saat sudah mentok => bergeser, angkat jari => memantul kembali.
 //
 // HANYA aktif kalau userAgent memuat "Electron/" -- browser biasa, PWA di HP
 // dan macOS/iOS (yang sudah punya pantulan sendiri) TIDAK tersentuh. Tidak
@@ -13,6 +15,7 @@ const MugenDesktopBounce = (() => {
   const SKALA = 160;         // makin besar = makin "berat"
   const JEDA_LEPAS_MS = 110; // tidak ada roda selama ini => lepas & memantul
   const DURASI_PANTUL_MS = 520;
+  const SKALA_SENTUH = 1.4;  // 1 px geser jari -> dorongan (agar terasa wajar di layar sentuh)
 
   function aktif() {
     try {
@@ -62,27 +65,61 @@ const MugenDesktopBounce = (() => {
       setTimeout(selesai, DURASI_PANTUL_MS + 80); // jaga-jaga transitionend tidak datang
     }
 
-    document.addEventListener("wheel", (e) => {
-      if (e.ctrlKey || Math.abs(e.deltaY) < Math.abs(e.deltaX)) return; // zoom / gulir horizontal
-      const sc = el || cariScroller(e.target);
-      if (!sc) return;
+    // Dorongan `delta` (+ = ke arah bawah/melewati dasar, - = melewati atas) pada
+    // area `sc`. Dipakai bersama oleh roda mouse/touchpad dan layar sentuh.
+    // Mengembalikan false kalau dorongan ini BUKAN pantulan (belum mentok).
+    function dorong(sc, delta) {
       const maksTop = sc.scrollHeight - sc.clientHeight;
       const diAtas = sc.scrollTop <= 0;
       const diBawah = sc.scrollTop >= maksTop - 1;
       if (!el) {
         // mulai memantul hanya kalau mentok DAN dorongannya ke arah mentok
-        if (!((diAtas && e.deltaY < 0) || (diBawah && e.deltaY > 0))) return;
+        if (!((diAtas && delta < 0) || (diBawah && delta > 0))) return false;
         el = sc;
         gayaAsli = { transform: sc.style.transform, transition: sc.style.transition };
         mentah = 0;
       }
-      mentah += e.deltaY;
+      mentah += delta;
       // dorongan berbalik arah melewati titik awal => selesai memantul
-      if ((mentah < 0 && !diAtas) || (mentah > 0 && !diBawah)) { lepas(); return; }
+      if ((mentah < 0 && !diAtas) || (mentah > 0 && !diBawah)) { lepas(); return true; }
       geser();
+      return true;
+    }
+
+    document.addEventListener("wheel", (e) => {
+      if (e.ctrlKey || Math.abs(e.deltaY) < Math.abs(e.deltaX)) return; // zoom / gulir horizontal
+      const sc = el || cariScroller(e.target);
+      if (!sc) return;
+      if (!dorong(sc, e.deltaY)) return;
       clearTimeout(timer);
-      timer = setTimeout(lepas, JEDA_LEPAS_MS);
+      if (el) timer = setTimeout(lepas, JEDA_LEPAS_MS);
     }, { passive: true, capture: true });
+
+    // ---- layar sentuh (laptop touchscreen): jari menggeser = menggulir ----
+    // Jari bergerak ke ATAS = isi bergulir ke bawah (dorongan positif), dan
+    // sebaliknya. Pantulan baru dilepas saat jari diangkat (bukan lewat jeda).
+    let sentuhY = null;
+    let sentuhArea = null;
+    document.addEventListener("touchstart", (e) => {
+      if (e.touches.length !== 1) { sentuhY = null; return; }
+      sentuhY = e.touches[0].clientY;
+      sentuhArea = el || cariScroller(e.target);
+    }, { passive: true, capture: true });
+    document.addEventListener("touchmove", (e) => {
+      if (sentuhY === null || !sentuhArea || e.touches.length !== 1) return;
+      const y = e.touches[0].clientY;
+      const dy = y - sentuhY;
+      sentuhY = y;
+      if (dorong(sentuhArea, -dy * SKALA_SENTUH)) clearTimeout(timer);
+    }, { passive: true, capture: true });
+    function akhirSentuh() {
+      sentuhY = null;
+      sentuhArea = null;
+      clearTimeout(timer);
+      if (el) lepas();
+    }
+    document.addEventListener("touchend", akhirSentuh, { passive: true, capture: true });
+    document.addEventListener("touchcancel", akhirSentuh, { passive: true, capture: true });
   }
 
   return { init, aktif };
