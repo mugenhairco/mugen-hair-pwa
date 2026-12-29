@@ -1481,13 +1481,13 @@ const PageBooking = (() => {
             // SAMA (onVerifikasi -> verifikasi_pembayaran()), hanya
             // labelnya beda biar jelas maksudnya buat kasir.
             items.push({
-              label: (r.metode_pembayaran === "bayar_nanti" || r.metode_pembayaran === "cash") ? "Sudah Bayar" : "Verifikasi",
-              onClick: () => onVerifikasi(r),
+              label: (r.metode_pembayaran === "bayar_nanti" || r.metode_pembayaran === "cash") ? "Sudah Bayar" : "Verifikasi Booking",
+              icon: MugenIcons.centang, onClick: () => onVerifikasi(r),
             });
           }
           if (r.metode_pembayaran === "gateway" && r.gateway_transaksi_id) {
             items.push({
-              label: "Detail",
+              label: "Detail", icon: MugenIcons.infoCircle,
               onClick: async () => {
                 try {
                   // Migrasi Faspay SNAP Advance: dua tabel/endpoint TERPISAH
@@ -1510,9 +1510,9 @@ const PageBooking = (() => {
           // (cabang else di bawah, tidak diubah sama sekali).
           if (r.status_booking === "aktif" && r.status_pembayaran === "terverifikasi"
               && r.metode_pembayaran !== "gateway" && onReschedule) {
-            items.push({ label: "Jadwal Ulang", onClick: () => onReschedule(r) });
+            items.push({ label: "Jadwal Ulang", icon: MugenIcons.calendar, onClick: () => onReschedule(r) });
           } else if (onBatalkan && r.status_booking === "aktif") {
-            items.push({ label: "Batalkan", danger: true, onClick: () => onBatalkan(r) });
+            items.push({ label: "Batalkan Booking", icon: MugenIcons.xCircle, danger: true, onClick: () => onBatalkan(r) });
           }
           // Requirement Owner: tombol Hapus PERMANEN -- SELALU muncul,
           // TERLEPAS dari status_booking/status_pembayaran apa pun
@@ -1520,7 +1520,7 @@ const PageBooking = (() => {
           // terpisah dari logika Verifikasi/Reschedule/Batalkan di atas,
           // BUKAN pengganti tombol-tombol itu).
           if (onHapus) {
-            items.push({ label: "Hapus", danger: true, onClick: () => onHapus(r) });
+            items.push({ label: "Hapus Booking", icon: MugenIcons.tempatSampah, danger: true, onClick: () => onHapus(r) });
           }
           if (items.length === 0) return MugenUI.el("span", {}, "-");
           const btnAksi = MugenUI.el("button", {
@@ -1670,30 +1670,56 @@ const PageBooking = (() => {
 
       const inpTanggal = MugenUI.el("input", { type: "date", value: booking.tanggal });
       const inpJam = MugenUI.el("input", { type: "time", value: booking.jam_mulai });
+      const kolomIkon = (ikon, input) => MugenUI.el("div", { class: "rs-input-ikon" }, [
+        MugenUI.el("span", { class: "rs-ikon", html: MugenIcons[ikon] || "" }), input,
+      ]);
 
+      // Service: kartu berbingkai, baris = kotak centang + nama + harga (seluruh baris bisa diketuk).
       const serviceIdAktif = new Set((booking.items || []).map((it) => it.service_id));
       const checkboxes = [];
-      const serviceBox = MugenUI.el("div", {
-        style: "display:flex;flex-direction:column;gap:6px;max-height:200px;overflow-y:auto;border:1px solid var(--border,#ddd);padding:8px;border-radius:6px;",
-      });
-      for (const s of services.filter((s) => s.aktif)) {
+      const serviceBox = MugenUI.el("div", { class: "rs-service" });
+      const ringkasJumlah = MugenUI.el("div", { class: "rs-ringkas-judul" }, "");
+      const ringkasNama = MugenUI.el("div", { class: "rs-ringkas-sub" }, "");
+      const ringkasTotal = MugenUI.el("div", { class: "rs-total-nilai" }, "");
+      const daftarService = services.filter((s) => s.aktif);
+      function segarkanRingkasan() {
+        const dipilih = checkboxes.filter((c) => c.cb.checked).map((c) => daftarService.find((s) => s.id === c.id)).filter(Boolean);
+        ringkasJumlah.textContent = `${dipilih.length} Service Dipilih`;
+        ringkasNama.textContent = dipilih.length ? dipilih.map((s) => s.nama).join(", ") : "Belum ada service dipilih";
+        ringkasTotal.textContent = MugenUI.formatRupiah(dipilih.reduce((jml, s) => jml + (s.harga || 0), 0));
+      }
+      for (const s of daftarService) {
         const cb = MugenUI.el("input", { type: "checkbox" });
         cb.checked = serviceIdAktif.has(s.id);
+        cb.addEventListener("change", segarkanRingkasan);
         checkboxes.push({ cb, id: s.id });
-        serviceBox.appendChild(MugenUI.el("label", { style: "display:flex;align-items:center;gap:6px;width:auto;" },
-          [cb, `${s.nama} (${MugenUI.formatRupiah(s.harga)})`]));
+        serviceBox.appendChild(MugenUI.el("label", { class: "rs-service-baris" }, [
+          cb, MugenUI.el("span", { class: "rs-service-nama" }, s.nama), MugenUI.el("span", { class: "rs-service-harga" }, MugenUI.formatRupiah(s.harga)),
+        ]));
       }
+      segarkanRingkasan();
 
       const errorBox = MugenUI.el("div", { class: "login-error" });
-      const btnSimpan = MugenUI.el("button", { class: "btn-primary" }, "Simpan Jadwal Ulang");
+      const btnBatal = MugenUI.el("button", { type: "button", class: "rs-btn rs-btn-batal" }, "Batal");
+      const btnSimpan = MugenUI.el("button", { type: "button", class: "rs-btn rs-btn-simpan" }, [
+        MugenUI.el("span", { class: "rs-btn-ikon", html: MugenIcons.calendar }), "Simpan Jadwal Ulang",
+      ]);
 
-      const form = MugenUI.el("div", {}, [
+      const form = MugenUI.el("div", { class: "rs-form" }, [
         MugenUI.el("label", {}, "Barber"), MugenUI.selectIcon(MugenIcons.karyawan, selBarber),
-        MugenUI.el("label", {}, "Tanggal"), inpTanggal,
-        MugenUI.el("label", {}, "Jam Mulai"), inpJam,
+        MugenUI.el("div", { class: "rs-dua" }, [
+          MugenUI.el("div", {}, [MugenUI.el("label", {}, "Tanggal"), kolomIkon("calendar", inpTanggal)]),
+          MugenUI.el("div", {}, [MugenUI.el("label", {}, "Jam Mulai"), kolomIkon("clock", inpJam)]),
+        ]),
         MugenUI.el("label", {}, "Service"), serviceBox,
+        MugenUI.el("div", { class: "rs-ringkas" }, [
+          MugenUI.el("span", { class: "rs-ringkas-ikon", html: MugenIcons.gunting || "" }),
+          MugenUI.el("div", { class: "rs-ringkas-teks" }, [ringkasJumlah, ringkasNama]),
+          MugenUI.el("span", { class: "rs-ringkas-sekat" }),
+          MugenUI.el("div", { class: "rs-total" }, [MugenUI.el("div", { class: "rs-total-label" }, "Total Layanan"), ringkasTotal]),
+        ]),
         errorBox,
-        MugenUI.el("div", { style: "margin-top:12px;" }, btnSimpan),
+        MugenUI.el("div", { class: "rs-tombol" }, [btnBatal, btnSimpan]),
       ]);
 
       let selesai = false;
@@ -1702,9 +1728,18 @@ const PageBooking = (() => {
       // sekali apa pun jalur penutupannya, dipakai di sini supaya Promise
       // ini tidak menggantung kalau modal ditutup TANPA lewat btnSimpan.
       const modal = MugenUI.infoModal({
-        title: `Jadwal Ulang -- ${booking.customer_nama}`, body: form,
+        className: "modal-box--jadwal",
+        header: MugenUI.el("div", { class: "rs-kepala" }, [
+          MugenUI.el("span", { class: "rs-kepala-ikon", html: MugenIcons.calendar }),
+          MugenUI.el("div", {}, [
+            MugenUI.el("h3", {}, `Jadwal Ulang – ${booking.customer_nama}`),
+            MugenUI.el("div", { class: "rs-kepala-sub" }, "Ubah jadwal, barber, dan layanan booking."),
+          ]),
+        ]),
+        body: form,
         onClose: () => { if (!selesai) resolve(false); },
       });
+      btnBatal.addEventListener("click", () => modal.close());
 
       btnSimpan.addEventListener("click", async () => {
         errorBox.textContent = "";

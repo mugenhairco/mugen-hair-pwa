@@ -896,10 +896,12 @@ const MugenUI = (() => {
     return nav;
   }
 
-  function infoModal({ title, body, onClose } = {}) {
+  function infoModal({ title, body, onClose, header, className } = {}) {
     const asalEl = document.activeElement;
     const overlay = el("div", { class: "modal-overlay" });
-    const box = el("div", { class: "modal-box modal-box--info" });
+    // `header` (opsional): simpul DOM kepala kustom (mis. ikon + judul + subjudul) menggantikan <h3> `title`;
+    // `className` (opsional): kelas tambahan untuk kotak modal.
+    const box = el("div", { class: "modal-box modal-box--info" + (className ? " " + className : "") });
     // PERMINTAAN Owner: tombol "Tutup" di bawah diganti ikon X mengambang di
     // sudut kanan-atas kartu (pola umum modal info modern) -- lebih ringkas,
     // tidak makan baris tersendiri di bawah konten yang bisa panjang
@@ -907,7 +909,8 @@ const MugenUI = (() => {
     const btnTutup = el("button", { type: "button", class: "modal-close-x", "aria-label": "Tutup" });
     btnTutup.innerHTML = MugenIcons.close;
     box.appendChild(btnTutup);
-    if (title) box.appendChild(el("h3", {}, title));
+    if (header) box.appendChild(header);
+    else if (title) box.appendChild(el("h3", {}, title));
     (Array.isArray(body) ? body : [body]).forEach((node) => { if (node) box.appendChild(node); });
     overlay.appendChild(box);
     document.body.appendChild(overlay);
@@ -947,11 +950,12 @@ const MugenUI = (() => {
   function bukaMenuAksi(anchorBtn, items) {
     document.querySelectorAll(".aksi-menu").forEach((m) => m.remove());
 
-    const menu = el("div", { class: "aksi-menu" });
+    // Item boleh punya `icon` (string SVG, mis. MugenIcons.centang): menu memakai tampilan berikon (.aksi-menu--ikon).
+    const menu = el("div", { class: "aksi-menu" + (items.some((it) => it.icon) ? " aksi-menu--ikon" : "") });
     for (const item of items) {
       const btnItem = el("button", {
         type: "button", class: "aksi-menu-item" + (item.danger ? " danger" : ""),
-      }, item.label);
+      }, item.icon ? [el("span", { class: "aksi-menu-ikon", html: item.icon }), el("span", { class: "aksi-menu-teks" }, item.label)] : item.label);
       btnItem.addEventListener("click", () => {
         tutupMenu();
         item.onClick();
