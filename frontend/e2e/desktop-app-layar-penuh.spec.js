@@ -54,7 +54,7 @@ test("suara: pemberitahuan sistem dibisukan (hanya chime Rivoir yang berbunyi)",
   expect(booking).toMatch(/new Notification\("Booking baru",\s*\{\s*silent:\s*true/);
 });
 
-test("suara: Electron tidak suspend/resume context tiap bunyi; chat lewat gain master; nada turun ke nol", () => {
+test("suara: Electron tidak suspend/resume context tiap bunyi; nada Live Chat berakhir di nol dan lewat master", () => {
   const chat = fs.readFileSync(path.join(__dirname, "../app/js/live_chat_widget.js"), "utf8");
   const booking = fs.readFileSync(path.join(__dirname, "../app/js/booking_notif.js"), "utf8");
   for (const src of [chat, booking]) {
@@ -62,11 +62,10 @@ test("suara: Electron tidak suspend/resume context tiap bunyi; chat lewat gain m
     expect(src).toMatch(/TUNDA_MULAI_S\s*=\s*_DESKTOP \? 0\.08 : 0/);
     expect(src).toMatch(/ctx\.currentTime \+ TUNDA_MULAI_S/);
   }
-  expect(chat).toMatch(/GAIN_MASTER\s*=\s*_DESKTOP \? 0\.35 : 1/);
-  expect(chat).toMatch(/gain\.connect\(master\)/);
-  expect(chat).toMatch(/gainHarmonik\.connect\(master\)/);
-  // nada sintetis lewat master; satu-satunya sambungan langsung ke destination = pemutar file desktop (buffer)
-  expect((chat.match(/gain\.connect\(ctx\.destination\)/g) || []).length).toBe(1);
+  // nada Live Chat: semua partial lewat satu master gain, level dijaga < 1.0, berakhir di NOL penuh
+  expect(chat).toMatch(/NADA_LEVEL = 1\.6/);
+  expect(chat).toMatch(/gain\.connect\(tujuan\)/);
+  expect(chat).toMatch(/gain\.gain\.setValueAtTime\(0, mulai \+ p\.tahan\)/);
   expect(chat).toMatch(/!_DESKTOP && ctx && ctx\.state === "running"\) ctx\.suspend/);
   expect(booking.match(/!_DESKTOP && panggilanAktif <= 0/g).length).toBeGreaterThanOrEqual(3);
   expect(booking).toMatch(/linearRampToValueAtTime\(0, now \+ n\.start \+ n\.dur/);
