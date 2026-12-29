@@ -425,6 +425,7 @@ const PageBooking = (() => {
     // REVISI UI/UX Premium: MugenUI.tabs() (indikator geser halus otomatis)
     // menggantikan tabBar/renderTabs manual.
     const tabsCtl = MugenUI.tabs(tabItems, { onChange: renderBody });
+    tabsCtl.bar.classList.add("bk-tabs-pipih");   // pil tab Booking lebih pipih (ukuran font tetap)
     root.appendChild(tabsCtl.bar);
     root.appendChild(body);
     requestAnimationFrame(tabsCtl.moveIndicator);
@@ -789,6 +790,7 @@ const PageBooking = (() => {
     }
 
     const tabsCtl = MugenUI.tabs(tabItems, { onChange: renderBody });
+    tabsCtl.bar.classList.add("bk-tabs-pipih");   // pil tab Booking lebih pipih (ukuran font tetap)
     root.appendChild(tabsCtl.bar);
     root.appendChild(body);
     requestAnimationFrame(tabsCtl.moveIndicator);

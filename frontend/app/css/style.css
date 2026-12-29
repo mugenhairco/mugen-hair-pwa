@@ -8626,3 +8626,14 @@ button.btn-primary.pgw-simpan:hover { background: #5B21B6; }
 :root[data-theme="dark"] .aksi-menu--ikon .aksi-menu-item:hover { background: rgba(124, 58, 237, 0.25); color: #EDE9FE; }
 :root[data-theme="dark"] .aksi-menu--ikon .aksi-menu-item.danger { color: #FCA5A5; }
 :root[data-theme="dark"] .aksi-menu--ikon .aksi-menu-item.danger:hover { background: rgba(239, 68, 68, 0.2); }
+
+/* ===== Menu Booking: pil tab lebih PIPIH (tinggi dikurangi; ukuran font TETAP 14px) supaya tulisan tampak penuh di dalam pil ===== */
+.mugen-tabs.mugen-tabs--pil.bk-tabs-pipih { padding: 7px 10px 4px; border-radius: 14px; }
+.mugen-tabs.mugen-tabs--pil.bk-tabs-pipih .mt-scroll { padding: 2px 2px 5px; }
+.mugen-tabs.mugen-tabs--pil.bk-tabs-pipih .mt-scroll button.mt-tab { min-height: 30px; padding: 3px 14px; border-radius: 10px; gap: 7px; line-height: 1.2; }
+.mugen-tabs--pil.bk-tabs-pipih .mt-ikon, .mugen-tabs--pil.bk-tabs-pipih .mt-ikon svg { width: 18px; height: 18px; }
+.mugen-tabs.mugen-tabs--pil.bk-tabs-pipih button.mt-next { width: 30px; height: 30px; min-height: 30px; margin-bottom: 4px; }
+.mugen-tabs--pil.bk-tabs-pipih button.mt-next svg { width: 16px; height: 16px; }
+@media (max-width: 480px) {
+  .mugen-tabs.mugen-tabs--pil.bk-tabs-pipih .mt-scroll button.mt-tab { min-height: 30px; padding: 3px 12px; }
+}

@@ -342,14 +342,14 @@ const PagePos = (() => {
     // atas) SELALU menandai ada_belum_diupload = true.
     data.ada_belum_diupload = true;
     for (const b of pos.daftar_barber || []) {
-      if (!b.daftar_service || !b.daftar_service.length) continue;
+      if ((!b.daftar_service || !b.daftar_service.length) && !b.tips) continue;   // barber hanya-tips tetap tampil
       data.service.push({
         sumber: "pos", pos_id: pos.id, jam: pos.jam, barber_id: b.barber_id, nama_barber: b.nama,
-        daftar_service: b.daftar_service.map((s) => s.nama).join(", "),
-        nominal: b.daftar_service.reduce((sum, s) => sum + s.harga, 0),
+        daftar_service: (b.daftar_service || []).map((s) => s.nama).join(", ") || "Tips saja",
+        nominal: (b.daftar_service || []).reduce((sum, s) => sum + s.harga, 0),
         tips: b.tips,
       });
-      for (const s of b.daftar_service) {
+      for (const s of (b.daftar_service || [])) {
         _tambahRincianService(data, s.nama, s.harga);
         _tambahRincianPerBarber(data, b.barber_id, b.nama, s.nama, s.harga);
       }
@@ -957,10 +957,10 @@ const PagePos = (() => {
   function hitungRingkasanPos(pengaturan, jasaItems, produkMap) {
     let service = 0, tips = 0, produk = 0, nBarber = 0, nProduk = 0;
     for (const it of (jasaItems || [])) {
-      if (!it.serviceIds || !it.serviceIds.length) continue;
+      if ((!it.serviceIds || !it.serviceIds.length) && !(it.tips > 0)) continue;   // entri hanya-tips (tanpa service) tetap dihitung
       nBarber++;
       tips += it.tips || 0;
-      for (const sid of it.serviceIds) { const s = pengaturan.services.find((x) => x.id === sid); if (s) service += s.harga; }
+      for (const sid of (it.serviceIds || [])) { const s = pengaturan.services.find((x) => x.id === sid); if (s) service += s.harga; }
     }
     for (const pid of Object.keys(produkMap || {})) {
       const qty = produkMap[pid];
@@ -1513,7 +1513,8 @@ const PagePos = (() => {
     let pesanErrorPembayaran = "";   // error pembuatan QRIS yang perlu ditampilkan di layar pembayaran setelah layar memuat ditutup
 
     function formTerisi() {
-      return state.formBarberId !== null && state.formServiceIds.size > 0;
+      // Barber WAJIB; selebihnya cukup Service ATAU Tips (tips boleh dicatat tanpa memilih service).
+      return state.formBarberId !== null && (state.formServiceIds.size > 0 || state.formTips > 0);
     }
 
     // Keranjang + (form yang masih terisi, kalau ada) -- INI yang akan
@@ -1770,7 +1771,7 @@ const PagePos = (() => {
       btnTambah.addEventListener("click", () => {
         errorBox.textContent = "";
         if (!state.formBarberId) { errorBox.textContent = "Pilih Barber terlebih dahulu."; return; }
-        if (!state.formServiceIds.size) { errorBox.textContent = "Pilih minimal satu Service terlebih dahulu."; return; }
+        if (!state.formServiceIds.size && !(state.formTips > 0)) { errorBox.textContent = "Pilih minimal satu Service atau isi Tips terlebih dahulu."; return; }
         state.keranjang.push({ barberId: state.formBarberId, serviceIds: new Set(state.formServiceIds), tips: state.formTips });
         state.formBarberId = null; state.formServiceIds = new Set(); state.formTips = 0;
         fase = "pilih"; gantiFase(); // render ulang penuh -- form & dropdown perlu kembali kosong
@@ -1805,7 +1806,7 @@ const PagePos = (() => {
         state.keranjang.forEach((k, i) => {
           const namaService = Array.from(k.serviceIds)
             .map((sid) => pengaturan.services.find((s) => s.id === sid))
-            .filter(Boolean).map((s) => s.nama).join(", ");
+            .filter(Boolean).map((s) => s.nama).join(", ") || "Tips saja";
           let total = k.tips || 0;
           for (const sid of k.serviceIds) { const s = pengaturan.services.find((x) => x.id === sid); if (s) total += s.harga; }
           const btnEdit = MugenUI.el("button", { type: "button", class: "pos-icon-btn", title: "Ubah", "aria-label": "Ubah", html: MugenIcons.pensil });
@@ -1965,12 +1966,13 @@ const PagePos = (() => {
         errorBox.textContent = "";
         const jasaItems = kumpulkanJasaItems();
         if (!jasaItems.length && !Object.keys(state.produk).length) {
-          errorBox.textContent = "Pilih minimal satu Service atau Produk."; return;
+          errorBox.textContent = "Pilih minimal satu Service, Produk, atau isi Tips (dengan Barber)."; return;
         }
-        // Form terisi SEBAGIAN (barber tanpa service, atau sebaliknya) --
+        // Form terisi SEBAGIAN (barber tanpa service/tips, atau service/tips tanpa barber) --
         // minta kasir selesaikan/hapus dulu supaya tidak diam-diam terlewat.
-        if ((state.formBarberId && !state.formServiceIds.size) || (!state.formBarberId && state.formServiceIds.size)) {
-          errorBox.textContent = "Lengkapi dulu Barber & Service yang sedang diisi (atau kosongkan keduanya)."; return;
+        const adaIsianForm = state.formServiceIds.size > 0 || state.formTips > 0;
+        if ((state.formBarberId && !adaIsianForm) || (!state.formBarberId && adaIsianForm)) {
+          errorBox.textContent = "Lengkapi dulu Barber & Service/Tips yang sedang diisi (atau kosongkan semuanya). Barber wajib dipilih."; return;
         }
         state.jasaItemsFinal = jasaItems;
         fase = "payment"; gantiFase();
@@ -3066,8 +3068,8 @@ const PagePos = (() => {
       ]);
       btnBuat.addEventListener("click", async () => {
         errorBox.textContent = "";
-        if (!state.serviceIds.size && !Object.keys(state.produk).length) {
-          errorBox.textContent = "Pilih minimal satu Service atau Produk."; return;
+        if (!state.serviceIds.size && !(state.tips > 0) && !Object.keys(state.produk).length) {
+          errorBox.textContent = "Pilih minimal satu Service, Produk, atau isi Tips."; return;
         }
         if (!state.metode) { errorBox.textContent = "Pilih metode pembayaran terlebih dahulu."; return; }
         if (state.metode === "gateway" && !state.channel) { errorBox.textContent = "Pilih VA/QRIS terlebih dahulu."; return; }
@@ -3076,7 +3078,7 @@ const PagePos = (() => {
         }
         try {
           const payload = {
-            jasa_items: state.serviceIds.size
+            jasa_items: (state.serviceIds.size || state.tips > 0)
               ? [{ barber_id: draft.barber_id, service_ids: Array.from(state.serviceIds), tips: state.tips || 0 }]
               : [],
             produk_items: Object.keys(state.produk).map((pid) => ({ produk_id: Number(pid), jumlah: state.produk[pid] })),
@@ -3096,10 +3098,9 @@ const PagePos = (() => {
     }
 
     function ringkasanDraft() {
-      const items = state.serviceIds.size ? [{ serviceIds: Array.from(state.serviceIds), tips: state.tips || 0 }] : [];
-      const rg = hitungRingkasanPos(pengaturan, items, state.produk);
-      if (!state.serviceIds.size) rg.tips = 0; // tips hanya ikut kalau ada service (sama seperti payload)
-      return rg;
+      // Tips boleh tanpa service (barber draft sudah dipilih saat draft dibuat) -- sama seperti payload.
+      const items = (state.serviceIds.size || state.tips > 0) ? [{ serviceIds: Array.from(state.serviceIds), tips: state.tips || 0 }] : [];
+      return hitungRingkasanPos(pengaturan, items, state.produk);
     }
 
     async function batalkanTransaksiDraft(btn) {
