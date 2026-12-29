@@ -11,7 +11,7 @@ test.describe("Super Admin: Payment Gateway (tampilan baru)", () => {
     await expect(page.locator(".pgw-halaman")).toBeVisible({ timeout: 10000 });
   });
 
-  test("hanya Faspay SNAP Advance (Aktif); semua seksi tampil; kartu Xpress tidak ada", async ({ page }) => {
+  test("hanya Faspay SNAP Advance (Aktif); enam menu seksi ada; kartu Xpress tidak ada", async ({ page }) => {
     await expect(page.locator(".pgw-provider-nama")).toContainText("Faspay SNAP Advance");
     await expect(page.locator(".pgw-pill-aktif")).toHaveText("Aktif");
     await expect(page.locator(".pgw-halaman")).not.toContainText(/Xpress/i);
@@ -38,6 +38,7 @@ test.describe("Super Admin: Payment Gateway (tampilan baru)", () => {
   });
 
   test("kolom rahasia disamarkan dan bisa dibuka lewat tombol mata; alamat webhook tersedia dengan tombol salin", async ({ page }) => {
+    await page.locator(".pgw-nav-item", { hasText: "Kredensial Sandbox" }).click();
     const seksi = page.locator("#pgw-seksi-sandbox");
     const secret = seksi.locator("input.pgw-input-rahasia").first();
     await expect(secret).toHaveAttribute("type", "password");
@@ -47,6 +48,7 @@ test.describe("Super Admin: Payment Gateway (tampilan baru)", () => {
     await expect(pk).toHaveClass(/pgw-tersembunyi/);
     await seksi.locator(".pgw-mata").nth(1).click();
     await expect(pk).not.toHaveClass(/pgw-tersembunyi/);
+    await page.locator(".pgw-nav-item", { hasText: "Alamat Webhook" }).click();
     const urls = await page.locator("#pgw-seksi-webhook input[readonly]").evaluateAll((els) => els.map((e) => e.value));
     expect(urls).toHaveLength(3);
     expect(urls[0]).toMatch(/\/v1\.0\/transfer-va\/payment$/);
@@ -55,10 +57,32 @@ test.describe("Super Admin: Payment Gateway (tampilan baru)", () => {
     await expect(page.locator("#pgw-seksi-webhook .pgw-salin")).toHaveCount(3);
   });
 
-  test("navigasi seksi di kiri menandai seksi aktif dan menggulir ke seksi yang dipilih", async ({ page }) => {
-    await page.locator(".pgw-nav-item", { hasText: "Alamat Webhook" }).click();
-    await expect(page.locator(".pgw-nav-item.aktif")).toHaveText("Alamat Webhook");
-    await expect(page.locator("#pgw-seksi-webhook")).toBeInViewport({ timeout: 5000 });
+  test("menu di kiri bekerja seperti tab: hanya satu seksi tampil, berpindah saat menu diklik", async ({ page }) => {
+    const urutan = [["Konfigurasi Utama", "utama"], ["Kredensial Sandbox", "sandbox"], ["Kredensial Production", "production"],
+      ["Kanal Pembayaran", "kanal"], ["Pengaturan Transaksi", "transaksi"], ["Alamat Webhook", "webhook"]];
+    // awalnya hanya Konfigurasi Utama
+    await expect(page.locator(".pgw-seksi:visible")).toHaveCount(1);
+    await expect(page.locator("#pgw-seksi-utama")).toBeVisible();
+    for (const [nama, id] of urutan) {
+      await page.locator(".pgw-nav-item", { hasText: nama }).click();
+      await expect(page.locator(".pgw-nav-item.aktif")).toHaveText(nama);
+      await expect(page.locator(".pgw-seksi:visible")).toHaveCount(1);
+      await expect(page.locator("#pgw-seksi-" + id)).toBeVisible();
+    }
+  });
+
+  test("isian di seksi yang sedang tersembunyi tetap ikut tersimpan", async ({ page }) => {
+    await page.locator(".pgw-nav-item", { hasText: "Pengaturan Transaksi" }).click();
+    await page.locator("#pgw-seksi-transaksi input[type=number]").first().fill("45");   // Timeout
+    await page.locator(".pgw-nav-item", { hasText: "Konfigurasi Utama" }).click();   // seksi transaksi kini tersembunyi
+    let terkirim = null;
+    await page.route("**/api/superadmin/snap-advance/config", async (route) => {
+      if (route.request().method() !== "PUT") return route.fallback();
+      terkirim = route.request().postDataJSON();
+      await route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
+    });
+    await page.getByRole("button", { name: /Simpan Konfigurasi/ }).click();
+    await expect.poll(() => terkirim && terkirim.timeout_detik).toBe(45);
   });
 
   test("layar sempit: navigasi seksi menjadi deretan tombol dan seksi tersusun satu kolom", async ({ page }) => {

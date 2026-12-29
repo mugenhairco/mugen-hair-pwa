@@ -2052,16 +2052,21 @@ const PageSuperadmin = (() => {
       ["transaksi", "filter", "Pengaturan Transaksi", pgwSeksiTransaksi], ["webhook", "tautan", "Alamat Webhook", pgwSeksiWebhook],
     ];
     const pgwNavTombol = {};
-    const pgwNav = MugenUI.el("nav", { class: "pgw-nav", "aria-label": "Seksi Payment Gateway" }, pgwDaftarSeksi.map(([id, ikon, nama, kartu]) => {
+    // Menu di kiri bekerja seperti tab: hanya SATU seksi yang tampil; isian seksi lain tetap tersimpan di halaman dan ikut terkirim saat Simpan.
+    function pilihSeksiPgw(pilihan) {
+      for (const [id, , , kartu] of pgwDaftarSeksi) {
+        kartu.hidden = id !== pilihan;
+        if (pgwNavTombol[id]) pgwNavTombol[id].classList.toggle("aktif", id === pilihan);
+      }
+    }
+    const pgwNav = MugenUI.el("nav", { class: "pgw-nav", "aria-label": "Seksi Payment Gateway" }, pgwDaftarSeksi.map(([id, ikon, nama]) => {
       const t = MugenUI.el("button", { type: "button", class: "pgw-nav-item" + (id === "utama" ? " aktif" : "") }, [pgwIk(ikon, "pgw-nav-ikon"), nama]);
-      t.addEventListener("click", () => {
-        for (const k of Object.keys(pgwNavTombol)) pgwNavTombol[k].classList.toggle("aktif", k === id);
-        kartu.scrollIntoView({ behavior: "smooth", block: "start" });
-      });
+      t.addEventListener("click", () => pilihSeksiPgw(id));
       pgwNavTombol[id] = t;
       return t;
     }));
 
+    pilihSeksiPgw("utama");
     snapAdvanceCard.append(
       MugenUI.el("div", { class: "rf-judul-halaman" }, [
         MugenUI.el("span", { class: "rf-judul-ikon", html: MugenIcons.kartuBayar || "" }),
