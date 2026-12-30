@@ -1362,7 +1362,6 @@ const MugenUI = (() => {
     // meng-clamp scroll ke batas baru yang lebih pendek tanpa lompatan
     // yang terlihat karena terjadi bersamaan dengan keypad hilang.
     if (_keypadAktif.spacer) _keypadAktif.spacer.remove();
-    if (_keypadAktif.bersihkan) _keypadAktif.bersihkan();
     _keypadAktif = null;
   }
 
@@ -1397,47 +1396,12 @@ const MugenUI = (() => {
     return "Nominal";
   }
 
-  // Mode MELAYANG (layar lebar >= 900px): keypad jadi kartu yang menempel di bawah kolom (atau di atasnya kalau
-  // di bawah tidak muat). Return { bersihkan } kalau mode ini dipakai; null kalau layar sempit ATAU keypad tidak
-  // muat di atas maupun di bawah kolom (layar sangat pendek) -> pemanggil memakai bottom sheet biasa.
-  const _KEYPAD_LEBAR_MIN_MELAYANG = 900;
-  function _keypadMelayang(overlay, input) {
-    if (!(window.matchMedia && window.matchMedia(`(min-width: ${_KEYPAD_LEBAR_MIN_MELAYANG}px)`).matches)) return null;
-    const sheet = overlay.querySelector(".numkeypad-sheet");
-    if (!sheet) return null;
-    overlay.classList.add("numkeypad-overlay--melayang");
-    const margin = 8;
-    function hitung() {
-      const r = input.getBoundingClientRect();
-      const w = sheet.offsetWidth, h = sheet.offsetHeight;
-      const vw = window.innerWidth, vh = window.innerHeight;
-      let top = null;
-      if (vh - r.bottom - margin >= h + margin) top = r.bottom + margin;          // muat di bawah kolom
-      else if (r.top - margin >= h + margin) top = r.top - h - margin;            // muat di atas kolom
-      const left = Math.min(Math.max(margin, r.left), Math.max(margin, vw - w - margin));
-      return { top, left };
-    }
-    const awal = hitung();
-    if (awal.top === null) { overlay.classList.remove("numkeypad-overlay--melayang"); return null; }
-    let rafId = 0;
-    function posisikan() {
-      rafId = 0;
-      const p = hitung();
-      // Tidak muat lagi di kedua sisi (mis. jendela diperkecil) -> tempel di bawah layar daripada keluar layar.
-      const top = p.top === null ? Math.max(margin, window.innerHeight - sheet.offsetHeight - margin) : p.top;
-      sheet.style.top = `${top}px`;
-      sheet.style.left = `${p.left}px`;
-    }
-    const jadwalkan = () => { if (!rafId) rafId = requestAnimationFrame(posisikan); };
-    sheet.style.top = `${awal.top}px`;
-    sheet.style.left = `${awal.left}px`;
-    window.addEventListener("resize", jadwalkan);
-    window.addEventListener("scroll", jadwalkan, true);   // scroll container MANA PUN (capture) -> ikuti kolomnya
-    return { bersihkan: () => {
-      if (rafId) cancelAnimationFrame(rafId);
-      window.removeEventListener("resize", jadwalkan);
-      window.removeEventListener("scroll", jadwalkan, true);
-    } };
+  // Layar LEBAR (>= 900px, mis. laptop layar sentuh / tablet landscape): keypad tetap rata di dasar layar, TAPI
+  // konten di belakangnya TIDAK didorong (tanpa spacer, tanpa scroll otomatis) -- PERMINTAAN Owner. Layar sempit
+  // (HP) memakai ruang tambahan + koreksi scroll supaya kolom yang diisi tidak tertutup keypad.
+  const _KEYPAD_LEBAR_MIN_TANPA_DORONG = 900;
+  function _keypadTanpaDorong() {
+    return !!(window.matchMedia && window.matchMedia(`(min-width: ${_KEYPAD_LEBAR_MIN_TANPA_DORONG}px)`).matches);
   }
 
   function _bukaKeypad(input, { onEnter, label, rupiah: opts_rupiah } = {}) {
@@ -1511,14 +1475,12 @@ const MugenUI = (() => {
     // Tambahkan spacer sementara setinggi keypad di akhir container
     // scroll yang relevan supaya ruang itu betul-betul ADA.
     //
-    // PERMINTAAN Owner (laptop Windows layar sentuh, aplikasi desktop): di LAYAR LEBAR keypad TIDAK boleh
-    // mendorong konten ke atas -- tampil MELAYANG tepat di bawah/atas kolom yang sedang diisi (tanpa spacer,
-    // tanpa menggulir halaman), ikut bergerak kalau halaman di-scroll/di-resize. Layar sempit (HP) tetap
-    // bottom sheet + koreksi scroll seperti semula.
-    const melayang = _keypadMelayang(overlay, input);
+    // PERMINTAAN Owner (laptop Windows layar sentuh, aplikasi desktop): di LAYAR LEBAR keypad tetap rata di dasar
+    // layar tapi TIDAK mendorong konten ke atas (tanpa spacer & tanpa scroll otomatis) -- nilai yang diketik
+    // tetap terlihat di kepala keypad, jadi kolomnya boleh tertutup. Layar sempit (HP): perilaku semula.
     let spacer = null;
-    if (melayang) {
-      _keypadAktif = { overlay, input, pointerdownLuar: null, spacer: null, bersihkan: melayang.bersihkan };
+    if (_keypadTanpaDorong()) {
+      _keypadAktif = { overlay, input, pointerdownLuar: null, spacer: null };
     } else {
       const tinggiKeypad = overlay.getBoundingClientRect().height;
       const container = _cariScrollContainer(input);
