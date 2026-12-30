@@ -100,6 +100,7 @@ const MugenIcons = (() => {
     // emoji (wajah tersenyum) -- tombol pemilih emoji Live Chat
     emoji: `<svg ${S}><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>`,
     // ikon halaman Operasional Kru (Owner): orang tunggal, ulangi (pekerjaan berkala), peringatan, jeda (nonaktif)
+    bendera: `<svg ${S}><path d="M4 22V4"/><path d="M4 4h13l-2 4 2 4H4"/></svg>`,
     orang: `<svg ${S}><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`,
     ulangi: `<svg ${S}><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>`,
     peringatanLingkaran: `<svg ${S}><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`,

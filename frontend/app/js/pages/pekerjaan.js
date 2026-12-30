@@ -703,48 +703,59 @@ const PagePekerjaan = (() => {
   // terlewat" (SATU-SATUNYA pasangan yang BENAR-BENAR tercatat di
   // jobdesk_completion -- pekerjaan satu_kali yang tidak pernah dicentang
   // TIDAK PERNAH masuk riwayat sama sekali, perilaku lama, TIDAK diubah).
-  function _kartuRiwayatKru(grupKru, { tampilkanNama }) {
+  // REDESAIN tampilan (PERMINTAAN Owner, mockup Riwayat Pekerjaan): avatar + lencana ikon di header, isi dua panel
+  // (Terjadwal | Insidental) -- data & logika pengelompokan SAMA seperti sebelumnya.
+  function _kartuRiwayatKru(grupKru, { tampilkanNama, startOpen = false }) {
     const { nama_barber, rows } = grupKru;
     const selesaiCount = rows.filter((r) => r.status === "selesai").length;
     const terlewatCount = rows.filter((r) => r.status === "terlewat").length;
+    const chip = (kelas, ikon, teks) => MugenUI.el("span", { class: "rw-chip " + kelas }, [
+      MugenUI.el("span", { class: "rw-chip-ikon", html: ikon }), teks,
+    ]);
 
-    const header = MugenUI.el("div", {}, [
-      MugenUI.el("div", { class: "jk-job-title" }, tampilkanNama ? nama_barber : "Riwayat Saya"),
-      MugenUI.el("div", { class: "jk-job-summary" }, [
-        MugenUI.el("span", { class: "badge badge-success" }, `${selesaiCount} selesai`),
-        ...(terlewatCount > 0 ? [MugenUI.el("span", { class: "badge badge-warning" }, `${terlewatCount} terlambat`)] : []),
+    const header = MugenUI.el("div", { class: "rw-kru-head" }, [
+      MugenUI.el("span", { class: "kk-avatar", html: MugenIcons.orang }),
+      MugenUI.el("div", { class: "rw-kru-nama" }, tampilkanNama ? nama_barber : "Riwayat Saya"),
+      MugenUI.el("div", { class: "rw-kru-chip" }, [
+        chip("rw-chip--ok", MugenIcons.statusCheck, `${selesaiCount} selesai`),
+        ...(terlewatCount > 0 ? [chip("rw-chip--tlt", MugenIcons.clock, `${terlewatCount} terlambat`)] : []),
       ]),
     ]);
 
-    const bodyInner = MugenUI.el("div", { class: "jk-acc-body-inner" });
     const { berkala, satuKali } = _pisahRincianKru(rows);
+    const panel = (ikon, judul, isi) => MugenUI.el("div", { class: "rw-panel" }, [
+      MugenUI.el("div", { class: "rw-panel-kepala" }, [MugenUI.el("span", { class: "rw-panel-ikon", html: ikon }), judul]),
+      MugenUI.el("div", { class: "rw-panel-isi" }, isi),
+    ]);
+    const kolom = [];
     if (berkala.length) {
-      bodyInner.appendChild(MugenUI.el("div", { class: "jk-rincian-heading" }, "Pekerjaan Terjadwal"));
-      for (const job of berkala) {
-        const jobWrap = MugenUI.el("div", { class: "jk-rincian-job" });
-        jobWrap.appendChild(MugenUI.el("div", { class: "jk-rincian-job-nama" }, job.nama));
-        for (const r of job.rows) {
-          const row = MugenUI.el("div", { class: "jk-periode-row" });
-          row.appendChild(MugenUI.el("span", { class: "jk-periode-jam" }, r.periode_mulai));
-          row.appendChild(r.status === "selesai"
-            ? MugenUI.el("span", {}, `Selesai (${r.selesai_at.slice(11, 16)})`)
-            : badgeStatusPeriode(r.status));
-          jobWrap.appendChild(row);
-        }
-        bodyInner.appendChild(jobWrap);
-      }
+      const jobs = berkala.map((job) => MugenUI.el("div", { class: "rw-job" }, [
+        MugenUI.el("div", { class: "rw-job-nama" }, job.nama),
+        ...job.rows.map((r) => MugenUI.el("div", { class: "rw-periode" }, [
+          MugenUI.el("span", { class: "rw-st-ikon rw-st-ikon--" + (r.status === "selesai" ? "ok" : "tlt"),
+            html: r.status === "selesai" ? MugenIcons.statusCheck : MugenIcons.clock }),
+          MugenUI.el("span", { class: "rw-periode-jam" }, `${r.periode_mulai} –`),
+          r.status === "selesai"
+            ? MugenUI.el("span", { class: "rw-pil rw-pil--ok" }, `Selesai (${r.selesai_at.slice(11, 16)})`)
+            : (r.status === "terlewat"
+              ? MugenUI.el("span", { class: "rw-pil rw-pil--tlt" }, "Terlambat")
+              : badgeStatusPeriode(r.status)),
+        ])),
+      ]));
+      kolom.push(panel(MugenIcons.calendar, "Pekerjaan Terjadwal", jobs));
     }
     if (satuKali.length) {
-      bodyInner.appendChild(MugenUI.el("div", { class: "jk-rincian-heading" }, "Pekerjaan Insidental"));
-      for (const r of satuKali) {
-        const row = MugenUI.el("div", { class: "jk-rincian-satukali-row" });
-        row.appendChild(MugenUI.el("span", {}, r.nama_snapshot));
-        row.appendChild(MugenUI.el("span", { style: "color:var(--text-dim);font-size:12px;" },
-          r.selesai_at ? `Selesai ${r.selesai_at.slice(11, 16)}` : "-"));
-        bodyInner.appendChild(row);
-      }
+      const baris = satuKali.map((r) => MugenUI.el("div", { class: "rw-satu" }, [
+        MugenUI.el("span", { class: "rw-st-ikon rw-st-ikon--ok", html: MugenIcons.statusCheck }),
+        MugenUI.el("span", { class: "rw-satu-nama" }, r.nama_snapshot),
+        r.selesai_at ? MugenUI.el("span", { class: "rw-pil rw-pil--ok" }, `Selesai ${r.selesai_at.slice(11, 16)}`) : MugenUI.el("span", {}, "-"),
+      ]));
+      kolom.push(panel(MugenIcons.bendera, "Pekerjaan Insidental", baris));
     }
-    return MugenUI.accordionCard({ header, body: bodyInner });
+    const bodyInner = MugenUI.el("div", { class: "jk-acc-body-inner" }, [
+      MugenUI.el("div", { class: "rw-kolom" + (kolom.length === 1 ? " rw-kolom--satu" : "") }, kolom),
+    ]);
+    return MugenUI.accordionCard({ header, body: bodyInner, className: "rw-kru", startOpen });
   }
 
   // Group by tanggal (urutan dari backend, DESC, dipertahankan) -> dalam
@@ -770,20 +781,23 @@ const PagePekerjaan = (() => {
     });
   }
 
-  function _renderGrupTanggalRiwayat(grup, bolehKelola) {
-    const wrap = MugenUI.el("div", { class: "jk-date-group" });
-    wrap.appendChild(MugenUI.el("div", { class: "jk-date-heading" }, [
-      MugenUI.el("span", { class: "jk-icon-sm", html: MugenIcons.calendar }),
-      MugenUI.namaTanggalIndo(grup.tanggal),
-    ]));
-    for (const kru of grup.kruList) wrap.appendChild(_kartuRiwayatKru(kru, { tampilkanNama: bolehKelola }));
-    return wrap;
+  // Satu kartu accordion per TANGGAL (header ikon kalender + tanggal, bisa dibuka/ditutup); tanggal terbaru terbuka
+  // di awal, dan kartu Kru pertama di dalamnya ikut terbuka (sesuai mockup).
+  function _renderGrupTanggalRiwayat(grup, bolehKelola, { pertama = false } = {}) {
+    const header = MugenUI.el("div", { class: "rw-hari-head" }, [
+      MugenUI.el("span", { class: "rw-hari-ikon", html: MugenIcons.calendar }),
+      MugenUI.el("span", { class: "rw-hari-tanggal" }, MugenUI.namaTanggalIndo(grup.tanggal)),
+    ]);
+    const isi = MugenUI.el("div", { class: "rw-hari-isi" },
+      grup.kruList.map((kru, i) => _kartuRiwayatKru(kru, { tampilkanNama: bolehKelola, startOpen: pertama && i === 0 })));
+    return MugenUI.accordionCard({ header, body: isi, className: "rw-hari", startOpen: pertama });
   }
 
   async function renderRiwayat(root, bolehKelola) {
-    const card = MugenUI.el("div", { class: "card" });
+    // REDESAIN tampilan (mockup): kartu filter satu baris (Kru | Tanggal Dari | Tanggal Sampai | Terapkan Filter),
+    // lalu kartu per tanggal. Filter & endpoint SAMA seperti sebelumnya.
+    const card = MugenUI.el("div", { class: "card rw-filter" });
     root.appendChild(card);
-    card.appendChild(MugenUI.el("h2", {}, "Riwayat Pekerjaan"));
 
     let daftarKru = [];
     if (bolehKelola) {
@@ -792,25 +806,28 @@ const PagePekerjaan = (() => {
       } catch (e) { /* filter karyawan opsional, tetap tampil tanpa filter kalau gagal */ }
     }
 
-    const filterRow = MugenUI.el("div", { class: "row", style: "flex-wrap:wrap;gap:10px;margin-bottom:12px;" });
+    const filterRow = MugenUI.el("div", { class: "rw-filter-baris" });
+    const bungkusField = (label, kontrol) => MugenUI.el("div", { class: "rw-filter-field" }, [MugenUI.el("label", {}, label), kontrol]);
     let selKaryawan = null;
     if (bolehKelola) {
       selKaryawan = MugenUI.el("select", {}, [
         MugenUI.el("option", { value: "" }, "Semua Kru"),
         ...daftarKru.map((k) => MugenUI.el("option", { value: String(k.id) }, k.nama)),
       ]);
-      filterRow.appendChild(selKaryawan);
+      filterRow.appendChild(bungkusField("Kru", MugenUI.selectIcon(MugenIcons.orang, selKaryawan)));
     }
     const inputDari = MugenUI.el("input", { type: "date" });
     const inputSampai = MugenUI.el("input", { type: "date" });
-    const btnFilter = MugenUI.el("button", {}, "Terapkan Filter");
-    filterRow.appendChild(inputDari);
-    filterRow.appendChild(inputSampai);
+    const btnFilter = MugenUI.el("button", { class: "btn-primary rw-filter-btn" }, [
+      MugenUI.el("span", { class: "rw-filter-btn-ikon", html: MugenIcons.filter }), "Terapkan Filter",
+    ]);
+    filterRow.appendChild(bungkusField("Tanggal Dari", MugenUI.el("div", { class: "rw-tgl" }, [MugenUI.el("span", { class: "rw-tgl-ikon", html: MugenIcons.calendar }), inputDari])));
+    filterRow.appendChild(bungkusField("Tanggal Sampai", MugenUI.el("div", { class: "rw-tgl" }, [MugenUI.el("span", { class: "rw-tgl-ikon", html: MugenIcons.calendar }), inputSampai])));
     filterRow.appendChild(btnFilter);
     card.appendChild(filterRow);
 
     const listBody = MugenUI.el("div");
-    card.appendChild(listBody);
+    root.appendChild(listBody);
 
     async function muat() {
       await MugenUI.refreshInto(listBody, async () => {
@@ -828,7 +845,7 @@ const PagePekerjaan = (() => {
         }
         if (!rows.length) return MugenUI.emptyState("Belum ada riwayat pekerjaan.");
         const wrap = MugenUI.el("div");
-        for (const grup of _kelompokkanRiwayat(rows)) wrap.appendChild(_renderGrupTanggalRiwayat(grup, bolehKelola));
+        _kelompokkanRiwayat(rows).forEach((grup, i) => wrap.appendChild(_renderGrupTanggalRiwayat(grup, bolehKelola, { pertama: i === 0 })));
         return wrap;
       }, { skeleton: { kind: "table", cols: bolehKelola ? 6 : 5, rows: 4 } });
     }

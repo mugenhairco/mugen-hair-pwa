@@ -68,6 +68,18 @@ test.describe("Kru (OB) — Dashboard & Pekerjaan", () => {
     // barbershop" -- harus muncul di riwayat (kolom "Kru" TIDAK tampil,
     // lihat renderRiwayat() bolehKelola=false, sudah pasti riwayat sendiri).
     await expect(page.locator("text=Menyapu area barbershop")).toBeVisible({ timeout: 10000 });
+
+    // Redesain: kartu per tanggal (accordion, tanggal terbaru terbuka) berisi kartu kru; kartu kru pertama terbuka
+    // dan menampilkan panel rincian + lencana ringkasan.
+    const hari = page.locator(".rw-hari").first();
+    await expect(hari).toHaveClass(/jk-acc--open/);
+    const kru = hari.locator(".rw-kru").first();
+    await expect(kru).toHaveClass(/jk-acc--open/);
+    await expect(kru.locator(".rw-chip--ok")).toContainText("selesai");
+    expect(await kru.locator(".rw-panel-kepala").count()).toBeGreaterThanOrEqual(1);
+    // Kartu tanggal bisa ditutup lewat headernya.
+    await hari.locator("> .jk-acc-header").click();
+    await expect(hari).not.toHaveClass(/jk-acc--open/);
   });
 
   test("Sidebar Kru: label 'Kru' (bukan 'Admin'), tidak ada menu tidak berhak, tanpa kartu Sisa Limit (khusus Barber)", async ({ page }) => {
