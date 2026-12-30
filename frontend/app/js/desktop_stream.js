@@ -38,6 +38,15 @@ const MugenDesktopStream = (() => {
   let _sedangJalan = false;
 
   function _siarkan(event) {
+    // Status kirim pesan Live Chat (centang 2 / biru) -- kabar langsung, tanpa polling.
+    if (event && event.type === "live-chat-status") {
+      try {
+        if (typeof MugenLiveChatWidget !== "undefined" && MugenLiveChatWidget.perbaruiStatusKirim) {
+          MugenLiveChatWidget.perbaruiStatusKirim(event.pesan || []);
+        }
+      } catch (e) { /* tambahan saja */ }
+      return;
+    }
     if (!event || event.type !== "push-notifikasi") return;
     try {
       if ("serviceWorker" in navigator) {

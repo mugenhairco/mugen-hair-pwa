@@ -655,11 +655,13 @@ const MugenLiveChatWidget = (() => {
     bubble.addEventListener("pointercancel", () => _selesai(true));
   }
 
-  // Ikon status pesan keluar: menunggu = jam, terkirim = centang 1, gagal = tanda seru.
-  // (Tahap 2 akan menambah "masuk" = centang 2 dan "dibaca" = centang 2 biru.)
+  // Ikon status pesan keluar: menunggu = jam, terkirim = centang 1, diterima = centang 2
+  // (abu-abu), dibaca = centang 2 biru, gagal = tanda seru.
   const _STATUS_KIRIM = {
     menunggu: { ikon: () => MugenIcons.clock, label: "Menunggu dikirim" },
     terkirim: { ikon: () => MugenIcons.centang, label: "Terkirim" },
+    diterima: { ikon: () => MugenIcons.centangGanda, label: "Masuk ke penerima" },
+    dibaca: { ikon: () => MugenIcons.centangGanda, label: "Dibaca" },
     gagal: { ikon: () => MugenIcons.alertCircle, label: "Gagal terkirim -- ketuk untuk kirim ulang" },
   };
   function _isiIkonStatus(el, status) {
@@ -976,11 +978,15 @@ const MugenLiveChatWidget = (() => {
     const ikon = bubble.querySelector(".live-chat-status");
     if (ikon) { _isiIkonStatus(ikon, "menunggu"); ikon.onclick = null; }
     try {
-      await MugenApi.post(`/api/live-chat/kirim/${encodeURIComponent(nomor)}`, {
+      const hasil = await MugenApi.post(`/api/live-chat/kirim/${encodeURIComponent(nomor)}`, {
         pesan: teks,
         ...(balasKeAktif ? { balas_ke_pesan_id: balasKeAktif.id } : {}),
       });
-      if (ikon) _isiIkonStatus(ikon, "terkirim");
+      // `id` dari server dipakai mencocokkan kabar status berikutnya (centang 2 / biru);
+      // `status_kirim` bisa sudah 'diterima'/'dibaca' kalau ack WhatsApp tiba lebih dulu.
+      if (hasil && hasil.id != null) bubble.dataset.pesanId = String(hasil.id);
+      const status = hasil && _STATUS_KIRIM[hasil.status_kirim] ? hasil.status_kirim : "terkirim";
+      if (ikon) _isiIkonStatus(ikon, status);
       _sinkronIdTerakhir(nomor);
     } catch (e) {
       if (ikon) {
@@ -1205,7 +1211,23 @@ const MugenLiveChatWidget = (() => {
     }
   }
 
-  return { init, refreshBadge, suntikPesanMasuk, bukaKontak, mainkanSuaraPesanMasuk, refreshKontakSaatBookingBaru };
+  // Kabar status pesan keluar dari server (aplikasi desktop: lewat SSE, lihat desktop_stream.js --
+  // tanpa polling). `daftar` = [{id, nomor_wa, status}]. Hanya menaikkan ikon bubble yang sedang
+  // tampil; thread yang belum/ tidak terbuka membaca status terbaru dari server saat dimuat.
+  const _URUTAN_STATUS = { menunggu: 0, gagal: 0, terkirim: 1, diterima: 2, dibaca: 3 };
+  function perbaruiStatusKirim(daftar) {
+    if (!_elemThread || !Array.isArray(daftar)) return;
+    for (const item of daftar) {
+      if (!item || item.id == null || !_STATUS_KIRIM[item.status]) continue;
+      const bubble = _elemThread.querySelector(`.live-chat-bubble--keluar[data-pesan-id="${item.id}"]`);
+      const ikon = bubble && bubble.querySelector(".live-chat-status");
+      if (!ikon) continue;
+      const sekarang = ikon.dataset.status;
+      if ((_URUTAN_STATUS[item.status] || 0) > (_URUTAN_STATUS[sekarang] || 0)) _isiIkonStatus(ikon, item.status);
+    }
+  }
+
+  return { init, refreshBadge, suntikPesanMasuk, bukaKontak, mainkanSuaraPesanMasuk, refreshKontakSaatBookingBaru, perbaruiStatusKirim };
 })();
 
 // PERBAIKAN PERFORMA: modul ini dimuat NON-lazy lewat <script> biasa di

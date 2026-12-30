@@ -25,6 +25,7 @@ dibuat di postgres_schema.py."""
 import io
 import logging
 import threading
+import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -333,7 +334,14 @@ def simpan_pesan_teks_keluar(tenant_id: int, nomor_wa: str, isi_teks: str, baile
             (tenant_id, nomor_wa, isi_teks, _waktu_pesan(waktu_wa_epoch).isoformat(timespec="seconds"), baileys_msg_id,
              balas_ke_pesan_id, balas_ke_fallback_teks, balas_ke_fallback_jenis),
         )
-        return cur.lastrowid
+        pesan_id = cur.lastrowid
+    # Ack WhatsApp ("diterima"/"dibaca") bisa tiba SEBELUM baris ini sempat tersimpan (pesan
+    # dikirim dulu, baru disimpan) -- terapkan ack yang sempat tertunda untuk id ini.
+    if baileys_msg_id:
+        tertunda = ambil_ack_tertunda(tenant_id, baileys_msg_id)
+        if tertunda:
+            update_status_kirim(tenant_id, [baileys_msg_id], tertunda)
+    return pesan_id
 
 
 def update_status_kirim(tenant_id: int, baileys_msg_ids: list, status: str) -> int:
@@ -360,6 +368,65 @@ def update_status_kirim(tenant_id: int, baileys_msg_ids: list, status: str) -> i
             (status, tenant_id, *ids, *lebih_rendah),
         )
         return cur.rowcount
+
+
+# ---- Ack yang tiba sebelum pesannya tersimpan (race kirim vs. ack) ----
+# kirim_balasan() mengirim ke WhatsApp LEBIH DULU baru menyimpan barisnya, jadi ack "diterima"
+# yang cepat bisa datang saat barisnya belum ada. Dititipkan sebentar di memori (best-effort,
+# satu proses) lalu diterapkan oleh simpan_pesan_teks_keluar().
+_URUTAN_STATUS_KIRIM = {"terkirim": 0, "diterima": 1, "dibaca": 2}
+_ACK_TERTUNDA: dict = {}  # (tenant_id, baileys_msg_id) -> (status, waktu monotonic)
+_ACK_TERTUNDA_TTL_DETIK = 120
+_ACK_TERTUNDA_MAKS = 500
+_ack_tertunda_lock = threading.Lock()
+
+
+def catat_ack_tertunda(tenant_id: int, baileys_msg_id: str, status: str) -> None:
+    if status not in ("diterima", "dibaca") or not baileys_msg_id:
+        return
+    sekarang = time.monotonic()
+    with _ack_tertunda_lock:
+        for k in [k for k, (_, t) in _ACK_TERTUNDA.items() if sekarang - t > _ACK_TERTUNDA_TTL_DETIK]:
+            _ACK_TERTUNDA.pop(k, None)
+        if len(_ACK_TERTUNDA) >= _ACK_TERTUNDA_MAKS:
+            _ACK_TERTUNDA.pop(next(iter(_ACK_TERTUNDA)), None)
+        lama = _ACK_TERTUNDA.get((tenant_id, baileys_msg_id))
+        if lama is None or _URUTAN_STATUS_KIRIM[status] > _URUTAN_STATUS_KIRIM[lama[0]]:
+            _ACK_TERTUNDA[(tenant_id, baileys_msg_id)] = (status, sekarang)
+
+
+def ambil_ack_tertunda(tenant_id: int, baileys_msg_id: str):
+    """Ambil (dan hapus) status ack yang tertunda untuk pesan ini, atau None (juga None kalau kedaluwarsa)."""
+    with _ack_tertunda_lock:
+        item = _ACK_TERTUNDA.pop((tenant_id, baileys_msg_id), None)
+    if item is None or time.monotonic() - item[1] > _ACK_TERTUNDA_TTL_DETIK:
+        return None
+    return item[0]
+
+
+def ambil_pesan_keluar_by_baileys_ids(tenant_id: int, baileys_msg_ids: list) -> list:
+    """Pesan KELUAR milik tenant ini dengan baileys_msg_id di daftar (id, nomor_wa, status_kirim)."""
+    ids = [i for i in dict.fromkeys(baileys_msg_ids or []) if isinstance(i, str) and i][:200]
+    if not ids:
+        return []
+    ph = ",".join("?" * len(ids))
+    with get_conn() as conn:
+        rows = conn.execute(
+            f"SELECT id, nomor_wa, baileys_msg_id, status_kirim FROM live_chat_pesan "
+            f"WHERE tenant_id = ? AND arah = 'keluar' AND baileys_msg_id IN ({ph})",
+            (tenant_id, *ids),
+        ).fetchall()
+    return [{"id": r["id"], "nomor_wa": r["nomor_wa"], "baileys_msg_id": r["baileys_msg_id"],
+             "status_kirim": r["status_kirim"] or "terkirim"} for r in rows]
+
+
+def get_status_kirim(tenant_id: int, pesan_id: int) -> str:
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT status_kirim FROM live_chat_pesan WHERE id = ? AND tenant_id = ? AND arah = 'keluar'",
+            (pesan_id, tenant_id),
+        ).fetchone()
+    return (row["status_kirim"] if row else None) or "terkirim"
 
 
 def baileys_msg_id_sudah_tersimpan(baileys_msg_id: str) -> bool:

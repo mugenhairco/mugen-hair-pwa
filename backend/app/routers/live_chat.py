@@ -118,8 +118,9 @@ def kirim_balasan(nomor_wa: str, body: KirimBalasanBody,
         balas_ke_fallback_teks=balas_ke_fallback_teks,
         balas_ke_fallback_jenis=balas_ke_fallback_jenis,
     )
-    # `id` dipakai frontend (Tahap 2) untuk mencocokkan pembaruan status kirim.
-    return {"ok": True, "id": pesan_id}
+    # `id` + `status_kirim` dipakai frontend (Tahap 2) untuk mencocokkan pembaruan status kirim
+    # (status bisa sudah 'diterima'/'dibaca' kalau ack WhatsApp tiba lebih dulu dari penyimpanan).
+    return {"ok": True, "id": pesan_id, "status_kirim": live_chat_db.get_status_kirim(user["tenant_id"], pesan_id)}
 
 
 @authed_router.get("/gambar/{pesan_id}")

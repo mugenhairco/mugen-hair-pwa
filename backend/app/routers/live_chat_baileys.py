@@ -43,6 +43,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel
 
 import baileys_client
+import desktop_stream
 import live_chat_baileys_db
 import live_chat_db
 import push_service
@@ -412,6 +413,19 @@ def lapor_ack(tenant_id: int, body: AckBody, x_baileys_secret: str | None = Head
     yang sebenarnya bisa diperiksa dari log backend."""
     _wajib_secret_internal(x_baileys_secret)
     diperbarui = live_chat_db.update_status_kirim(tenant_id, body.baileys_msg_ids, body.status)
+    ditemukan = live_chat_db.ambil_pesan_keluar_by_baileys_ids(tenant_id, body.baileys_msg_ids)
+    # Ack yang tiba SEBELUM pesannya tersimpan (kirim_balasan() mengirim dulu baru menyimpan)
+    # dititipkan sebentar dan diterapkan saat pesannya disimpan.
+    id_ditemukan = {r["baileys_msg_id"] for r in ditemukan}
+    for mid in body.baileys_msg_ids:
+        if mid not in id_ditemukan:
+            live_chat_db.catat_ack_tertunda(tenant_id, mid, body.status)
+    if diperbarui:
+        # Kabar langsung ke aplikasi desktop (SSE) supaya ikon status berubah tanpa polling.
+        desktop_stream.publish(tenant_id, ["admin", "staff"], {
+            "type": "live-chat-status",
+            "pesan": [{"id": r["id"], "nomor_wa": r["nomor_wa"], "status": r["status_kirim"]} for r in ditemukan],
+        })
     logger.info("ACK tenant=%s status=%s ids=%d diperbarui=%d raw=%s", tenant_id, body.status,
                 len(body.baileys_msg_ids), diperbarui, (body.raw or "")[:300])
     return {"ok": True, "diperbarui": diperbarui}

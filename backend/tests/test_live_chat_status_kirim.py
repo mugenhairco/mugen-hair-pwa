@@ -112,3 +112,93 @@ def test_kirim_balasan_mengembalikan_id_pesan(single_tenant, monkeypatch):
     assert body["ok"] is True
     pesan = next(p for p in live_chat_db.list_pesan_thread(t, NOMOR) if p["id"] == body["id"])
     assert pesan["isi_teks"] == "halo" and pesan["status_kirim"] == "terkirim"
+
+
+# ---- Tahap 2B: kabar langsung ke desktop (SSE) + ack yang tiba sebelum pesannya tersimpan ----
+
+import desktop_stream  # noqa: E402
+
+
+def _catat_publish(monkeypatch):
+    dicatat = []
+    monkeypatch.setattr(desktop_stream, "publish", lambda tenant_id, roles, event: dicatat.append((tenant_id, roles, event)) or 1)
+    return dicatat
+
+
+def test_ack_memicu_kabar_langsung_ke_desktop_dengan_id_nomor_dan_status(single_tenant, monkeypatch):
+    t = single_tenant["tenant_id"]
+    monkeypatch.setattr(live_chat_baileys, "_INTERNAL_SECRET", "rahasia-test")
+    dicatat = _catat_publish(monkeypatch)
+    pid = live_chat_db.simpan_pesan_teks_keluar(t, NOMOR, "halo", "WAID-10")
+
+    live_chat_baileys.lapor_ack(t, AckBody(baileys_msg_ids=["WAID-10"], status="dibaca"), x_baileys_secret="rahasia-test")
+
+    assert len(dicatat) == 1
+    tenant_id, roles, event = dicatat[0]
+    assert tenant_id == t and roles == ["admin", "staff"]
+    assert event == {"type": "live-chat-status", "pesan": [{"id": pid, "nomor_wa": NOMOR, "status": "dibaca"}]}
+
+
+def test_ack_tanpa_perubahan_tidak_memicu_kabar(single_tenant, monkeypatch):
+    t = single_tenant["tenant_id"]
+    monkeypatch.setattr(live_chat_baileys, "_INTERNAL_SECRET", "rahasia-test")
+    dicatat = _catat_publish(monkeypatch)
+    live_chat_db.simpan_pesan_teks_keluar(t, NOMOR, "halo", "WAID-11")
+    live_chat_baileys.lapor_ack(t, AckBody(baileys_msg_ids=["WAID-11"], status="dibaca"), x_baileys_secret="rahasia-test")
+    dicatat.clear()
+    # "diterima" yang terlambat setelah "dibaca" -> tidak ada perubahan, tidak ada kabar
+    live_chat_baileys.lapor_ack(t, AckBody(baileys_msg_ids=["WAID-11"], status="diterima"), x_baileys_secret="rahasia-test")
+    # id tak dikenal -> tidak ada kabar
+    live_chat_baileys.lapor_ack(t, AckBody(baileys_msg_ids=["TIDAK-ADA"], status="dibaca"), x_baileys_secret="rahasia-test")
+    assert dicatat == []
+
+
+def test_ack_yang_tiba_sebelum_pesan_tersimpan_diterapkan_saat_disimpan(single_tenant, monkeypatch):
+    t = single_tenant["tenant_id"]
+    monkeypatch.setattr(live_chat_baileys, "_INTERNAL_SECRET", "rahasia-test")
+    _catat_publish(monkeypatch)
+    # ack tiba DULU (barisnya belum ada)
+    hasil = live_chat_baileys.lapor_ack(t, AckBody(baileys_msg_ids=["WAID-12"], status="diterima"), x_baileys_secret="rahasia-test")
+    assert hasil["diperbarui"] == 0
+    # lalu pesannya baru disimpan -> langsung berstatus 'diterima', bukan 'terkirim'
+    pid = live_chat_db.simpan_pesan_teks_keluar(t, NOMOR, "halo", "WAID-12")
+    assert _status(t, pid) == "diterima"
+    # titipan hanya berlaku sekali
+    assert live_chat_db.ambil_ack_tertunda(t, "WAID-12") is None
+
+
+def test_ack_tertunda_ambil_status_tertinggi_terisolasi_tenant_dan_kedaluwarsa(single_tenant, monkeypatch):
+    t = single_tenant["tenant_id"]
+    live_chat_db.catat_ack_tertunda(t, "WAID-13", "dibaca")
+    live_chat_db.catat_ack_tertunda(t, "WAID-13", "diterima")   # tidak menurunkan
+    assert live_chat_db.ambil_ack_tertunda(t + 1, "WAID-13") is None   # tenant lain tidak bisa ambil
+    assert live_chat_db.ambil_ack_tertunda(t, "WAID-13") == "dibaca"
+
+    live_chat_db.catat_ack_tertunda(t, "WAID-14", "diterima")
+    asli = live_chat_db.time.monotonic
+    monkeypatch.setattr(live_chat_db.time, "monotonic", lambda: asli() + live_chat_db._ACK_TERTUNDA_TTL_DETIK + 5)
+    assert live_chat_db.ambil_ack_tertunda(t, "WAID-14") is None   # kedaluwarsa
+
+    live_chat_db.catat_ack_tertunda(t, "WAID-15", "terkirim")   # status tidak valid diabaikan
+    assert live_chat_db.ambil_ack_tertunda(t, "WAID-15") is None
+
+
+def test_kirim_balasan_mengembalikan_status_terkini_termasuk_ack_yang_sudah_tiba(single_tenant, monkeypatch):
+    t = single_tenant["tenant_id"]
+    monkeypatch.setattr(live_chat_baileys, "_INTERNAL_SECRET", "rahasia-test")
+    monkeypatch.setattr(live_chat_baileys_db, "kirim_terpasang", lambda tenant_id: True)
+    monkeypatch.setattr(router_live_chat, "kirim_pesan_lewat_baileys", lambda *a, **k: "WAID-16")
+    _catat_publish(monkeypatch)
+    # ack "diterima" tiba sebelum balasan kirim selesai menyimpan
+    live_chat_baileys.lapor_ack(t, AckBody(baileys_msg_ids=["WAID-16"], status="diterima"), x_baileys_secret="rahasia-test")
+    r = single_tenant["client"].post(f"/api/live-chat/kirim/{NOMOR}", json={"pesan": "halo"}, headers=single_tenant["headers"])
+    assert r.status_code == 200
+    assert r.json()["status_kirim"] == "diterima"
+
+
+def test_get_status_kirim_terisolasi_tenant(single_tenant):
+    t = single_tenant["tenant_id"]
+    pid = live_chat_db.simpan_pesan_teks_keluar(t, NOMOR, "halo", "WAID-17")
+    live_chat_db.update_status_kirim(t, ["WAID-17"], "dibaca")
+    assert live_chat_db.get_status_kirim(t, pid) == "dibaca"
+    assert live_chat_db.get_status_kirim(t + 999, pid) == "terkirim"   # bukan milik tenant itu -> default
