@@ -1396,6 +1396,14 @@ const MugenUI = (() => {
     return "Nominal";
   }
 
+  // Layar LEBAR (>= 900px, mis. laptop layar sentuh / tablet landscape): keypad tetap rata di dasar layar, TAPI
+  // konten di belakangnya TIDAK didorong (tanpa spacer, tanpa scroll otomatis) -- PERMINTAAN Owner. Layar sempit
+  // (HP) memakai ruang tambahan + koreksi scroll supaya kolom yang diisi tidak tertutup keypad.
+  const _KEYPAD_LEBAR_MIN_TANPA_DORONG = 900;
+  function _keypadTanpaDorong() {
+    return !!(window.matchMedia && window.matchMedia(`(min-width: ${_KEYPAD_LEBAR_MIN_TANPA_DORONG}px)`).matches);
+  }
+
   function _bukaKeypad(input, { onEnter, label, rupiah: opts_rupiah } = {}) {
     if (_keypadAktif && _keypadAktif.input === input) return;
     _tutupKeypad();
@@ -1466,14 +1474,23 @@ const MugenUI = (() => {
     // milik browser) -- walau logika koreksi scroll di bawah sudah benar.
     // Tambahkan spacer sementara setinggi keypad di akhir container
     // scroll yang relevan supaya ruang itu betul-betul ADA.
-    const tinggiKeypad = overlay.getBoundingClientRect().height;
-    const container = _cariScrollContainer(input);
-    const isViewport = container === document.scrollingElement || container === document.documentElement;
-    const spacer = el("div", { "aria-hidden": "true", style: `height:${tinggiKeypad}px;flex:none;` });
-    (isViewport ? document.body : container).appendChild(spacer);
+    //
+    // PERMINTAAN Owner (laptop Windows layar sentuh, aplikasi desktop): di LAYAR LEBAR keypad tetap rata di dasar
+    // layar tapi TIDAK mendorong konten ke atas (tanpa spacer & tanpa scroll otomatis) -- nilai yang diketik
+    // tetap terlihat di kepala keypad, jadi kolomnya boleh tertutup. Layar sempit (HP): perilaku semula.
+    let spacer = null;
+    if (_keypadTanpaDorong()) {
+      _keypadAktif = { overlay, input, pointerdownLuar: null, spacer: null };
+    } else {
+      const tinggiKeypad = overlay.getBoundingClientRect().height;
+      const container = _cariScrollContainer(input);
+      const isViewport = container === document.scrollingElement || container === document.documentElement;
+      spacer = el("div", { "aria-hidden": "true", style: `height:${tinggiKeypad}px;flex:none;` });
+      (isViewport ? document.body : container).appendChild(spacer);
 
-    _keypadAktif = { overlay, input, pointerdownLuar: null, spacer };
-    _gulungAgarInputTerlihat(input, overlay);
+      _keypadAktif = { overlay, input, pointerdownLuar: null, spacer };
+      _gulungAgarInputTerlihat(input, overlay);
+    }
 
     // Klik/tap DI LUAR keypad: tutup TANPA menghapus nilai yang sudah
     // diisi (PERMINTAAN Owner). `capture: true` + ditunda ke microtask

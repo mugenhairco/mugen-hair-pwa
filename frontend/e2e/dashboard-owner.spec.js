@@ -20,11 +20,12 @@ test.describe("Dashboard Owner", () => {
     await login(page, "e2eowner", "e2eowner12345");
     await page.waitForTimeout(1000);
 
-    await expect(page.locator(".card-collapse-title", { hasText: "Nilai Service" })).toBeVisible();
-    await expect(page.locator(".card-collapse-title", { hasText: "Total Komisi Barber" })).toBeVisible();
-    await expect(page.locator(".card-collapse-title", { hasText: "Pengeluaran Toko" })).toBeVisible();
-    await expect(page.locator(".card-collapse-title", { hasText: "Penjualan Produk" })).toBeVisible();
-    await expect(page.locator(".card-collapse-title", { hasText: "Laba Kotor Toko" })).toBeVisible();
+    // Tampilan dashboard sekarang: hero "Nilai Service" + daftar "Ringkasan Keuangan" (baris-baris), bukan lagi
+    // deretan kartu .card-collapse-title.
+    await expect(page.locator(".dof-hero-label", { hasText: "Nilai Service" })).toBeVisible();
+    for (const label of ["Total Komisi Barber", "Pengeluaran Toko", "Penjualan Produk", "Laba Kotor Toko"]) {
+      await expect(page.getByText(label, { exact: true })).toBeVisible();
+    }
 
     // Tab switcher Bulanan/Periode dihapus permanen -- tidak ada lagi
     // tombol "Periode" maupun date picker rentang tanggal.

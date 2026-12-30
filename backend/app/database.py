@@ -2762,12 +2762,15 @@ def atur_stok_rahasia_produk(produk_id: int, stok_baru: int) -> int:
         stok_sekarang = get_stok_produk(produk_id)
         selisih = int(stok_baru) - stok_sekarang
         if selisih != 0:
-            now = datetime.now().isoformat(timespec="seconds")
+            # Jam lewat _sekarang() (bukan datetime.now()/date.today() langsung) -- sama seperti restock/jual/tester,
+            # supaya test bisa mengunci waktu dan hasilnya tidak bergantung tanggal asli menjalankan test.
+            sekarang = _sekarang()
+            now = sekarang.isoformat(timespec="seconds")
             with get_conn() as conn:
                 conn.execute(
                     """INSERT INTO produk_mutasi (produk_id, tanggal, tipe, jumlah, catatan, created_at)
                        VALUES (?, ?, 'koreksi_rahasia', ?, NULL, ?)""",
-                    (produk_id, date.today().isoformat(), selisih, now),
+                    (produk_id, sekarang.date().isoformat(), selisih, now),
                 )
     return int(stok_baru)
 

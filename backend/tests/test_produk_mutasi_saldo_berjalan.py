@@ -61,6 +61,10 @@ def test_sisa_stok_saldo_berjalan_ikut_koreksi_rahasia_walau_tidak_ditampilkan(s
 
     db.restock_produk(produk_id, "2026-12-01", 10)
     db.jual_produk(produk_id, "2026-12-02", 2)  # stok 8
+    # Koreksi rahasia selalu bertanggal "hari ini" menurut db._sekarang() -- dikunci ke 6 Des (di antara dua
+    # penjualan) supaya urutan kronologisnya TETAP sama kapan pun test ini dijalankan (sebelumnya memakai tanggal
+    # asli, sehingga test gagal begitu tanggal sebenarnya melewati 10 Des 2026).
+    monkeypatch.setattr(db, "_sekarang", lambda: datetime(2026, 12, 6, 12, 0))
     db.atur_stok_rahasia_produk(produk_id, 20)  # lompat ke 20 (koreksi_rahasia +12, TERSEMBUNYI)
     db.jual_produk(produk_id, "2026-12-10", 3)  # stok 17
 
