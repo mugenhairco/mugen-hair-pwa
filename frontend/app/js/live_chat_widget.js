@@ -453,13 +453,27 @@ const MugenLiveChatWidget = (() => {
     const d = new Date(iso.replace(" ", "T"));
     return isNaN(d.getTime()) ? null : d.toDateString();
   }
+  // Pil tanggal ala WhatsApp: "Hari ini", "Kemarin", selain itu "Sen, 28 Des"
+  // (tahun ditambahkan hanya kalau bukan tahun berjalan: "Sen, 28 Des 2025").
+  const _HARI_SINGKAT = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
+  const _BULAN_SINGKAT = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
   function _labelHari(iso) {
     const d = new Date(iso.replace(" ", "T"));
     const sekarang = new Date();
     if (d.toDateString() === sekarang.toDateString()) return "Hari ini";
     const kemarin = new Date(sekarang); kemarin.setDate(sekarang.getDate() - 1);
     if (d.toDateString() === kemarin.toDateString()) return "Kemarin";
-    return d.toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
+    const dasar = `${_HARI_SINGKAT[d.getDay()]}, ${d.getDate()} ${_BULAN_SINGKAT[d.getMonth()]}`;
+    return d.getFullYear() === sekarang.getFullYear() ? dasar : `${dasar} ${d.getFullYear()}`;
+  }
+
+  // Keterangan waktu di dalam bubble: JAM SAJA ("14:05"), tanpa tanggal -- tanggalnya
+  // sudah ada di pil pemisah hari.
+  function _formatJam(iso) {
+    if (!iso) return "";
+    const d = new Date(iso.replace(" ", "T"));
+    if (isNaN(d.getTime())) return "";
+    return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
   }
 
   function _formatWaktu(iso) {
@@ -566,16 +580,90 @@ const MugenLiveChatWidget = (() => {
     target.classList.add("live-chat-bubble--highlight");
   }
 
-  function _tombolReply(p) {
-    const btn = MugenUI.el("button", {
-      type: "button", class: "live-chat-bubble-reply-btn", "aria-label": "Balas pesan ini",
-    }, [MugenUI.el("span", { class: "rfc-balas-ikon", html: MugenIcons.reply }), "Balas"]);
-    btn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      _setBalasKe({ id: p.id, teks: _previewTeksBalasKe(p) });
-      if (_elemInputBalas) _elemInputBalas.focus();
+  // Balas dengan GESER KE KANAN pada bubble (seperti WhatsApp) -- menggantikan tombol
+  // "Balas". Hanya sentuhan/pena (mouse tidak ikut, supaya tidak bentrok dengan
+  // menyeleksi teks). Bubble ikut bergeser (maks. ~70px, makin berat), ikon balas
+  // muncul di kiri; lepas setelah melewati ambang -> mulai membalas, selain itu
+  // kembali ke posisi semula.
+  const SWIPE_AMBANG_PX = 56;
+  const SWIPE_MAKS_PX = 72;
+  function _pasangSwipeBalas(bubble, p) {
+    const ikon = MugenUI.el("span", { class: "live-chat-swipe-ikon", html: MugenIcons.reply, "aria-hidden": "true" });
+    bubble.appendChild(ikon);
+    let awal = null;     // { id, x, y }
+    let menggeser = false;
+    let dx = 0;
+
+    function _terapkan(geser) {
+      bubble.style.transform = geser > 0 ? `translateX(${geser}px)` : "";
+      const kemajuan = Math.min(geser / SWIPE_AMBANG_PX, 1);
+      ikon.style.opacity = String(kemajuan);
+      ikon.style.left = (-geser / 2 - 15) + "px"; // tengah celah yang terbuka di kiri bubble
+      ikon.style.transform = `translateY(-50%) scale(${0.6 + 0.4 * kemajuan})`;
+      ikon.classList.toggle("siap", geser >= SWIPE_AMBANG_PX);
+    }
+    function _selesai(batal) {
+      if (!awal) return;
+      const berhasil = menggeser && !batal && dx >= SWIPE_AMBANG_PX;
+      const id = awal.id;
+      awal = null;
+      if (menggeser) {
+        try { bubble.releasePointerCapture(id); } catch (e) { /* abaikan */ }
+        bubble.style.transition = "transform 180ms ease";
+        _terapkan(0);
+        setTimeout(() => { bubble.style.transition = ""; }, 200);
+      }
+      menggeser = false;
+      dx = 0;
+      if (berhasil) {
+        _setBalasKe({ id: p.id, teks: _previewTeksBalasKe(p) });
+        if (_elemInputBalas) _elemInputBalas.focus();
+      }
+    }
+
+    bubble.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "mouse" || !e.isPrimary) return;
+      awal = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      menggeser = false;
+      dx = 0;
     });
-    return btn;
+    bubble.addEventListener("pointermove", (e) => {
+      if (!awal || e.pointerId !== awal.id) return;
+      const selisihX = e.clientX - awal.x;
+      const selisihY = e.clientY - awal.y;
+      if (!menggeser) {
+        if (Math.abs(selisihY) > 10 && Math.abs(selisihY) > Math.abs(selisihX)) { awal = null; return; } // gulir vertikal
+        if (selisihX < 10 || Math.abs(selisihX) < Math.abs(selisihY)) return; // belum jelas / ke kiri
+        menggeser = true;
+        try { bubble.setPointerCapture(e.pointerId); } catch (err) { /* abaikan */ }
+      }
+      dx = Math.max(0, selisihX);
+      // makin jauh makin berat (redaman), tidak melewati SWIPE_MAKS_PX
+      _terapkan(SWIPE_MAKS_PX * (1 - Math.exp(-dx / SWIPE_MAKS_PX)));
+    });
+    bubble.addEventListener("pointerup", () => _selesai(false));
+    bubble.addEventListener("pointercancel", () => _selesai(true));
+  }
+
+  // Ikon status pesan keluar: menunggu = jam, terkirim = centang 1, gagal = tanda seru.
+  // (Tahap 2 akan menambah "masuk" = centang 2 dan "dibaca" = centang 2 biru.)
+  const _STATUS_KIRIM = {
+    menunggu: { ikon: () => MugenIcons.clock, label: "Menunggu dikirim" },
+    terkirim: { ikon: () => MugenIcons.centang, label: "Terkirim" },
+    gagal: { ikon: () => MugenIcons.alertCircle, label: "Gagal terkirim -- ketuk untuk kirim ulang" },
+  };
+  function _isiIkonStatus(el, status) {
+    const d = _STATUS_KIRIM[status] || _STATUS_KIRIM.terkirim;
+    el.className = "live-chat-status live-chat-status--" + status;
+    el.dataset.status = status;
+    el.innerHTML = d.ikon();
+    el.setAttribute("aria-label", d.label);
+    el.setAttribute("title", d.label);
+  }
+  function _ikonStatus(status) {
+    const el = MugenUI.el("span", { role: "img" });
+    _isiIkonStatus(el, status);
+    return el;
   }
 
   async function _bangunBubble(p) {
@@ -605,8 +693,15 @@ const MugenLiveChatWidget = (() => {
 
     if (p.jenis === "gambar") bubble.appendChild(await _bungkusGambar(p));
     else bubble.appendChild(MugenUI.el("div", { class: "live-chat-bubble-teks" }, p.isi_teks || ""));
-    bubble.appendChild(MugenUI.el("div", { class: "live-chat-bubble-waktu" }, _formatWaktu(p.waktu)));
-    if (p.id != null) bubble.appendChild(_tombolReply(p));
+    const barisWaktu = MugenUI.el("div", { class: "live-chat-bubble-waktu" }, [MugenUI.el("span", {}, _formatJam(p.waktu))]);
+    if (p.arah === "keluar") {
+      // Status kirim ala WhatsApp (hanya pesan keluar). Riwayat dari server = sudah
+      // terkirim (pesan baru disimpan setelah berhasil dikirim); bubble yang baru saja
+      // dikirim memakai "menunggu" lalu "terkirim"/"gagal".
+      barisWaktu.appendChild(_ikonStatus(p.status_kirim || "terkirim"));
+    }
+    bubble.appendChild(barisWaktu);
+    if (p.id != null) _pasangSwipeBalas(bubble, p);
     return bubble;
   }
 
@@ -837,32 +932,51 @@ const MugenLiveChatWidget = (() => {
     _muatKontak(); // thread ini baru saja ditandai dibuka di backend -- segarkan badge unread
   }
 
+  // Kirim ala WhatsApp: bubble LANGSUNG muncul dengan ikon jam ("menunggu"), kotak
+  // ketik langsung dikosongkan; setelah server menerima -> centang 1 ("terkirim"),
+  // gagal -> tanda seru merah (ketuk untuk kirim ulang). Tombol kirim tidak lagi
+  // berputar. (Tahap 2 -- centang 2/biru -- menunggu kabar dari WhatsApp.)
   async function _kirimBalasan() {
     if (!_nomorAktif) return;
     const teks = _elemInputBalas.value.trim();
     if (!teks) return;
     // FITUR BARU Reply WhatsApp (PERMINTAAN Owner): disimpan di variabel
     // lokal SEBELUM _setBalasKe(null) di bawah -- dipakai dua kali, kirim
-    // ke backend DAN menyuntik kutipan ke bubble optimis.
+    // ke backend DAN menyuntik kutipan ke bubble.
     const balasKeAktif = _balasKe;
-    try {
-      await MugenUI.withButtonLoading(_elemBtnKirim, () =>
-        MugenApi.post(`/api/live-chat/kirim/${encodeURIComponent(_nomorAktif)}`, {
-          pesan: teks,
-          ...(balasKeAktif ? { balas_ke_pesan_id: balasKeAktif.id } : {}),
-        }));
-      _elemInputBalas.value = "";
-      _setBalasKe(null);
-      _elemThread.appendChild(await _bangunBubble({
-        arah: "keluar", jenis: "teks", isi_teks: teks, waktu: new Date().toISOString(),
-        balas_ke_pesan_id: balasKeAktif ? balasKeAktif.id : null,
-        balas_ke_preview_jenis: balasKeAktif ? "teks" : null,
-        balas_ke_preview_teks: balasKeAktif ? balasKeAktif.teks : null,
-        balas_ke_gambar_dihapus: false,
-      }));
+    const nomor = _nomorAktif;
+    _elemInputBalas.value = "";
+    _setBalasKe(null);
+    const bubble = await _bangunBubble({
+      arah: "keluar", jenis: "teks", isi_teks: teks, waktu: new Date().toISOString(),
+      status_kirim: "menunggu",
+      balas_ke_pesan_id: balasKeAktif ? balasKeAktif.id : null,
+      balas_ke_preview_jenis: balasKeAktif ? "teks" : null,
+      balas_ke_preview_teks: balasKeAktif ? balasKeAktif.teks : null,
+      balas_ke_gambar_dihapus: false,
+    });
+    if (_nomorAktif === nomor && _elemThread) {
+      _elemThread.appendChild(bubble);
       _elemThread.scrollTop = _elemThread.scrollHeight;
-      _sinkronIdTerakhir(_nomorAktif);
+    }
+    await _kirimDanTandai(bubble, nomor, teks, balasKeAktif);
+  }
+
+  async function _kirimDanTandai(bubble, nomor, teks, balasKeAktif) {
+    const ikon = bubble.querySelector(".live-chat-status");
+    if (ikon) { _isiIkonStatus(ikon, "menunggu"); ikon.onclick = null; }
+    try {
+      await MugenApi.post(`/api/live-chat/kirim/${encodeURIComponent(nomor)}`, {
+        pesan: teks,
+        ...(balasKeAktif ? { balas_ke_pesan_id: balasKeAktif.id } : {}),
+      });
+      if (ikon) _isiIkonStatus(ikon, "terkirim");
+      _sinkronIdTerakhir(nomor);
     } catch (e) {
+      if (ikon) {
+        _isiIkonStatus(ikon, "gagal");
+        ikon.onclick = () => _kirimDanTandai(bubble, nomor, teks, balasKeAktif);
+      }
       MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
     }
   }
