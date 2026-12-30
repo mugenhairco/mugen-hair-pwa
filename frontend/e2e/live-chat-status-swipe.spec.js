@@ -82,6 +82,63 @@ test.describe("Live Chat widget — tanggal, jam, status kirim", () => {
   });
 });
 
+test.describe("Live Chat widget — status centang 2 / biru (Tahap 2B)", () => {
+  const pesanKeluar = (id, status, jam) => ({ id, arah: "keluar", jenis: "teks", isi_teks: "pesan " + id, waktu: lokal(2020, 3, 5, 9, jam), status_kirim: status });
+
+  test("riwayat dari server: terkirim = centang 1, diterima = centang 2, dibaca = centang 2 biru", async ({ page }) => {
+    await siapkan(page, { pesan: [pesanKeluar(1, "terkirim", 1), pesanKeluar(2, "diterima", 2), pesanKeluar(3, "dibaca", 3)] });
+    const kelas = await page.locator(".rfc-thread .live-chat-status").evaluateAll((els) => els.map((e) => e.dataset.status));
+    expect(kelas).toEqual(["terkirim", "diterima", "dibaca"]);
+    // centang 1 = satu path; centang 2 = dua path
+    const jumlahPath = await page.locator(".rfc-thread .live-chat-status").evaluateAll((els) => els.map((e) => e.querySelectorAll("path").length));
+    expect(jumlahPath).toEqual([1, 2, 2]);
+    const warna = await page.locator(".rfc-thread .live-chat-status--dibaca").evaluate((e) => getComputedStyle(e).color);
+    expect(warna).toBe("rgb(37, 99, 235)"); // biru
+    const warnaDiterima = await page.locator(".rfc-thread .live-chat-status--diterima").evaluate((e) => getComputedStyle(e).color);
+    expect(warnaDiterima).not.toBe("rgb(37, 99, 235)"); // abu-abu, bukan biru
+  });
+
+  test("perbaruiStatusKirim: hanya naik, tidak pernah turun; pesan masuk tak tersentuh", async ({ page }) => {
+    await siapkan(page, { pesan: [pesanKeluar(1, "terkirim", 1), { id: 2, arah: "masuk", jenis: "teks", isi_teks: "halo", waktu: lokal(2020, 3, 5, 9, 2) }] });
+    const status = () => page.locator('.rfc-thread [data-pesan-id="1"] .live-chat-status').evaluate((e) => e.dataset.status);
+    await page.evaluate(() => window.MugenLiveChatWidget.perbaruiStatusKirim([{ id: 1, nomor_wa: "x", status: "diterima" }]));
+    expect(await status()).toBe("diterima");
+    await page.evaluate(() => window.MugenLiveChatWidget.perbaruiStatusKirim([{ id: 1, nomor_wa: "x", status: "dibaca" }]));
+    expect(await status()).toBe("dibaca");
+    await page.evaluate(() => window.MugenLiveChatWidget.perbaruiStatusKirim([{ id: 1, nomor_wa: "x", status: "diterima" }, { id: 2, nomor_wa: "x", status: "dibaca" }, { id: 999, status: "dibaca" }, null]));
+    expect(await status()).toBe("dibaca");
+    await expect(page.locator('.rfc-thread [data-pesan-id="2"] .live-chat-status')).toHaveCount(0);
+  });
+
+  test("kabar SSE desktop (live-chat-status) mengubah ikon pesan yang baru dikirim tanpa polling", async ({ page }) => {
+    await siapkan(page, { pesan: [{ id: 1, arah: "masuk", jenis: "teks", isi_teks: "halo", waktu: lokal(2020, 3, 5, 9, 7) }] });
+    await page.route(`**/api/live-chat/kirim/${NOMOR}`, (r) => r.fulfill({
+      status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, id: 77, status_kirim: "terkirim" }),
+    }));
+    await page.locator(".rfc-input-bar textarea").fill("cek status");
+    await page.locator(".rfc-send-btn").click();
+    const baru = page.locator(".rfc-thread .live-chat-bubble--keluar").last();
+    await expect(baru.locator(".live-chat-status--terkirim")).toHaveCount(1);
+    await expect(baru).toHaveAttribute("data-pesan-id", "77"); // id dari server dipasang ke bubble
+    const kirimEvent = (status) => page.evaluate((st) => MugenDesktopStream._proses(
+      "event: push\ndata: " + JSON.stringify({ type: "live-chat-status", pesan: [{ id: 77, nomor_wa: "628111222333", status: st }] })), status);
+    await kirimEvent("diterima");
+    await expect(baru.locator(".live-chat-status--diterima")).toHaveCount(1);
+    await kirimEvent("dibaca");
+    await expect(baru.locator(".live-chat-status--dibaca")).toHaveCount(1);
+  });
+
+  test("balasan kirim yang sudah 'diterima' (ack tiba lebih dulu) langsung tampil centang 2", async ({ page }) => {
+    await siapkan(page, { pesan: [{ id: 1, arah: "masuk", jenis: "teks", isi_teks: "halo", waktu: lokal(2020, 3, 5, 9, 7) }] });
+    await page.route(`**/api/live-chat/kirim/${NOMOR}`, (r) => r.fulfill({
+      status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, id: 78, status_kirim: "diterima" }),
+    }));
+    await page.locator(".rfc-input-bar textarea").fill("cepat");
+    await page.locator(".rfc-send-btn").click();
+    await expect(page.locator(".rfc-thread .live-chat-bubble--keluar").last().locator(".live-chat-status--diterima")).toHaveCount(1);
+  });
+});
+
 test.describe("Live Chat widget — klik 2 kali untuk membalas (tanpa layar sentuh)", () => {
   test("klik 2 kali pada bubble (mouse) memulai balasan; klik 1 kali tidak", async ({ page }) => {
     await siapkan(page, { pesan: [{ id: 1, arah: "masuk", jenis: "teks", isi_teks: "pesan pelanggan", waktu: lokal(2020, 3, 5, 9, 7) }] });

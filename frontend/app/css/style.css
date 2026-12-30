@@ -6571,6 +6571,9 @@ button.rfc-k-menu svg { width: 18px; height: 18px; }
 .live-chat-status svg { width: 15px; height: 15px; stroke-width: 2.2; }
 .live-chat-status--menunggu { opacity: 0.7; }
 .live-chat-status--terkirim { opacity: 0.75; }
+.live-chat-status--diterima { opacity: 0.75; }
+.live-chat-status--dibaca { color: #2563EB; opacity: 1; }
+:root[data-theme="dark"] .live-chat-status--dibaca { color: #60A5FA; }
 .live-chat-status--gagal { color: #DC2626; opacity: 1; cursor: pointer; }
 /* Bar membalas + kotak ketik */
 .rfc-panel .rfc-reply-preview { margin: 8px 12px 0; border: 0; border-radius: 12px; background: var(--pos-ungu-muda); padding: 8px 10px; gap: 10px; }
