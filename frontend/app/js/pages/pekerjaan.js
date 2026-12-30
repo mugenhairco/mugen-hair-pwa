@@ -509,7 +509,7 @@ const PagePekerjaan = (() => {
           key: "aksi", label: "Aksi", format: (_, r) => {
             const items = [
               {
-                label: "Edit", onClick: () => {
+                label: "Edit", icon: MugenIcons.pensil, onClick: () => {
                   editingId = r.id;
                   formTitle.textContent = `Edit Pekerjaan #${r.id}`;
                   btnSubmit.lastChild.textContent = "Simpan Perubahan";
@@ -530,7 +530,7 @@ const PagePekerjaan = (() => {
                 },
               },
               {
-                label: r.aktif ? "Nonaktifkan" : "Aktifkan", onClick: async () => {
+                label: r.aktif ? "Nonaktifkan" : "Aktifkan", icon: r.aktif ? MugenIcons.jeda : MugenIcons.centang, onClick: async () => {
                   try {
                     await MugenApi.put(`/api/jobdesk/${r.id}`, { aktif: !r.aktif });
                     loadList();
@@ -540,7 +540,7 @@ const PagePekerjaan = (() => {
                 },
               },
               {
-                label: "Hapus", danger: true, onClick: async () => {
+                label: "Hapus", icon: MugenIcons.tempatSampah, danger: true, onClick: async () => {
                   const ok = await MugenUI.confirmModal({
                     title: "Hapus Pekerjaan",
                     message: `Hapus pekerjaan "${r.nama}" permanen? Riwayat yang sudah ada tetap tersimpan.`,
@@ -558,7 +558,7 @@ const PagePekerjaan = (() => {
               },
             ];
             const btnAksi = MugenUI.el("button", {
-              type: "button", class: "aksi-btn kk-aksi", "aria-label": "Aksi", html: MugenIcons.moreVertical,
+              type: "button", class: "aksi-btn", "aria-label": "Aksi", html: MugenIcons.moreVertical,
             });
             btnAksi.addEventListener("click", (e) => {
               e.stopPropagation();

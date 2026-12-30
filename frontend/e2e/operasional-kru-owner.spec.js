@@ -58,7 +58,7 @@ test.describe("Operasional Kru — tampilan Owner", () => {
     await expect(baris.locator(".kk-chip--aktif")).toHaveText("Aktif");
     await expect(baris).toContainText("Belum ditugaskan");
 
-    await baris.locator(".kk-aksi").click();
+    await baris.locator(".aksi-btn").click();
     await page.locator(".aksi-menu-item", { hasText: /^Edit$/ }).click();
     await expect(page.locator(".kk-kartu h3", { hasText: "Edit Pekerjaan" })).toBeVisible();
     await expect(page.locator(".kk-kartu input[type=text]").first()).toHaveValue(nama);
@@ -66,7 +66,7 @@ test.describe("Operasional Kru — tampilan Owner", () => {
     await page.locator(".kw-btn-batal").click();
     await expect(page.locator(".kk-kartu h3", { hasText: "Tambah Pekerjaan" })).toBeVisible();
 
-    await baris.locator(".kk-aksi").click();
+    await baris.locator(".aksi-btn").click();
     await page.locator(".aksi-menu-item", { hasText: /^Nonaktifkan$/ }).click();
     await expect(baris.locator(".kk-chip--nonaktif")).toHaveText("Nonaktif");
   });

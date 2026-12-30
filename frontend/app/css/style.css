@@ -8781,7 +8781,6 @@ button.btn-primary.pgw-simpan:hover { background: #5B21B6; }
 .kk-chip--berkala { background: #E0ECFF; color: #1D4ED8; }
 .kk-chip--aktif { background: #DCFCE7; color: #15803D; }
 .kk-chip--nonaktif { background: rgba(100, 116, 139, 0.16); color: var(--text-dim); }
-.kk-aksi { width: 36px; height: 36px; padding: 0; border: 1px solid var(--border); border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; }
 
 .kk-pantau { display: flex; flex-direction: column; gap: 10px; }
 .kk-acc { border: 1px solid var(--border); border-radius: 14px; margin: 0; }
