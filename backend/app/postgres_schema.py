@@ -1988,6 +1988,11 @@ ALTER TABLE live_chat_baileys_sesi ADD COLUMN IF NOT EXISTS qr_image_base64 TEXT
 -- listener Baileys (lihat routers/live_chat_baileys.py).
 ALTER TABLE live_chat_pesan ADD COLUMN IF NOT EXISTS baileys_msg_id TEXT;
 
+-- FITUR BARU Status Kirim ala WhatsApp (Tahap 2): status pesan KELUAR --
+-- NULL/'terkirim' (centang 1), 'diterima' (centang 2), 'dibaca' (centang 2
+-- biru), diisi dari kabar ack WhatsApp (GOWA message.ack).
+ALTER TABLE live_chat_pesan ADD COLUMN IF NOT EXISTS status_kirim TEXT;
+
 -- FITUR BARU Dukungan Gambar Masuk -- Thumbnail Otomatis (PERMINTAAN
 -- Owner): thumbnail kecil (target 10-30KB, WebP, lihat live_chat_db.py::
 -- _buat_thumbnail_gambar()) disimpan LANGSUNG sebagai BYTEA di tabel yang

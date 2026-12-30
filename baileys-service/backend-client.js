@@ -64,6 +64,17 @@ async function laporPesan(tenantId, body) {
   if (!r.ok) throw new Error(`laporPesan gagal (HTTP ${r.status})`);
 }
 
+// FITUR BARU Status Kirim ala WhatsApp (Tahap 2): kabar pesan KELUAR sudah diterima/dibaca
+// penerima (GOWA `message.ack`, sudah diterjemahkan ack.js::parseAck()).
+async function laporAck(tenantId, body) {
+  const r = await fetch(`${BACKEND_URL}/api/internal/baileys/ack/${tenantId}`, {
+    method: "POST",
+    headers: _headers(),
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) throw new Error(`laporAck gagal (HTTP ${r.status})`);
+}
+
 // FITUR BARU Sinkronisasi Status Belum Dibaca (PERMINTAAN Owner): dipanggil
 // index.js begitu linked-device WhatsApp LAIN (termasuk HP toko sendiri)
 // membaca sebuah chat (lihat listener "chats.update" di index.js).
@@ -93,4 +104,4 @@ async function kirimKontak(tenantId, kontak) {
   if (!r.ok) throw new Error(`kirimKontak gagal (HTTP ${r.status})`);
 }
 
-module.exports = { ambilTenantTersambung, laporStatus, laporPesan, laporDibaca, kirimKontak };
+module.exports = { ambilTenantTersambung, laporStatus, laporPesan, laporDibaca, laporAck, kirimKontak };

@@ -112,13 +112,14 @@ def kirim_balasan(nomor_wa: str, body: KirimBalasanBody,
         logger.error("Gagal kirim lewat Baileys tenant_id=%s: %s: %s", user["tenant_id"], type(e).__name__, e)
         raise HTTPException(status_code=502, detail="Gagal mengirim WhatsApp lewat koneksi Baileys.")
     balas_ke_fallback_teks, balas_ke_fallback_jenis = live_chat_db._snapshot_balas_ke(asal)
-    live_chat_db.simpan_pesan_teks_keluar(
+    pesan_id = live_chat_db.simpan_pesan_teks_keluar(
         user["tenant_id"], nomor_wa, body.pesan, baileys_msg_id,
         balas_ke_pesan_id=asal["id"] if asal else None,
         balas_ke_fallback_teks=balas_ke_fallback_teks,
         balas_ke_fallback_jenis=balas_ke_fallback_jenis,
     )
-    return {"ok": True}
+    # `id` dipakai frontend (Tahap 2) untuk mencocokkan pembaruan status kirim.
+    return {"ok": True, "id": pesan_id}
 
 
 @authed_router.get("/gambar/{pesan_id}")
