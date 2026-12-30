@@ -4836,7 +4836,8 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
   flex-shrink: 0; font-size: 18px; line-height: 1; color: var(--text-dim);
   transition: transform 200ms var(--ease-press);
 }
-.jk-acc--open .jk-acc-chevron { transform: rotate(180deg); }
+/* selector anak langsung: accordion BERSARANG (kartu kru di dalam kartu tanggal) tidak ikut memutar chevron induknya */
+.jk-acc--open > .jk-acc-header .jk-acc-chevron { transform: rotate(180deg); }
 .jk-acc-body { overflow: hidden; max-height: 0; transition: max-height 260ms var(--ease-press); }
 .jk-acc-body-inner { padding: 0 10px 8px; }
 

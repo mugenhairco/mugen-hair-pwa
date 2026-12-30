@@ -77,6 +77,8 @@ test.describe("Kru (OB) — Dashboard & Pekerjaan", () => {
     await expect(kru).toHaveClass(/jk-acc--open/);
     await expect(kru.locator(".rw-chip--ok")).toContainText("selesai");
     expect(await kru.locator(".rw-panel-kepala").count()).toBeGreaterThanOrEqual(1);
+    // Chevron hanya berputar untuk kartunya sendiri (bukan ikut induk saat bersarang): kartu kru terbuka -> terputar.
+    expect(await kru.locator("> .jk-acc-header .jk-acc-chevron").evaluate((e) => getComputedStyle(e).transform)).not.toBe("none");
     // Kartu tanggal bisa ditutup lewat headernya.
     await hari.locator("> .jk-acc-header").click();
     await expect(hari).not.toHaveClass(/jk-acc--open/);
