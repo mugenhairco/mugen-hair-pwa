@@ -66,7 +66,7 @@ test.describe("Interval Slot & Durasi Layanan -- dropdown kelipatan interval", (
 
     // ---- Tambah layanan durasi 90 menit (sah untuk interval 30, TAPI
     // bukan kelipatan 60) ----
-    const inputNama = page.locator("input[placeholder='Nama layanan']");
+    const inputNama = page.locator(".ly-form input[type=text]").first();
     await inputNama.fill("E2E Coloring 90mnt");
     const inputHarga = page.locator(".ly-form .kw-rp input").nth(0);
     await inputHarga.fill("150000");
@@ -77,7 +77,7 @@ test.describe("Interval Slot & Durasi Layanan -- dropdown kelipatan interval", (
     await selDurasi.selectOption("90");
     await page.locator("button", { hasText: "Simpan Layanan" }).first().click();
     await page.waitForTimeout(800);
-    await expect(page.locator("td", { hasText: "E2E Coloring 90mnt" }).first()).toBeVisible();
+    await expect(page.locator(".ly-baris", { hasText: "E2E Coloring 90mnt" }).first()).toBeVisible();
 
     // ---- Ganti interval ke 60 HARUS ditolak (layanan di atas jadi tidak
     // kelipatan 60) -- pesan error backend (nama layanan) harus tampil. ----

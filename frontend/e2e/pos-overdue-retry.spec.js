@@ -31,7 +31,7 @@ test.describe("POS — retry pemeriksaan booking overdue", () => {
     });
 
     await login(page, "e2eowner", "e2eowner12345");
-    await page.click("text=Point of Sale");
+    await page.click('nav a[href="#/pos"]');
     await page.waitForTimeout(1000);
 
     // POS harus TERKUNCI: pesan error jelas + tombol Coba Lagi, BUKAN tab Kasir/Transaksi Hari Ini.
@@ -69,7 +69,7 @@ test.describe("POS — retry pemeriksaan booking overdue", () => {
     });
 
     await login(page, "e2eowner", "e2eowner12345");
-    await page.click("text=Point of Sale");
+    await page.click('nav a[href="#/pos"]');
     await page.waitForTimeout(1000);
 
     // Respons {} TIDAK BOLEH membuka POS -- harus diperlakukan sebagai error.
@@ -111,7 +111,7 @@ test.describe("POS — retry pemeriksaan booking overdue", () => {
     });
 
     await login(page, "e2eowner", "e2eowner12345");
-    await page.click("text=Point of Sale");
+    await page.click('nav a[href="#/pos"]');
     await page.waitForTimeout(1000);
 
     // Elemen null -- POS TIDAK BOLEH crash/macet, harus tampil sebagai error biasa.
@@ -155,7 +155,7 @@ test.describe("POS — retry pemeriksaan booking overdue", () => {
     });
 
     await login(page, "e2eowner", "e2eowner12345");
-    await page.click("text=Point of Sale");
+    await page.click('nav a[href="#/pos"]');
     await page.waitForTimeout(1000);
     await expect(page.locator(".mugen-tabs button", { hasText: "Kasir" })).toBeVisible();
     const panggilanSetelahGateAwal = panggilanOverdue;
@@ -199,7 +199,7 @@ test.describe("POS — retry pemeriksaan booking overdue", () => {
     });
 
     await login(page, "e2eowner", "e2eowner12345");
-    await page.click("text=Point of Sale");
+    await page.click('nav a[href="#/pos"]');
     await page.waitForTimeout(1000);
     await expect(page.locator(".mugen-tabs button", { hasText: "Kasir" })).toBeVisible();
     const panggilanSetelahGateAwal = panggilanOverdue;

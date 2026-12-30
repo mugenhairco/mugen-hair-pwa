@@ -37,7 +37,7 @@ test.describe("POS — status upload di modal Detail Transaksi", () => {
     });
 
     await login(page, "e2eowner", "e2eowner12345");
-    await page.click("text=Point of Sale");
+    await page.click('nav a[href="#/pos"]');
     await page.waitForTimeout(1000);
     await page.click("text=Transaksi Hari Ini");
     await page.waitForTimeout(500);
@@ -64,7 +64,8 @@ test.describe("POS — status upload di modal Detail Transaksi", () => {
 
     // Transaksi ini BARU (diupload_ke_rekap PASTI 0 di server) -- ikon
     // HARUS "Upload ke Rekap", BUKAN "Sudah diupload".
-    await expect(page.locator('[aria-label="Upload ke Rekap"]')).toBeVisible();
-    await expect(page.locator('[aria-label="Sudah diupload"]')).toHaveCount(0);
+    // (tombol sekarang berlabel teks, bukan atribut aria-label)
+    await expect(page.locator("button.pos-btn-upload", { hasText: "Upload ke Rekap" })).toBeVisible();
+    await expect(page.locator("button.pos-btn-upload", { hasText: "Sudah diupload" })).toHaveCount(0);
   });
 });

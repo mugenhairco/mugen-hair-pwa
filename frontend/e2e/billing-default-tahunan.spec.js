@@ -14,14 +14,14 @@ test.describe("Setting > Billing — default tab Tahunan", () => {
 
     await expect(page.locator("h3", { hasText: "Pilih Paket" })).toBeVisible();
     // Bukti tab Tahunan aktif sebagai default: kartu paket menampilkan
-    // "per tahun" (bukan "per 30 hari"/bulanan) TANPA harus mengklik toggle
-    // apa pun terlebih dahulu.
-    await expect(page.locator(".bl-paket-grid")).toContainText("per tahun");
+    // "/ tahun" (bukan "/ bulan") TANPA harus mengklik toggle apa pun terlebih
+    // dahulu. (Format satuan kartu paket sekarang "Rp X / tahun", bukan "per tahun".)
+    await expect(page.locator(".bl-paket-grid")).toContainText("/ tahun");
     await expect(page.locator(".bl-paket-grid")).toContainText("Setara Rp");
 
     // Owner tetap bebas pindah manual ke "Bulanan".
     await page.locator("button", { hasText: "Bulanan" }).first().click();
     await page.waitForTimeout(500);
-    await expect(page.locator(".bl-paket-grid")).not.toContainText("per tahun");
+    await expect(page.locator(".bl-paket-grid")).not.toContainText("/ tahun");
   });
 });

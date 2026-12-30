@@ -17,6 +17,11 @@ name: Desktop App (Electron)
 
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Opsional: tag rilis yang SUDAH ADA (mis. desktop-v1.0.3) -- installer hasil build ini dilampirkan ke rilis itu. Kosong = hanya artifact."
+        required: false
+        default: ""
   push:
     tags: ["desktop-v*"]
 
@@ -63,7 +68,10 @@ jobs:
 
   rilis:
     needs: build
-    if: startsWith(github.ref, 'refs/tags/desktop-v')
+    # always(): installer yang SUDAH jadi tetap dilampirkan walau salah satu build (mis. macOS yang runner-nya sering
+    # antre lalu dibatalkan GitHub) gagal/dibatalkan -- sebelumnya satu build gagal membuat langkah ini DILEWATI
+    # sehingga rilis kosong. download-artifact di bawah hanya mengunduh artifact yang ada.
+    if: ${{ always() && (startsWith(github.ref, 'refs/tags/desktop-v') || inputs.release_tag != '') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -73,5 +81,8 @@ jobs:
 
       - uses: softprops/action-gh-release@v2
         with:
-          name: "Rivoir Desktop ${{ github.ref_name }}"
+          # push tag: tag = github.ref_name; jalankan manual: tag dari input release_tag (rilis harus sudah ada).
+          tag_name: ${{ inputs.release_tag || github.ref_name }}
+          # nama rilis hanya diisi saat push tag; saat manual dibiarkan (nama rilis yang sudah ada tidak diubah)
+          name: ${{ inputs.release_tag == '' && format('Rivoir Desktop {0}', github.ref_name) || '' }}
           files: installer/*

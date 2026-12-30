@@ -19,8 +19,9 @@ test.describe("Kru (OB) — Dashboard & Pekerjaan", () => {
       .toBeVisible({ timeout: 10000 });
     await expect(page.locator("text=Progress Pekerjaan")).toBeVisible();
     await expect(page.locator("text=Absensi Hari Ini")).toBeVisible();
-    await expect(page.locator("text=Pekerjaan Terjadwal")).toBeVisible();
-    await expect(page.locator("text=Pekerjaan Insidental")).toBeVisible();
+    // getByRole heading: teks "Belum ada pekerjaan terjadwal hari ini." di bawahnya ikut cocok dengan text= (strict mode)
+    await expect(page.getByRole("heading", { name: "Pekerjaan Terjadwal" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Pekerjaan Insidental" })).toBeVisible();
   });
 
   test("Kru mencentang checklist -- waktu selesai tercatat & tidak bisa dicentang ulang", async ({ page }) => {
@@ -34,7 +35,8 @@ test.describe("Kru (OB) — Dashboard & Pekerjaan", () => {
     await expect(page.locator(".mugen-tabs button", { hasText: "Kelola Pekerjaan" })).toHaveCount(0);
     await expect(page.locator(".mugen-tabs button", { hasText: "Checklist Hari Ini" })).toBeVisible();
 
-    const barisSapu = page.locator("label.row", { hasText: "Menyapu area barbershop" });
+    // Pekerjaan jenis satu_kali tampil sebagai kartu kecil (.jk-card-simple) di bagian "Pekerjaan Insidental".
+    const barisSapu = page.locator(".jk-card-simple", { hasText: "Menyapu area barbershop" });
     const checkboxSapu = barisSapu.locator('input[type="checkbox"]');
     await expect(checkboxSapu).toBeVisible({ timeout: 10000 });
     await expect(checkboxSapu).not.toBeChecked();
@@ -47,11 +49,11 @@ test.describe("Kru (OB) — Dashboard & Pekerjaan", () => {
     // tandai_selesai()) dan baris menampilkan jam selesai.
     await expect(checkboxSapu).toBeChecked();
     await expect(checkboxSapu).toBeDisabled();
-    await expect(barisSapu.locator("span")).toContainText("selesai");
+    await expect(barisSapu).toContainText("Selesai");
 
     // Pekerjaan lain ("Mengepel lantai") TIDAK IKUT tercentang -- murni per
     // jobdesk, bukan tandai-semua.
-    const barisPel = page.locator("label.row", { hasText: "Mengepel lantai" });
+    const barisPel = page.locator(".jk-card-simple", { hasText: "Mengepel lantai" });
     await expect(barisPel.locator('input[type="checkbox"]')).not.toBeChecked();
   });
 
@@ -68,7 +70,7 @@ test.describe("Kru (OB) — Dashboard & Pekerjaan", () => {
     await expect(page.locator("text=Menyapu area barbershop")).toBeVisible({ timeout: 10000 });
   });
 
-  test("Sidebar Kru: label 'Kru' (bukan 'Admin'), tidak ada menu tidak berhak, Sisa Limit Bulan Ini tampil", async ({ page }) => {
+  test("Sidebar Kru: label 'Kru' (bukan 'Admin'), tidak ada menu tidak berhak, tanpa kartu Sisa Limit (khusus Barber)", async ({ page }) => {
     await login(page, "e2ekru", "e2epassword123");
 
     // BUGFIX (laporan Owner: "keterangan di bawah kaila masih admin"):
@@ -97,7 +99,10 @@ test.describe("Kru (OB) — Dashboard & Pekerjaan", () => {
     // tampil ringkasan miliknya sendiri, bukan pesan error oversight.
     await page.locator(`nav a[href="#/absensi"]`).click();
     await page.waitForTimeout(1000);
-    await expect(page.locator("text=Sisa Limit Terlambat")).toBeVisible({ timeout: 10000 });
+    // Akun Kru (staff+barber_id) TIDAK punya konsep limit/kuota bulanan -- kartu "Sisa Limit Bulan Ini" sengaja
+    // dihapus total untuk Kru (lihat pages/absensi.js); yang tampil hanya kartu "Absensi Hari Ini".
+    await expect(page.locator("text=Absensi Hari Ini").first()).toBeVisible({ timeout: 10000 });
+    await expect(page.locator("text=Sisa Limit Bulan Ini")).toHaveCount(0);
     await expect(page.locator("text=Admin tidak punya akses")).toHaveCount(0);
   });
 
@@ -177,7 +182,7 @@ test.describe("Kru (OB) — Dashboard & Pekerjaan", () => {
     // SEMUA Kru -- heading ringkasan "E2E Kru (1/2 selesai)" (1 dari 2
     // jobdesk fixture sudah dicentang test sebelumnya) + status "Belum
     // Selesai" untuk jobdesk yang belum dicentang.
-    await expect(page.getByRole("heading", { name: "E2E Kru (1/2 selesai)" })).toBeVisible();
-    await expect(page.locator("text=Belum Selesai")).toBeVisible();
+    await expect(page.getByRole("button", { name: /E2E Kru\s+1\/2 pekerjaan selesai/ })).toBeVisible();
+    await expect(page.locator(".jk-card-simple-status", { hasText: "Belum selesai" }).first()).toBeVisible();
   });
 });
