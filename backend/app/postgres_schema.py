@@ -204,6 +204,15 @@ CREATE TABLE IF NOT EXISTS transaksi_detail (
 -- SUDAH ADA.
 ALTER TABLE transaksi_detail ADD COLUMN IF NOT EXISTS modal INTEGER;
 
+-- FITUR BARU Komisi Per Layanan: tiap layanan punya komisi sendiri ('persen' = % dari (Harga - Modal),
+-- 'nominal' = rupiah tetap per layanan). Layanan lama otomatis persen 40 lewat DEFAULT (semua tenant
+-- produksi memang 40%). transaksi_detail menyimpan SNAPSHOT komisi saat transaksi dibuat (NULL = baris lama
+-- -> dihitung dengan persentase global lama). Lihat komisi_layanan_migrasi.py.
+ALTER TABLE services ADD COLUMN IF NOT EXISTS komisi_tipe TEXT NOT NULL DEFAULT 'persen';
+ALTER TABLE services ADD COLUMN IF NOT EXISTS komisi_nilai DOUBLE PRECISION NOT NULL DEFAULT 40;
+ALTER TABLE transaksi_detail ADD COLUMN IF NOT EXISTS komisi_tipe TEXT;
+ALTER TABLE transaksi_detail ADD COLUMN IF NOT EXISTS komisi_nilai DOUBLE PRECISION;
+
 CREATE TABLE IF NOT EXISTS absensi_libur (
     id        SERIAL PRIMARY KEY,
     barber_id INTEGER NOT NULL REFERENCES barbers(id),

@@ -3,6 +3,15 @@ membaca persentase_komisi milik tenant DEFAULT, bukan tenant transaksi
 yang sedang dihitung -- lihat database.py::hitung_komisi_service()."""
 
 
+def _set_komisi_layanan(service_id, tipe, nilai):
+    """FITUR Komisi Per Layanan: komisi transaksi BARU sekarang diambil dari komisi LAYANAN (snapshot di
+    transaksi_detail), bukan persentase_komisi global (global hanya tersisa untuk baris transaksi lama)."""
+    import database
+
+    with database.get_conn() as conn:
+        conn.execute("UPDATE services SET komisi_tipe = ?, komisi_nilai = ? WHERE id = ?", (tipe, nilai, service_id))
+
+
 def test_komisi_tenant_terpisah(two_tenants):
     import database
 
@@ -15,6 +24,7 @@ def test_komisi_tenant_terpisah(two_tenants):
     barber_b = database.add_barber("Barber B", tenant_id=tenant_b)
     service_a = database.add_service("Potong A", 100000, tenant_id=tenant_a)
     service_b = database.add_service("Potong B", 100000, tenant_id=tenant_b)
+    _set_komisi_layanan(service_b, "persen", 55)  # layanan tenant B berkomisi 55%, tenant A tetap default 40%
 
     assert database.hitung_komisi_service(100000, 0, tenant_id=tenant_a) == 40000
     assert database.hitung_komisi_service(100000, 0, tenant_id=tenant_b) == 55000
@@ -62,6 +72,7 @@ def test_komisi_transaksi_lama_tidak_berubah_meski_modal_service_diedit(single_t
     database.set_setting("persentase_komisi", "50", tenant_id=tenant_id)
     barber_id = database.add_barber("Barber Modal", tenant_id=tenant_id)
     service_id = database.add_service("Potong Modal", 100000, tenant_id=tenant_id)
+    _set_komisi_layanan(service_id, "persen", 50)
     with database.get_conn() as conn:
         conn.execute("UPDATE services SET modal = ? WHERE id = ?", (20000, service_id))
 
@@ -87,6 +98,7 @@ def test_komisi_baris_lama_tanpa_snapshot_modal_tetap_pakai_modal_live(single_te
     database.set_setting("persentase_komisi", "50", tenant_id=tenant_id)
     barber_id = database.add_barber("Barber Modal Lama", tenant_id=tenant_id)
     service_id = database.add_service("Potong Modal Lama", 100000, tenant_id=tenant_id)
+    _set_komisi_layanan(service_id, "persen", 50)
     with database.get_conn() as conn:
         conn.execute("UPDATE services SET modal = ? WHERE id = ?", (20000, service_id))
 
@@ -113,6 +125,7 @@ def test_koreksi_transaksi_snapshot_modal_baru_saat_koreksi(single_tenant):
     database.set_setting("persentase_komisi", "50", tenant_id=tenant_id)
     barber_id = database.add_barber("Barber Koreksi Modal", tenant_id=tenant_id)
     service_id = database.add_service("Potong Koreksi Modal", 100000, tenant_id=tenant_id)
+    _set_komisi_layanan(service_id, "persen", 50)
     with database.get_conn() as conn:
         conn.execute("UPDATE services SET modal = ? WHERE id = ?", (20000, service_id))
 

@@ -620,6 +620,9 @@ class ServiceBody(BaseModel):
     modal: int = 0
     pakai_potongan_chemical: bool | None = None
     durasi_menit: int = 60  # BOOKING: durasi standar (menit) untuk hitung slot jadwal
+    # FITUR BARU Komisi Per Layanan: 'persen' (% dari Harga - Modal) atau 'nominal' (Rp tetap). Default 40%.
+    komisi_tipe: str = "persen"
+    komisi_nilai: float = 40
 
 
 class ServiceUpdateBody(BaseModel):
@@ -629,6 +632,8 @@ class ServiceUpdateBody(BaseModel):
     pakai_potongan_chemical: bool | None = None
     aktif: bool | None = None
     durasi_menit: int | None = None
+    komisi_tipe: str | None = None
+    komisi_nilai: float | None = None
 
 
 def _pastikan_service_tenant_sama(user: dict, target: dict | None):
@@ -649,7 +654,7 @@ def tambah_service(body: ServiceBody, user: dict = Depends(require_permission("i
         billing_limits.pastikan_boleh_tambah_layanan(user["tenant_id"])  # FONDASI Multi-Tenant Phase 4
         new_id = pengaturan_service.tambah_service_lengkap(
             body.nama, body.harga, body.modal, body.pakai_potongan_chemical, body.durasi_menit,
-            tenant_id=user["tenant_id"],
+            tenant_id=user["tenant_id"], komisi_tipe=body.komisi_tipe, komisi_nilai=body.komisi_nilai,
         )
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
@@ -663,7 +668,7 @@ def update_service(service_id: int, body: ServiceUpdateBody, user: dict = Depend
         pengaturan_service.update_service_lengkap(
             service_id, nama=body.nama, harga=body.harga, modal=body.modal,
             pakai_potongan_chemical=body.pakai_potongan_chemical, aktif=body.aktif,
-            durasi_menit=body.durasi_menit,
+            durasi_menit=body.durasi_menit, komisi_tipe=body.komisi_tipe, komisi_nilai=body.komisi_nilai,
         )
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))

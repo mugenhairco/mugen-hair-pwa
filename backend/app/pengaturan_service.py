@@ -14,7 +14,9 @@ File ini hanya menambah:
    modul BOOKING) — dipakai untuk menghitung berapa slot jadwal yang perlu
    diblokir saat customer booking online, TIDAK dipakai di hitung_komisi_service
    ataupun perhitungan bisnis lain yang sudah ada.
-3. Validasi harga/modal/durasi tidak boleh negatif, dan pesan error ramah
+3. FITUR BARU Komisi Per Layanan: `komisi_tipe` ('persen'/'nominal') + `komisi_nilai` per layanan
+   (menggantikan Persentase Komisi global Setting > Komisi) -- lihat komisi_layanan_migrasi.py.
+4. Validasi harga/modal/durasi tidak boleh negatif, dan pesan error ramah
    untuk nama layanan kosong/duplikat (database.py mengandalkan UNIQUE
    constraint SQLite untuk itu).
 
@@ -56,6 +58,32 @@ def _validasi_durasi_kelipatan_interval(durasi_menit: int, tenant_id: int = None
         )
 
 
+def _validasi_komisi(komisi_tipe: str, komisi_nilai, harga):
+    """FITUR BARU Komisi Per Layanan: 'persen' 0-100, 'nominal' >= 0 dan TIDAK boleh melebihi harga layanan.
+    Return (tipe, nilai) yang sudah dinormalkan (nominal dibulatkan ke rupiah utuh)."""
+    if komisi_tipe not in (db.KOMISI_TIPE_PERSEN, db.KOMISI_TIPE_NOMINAL):
+        raise ValueError("Jenis komisi harus Persentase (%) atau Nominal (Rp).")
+    if komisi_nilai is None:
+        raise ValueError("Nilai komisi wajib diisi.")
+    nilai = float(komisi_nilai)
+    if nilai != nilai or nilai < 0:  # NaN / negatif
+        raise ValueError("Komisi tidak boleh negatif.")
+    if komisi_tipe == db.KOMISI_TIPE_PERSEN:
+        if nilai > 100:
+            raise ValueError("Komisi persentase maksimal 100%.")
+        return komisi_tipe, nilai
+    nilai = float(round(nilai))
+    if harga is not None and nilai > harga:
+        raise ValueError("Komisi nominal tidak boleh lebih besar dari harga layanan.")
+    return komisi_tipe, nilai
+
+
+def set_komisi(service_id: int, komisi_tipe: str, komisi_nilai: float):
+    with get_conn() as conn:
+        conn.execute("UPDATE services SET komisi_tipe = ?, komisi_nilai = ? WHERE id = ?",
+                     (komisi_tipe, float(komisi_nilai), service_id))
+
+
 def set_modal(service_id: int, modal: int):
     with get_conn() as conn:
         conn.execute("UPDATE services SET modal = ? WHERE id = ?", (int(modal), service_id))
@@ -68,24 +96,29 @@ def set_durasi(service_id: int, durasi_menit: int):
 
 def tambah_service_lengkap(nama: str, harga: int, modal: int = 0,
                             pakai_potongan_chemical: bool = None, durasi_menit: int = 60,
-                            tenant_id: int = None) -> int:
+                            tenant_id: int = None, komisi_tipe: str = None, komisi_nilai: float = None) -> int:
     if not (nama or "").strip():
         raise ValueError("Nama layanan tidak boleh kosong.")
     _validasi_angka("Harga", harga)
     _validasi_angka("Modal", modal)
     _validasi_durasi_kelipatan_interval(durasi_menit, tenant_id=tenant_id)
+    # Komisi tidak diisi (pemanggil lama) -> default persen 40, sama seperti layanan lama hasil migrasi.
+    komisi_tipe, komisi_nilai = _validasi_komisi(
+        komisi_tipe or db.KOMISI_TIPE_PERSEN,
+        db.KOMISI_PERSEN_DEFAULT if komisi_nilai is None else komisi_nilai, harga)
     try:
         service_id = db.add_service(nama, harga, pakai_potongan_chemical, tenant_id=tenant_id)
     except IntegrityError:
         raise ValueError(f"Nama layanan '{nama.strip()}' sudah dipakai.")
     set_modal(service_id, modal)
     set_durasi(service_id, durasi_menit)
+    set_komisi(service_id, komisi_tipe, komisi_nilai)
     return service_id
 
 
 def update_service_lengkap(service_id: int, nama: str = None, harga: int = None, modal: int = None,
                             pakai_potongan_chemical: bool = None, aktif: bool = None,
-                            durasi_menit: int = None):
+                            durasi_menit: int = None, komisi_tipe: str = None, komisi_nilai: float = None):
     service_lama = db.get_service(service_id)
     if service_lama is None:
         raise ValueError("Layanan tidak ditemukan.")
@@ -95,6 +128,16 @@ def update_service_lengkap(service_id: int, nama: str = None, harga: int = None,
     _validasi_angka("Modal", modal)
     if durasi_menit is not None:
         _validasi_durasi_kelipatan_interval(durasi_menit, tenant_id=service_lama.get("tenant_id"))
+    # Komisi divalidasi terhadap harga BARU (atau harga lama kalau harga tidak diubah) -- supaya menurunkan
+    # harga tidak diam-diam membuat komisi nominal lebih besar dari harga.
+    komisi_baru = None
+    if komisi_tipe is not None or komisi_nilai is not None or harga is not None:
+        tipe_efektif = komisi_tipe or service_lama.get("komisi_tipe") or db.KOMISI_TIPE_PERSEN
+        nilai_efektif = komisi_nilai if komisi_nilai is not None else service_lama.get("komisi_nilai")
+        if nilai_efektif is None:
+            nilai_efektif = db.KOMISI_PERSEN_DEFAULT
+        harga_efektif = harga if harga is not None else service_lama["harga"]
+        komisi_baru = _validasi_komisi(tipe_efektif, nilai_efektif, harga_efektif)
     try:
         db.update_service(service_id, nama=nama, harga=harga,
                            pakai_potongan_chemical=pakai_potongan_chemical, aktif=aktif)
@@ -104,3 +147,5 @@ def update_service_lengkap(service_id: int, nama: str = None, harga: int = None,
         set_modal(service_id, modal)
     if durasi_menit is not None:
         set_durasi(service_id, durasi_menit)
+    if komisi_baru is not None:
+        set_komisi(service_id, *komisi_baru)

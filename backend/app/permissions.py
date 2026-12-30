@@ -192,7 +192,7 @@ PERMISSION_TREE = {
     "izin_setting_lihat": ("Setting", None),
     "izin_setting_branding": ("Branding", "izin_setting_lihat"),
     "izin_setting_tampilan": ("Tampilan", "izin_setting_lihat"),
-    "izin_setting_komisi": ("Komisi", "izin_setting_lihat"),
+    "izin_setting_komisi": ("Komisi (lama, tidak dipakai lagi -- komisi kini diatur per layanan di Layanan)", "izin_setting_lihat"),
     "izin_setting_bonus_service": ("Bonus Service", "izin_setting_lihat"),
     "izin_setting_uang_harian": ("Uang Harian", "izin_setting_lihat"),
     "izin_setting_karyawan": ("Karyawan (tambah/edit Barber & Non-Barber, gaji)", "izin_setting_lihat"),
