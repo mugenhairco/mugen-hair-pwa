@@ -82,6 +82,17 @@ test.describe("Live Chat widget — tanggal, jam, status kirim", () => {
   });
 });
 
+test.describe("Live Chat widget — klik 2 kali untuk membalas (tanpa layar sentuh)", () => {
+  test("klik 2 kali pada bubble (mouse) memulai balasan; klik 1 kali tidak", async ({ page }) => {
+    await siapkan(page, { pesan: [{ id: 1, arah: "masuk", jenis: "teks", isi_teks: "pesan pelanggan", waktu: lokal(2020, 3, 5, 9, 7) }] });
+    const bubble = page.locator(".rfc-thread .live-chat-bubble--masuk").first();
+    await bubble.click();
+    await expect(page.locator(".rfc-reply-preview-isi")).toHaveCount(0);
+    await bubble.dblclick();
+    await expect(page.locator(".rfc-reply-preview-isi")).toHaveText("pesan pelanggan");
+  });
+});
+
 test.describe("Live Chat widget — geser kanan untuk membalas", () => {
   test.use({ hasTouch: true });
 

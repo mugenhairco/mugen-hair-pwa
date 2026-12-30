@@ -581,8 +581,8 @@ const MugenLiveChatWidget = (() => {
   }
 
   // Balas dengan GESER KE KANAN pada bubble (seperti WhatsApp) -- menggantikan tombol
-  // "Balas". Hanya sentuhan/pena (mouse tidak ikut, supaya tidak bentrok dengan
-  // menyeleksi teks). Bubble ikut bergeser (maks. ~70px, makin berat), ikon balas
+  // "Balas". Geser hanya untuk sentuhan/pena (mouse tidak ikut, supaya tidak bentrok
+  // dengan menyeleksi teks; mouse memakai KLIK 2 KALI, lihat di bawah). Bubble ikut bergeser (maks. ~70px, makin berat), ikon balas
   // muncul di kiri; lepas setelah melewati ambang -> mulai membalas, selain itu
   // kembali ke posisi semula.
   const SWIPE_AMBANG_PX = 56;
@@ -621,7 +621,17 @@ const MugenLiveChatWidget = (() => {
       }
     }
 
+    // Perangkat tanpa layar sentuh (mouse): KLIK 2 KALI pada bubble untuk membalas.
+    // Diabaikan kalau interaksi terakhir berupa sentuhan/pena (di sana pakai geser).
+    let terakhirMouse = false;
+    bubble.addEventListener("dblclick", () => {
+      if (!terakhirMouse) return;
+      try { window.getSelection().removeAllRanges(); } catch (e) { /* abaikan */ }
+      _setBalasKe({ id: p.id, teks: _previewTeksBalasKe(p) });
+      if (_elemInputBalas) _elemInputBalas.focus();
+    });
     bubble.addEventListener("pointerdown", (e) => {
+      terakhirMouse = e.pointerType === "mouse";
       if (e.pointerType === "mouse" || !e.isPrimary) return;
       awal = { id: e.pointerId, x: e.clientX, y: e.clientY };
       menggeser = false;
