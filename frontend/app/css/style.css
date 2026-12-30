@@ -8967,3 +8967,11 @@ button.btn-primary.pgw-simpan:hover { background: #5B21B6; }
 .rw-satu:last-child { border-bottom: 0; }
 .rw-satu-nama { flex: 1; min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
 @media (max-width: 760px) { .rw-kolom { grid-template-columns: 1fr; } .rw-hari-tanggal { font-size: 16px; } }
+
+/* Live Chat widget: optimasi pemuatan (entri thread per nomor, indikator muat pesan lama, "Muat lebih" daftar). */
+.rfc-thread-isi { display: contents; }
+.rfc-muat-lama { display: flex; justify-content: center; padding: 6px 0; flex: none; }
+.rfc-k-lebih {
+  display: block; width: calc(100% - 24px); margin: 10px 12px 16px; padding: 10px; border-radius: 12px; min-height: 0;
+  border: 1px solid var(--border); background: var(--bg-card, #fff); color: var(--pos-ungu); font-weight: 700; box-shadow: none; cursor: pointer;
+}

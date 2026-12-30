@@ -55,6 +55,9 @@ const MugenState = (() => {
       if (k && k.startsWith(CACHE_PREFIX)) kunciCache.push(k);
     }
     kunciCache.forEach((k) => localStorage.removeItem(k));
+    // Cache percakapan Live Chat (IndexedDB, lihat live_chat_cache.js) JUGA harus hilang saat logout/sesi berakhir --
+    // perangkat bersama tidak boleh menyisakan pesan pelanggan untuk orang berikutnya.
+    if (typeof MugenLiveChatCache !== "undefined" && MugenLiveChatCache.hapusSemua) MugenLiveChatCache.hapusSemua();
   }
 
   function isLoggedIn() {

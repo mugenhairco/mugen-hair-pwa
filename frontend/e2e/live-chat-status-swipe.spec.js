@@ -18,7 +18,7 @@ async function siapkan(page, { pesan }) {
     status: 200, contentType: "application/json",
     body: JSON.stringify([{ nomor_wa: NOMOR, nama_kontak: "Budi", preview: "halo", waktu_terakhir: lokal(2020, 3, 5, 9, 7), belum_dibuka: 0, penting: false }]),
   }));
-  await page.route(`**/api/live-chat/pesan/${NOMOR}`, (r) => r.fulfill({
+  await page.route(new RegExp(`/api/live-chat/pesan/${NOMOR}(\\?.*)?$`), (r) => r.fulfill({
     status: 200, contentType: "application/json", body: JSON.stringify(pesan),
   }));
   await login(page, "e2eowner", "e2eowner12345");
