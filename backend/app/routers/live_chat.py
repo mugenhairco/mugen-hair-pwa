@@ -17,7 +17,7 @@ gambar."""
 import logging
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from pydantic import BaseModel
 from fastapi.responses import Response
 
@@ -51,7 +51,36 @@ def ambil_kontak(user: dict = Depends(require_permission("izin_live_chat_lihat")
 
 
 @authed_router.get("/pesan/{nomor_wa}")
-def ambil_thread(nomor_wa: str, user: dict = Depends(require_permission("izin_live_chat_lihat"))):
+def ambil_thread(nomor_wa: str,
+                 limit: int | None = Query(None, ge=1, le=live_chat_db.BATAS_HALAMAN_THREAD),
+                 sebelum_id: int | None = Query(None, ge=0),
+                 setelah_id: int | None = Query(None, ge=0),
+                 ids_cek: str | None = Query(None, max_length=1200),
+                 tandai_dibaca: bool = True,
+                 user: dict = Depends(require_permission("izin_live_chat_lihat"))):
+    # OPTIMASI Live Chat ala WhatsApp (PERMINTAAN Owner): parameter OPSIONAL -- TANPA satupun di antara
+    # `limit`/`sebelum_id`/`setelah_id` perilakunya PERSIS seperti sebelumnya (list 200 pesan terbaru; dipakai halaman
+    # penuh Inbox). Dengan salah satunya, respons berbentuk objek `{pesan, ada_lebih_lama, ada_lebih_baru, status, hilang}`:
+    #   limit            -> `limit` pesan terbaru (muat awal, mis. 10)
+    #   sebelum_id=X     -> halaman pesan lebih lama dari id X (scroll ke atas, mis. limit=20)
+    #   setelah_id=X     -> HANYA pesan baru setelah id X (sinkron inkremental / reconnect)
+    #   ids_cek=1,2,3    -> status terkini id yang sudah di-cache klien + daftar `hilang` (sudah dihapus server)
+    #   tandai_dibaca=0  -> jangan tandai thread "sudah dibaca" (sinkron latar belakang cache thread yang TIDAK sedang
+    #                       dibuka, atau halaman pesan lama saat scroll)
+    if limit is None and sebelum_id is None and setelah_id is None:
+        return _ambil_thread_lengkap(nomor_wa, user)
+    tenant_id = user["tenant_id"]
+    halaman = live_chat_db.list_pesan_thread_halaman(tenant_id, nomor_wa, limit or 10, sebelum_id, setelah_id)
+    cek = live_chat_db.cek_pesan_thread(tenant_id, nomor_wa, (ids_cek or "").split(",") if ids_cek else [])
+    halaman["status"] = cek["status"]
+    halaman["hilang"] = cek["hilang"]
+    if tandai_dibaca:
+        live_chat_db.tandai_dibuka(tenant_id, nomor_wa)
+        live_chat_db.tandai_dibaca_wa_asli(tenant_id, nomor_wa)
+    return halaman
+
+
+def _ambil_thread_lengkap(nomor_wa: str, user: dict):
     pesan = live_chat_db.list_pesan_thread(user["tenant_id"], nomor_wa)
     # PERMINTAAN Owner: retensi otomatis dihitung SEJAK thread ini dibuka di
     # Rivoir (bukan sejak pesan dibuat) -- ditandai SETELAH baca, supaya

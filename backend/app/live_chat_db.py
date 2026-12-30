@@ -152,6 +152,8 @@ def init_live_chat_db():
         """)
         conn.execute("CREATE INDEX IF NOT EXISTS idx_live_chat_pesan_tenant_waktu ON live_chat_pesan(tenant_id, waktu)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_live_chat_pesan_tenant_nomor ON live_chat_pesan(tenant_id, nomor_wa, waktu)")
+        # Kursor halaman Live Chat berbasis id (lihat list_pesan_thread_halaman()).
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_live_chat_pesan_tenant_nomor_id ON live_chat_pesan(tenant_id, nomor_wa, id)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_live_chat_pesan_dibuka ON live_chat_pesan(dibuka_di_rivoir_at)")
         # FITUR BARU Menu Aksi per percakapan (PERMINTAAN Owner): "Tandai
         # Penting" perlu disimpan per (tenant_id, nomor_wa) -- BUKAN per
@@ -774,52 +776,74 @@ def list_kontak(tenant_id: int) -> list:
     Batas yang dipakai adalah yang PALING BARU di antara keduanya (string
     ISO +07:00 timespec="seconds" konsisten di SELURUH modul ini, jadi
     perbandingan leksikal sama hasilnya dengan perbandingan waktu asli)."""
+    # OPTIMASI (PERMINTAAN Owner, Live Chat ala WhatsApp): SEBELUMNYA 3 query PER KONTAK (batas dibaca, meta, hitung
+    # belum dibuka) = pola N+1 yang jalan di SETIAP push pesan masuk & setiap thread dibuka. SEKARANG 3 query TOTAL
+    # untuk seluruh daftar (pesan terakhir per nomor, meta, hitung belum dibuka lewat satu GROUP BY) -- hasilnya
+    # IDENTIK (semantik `belum_dibuka`/`penting`/`nama_kontak`/`preview` tidak berubah, lihat docstring di atas).
+    # Catatan: dua pesan terakhir dengan `waktu` PERSIS sama (resolusi detik) dulu bisa memunculkan kontak yang sama dua
+    # kali; sekarang satu entri per nomor (pesan dengan id terbesar menang).
     with get_conn() as conn:
         rows = conn.execute(
-            """SELECT nomor_wa, nama_kontak, jenis, isi_teks, waktu, file_nama_asli
+            """SELECT p.id, p.nomor_wa, p.nama_kontak, p.jenis, p.isi_teks, p.waktu, p.file_nama_asli
                FROM live_chat_pesan p
-               WHERE tenant_id = ? AND waktu = (
+               WHERE p.tenant_id = ? AND p.waktu = (
                    SELECT MAX(waktu) FROM live_chat_pesan WHERE tenant_id = p.tenant_id AND nomor_wa = p.nomor_wa
                )
-               ORDER BY waktu DESC""",
+               ORDER BY p.waktu DESC, p.id DESC""",
             (tenant_id,),
         ).fetchall()
-        hasil = []
-        for r in rows:
-            batas_gabungan = _batas_dibaca_gabungan(conn, tenant_id, r["nomor_wa"])
-            meta = conn.execute(
-                "SELECT penting, nama_kontak FROM live_chat_kontak_meta WHERE tenant_id = ? AND nomor_wa = ?",
-                (tenant_id, r["nomor_wa"]),
-            ).fetchone()
-            if batas_gabungan:
-                belum_dibuka = conn.execute(
-                    "SELECT COUNT(*) AS n FROM live_chat_pesan "
-                    "WHERE tenant_id = ? AND nomor_wa = ? AND arah = 'masuk' AND waktu > ?",
-                    (tenant_id, r["nomor_wa"], batas_gabungan),
-                ).fetchone()["n"]
-            else:
-                # belum pernah ada balasan 'keluar' MAUPUN event "sudah
-                # dibaca di WA asli" sama sekali di thread ini -- SEMUA
-                # pesan masuk masih dianggap belum dibaca/dibalas.
-                belum_dibuka = conn.execute(
-                    "SELECT COUNT(*) AS n FROM live_chat_pesan WHERE tenant_id = ? AND nomor_wa = ? AND arah = 'masuk'",
-                    (tenant_id, r["nomor_wa"]),
-                ).fetchone()["n"]
-            hasil.append({
-                "nomor_wa": r["nomor_wa"],
-                # FITUR BARU Nama Kontak Live Chat (PERMINTAAN Owner): utamakan
-                # nama address book HP toko (live_chat_kontak_meta.nama_kontak,
-                # hasil sinkronisasi GOWA -- lihat simpan_nama_kontak_massal())
-                # atas nama per-pesan lama (live_chat_pesan.nama_kontak, SELALU
-                # kosong sejak migrasi GOWA, dibiarkan ada untuk kompatibilitas
-                # mundur kalau suatu saat terisi lagi dari sumber lain).
-                "nama_kontak": (meta["nama_kontak"] if meta and meta["nama_kontak"] else r["nama_kontak"]),
-                "preview": (("🙂 Stiker" if r["file_nama_asli"] == NAMA_ASLI_STIKER else "📷 Gambar") if r["jenis"] == "gambar" else ("📄 Dokumen" if r["jenis"] == "dokumen" else (r["isi_teks"] or ""))),
-                "waktu_terakhir": r["waktu"],
-                "belum_dibuka": belum_dibuka,
-                "penting": bool(meta["penting"]) if meta else False,
-            })
-        return hasil
+        meta_map = {
+            m["nomor_wa"]: m for m in conn.execute(
+                "SELECT nomor_wa, penting, nama_kontak FROM live_chat_kontak_meta WHERE tenant_id = ?", (tenant_id,),
+            ).fetchall()
+        }
+        # Hitung pesan 'masuk' yang LEBIH BARU dari batas gabungan (MAX waktu 'keluar' vs dibaca_hingga_waktu --
+        # sama dengan _batas_dibaca_gabungan()); batas NULL (belum pernah dibalas/dibaca) = SEMUA pesan masuk dihitung.
+        belum_map = {
+            c["nomor_wa"]: c["n"] for c in conn.execute(
+                """SELECT x.nomor_wa AS nomor_wa, COUNT(*) AS n
+                   FROM (
+                       SELECT p.nomor_wa AS nomor_wa, p.waktu AS waktu,
+                              CASE
+                                WHEN k.w IS NULL THEN m.dibaca_hingga_waktu
+                                WHEN m.dibaca_hingga_waktu IS NULL OR k.w >= m.dibaca_hingga_waktu THEN k.w
+                                ELSE m.dibaca_hingga_waktu
+                              END AS batas
+                       FROM live_chat_pesan p
+                       LEFT JOIN (
+                           SELECT nomor_wa, MAX(waktu) AS w FROM live_chat_pesan
+                           WHERE tenant_id = ? AND arah = 'keluar' GROUP BY nomor_wa
+                       ) k ON k.nomor_wa = p.nomor_wa
+                       LEFT JOIN live_chat_kontak_meta m ON m.tenant_id = p.tenant_id AND m.nomor_wa = p.nomor_wa
+                       WHERE p.tenant_id = ? AND p.arah = 'masuk'
+                   ) x
+                   WHERE x.batas IS NULL OR x.waktu > x.batas
+                   GROUP BY x.nomor_wa""",
+                (tenant_id, tenant_id),
+            ).fetchall()
+        }
+    hasil = []
+    sudah = set()
+    for r in rows:
+        if r["nomor_wa"] in sudah:
+            continue
+        sudah.add(r["nomor_wa"])
+        meta = meta_map.get(r["nomor_wa"])
+        hasil.append({
+            "nomor_wa": r["nomor_wa"],
+            # FITUR BARU Nama Kontak Live Chat (PERMINTAAN Owner): utamakan
+            # nama address book HP toko (live_chat_kontak_meta.nama_kontak,
+            # hasil sinkronisasi GOWA -- lihat simpan_nama_kontak_massal())
+            # atas nama per-pesan lama (live_chat_pesan.nama_kontak, SELALU
+            # kosong sejak migrasi GOWA, dibiarkan ada untuk kompatibilitas
+            # mundur kalau suatu saat terisi lagi dari sumber lain).
+            "nama_kontak": (meta["nama_kontak"] if meta and meta["nama_kontak"] else r["nama_kontak"]),
+            "preview": (("🙂 Stiker" if r["file_nama_asli"] == NAMA_ASLI_STIKER else "📷 Gambar") if r["jenis"] == "gambar" else ("📄 Dokumen" if r["jenis"] == "dokumen" else (r["isi_teks"] or ""))),
+            "waktu_terakhir": r["waktu"],
+            "belum_dibuka": belum_map.get(r["nomor_wa"], 0),
+            "penting": bool(meta["penting"]) if meta else False,
+        })
+    return hasil
 
 
 def tandai_dibaca_wa_asli(tenant_id: int, nomor_wa: str):
@@ -946,6 +970,88 @@ def list_pesan_thread(tenant_id: int, nomor_wa: str, limit: int = 200) -> list:
         ).fetchall()
     hasil = [dict(r) for r in rows]
     hasil.reverse()
+    return _lengkapi_pesan_thread(hasil)
+
+
+_KOLOM_PESAN_THREAD = (
+    "id, arah, jenis, isi_teks, gambar_filename, gambar_content_type, waktu, "
+    "gambar_dihapus_otomatis, balas_ke_pesan_id, balas_ke_fallback_teks, balas_ke_fallback_jenis, "
+    "status_kirim, file_nama_asli, file_ukuran"
+)
+BATAS_HALAMAN_THREAD = 200  # batas keras `limit` satu panggilan (sama dengan default lama)
+
+
+def list_pesan_thread_halaman(tenant_id: int, nomor_wa: str, limit: int = 10, sebelum_id: int | None = None,
+                              setelah_id: int | None = None) -> dict:
+    """OPTIMASI Live Chat ala WhatsApp (PERMINTAAN Owner): halaman pesan berbasis KURSOR `id` (stabil -- AUTOINCREMENT,
+    TIDAK berubah walau `waktu` pesan terlambat masuk) menggantikan "selalu 200 pesan terbaru".
+
+      * tanpa kursor        -> `limit` pesan TERBARU (muat awal, mis. 10).
+      * `sebelum_id=X`      -> `limit` pesan tepat SEBELUM id X (scroll ke atas, mis. 20).
+      * `setelah_id=X`      -> pesan BARU setelah id X (sinkron inkremental / setelah reconnect), urut lama -> baru.
+
+    Hasil selalu urut tampil (waktu, id) lama -> baru. `ada_lebih_lama` / `ada_lebih_baru` = masih ada pesan di luar
+    halaman ini (dipakai klien untuk scroll-up tak berujung & sinkron berantai). Query SELALU dibatasi tenant_id + nomor_wa
+    (isolasi tenant) dan memakai indeks (tenant_id, nomor_wa, id)."""
+    limit = max(1, min(int(limit or 10), BATAS_HALAMAN_THREAD))
+    kondisi = "tenant_id = ? AND nomor_wa = ?"
+    param: list = [tenant_id, nomor_wa]
+    if setelah_id is not None:
+        kondisi += " AND id > ?"
+        param.append(int(setelah_id))
+        urut = "ASC"
+    else:
+        if sebelum_id is not None:
+            kondisi += " AND id < ?"
+            param.append(int(sebelum_id))
+        urut = "DESC"
+    with get_conn() as conn:
+        rows = conn.execute(
+            f"SELECT {_KOLOM_PESAN_THREAD} FROM live_chat_pesan WHERE {kondisi} ORDER BY id {urut} LIMIT ?",
+            (*param, limit + 1),
+        ).fetchall()
+    ada_lagi = len(rows) > limit
+    rows = rows[:limit]
+    hasil = [dict(r) for r in rows]
+    if urut == "DESC":
+        hasil.reverse()
+    hasil.sort(key=lambda r: (r["waktu"] or "", r["id"]))
+    return {
+        "pesan": _lengkapi_pesan_thread(hasil),
+        "ada_lebih_lama": bool(ada_lagi) if setelah_id is None else False,
+        "ada_lebih_baru": bool(ada_lagi) if setelah_id is not None else False,
+    }
+
+
+def cek_pesan_thread(tenant_id: int, nomor_wa: str, ids: list) -> dict:
+    """Penyegaran RINGAN untuk cache klien (tanpa polling): untuk `ids` pesan yang sudah ada di cache, kembalikan
+    status terkini (status_kirim pesan keluar + penanda foto dihapus otomatis) dan daftar `hilang` (id yang sudah
+    TIDAK ADA lagi di server -- dihapus retensi bulanan / percakapan dihapus), supaya cache tidak menampilkan data basi.
+    Maksimal 100 id per panggilan; selalu dibatasi tenant_id + nomor_wa."""
+    ids = [int(i) for i in ids if str(i).lstrip("-").isdigit()][:100]
+    if not ids:
+        return {"status": [], "hilang": []}
+    placeholder = ",".join("?" for _ in ids)
+    with get_conn() as conn:
+        rows = conn.execute(
+            f"SELECT id, arah, status_kirim, gambar_dihapus_otomatis FROM live_chat_pesan "
+            f"WHERE tenant_id = ? AND nomor_wa = ? AND id IN ({placeholder})",
+            (tenant_id, nomor_wa, *ids),
+        ).fetchall()
+    ada = {r["id"] for r in rows}
+    return {
+        "status": [{
+            "id": r["id"],
+            "status_kirim": (r["status_kirim"] or "terkirim") if r["arah"] == "keluar" else None,
+            "gambar_dihapus_otomatis": bool(r["gambar_dihapus_otomatis"]),
+        } for r in rows],
+        "hilang": [i for i in ids if i not in ada],
+    }
+
+
+def _lengkapi_pesan_thread(hasil: list) -> list:
+    """Pasca-proses SATU jendela pesan (status kirim + kutipan balasan) -- diekstrak apa adanya dari
+    list_pesan_thread() supaya dipakai bersama list_pesan_thread_halaman()."""
     for p in hasil:
         # NULL (pesan lama / belum ada ack) = 'terkirim' (centang 1); pesan MASUK tidak punya status.
         p["status_kirim"] = (p.get("status_kirim") or "terkirim") if p["arah"] == "keluar" else None
