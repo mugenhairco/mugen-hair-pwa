@@ -335,7 +335,7 @@ const MugenApi = (() => {
     return payload;
   }
 
-  async function uploadFile(path, file) {
+  async function uploadFile(path, file, { tandai = true } = {}) {
     const headers = {};
     const token = MugenState.getToken();
     if (token) headers["Authorization"] = `Bearer ${token}`;
@@ -359,9 +359,11 @@ const MugenApi = (() => {
       const pesan = _pesanDariDetail(payload && payload.detail);
       throw new ApiError(pesan, response.status, _normalisasiPayload(payload));
     }
-    MugenState.tandaiDashboardKotor(); // lihat catatan di request() di atas
-    MugenState.tandaiHalamanKotor("reimburse");
-    MugenState.tandaiHalamanKotor("pengaturan");
+    if (tandai) {
+      MugenState.tandaiDashboardKotor(); // lihat catatan di request() di atas
+      MugenState.tandaiHalamanKotor("reimburse");
+      MugenState.tandaiHalamanKotor("pengaturan");
+    }
     return payload;
   }
 

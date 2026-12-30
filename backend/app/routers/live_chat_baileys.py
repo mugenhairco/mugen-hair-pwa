@@ -72,6 +72,12 @@ def kirim_pesan_lewat_baileys(tenant_id: int, nomor_wa: str, pesan: str,
     return baileys_client.kirim_pesan_lewat_baileys(tenant_id, nomor_wa, pesan, reply_message_id=reply_message_id)
 
 
+def kirim_media_lewat_baileys(tenant_id: int, nomor_wa: str, nama_file: str, mimetype: str, konten: bytes,
+                               jenis: str) -> str:
+    """Wrapper tipis ke baileys_client.kirim_media_lewat_baileys() (pola sama kirim_pesan_lewat_baileys())."""
+    return baileys_client.kirim_media_lewat_baileys(tenant_id, nomor_wa, nama_file, mimetype, konten, jenis)
+
+
 # ---------------------------------------------------------------------------
 # authed_router -- dipanggil frontend (pages/live_chat.js)
 # ---------------------------------------------------------------------------
@@ -201,6 +207,11 @@ class PesanBody(BaseModel):
     jenis: str = "teks"
     gambar_base64: str | None = None
     gambar_mimetype: str | None = None
+    # FITUR BARU Terima File (PDF/Excel): jenis='dokumen' membawa isinya di sini; jenis=
+    # 'media_ditolak' = baileys-service melewati unduhan karena kuota media bulanan habis.
+    file_base64: str | None = None
+    file_mimetype: str | None = None
+    file_nama: str | None = None
     # FITUR BARU Reply WhatsApp (kutipan pesan, PERMINTAAN Owner): diisi
     # baileys-service dari field webhook GOWA sendiri (`replied_to_id`/
     # `quoted_body`, lihat index.js::_teruskanPesan()) KALAU pesan ini
@@ -288,6 +299,80 @@ def lapor_pesan(tenant_id: int, body: PesanBody, x_baileys_secret: str | None = 
         # polos) pernah ter-resolve ke "/app/service-worker.js" itu sendiri.
         return f"/app/?live_chat_nomor={quote(nomor_wa)}#/live-chat"
 
+    if body.jenis == "media_ditolak":
+        # baileys-service melewati unduhan file pelanggan karena kuota media bulanan habis
+        # (lihat /media-boleh): cukup tampilkan keterangan di percakapan.
+        if body.arah != "masuk":
+            return {"ok": True, "disimpan": False}
+        # `isi_teks` terisi = alasan lain (jenis tak didukung / terlalu besar / suara / video);
+        # kosong = kuota media bulanan habis.
+        keterangan = (body.isi_teks or "").strip()[:300] or live_chat_db.PESAN_KUOTA_MEDIA_MASUK
+        live_chat_db.simpan_pesan_sistem(tenant_id, body.nomor_wa, keterangan, body.baileys_msg_id)
+        push_service.kirim_ke_role(
+            tenant_id, ["admin", "staff"], "Live Chat", keterangan,
+            url=_url_notif(body.nomor_wa), jenis="live_chat_masuk",
+            data={"nomor_wa": body.nomor_wa, "nama_kontak": body.nama_kontak, "jenis": "sistem",
+                  "isi_teks": keterangan, "arah": "masuk"},
+        )
+        return {"ok": True, "disimpan": True, "ditolak": "kuota" if not body.isi_teks else "tidak_didukung"}
+
+    if body.jenis == "dokumen":
+        if body.arah != "masuk" or not body.file_base64:
+            return {"ok": True, "disimpan": False}
+        konten = base64.b64decode(body.file_base64)
+        if not live_chat_db.media_boleh(tenant_id, len(konten)):
+            live_chat_db.simpan_pesan_sistem(tenant_id, body.nomor_wa, live_chat_db.PESAN_KUOTA_MEDIA_MASUK, body.baileys_msg_id)
+            return {"ok": True, "disimpan": False, "ditolak": "kuota"}
+        nama = body.file_nama or "dokumen"
+        if "." not in nama:  # nama dari WhatsApp bisa tanpa ekstensi -- turunkan dari mimetype
+            nama += "." + {v: k for k, v in live_chat_db.DOKUMEN_EXT_KE_CONTENT_TYPE.items()}.get(body.file_mimetype or "", "pdf")
+        balas_ke_pesan_id, balas_ke_fallback_teks, balas_ke_fallback_jenis = live_chat_db.resolve_balas_ke(
+            tenant_id, body.nomor_wa, body.balas_ke_baileys_msg_id, body.balas_ke_teks_fallback)
+        try:
+            live_chat_db.simpan_pesan_dokumen(
+                tenant_id, "masuk", body.nomor_wa, nama, konten, baileys_msg_id=body.baileys_msg_id,
+                nama_kontak=body.nama_kontak, balas_ke_pesan_id=balas_ke_pesan_id,
+                balas_ke_fallback_teks=balas_ke_fallback_teks, balas_ke_fallback_jenis=balas_ke_fallback_jenis)
+        except ValueError as e:  # jenis/ukuran tidak didukung (mis. > 5 MB, .xls) -- diabaikan, bukan 500
+            logger.info("Dokumen masuk diabaikan tenant=%s: %s", tenant_id, e)
+            return {"ok": True, "disimpan": False}
+        identitas = live_chat_db.ambil_nama_kontak(tenant_id, body.nomor_wa) or body.nomor_wa
+        push_service.kirim_ke_role(
+            tenant_id, ["admin", "staff"], f"{identitas}: 📄 Dokumen", "", url=_url_notif(body.nomor_wa),
+            jenis="live_chat_masuk",
+            data={"nomor_wa": body.nomor_wa, "nama_kontak": body.nama_kontak, "jenis": "dokumen", "isi_teks": None,
+                  "arah": "masuk"},
+        )
+        return {"ok": True, "disimpan": True}
+
+    if body.jenis == "stiker":
+        # FITUR BARU Terima Stiker: WebP kecil disimpan apa adanya (tanpa diperkecil supaya animasi tetap).
+        if body.arah != "masuk" or not body.gambar_base64:
+            return {"ok": True, "disimpan": False}
+        konten = base64.b64decode(body.gambar_base64)
+        try:
+            live_chat_db.validasi_stiker(konten)
+        except ValueError as e:
+            logger.info("Stiker masuk diabaikan tenant=%s: %s", tenant_id, e)
+            return {"ok": True, "disimpan": False}
+        if not live_chat_db.media_boleh(tenant_id, len(konten)):
+            live_chat_db.simpan_pesan_sistem(tenant_id, body.nomor_wa, live_chat_db.PESAN_KUOTA_MEDIA_MASUK, body.baileys_msg_id)
+            return {"ok": True, "disimpan": False, "ditolak": "kuota"}
+        balas_ke_pesan_id, balas_ke_fallback_teks, balas_ke_fallback_jenis = live_chat_db.resolve_balas_ke(
+            tenant_id, body.nomor_wa, body.balas_ke_baileys_msg_id, body.balas_ke_teks_fallback)
+        live_chat_db.simpan_pesan_stiker_masuk(
+            tenant_id, body.nomor_wa, body.nama_kontak, konten, baileys_msg_id=body.baileys_msg_id,
+            balas_ke_pesan_id=balas_ke_pesan_id, balas_ke_fallback_teks=balas_ke_fallback_teks,
+            balas_ke_fallback_jenis=balas_ke_fallback_jenis)
+        identitas = live_chat_db.ambil_nama_kontak(tenant_id, body.nomor_wa) or body.nomor_wa
+        push_service.kirim_ke_role(
+            tenant_id, ["admin", "staff"], f"{identitas}: 🙂 Stiker",
+            "", url=_url_notif(body.nomor_wa), jenis="live_chat_masuk",
+            data={"nomor_wa": body.nomor_wa, "nama_kontak": body.nama_kontak, "jenis": "gambar", "isi_teks": None,
+                  "arah": "masuk"},
+        )
+        return {"ok": True, "disimpan": True}
+
     if body.jenis == "gambar":
         if body.arah != "masuk" or not body.gambar_base64:
             return {"ok": True, "disimpan": False}
@@ -295,12 +380,22 @@ def lapor_pesan(tenant_id: int, body: PesanBody, x_baileys_secret: str | None = 
         ext = _EXT_DARI_MIMETYPE_WA.get(body.gambar_mimetype or "", "jpg")
         balas_ke_pesan_id, balas_ke_fallback_teks, balas_ke_fallback_jenis = live_chat_db.resolve_balas_ke(
             tenant_id, body.nomor_wa, body.balas_ke_baileys_msg_id, body.balas_ke_teks_fallback)
+        # Foto diperkecil dulu (sama seperti foto keluar), lalu kuota dicek dengan ukuran SESUDAH diperkecil.
+        try:
+            siap = live_chat_db.siapkan_gambar_untuk_simpan(f"whatsapp-image.{ext}", konten)
+        except ValueError as e:
+            logger.info("Gambar masuk diabaikan tenant=%s: %s", tenant_id, e)
+            return {"ok": True, "disimpan": False}
+        if not live_chat_db.media_boleh(tenant_id, siap["ukuran"]):
+            live_chat_db.simpan_pesan_sistem(tenant_id, body.nomor_wa, live_chat_db.PESAN_KUOTA_MEDIA_MASUK, body.baileys_msg_id)
+            return {"ok": True, "disimpan": False, "ditolak": "kuota"}
         live_chat_db.simpan_pesan_gambar_masuk(
             tenant_id, body.nomor_wa, body.nama_kontak, f"whatsapp-image.{ext}", konten,
             baileys_msg_id=body.baileys_msg_id,
             balas_ke_pesan_id=balas_ke_pesan_id,
             balas_ke_fallback_teks=balas_ke_fallback_teks,
             balas_ke_fallback_jenis=balas_ke_fallback_jenis,
+            siap=siap,
         )
         # PERMINTAAN Owner: identitas pengirim + cuplikan pesan digabung jadi
         # SATU baris judul notifikasi (bukan judul+body terpisah) -- di iOS,
@@ -429,6 +524,14 @@ def lapor_ack(tenant_id: int, body: AckBody, x_baileys_secret: str | None = Head
     logger.info("ACK tenant=%s status=%s ids=%d diperbarui=%d raw=%s", tenant_id, body.status,
                 len(body.baileys_msg_ids), diperbarui, (body.raw or "")[:300])
     return {"ok": True, "diperbarui": diperbarui}
+
+
+@internal_router.get("/media-boleh/{tenant_id}")
+def media_boleh(tenant_id: int, x_baileys_secret: str | None = Header(default=None)):
+    """Cek ringan SEBELUM baileys-service mengunduh file pelanggan dari GOWA: kuota media bulanan
+    tenant ini masih ada? (hemat bandwidth -- file yang pasti ditolak tidak perlu diunduh/dikirim)."""
+    _wajib_secret_internal(x_baileys_secret)
+    return {"boleh": live_chat_db.media_boleh(tenant_id, 0)}
 
 
 @internal_router.post("/kontak/{tenant_id}")

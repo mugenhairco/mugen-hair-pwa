@@ -48,3 +48,30 @@ test("ack.js ikut disalin Dockerfile; event message.ack didaftarkan di start.sh 
   expect(idx).toMatch(/body\.event === "message\.ack"/);
   expect(baca("../../baileys-service/backend-client.js")).toMatch(/laporAck/);
 });
+
+// ---- Kirim/Terima File (foto, PDF, Excel) di layanan Baileys ----
+test("layanan Baileys: endpoint kirim-media biner (GOWA /send/image & /send/file), cek kuota sebelum unduh, dokumen masuk", () => {
+  const idx = baca("../../baileys-service/index.js");
+  expect(idx).toMatch(/app\.post\("\/tenant\/:tenantId\/kirim-media", express\.raw\(/);
+  expect(idx).toMatch(/gambar \? "\/send\/image" : "\/send\/file"/);
+  expect(idx).toMatch(/form\.append\(gambar \? "image" : "file"/);
+  expect(idx).toMatch(/idempotency_key/);
+  // media KELUAR tidak diunduh lagi; kuota dicek SEBELUM mengunduh file pelanggan
+  expect(idx).toMatch(/if \(adaMedia && arah === "keluar"\) return;/);
+  expect(idx).toMatch(/await backend\.mediaBoleh\(tenantId\)/);
+  expect(idx.indexOf("backend.mediaBoleh")).toBeLessThan(idx.indexOf("await _teruskanDokumen(tenantId, payload"));
+  // dokumen hanya pdf/xls/xlsx, maksimal 5 MB, selain itu -> keterangan (bukan diunduh)
+  expect(idx).toMatch(/_DOKUMEN_DIDUKUNG = \{ pdf:/);
+  expect(idx).toMatch(/_DOKUMEN_MAKS_BYTES = 5 \* 1024 \* 1024/);
+  expect(idx).toMatch(/jenis: "media_ditolak"/);
+  expect(baca("../../baileys-service/backend-client.js")).toMatch(/media-boleh/);
+  // foto > 10 MB (sama dengan batas backend) tidak diteruskan -- hemat bandwidth keluar
+  expect(idx).toMatch(/_GAMBAR_MAKS_BYTES = 10 \* 1024 \* 1024/);
+  expect(idx).toMatch(/buffer\.length > _GAMBAR_MAKS_BYTES/);
+  // stiker masuk: diunduh lewat path statis GOWA, maks. 1 MB, diteruskan sebagai jenis "stiker"; gagal -> keterangan
+  expect(idx).toMatch(/payload\.sticker/);
+  expect(idx).toMatch(/_STIKER_MAKS_BYTES = 1024 \* 1024/);
+  expect(idx).toMatch(/async function _teruskanStiker/);
+  expect(idx).toMatch(/jenis: "stiker"/);
+  expect(idx).toMatch(/await _teruskanStiker\(tenantId, payload, nomorWa, waktuEpoch, kirimKeterangan\)/);
+});

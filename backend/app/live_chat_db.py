@@ -24,8 +24,10 @@ dibuat di postgres_schema.py."""
 
 import io
 import logging
+import os
 import threading
 import time
+import uuid
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -73,6 +75,25 @@ GAMBAR_EXT_KE_CONTENT_TYPE = {
 }
 MAKS_UKURAN_GAMBAR_BYTES = 10 * 1024 * 1024  # 10MB -- generos, WA sendiri kompres sebelum kirim
 
+# FITUR BARU Kirim/Terima File (PERMINTAAN Owner): foto (selalu diperkecil lagi di server --
+# _kompres_gambar_penuh()), PDF, dan Excel. Dokumen maksimal 5 MB per file.
+DOKUMEN_EXT_KE_CONTENT_TYPE = {
+    "pdf": "application/pdf",
+    "xls": "application/vnd.ms-excel",
+    "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+}
+MAKS_UKURAN_DOKUMEN_BYTES = 5 * 1024 * 1024
+# Kuota pemakaian media (foto + dokumen, terkirim + diterima) per tenant per bulan (WIB).
+# Dihitung dari ukuran file yang BENAR-BENAR disimpan/dikirim (foto sesudah diperkecil).
+# FITUR BARU Terima Stiker (PERMINTAAN Owner): stiker WhatsApp = WebP (statis/animasi) kecil. Disimpan
+# sebagai jenis='gambar' APA ADANYA (tanpa diperkecil/thumbnail supaya animasi & transparansi tidak
+# hilang) dengan penanda file_nama_asli='stiker' -- jadi retensi/jadwal hapus/kuota otomatis ikut foto.
+NAMA_ASLI_STIKER = "stiker"
+MAKS_UKURAN_STIKER_BYTES = 1024 * 1024  # 1 MB (stiker WA normal 20-100 KB, animasi paling besar ~500 KB)
+KUOTA_MEDIA_BULANAN_BYTES = int(float(os.environ.get("LIVE_CHAT_KUOTA_MEDIA_MB", "20")) * 1024 * 1024)
+PESAN_KUOTA_MEDIA_MASUK = "Batas penggunaan layanan melebihi batas. File dari pelanggan tidak dapat diterima, hubungi customer service."
+PESAN_KUOTA_MEDIA_KIRIM = "Batas penggunaan layanan melebihi batas. Pengiriman file ditolak, hubungi customer service."
+
 
 def init_live_chat_db():
     with get_conn() as conn:
@@ -114,6 +135,21 @@ def init_live_chat_db():
         # `message.ack`) lewat update_status_kirim(); hanya relevan untuk arah='keluar'.
         if "status_kirim" not in kolom_pesan:
             conn.execute("ALTER TABLE live_chat_pesan ADD COLUMN status_kirim TEXT")
+        # FITUR BARU Kirim/Terima File: jenis='dokumen' (PDF/Excel) memakai kolom gambar_* yang
+        # sama (nama file unik, data/R2, content-type) + nama asli & ukuran untuk tampilan;
+        # jenis='sistem' = keterangan dari Rivoir (mis. batas kuota media terlampaui).
+        if "file_nama_asli" not in kolom_pesan:
+            conn.execute("ALTER TABLE live_chat_pesan ADD COLUMN file_nama_asli TEXT")
+        if "file_ukuran" not in kolom_pesan:
+            conn.execute("ALTER TABLE live_chat_pesan ADD COLUMN file_ukuran INTEGER")
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS live_chat_kuota_media (
+                tenant_id      INTEGER NOT NULL,
+                bulan          TEXT NOT NULL,
+                bytes_terpakai INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (tenant_id, bulan)
+            )
+        """)
         conn.execute("CREATE INDEX IF NOT EXISTS idx_live_chat_pesan_tenant_waktu ON live_chat_pesan(tenant_id, waktu)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_live_chat_pesan_tenant_nomor ON live_chat_pesan(tenant_id, nomor_wa, waktu)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_live_chat_pesan_dibuka ON live_chat_pesan(dibuka_di_rivoir_at)")
@@ -281,32 +317,195 @@ def _kompres_gambar_penuh(konten: bytes, ext: str) -> bytes | None:
         return None
 
 
-def simpan_pesan_gambar_masuk(tenant_id: int, nomor_wa: str, nama_kontak: str,
-                               filename_asli: str, konten: bytes, baileys_msg_id: str | None = None,
-                               balas_ke_pesan_id: int | None = None, balas_ke_fallback_teks: str | None = None,
-                               balas_ke_fallback_jenis: str | None = None) -> int:
+def _bulan_wib() -> str:
+    return _sekarang_wib().strftime("%Y-%m")
+
+
+def pemakaian_media_bulan_ini(tenant_id: int) -> int:
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT bytes_terpakai FROM live_chat_kuota_media WHERE tenant_id = ? AND bulan = ?",
+            (tenant_id, _bulan_wib()),
+        ).fetchone()
+    return int(row["bytes_terpakai"]) if row else 0
+
+
+def media_boleh(tenant_id: int, ukuran: int = 0) -> bool:
+    """True kalau pemakaian media bulan ini + `ukuran` belum melewati kuota. `ukuran` <= 0
+    (belum diketahui, mis. cek awal sebelum mengunduh file masuk) = True selama kuota belum habis."""
+    terpakai = pemakaian_media_bulan_ini(tenant_id)
+    if ukuran <= 0:
+        return terpakai < KUOTA_MEDIA_BULANAN_BYTES
+    return terpakai + ukuran <= KUOTA_MEDIA_BULANAN_BYTES
+
+
+def status_kuota_media(tenant_id: int) -> dict:
+    terpakai = pemakaian_media_bulan_ini(tenant_id)
+    return {"terpakai": terpakai, "batas": KUOTA_MEDIA_BULANAN_BYTES, "sisa": max(KUOTA_MEDIA_BULANAN_BYTES - terpakai, 0)}
+
+
+def catat_pemakaian_media(tenant_id: int, ukuran: int) -> None:
+    if not ukuran or ukuran <= 0:
+        return
+    with get_conn() as conn:
+        conn.execute(
+            "INSERT INTO live_chat_kuota_media (tenant_id, bulan, bytes_terpakai) VALUES (?, ?, ?) "
+            "ON CONFLICT(tenant_id, bulan) DO UPDATE SET bytes_terpakai = live_chat_kuota_media.bytes_terpakai + excluded.bytes_terpakai",
+            (tenant_id, _bulan_wib(), int(ukuran)),
+        )
+
+
+def siapkan_gambar_untuk_simpan(filename_asli: str, konten: bytes) -> dict:
+    """Validasi + perkecil foto (SELALU, ~500 KB / maks. 1600 px) + thumbnail. Dipakai foto masuk
+    MAUPUN foto keluar. Return {nama_file, content_type, konten, thumb, ukuran}."""
     nama_file, content_type = r2_storage.validasi_dan_beri_nama(
         filename_asli, konten, GAMBAR_EXT_KE_CONTENT_TYPE, "gambar",
         maks_ukuran_bytes=MAKS_UKURAN_GAMBAR_BYTES)
     thumb_data = _buat_thumbnail_gambar(konten)
     konten = _kompres_gambar_penuh(konten, nama_file.rsplit(".", 1)[-1].lower()) or konten
+    return {"nama_file": nama_file, "content_type": content_type, "konten": konten,
+            "thumb": thumb_data, "ukuran": len(konten)}
+
+
+def _simpan_konten(nama_file: str, konten: bytes, content_type: str):
+    """(r2_key, data_kolom): ke R2 kalau aktif, kalau tidak langsung di kolom BLOB."""
     if r2_storage.IS_ENABLED:
-        r2_key = r2_storage.upload("live-chat", nama_file, konten, content_type)
-        data_kolom = None
-    else:
-        r2_key = None
-        data_kolom = konten
+        return r2_storage.upload("live-chat", nama_file, konten, content_type), None
+    return None, konten
+
+
+def simpan_pesan_gambar_masuk(tenant_id: int, nomor_wa: str, nama_kontak: str,
+                               filename_asli: str, konten: bytes, baileys_msg_id: str | None = None,
+                               balas_ke_pesan_id: int | None = None, balas_ke_fallback_teks: str | None = None,
+                               balas_ke_fallback_jenis: str | None = None, siap: dict | None = None) -> int:
+    g = siap or siapkan_gambar_untuk_simpan(filename_asli, konten)
+    r2_key, data_kolom = _simpan_konten(g["nama_file"], g["konten"], g["content_type"])
     with get_conn() as conn:
         cur = conn.execute(
             "INSERT INTO live_chat_pesan (tenant_id, arah, nomor_wa, nama_kontak, jenis, "
             "gambar_filename, gambar_data, gambar_r2_key, gambar_content_type, "
             "gambar_thumb_data, gambar_thumb_content_type, waktu, baileys_msg_id, "
-            "balas_ke_pesan_id, balas_ke_fallback_teks, balas_ke_fallback_jenis) "
-            "VALUES (?, 'masuk', ?, ?, 'gambar', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (tenant_id, nomor_wa, nama_kontak, nama_file, data_kolom, r2_key, content_type,
-             thumb_data, "image/webp" if thumb_data else None,
+            "balas_ke_pesan_id, balas_ke_fallback_teks, balas_ke_fallback_jenis, file_ukuran) "
+            "VALUES (?, 'masuk', ?, ?, 'gambar', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (tenant_id, nomor_wa, nama_kontak, g["nama_file"], data_kolom, r2_key, g["content_type"],
+             g["thumb"], "image/webp" if g["thumb"] else None,
              _sekarang_wib().isoformat(timespec="seconds"), baileys_msg_id,
-             balas_ke_pesan_id, balas_ke_fallback_teks, balas_ke_fallback_jenis),
+             balas_ke_pesan_id, balas_ke_fallback_teks, balas_ke_fallback_jenis, g["ukuran"]),
+        )
+        pesan_id = cur.lastrowid
+    catat_pemakaian_media(tenant_id, g["ukuran"])
+    return pesan_id
+
+
+def validasi_stiker(konten: bytes) -> None:
+    """Stiker harus WebP asli (header RIFF....WEBP), tidak kosong, maks. MAKS_UKURAN_STIKER_BYTES."""
+    if not konten:
+        raise ValueError("File stiker kosong.")
+    if len(konten) > MAKS_UKURAN_STIKER_BYTES:
+        raise ValueError("Ukuran stiker melebihi batas.")
+    if not (konten[:4] == b"RIFF" and konten[8:12] == b"WEBP"):
+        raise ValueError("Format stiker tidak didukung.")
+
+
+def simpan_pesan_stiker_masuk(tenant_id: int, nomor_wa: str, nama_kontak: str | None, konten: bytes,
+                               baileys_msg_id: str | None = None, balas_ke_pesan_id: int | None = None,
+                               balas_ke_fallback_teks: str | None = None,
+                               balas_ke_fallback_jenis: str | None = None) -> int:
+    """Stiker dari pelanggan. Raise ValueError kalau bukan WebP valid / terlalu besar."""
+    validasi_stiker(konten)
+    nama_file = f"{uuid.uuid4().hex}.webp"
+    r2_key, data_kolom = _simpan_konten(nama_file, konten, "image/webp")
+    with get_conn() as conn:
+        cur = conn.execute(
+            "INSERT INTO live_chat_pesan (tenant_id, arah, nomor_wa, nama_kontak, jenis, "
+            "gambar_filename, gambar_data, gambar_r2_key, gambar_content_type, waktu, baileys_msg_id, "
+            "balas_ke_pesan_id, balas_ke_fallback_teks, balas_ke_fallback_jenis, file_nama_asli, file_ukuran) "
+            "VALUES (?, 'masuk', ?, ?, 'gambar', ?, ?, ?, 'image/webp', ?, ?, ?, ?, ?, ?, ?)",
+            (tenant_id, nomor_wa, nama_kontak, nama_file, data_kolom, r2_key,
+             _sekarang_wib().isoformat(timespec="seconds"), baileys_msg_id,
+             balas_ke_pesan_id, balas_ke_fallback_teks, balas_ke_fallback_jenis,
+             NAMA_ASLI_STIKER, len(konten)),
+        )
+        pesan_id = cur.lastrowid
+    catat_pemakaian_media(tenant_id, len(konten))
+    return pesan_id
+
+
+def simpan_pesan_gambar_keluar(tenant_id: int, nomor_wa: str, filename_asli: str, konten: bytes,
+                                baileys_msg_id: str | None = None, siap: dict | None = None) -> int:
+    """Foto yang DIKIRIM dari Rivoir. `siap` = hasil siapkan_gambar_untuk_simpan() kalau pemanggil
+    sudah memprosesnya (dipakai kirim_file() supaya foto diperkecil SEKALI, lalu bytes yang SAMA
+    dikirim ke WhatsApp dan disimpan)."""
+    g = siap or siapkan_gambar_untuk_simpan(filename_asli, konten)
+    r2_key, data_kolom = _simpan_konten(g["nama_file"], g["konten"], g["content_type"])
+    with get_conn() as conn:
+        cur = conn.execute(
+            "INSERT INTO live_chat_pesan (tenant_id, arah, nomor_wa, jenis, "
+            "gambar_filename, gambar_data, gambar_r2_key, gambar_content_type, "
+            "gambar_thumb_data, gambar_thumb_content_type, waktu, baileys_msg_id, file_ukuran) "
+            "VALUES (?, 'keluar', ?, 'gambar', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (tenant_id, nomor_wa, g["nama_file"], data_kolom, r2_key, g["content_type"],
+             g["thumb"], "image/webp" if g["thumb"] else None,
+             _sekarang_wib().isoformat(timespec="seconds"), baileys_msg_id, g["ukuran"]),
+        )
+        pesan_id = cur.lastrowid
+    catat_pemakaian_media(tenant_id, g["ukuran"])
+    if baileys_msg_id:
+        tertunda = ambil_ack_tertunda(tenant_id, baileys_msg_id)
+        if tertunda:
+            update_status_kirim(tenant_id, [baileys_msg_id], tertunda)
+    return pesan_id
+
+
+def validasi_dokumen(filename_asli: str, konten: bytes) -> tuple:
+    """Validasi PDF/Excel (ekstensi, tidak kosong, maks. 5 MB). Return (nama_file_unik, content_type)."""
+    return r2_storage.validasi_dan_beri_nama(
+        filename_asli, konten, DOKUMEN_EXT_KE_CONTENT_TYPE, "dokumen (PDF atau Excel)",
+        maks_ukuran_bytes=MAKS_UKURAN_DOKUMEN_BYTES)
+
+
+def _bersihkan_nama_asli(nama: str | None, cadangan: str) -> str:
+    nama = (nama or "").replace("\\", "/").rsplit("/", 1)[-1].strip()
+    nama = "".join(ch for ch in nama if ch.isprintable() and ch not in '<>:"|?*')[:120]
+    return nama or cadangan
+
+
+def simpan_pesan_dokumen(tenant_id: int, arah: str, nomor_wa: str, filename_asli: str, konten: bytes,
+                          baileys_msg_id: str | None = None, nama_kontak: str | None = None,
+                          balas_ke_pesan_id: int | None = None, balas_ke_fallback_teks: str | None = None,
+                          balas_ke_fallback_jenis: str | None = None) -> int:
+    """PDF/Excel (arah 'masuk' dari pelanggan atau 'keluar' dari Rivoir). Mengikuti jadwal penghapusan
+    yang sama dengan foto (lihat hapus_gambar_sudah_dibaca()/hapus_kedaluwarsa())."""
+    nama_file, content_type = validasi_dokumen(filename_asli, konten)
+    r2_key, data_kolom = _simpan_konten(nama_file, konten, content_type)
+    nama_asli = _bersihkan_nama_asli(filename_asli, nama_file)
+    with get_conn() as conn:
+        cur = conn.execute(
+            "INSERT INTO live_chat_pesan (tenant_id, arah, nomor_wa, nama_kontak, jenis, "
+            "gambar_filename, gambar_data, gambar_r2_key, gambar_content_type, waktu, baileys_msg_id, "
+            "balas_ke_pesan_id, balas_ke_fallback_teks, balas_ke_fallback_jenis, file_nama_asli, file_ukuran) "
+            "VALUES (?, ?, ?, ?, 'dokumen', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (tenant_id, arah, nomor_wa, nama_kontak, nama_file, data_kolom, r2_key, content_type,
+             _sekarang_wib().isoformat(timespec="seconds"), baileys_msg_id,
+             balas_ke_pesan_id, balas_ke_fallback_teks, balas_ke_fallback_jenis, nama_asli, len(konten)),
+        )
+        pesan_id = cur.lastrowid
+    catat_pemakaian_media(tenant_id, len(konten))
+    if arah == "keluar" and baileys_msg_id:
+        tertunda = ambil_ack_tertunda(tenant_id, baileys_msg_id)
+        if tertunda:
+            update_status_kirim(tenant_id, [baileys_msg_id], tertunda)
+    return pesan_id
+
+
+def simpan_pesan_sistem(tenant_id: int, nomor_wa: str, isi_teks: str, baileys_msg_id: str | None = None) -> int:
+    """Keterangan dari Rivoir di dalam percakapan (jenis='sistem', arah 'masuk' supaya tampil sebagai
+    pemberitahuan baru) -- mis. file pelanggan ditolak karena kuota media bulanan habis."""
+    with get_conn() as conn:
+        cur = conn.execute(
+            "INSERT INTO live_chat_pesan (tenant_id, arah, nomor_wa, jenis, isi_teks, waktu, baileys_msg_id) "
+            "VALUES (?, 'masuk', ?, 'sistem', ?, ?, ?)",
+            (tenant_id, nomor_wa, isi_teks, _sekarang_wib().isoformat(timespec="seconds"), baileys_msg_id),
         )
         return cur.lastrowid
 
@@ -452,6 +651,9 @@ def _snapshot_balas_ke(row: dict | None) -> tuple:
     if row is None:
         return None, None
     jenis = row["jenis"]
+    if jenis == "dokumen":
+        # kutipan dokumen ditampilkan sebagai "📄 nama-file" (bukan teks kosong)
+        return "📄 " + ((row.get("file_nama_asli") if hasattr(row, "get") else row["file_nama_asli"]) or "Dokumen"), "teks"
     if jenis != "teks":
         return None, jenis
     teks = row["isi_teks"] or ""
@@ -473,7 +675,7 @@ def cari_pesan_untuk_balas(tenant_id: int, nomor_wa: str, baileys_msg_id: str) -
     PERNAH menganggap ini error keras."""
     with get_conn() as conn:
         row = conn.execute(
-            "SELECT id, jenis, isi_teks FROM live_chat_pesan WHERE tenant_id = ? AND nomor_wa = ? AND baileys_msg_id = ?",
+            "SELECT id, jenis, isi_teks, file_nama_asli FROM live_chat_pesan WHERE tenant_id = ? AND nomor_wa = ? AND baileys_msg_id = ?",
             (tenant_id, nomor_wa, baileys_msg_id),
         ).fetchone()
     return dict(row) if row else None
@@ -509,7 +711,7 @@ def get_pesan_untuk_balas_manual(tenant_id: int, nomor_wa: str, pesan_id: int) -
     `pesan_id` kebetulan valid di tenant yang sama."""
     with get_conn() as conn:
         row = conn.execute(
-            "SELECT id, jenis, isi_teks, baileys_msg_id FROM live_chat_pesan "
+            "SELECT id, jenis, isi_teks, baileys_msg_id, file_nama_asli FROM live_chat_pesan "
             "WHERE id = ? AND tenant_id = ? AND nomor_wa = ?",
             (pesan_id, tenant_id, nomor_wa),
         ).fetchone()
@@ -574,7 +776,7 @@ def list_kontak(tenant_id: int) -> list:
     perbandingan leksikal sama hasilnya dengan perbandingan waktu asli)."""
     with get_conn() as conn:
         rows = conn.execute(
-            """SELECT nomor_wa, nama_kontak, jenis, isi_teks, waktu
+            """SELECT nomor_wa, nama_kontak, jenis, isi_teks, waktu, file_nama_asli
                FROM live_chat_pesan p
                WHERE tenant_id = ? AND waktu = (
                    SELECT MAX(waktu) FROM live_chat_pesan WHERE tenant_id = p.tenant_id AND nomor_wa = p.nomor_wa
@@ -612,7 +814,7 @@ def list_kontak(tenant_id: int) -> list:
                 # kosong sejak migrasi GOWA, dibiarkan ada untuk kompatibilitas
                 # mundur kalau suatu saat terisi lagi dari sumber lain).
                 "nama_kontak": (meta["nama_kontak"] if meta and meta["nama_kontak"] else r["nama_kontak"]),
-                "preview": "📷 Gambar" if r["jenis"] == "gambar" else (r["isi_teks"] or ""),
+                "preview": (("🙂 Stiker" if r["file_nama_asli"] == NAMA_ASLI_STIKER else "📷 Gambar") if r["jenis"] == "gambar" else ("📄 Dokumen" if r["jenis"] == "dokumen" else (r["isi_teks"] or ""))),
                 "waktu_terakhir": r["waktu"],
                 "belum_dibuka": belum_dibuka,
                 "penting": bool(meta["penting"]) if meta else False,
@@ -707,7 +909,7 @@ def hapus_percakapan(tenant_id: int, nomor_wa: str) -> int:
     with get_conn() as conn:
         baris_gambar = conn.execute(
             "SELECT gambar_r2_key FROM live_chat_pesan "
-            "WHERE tenant_id = ? AND nomor_wa = ? AND jenis = 'gambar' AND gambar_r2_key IS NOT NULL",
+            "WHERE tenant_id = ? AND nomor_wa = ? AND jenis IN ('gambar', 'dokumen') AND gambar_r2_key IS NOT NULL",
             (tenant_id, nomor_wa),
         ).fetchall()
         for b in baris_gambar:
@@ -738,7 +940,7 @@ def list_pesan_thread(tenant_id: int, nomor_wa: str, limit: int = 200) -> list:
         rows = conn.execute(
             "SELECT id, arah, jenis, isi_teks, gambar_filename, gambar_content_type, waktu, "
             "gambar_dihapus_otomatis, balas_ke_pesan_id, balas_ke_fallback_teks, balas_ke_fallback_jenis, "
-            "status_kirim "
+            "status_kirim, file_nama_asli, file_ukuran "
             "FROM live_chat_pesan WHERE tenant_id = ? AND nomor_wa = ? ORDER BY waktu DESC, id DESC LIMIT ?",
             (tenant_id, nomor_wa, limit),
         ).fetchall()
@@ -759,13 +961,18 @@ def list_pesan_thread(tenant_id: int, nomor_wa: str, limit: int = 200) -> list:
         bid = p.get("balas_ke_pesan_id")
         asli = per_id.get(bid) if bid else None
         if asli:
-            if asli["jenis"] == "gambar":
+            if asli["jenis"] == "gambar" and asli.get("file_nama_asli") == NAMA_ASLI_STIKER:
+                p["balas_ke_preview_jenis"] = "teks"
+                p["balas_ke_preview_teks"] = "🙂 Stiker"
+                p["balas_ke_gambar_dihapus"] = False
+            elif asli["jenis"] == "gambar":
                 p["balas_ke_preview_jenis"] = "gambar"
                 p["balas_ke_preview_teks"] = None
                 p["balas_ke_gambar_dihapus"] = bool(asli["gambar_dihapus_otomatis"])
             else:
                 p["balas_ke_preview_jenis"] = "teks"
-                p["balas_ke_preview_teks"] = asli["isi_teks"]
+                p["balas_ke_preview_teks"] = (
+                    "📄 " + (asli.get("file_nama_asli") or "Dokumen") if asli["jenis"] == "dokumen" else asli["isi_teks"])
                 p["balas_ke_gambar_dihapus"] = False
         elif p.get("balas_ke_fallback_teks") is not None or p.get("balas_ke_fallback_jenis") is not None:
             p["balas_ke_preview_jenis"] = p.get("balas_ke_fallback_jenis") or "teks"
@@ -826,6 +1033,26 @@ def get_gambar_thumbnail(tenant_id: int, pesan_id: int):
     return bytes(row["gambar_thumb_data"]), row["gambar_thumb_content_type"]
 
 
+def get_dokumen(tenant_id: int, pesan_id: int):
+    """Return (bytes, content_type, nama_asli) atau (None, None, None) -- isolasi tenant dicek DI SINI.
+    Dokumen yang sudah dihapus otomatis (gambar_filename NULL) juga mengembalikan None."""
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT gambar_filename, gambar_data, gambar_r2_key, gambar_content_type, file_nama_asli "
+            "FROM live_chat_pesan WHERE id = ? AND tenant_id = ? AND jenis = 'dokumen'",
+            (pesan_id, tenant_id),
+        ).fetchone()
+    if row is None or not row["gambar_filename"]:
+        return None, None, None
+    if row["gambar_r2_key"]:
+        data, r2_content_type = r2_storage.get_bytes(row["gambar_r2_key"])
+        if data is not None:
+            return data, r2_content_type or row["gambar_content_type"], row["file_nama_asli"]
+    if row["gambar_data"] is not None:
+        return bytes(row["gambar_data"]), row["gambar_content_type"], row["file_nama_asli"]
+    return None, None, None
+
+
 def hapus_kedaluwarsa() -> dict:
     """REVISI (PERMINTAAN Owner, jadwal penghapusan diseragamkan dengan
     Pembersihan Data Bulanan Otomatis -- lihat data_purge_db.py): jadwal
@@ -844,7 +1071,7 @@ def hapus_kedaluwarsa() -> dict:
     batas = _sekarang_wib().replace(day=1, hour=0, minute=0, second=0, microsecond=0).isoformat(timespec="seconds")
     with get_conn() as conn:
         baris_gambar = conn.execute(
-            "SELECT gambar_r2_key FROM live_chat_pesan WHERE jenis = 'gambar' AND waktu < ? AND gambar_r2_key IS NOT NULL",
+            "SELECT gambar_r2_key FROM live_chat_pesan WHERE jenis IN ('gambar', 'dokumen') AND waktu < ? AND gambar_r2_key IS NOT NULL",
             (batas,),
         ).fetchall()
         for b in baris_gambar:
@@ -890,7 +1117,7 @@ def hapus_gambar_sudah_dibaca() -> dict:
     gambar_r2_dihapus = 0
     with get_conn() as conn:
         kontak = conn.execute(
-            "SELECT DISTINCT tenant_id, nomor_wa FROM live_chat_pesan WHERE jenis = 'gambar' AND gambar_dihapus_otomatis = 0"
+            "SELECT DISTINCT tenant_id, nomor_wa FROM live_chat_pesan WHERE jenis IN ('gambar', 'dokumen') AND gambar_dihapus_otomatis = 0"
         ).fetchall()
         for k in kontak:
             tenant_id, nomor_wa = k["tenant_id"], k["nomor_wa"]
@@ -899,7 +1126,7 @@ def hapus_gambar_sudah_dibaca() -> dict:
                 continue  # belum pernah dibalas/ditandai dibaca -- pertahankan semua
             baris_gambar = conn.execute(
                 "SELECT id, gambar_r2_key FROM live_chat_pesan WHERE tenant_id = ? AND nomor_wa = ? "
-                "AND jenis = 'gambar' AND waktu <= ? AND gambar_dihapus_otomatis = 0",
+                "AND jenis IN ('gambar', 'dokumen') AND waktu <= ? AND gambar_dihapus_otomatis = 0",
                 (tenant_id, nomor_wa, batas),
             ).fetchall()
             for b in baris_gambar:

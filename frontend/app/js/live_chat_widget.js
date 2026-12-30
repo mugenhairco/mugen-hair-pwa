@@ -51,6 +51,7 @@ const MugenLiveChatWidget = (() => {
   let _elemThreadWrap = null;
   let _elemThread = null;
   let _elemInputBalas = null;
+  let _elemInputFile = null;
   let _elemBtnKirim = null;
   let _tabsCtl = null;
   let _elemReplyPreview = null; // FITUR BARU Reply WhatsApp -- lihat _bangunDomSekali()/_setBalasKe()
@@ -504,33 +505,151 @@ const MugenLiveChatWidget = (() => {
     }
     const wrap = MugenUI.el("div", { class: "live-chat-bubble-img-wrap" },
       MugenUI.el("div", { class: "subtitle" }, "Memuat..."));
+    const sumberPenuh = () => (p._blobUrl ? p._blobUrl : () => MugenApi.fetchBlob(`/api/live-chat/gambar/${p.id}`));
+    const pasangKlik = (img) => {
+      img.classList.add("dapat-diklik");
+      img.addEventListener("click", () => _bukaLightbox(sumberPenuh()));
+    };
 
-    const btnDownload = MugenUI.el("button", {
-      type: "button", class: "aksi-btn live-chat-img-download-btn",
-      "aria-label": "Unduh gambar", title: "Unduh gambar resolusi penuh",
-      html: MugenIcons.download,
-    });
-    btnDownload.addEventListener("click", async () => {
-      try {
-        const blob = await MugenUI.withButtonLoading(btnDownload, () => MugenApi.fetchBlob(`/api/live-chat/gambar/${p.id}`));
-        const url = URL.createObjectURL(blob);
-        wrap.innerHTML = "";
-        wrap.appendChild(MugenUI.el("img", { src: url, class: "live-chat-bubble-img", alt: "Gambar" }));
-      } catch (e) {
-        MugenUI.toast("Gagal memuat gambar.", "error");
-      }
-    });
-
+    // Pesan yang baru saja dikirim dari sini: pakai foto lokal (belum ada thumbnail di server).
+    if (p._blobUrl) {
+      wrap.innerHTML = "";
+      const img = MugenUI.el("img", { src: p._blobUrl, class: "live-chat-bubble-img-thumb", alt: "Foto" });
+      pasangKlik(img);
+      wrap.appendChild(img);
+      return wrap;
+    }
     try {
       const blob = await MugenApi.fetchBlob(`/api/live-chat/gambar/${p.id}/thumbnail`);
       const url = URL.createObjectURL(blob);
       wrap.innerHTML = "";
-      wrap.appendChild(MugenUI.el("img", { src: url, class: "live-chat-bubble-img-thumb", alt: "Pratinjau gambar" }));
+      const img = MugenUI.el("img", { src: url, class: "live-chat-bubble-img-thumb", alt: "Pratinjau gambar" });
+      pasangKlik(img);
+      wrap.appendChild(img);
     } catch (e) {
+      // Thumbnail tidak ada (gagal dibuat) -- tetap sediakan tombol untuk membuka foto penuh.
       wrap.innerHTML = "";
+      const btn = MugenUI.el("button", { type: "button", class: "live-chat-img-buka" }, "📷 Buka foto");
+      btn.addEventListener("click", () => _bukaLightbox(sumberPenuh()));
+      wrap.appendChild(btn);
     }
-    wrap.appendChild(btnDownload);
     return wrap;
+  }
+
+  // FITUR BARU Terima Stiker: stiker WhatsApp (WebP kecil, jenis='gambar' + file_nama_asli='stiker')
+  // langsung tampil di bubble tanpa thumbnail/lightbox. Blob di-cache per sesi supaya membuka ulang
+  // percakapan tidak mengunduh stiker yang sama berkali-kali.
+  const _cacheStiker = new Map();
+  const _STIKER_NAMA = "stiker";
+  function _adalahStiker(p) { return !!p && p.jenis === "gambar" && p.file_nama_asli === _STIKER_NAMA; }
+  async function _bungkusStiker(p) {
+    if (p.gambar_dihapus_otomatis) {
+      return MugenUI.el("div", { class: "live-chat-bubble-img-dihapus" }, "🙂 Stiker sudah dihapus otomatis");
+    }
+    const wrap = MugenUI.el("div", { class: "live-chat-stiker-wrap" });
+    try {
+      let url = _cacheStiker.get(p.id);
+      if (!url) {
+        const blob = await MugenApi.fetchBlob(`/api/live-chat/gambar/${p.id}`);
+        url = URL.createObjectURL(blob);
+        _cacheStiker.set(p.id, url);
+      }
+      wrap.appendChild(MugenUI.el("img", { src: url, class: "live-chat-stiker", alt: "Stiker" }));
+    } catch (e) {
+      wrap.appendChild(MugenUI.el("div", { class: "live-chat-bubble-img-dihapus" }, "🙂 Stiker tidak dapat dimuat"));
+    }
+    return wrap;
+  }
+
+  // ---- Tampilan foto penuh di TENGAH aplikasi, latar diredupkan ----
+  // `sumber` = URL (string) atau fungsi async yang mengembalikan Blob. Ditutup dengan klik di luar
+  // foto, tombol X, atau Esc.
+  let _lightboxEl = null;
+  let _lightboxEsc = null;
+  function _tutupLightbox() {
+    if (_lightboxEsc) { document.removeEventListener("keydown", _lightboxEsc, true); _lightboxEsc = null; }
+    if (_lightboxEl) { _lightboxEl.remove(); _lightboxEl = null; }
+  }
+  async function _bukaLightbox(sumber) {
+    _tutupLightbox();
+    const overlay = MugenUI.el("div", { class: "rfc-lightbox", role: "dialog", "aria-modal": "true", "aria-label": "Foto" });
+    const btnTutup = MugenUI.el("button", { type: "button", class: "rfc-lightbox-tutup", "aria-label": "Tutup", html: MugenIcons.close });
+    const muat = MugenUI.el("div", { class: "rfc-lightbox-muat" }, MugenUI.loadingRing(48).el);
+    overlay.append(btnTutup, muat);
+    overlay.addEventListener("click", (e) => { if (e.target === overlay) _tutupLightbox(); });
+    btnTutup.addEventListener("click", _tutupLightbox);
+    _lightboxEsc = (e) => { if (e.key === "Escape") { e.stopPropagation(); _tutupLightbox(); } };
+    document.addEventListener("keydown", _lightboxEsc, true);
+    document.body.appendChild(overlay);
+    _lightboxEl = overlay;
+    try {
+      const url = typeof sumber === "string" ? sumber : URL.createObjectURL(await sumber());
+      if (_lightboxEl !== overlay) return; // sudah ditutup sebelum selesai dimuat
+      const img = MugenUI.el("img", { src: url, class: "rfc-lightbox-img", alt: "Foto" });
+      muat.remove();
+      overlay.appendChild(img);
+    } catch (e) {
+      _tutupLightbox();
+      MugenUI.toast("Gagal memuat foto.", "error");
+    }
+  }
+
+  // ---- Bubble dokumen (PDF/Excel): klik = buka dengan aplikasi bawaan perangkat ----
+  function _labelUkuran(bytes) {
+    if (!bytes && bytes !== 0) return "";
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1).replace(".", ",")} MB`;
+  }
+  function _jenisDokumen(nama) {
+    const ext = (nama || "").includes(".") ? nama.split(".").pop().toLowerCase() : "";
+    return ext === "pdf" ? { label: "PDF", kelas: "pdf" } : { label: "Excel", kelas: "excel" };
+  }
+  function _bungkusDokumen(p) {
+    const nama = p.file_nama_asli || "Dokumen";
+    if (p.gambar_dihapus_otomatis) {
+      return MugenUI.el("div", { class: "live-chat-bubble-img-dihapus" }, `📄 File sudah dihapus otomatis: ${nama}`);
+    }
+    const jenis = _jenisDokumen(nama);
+    const kartu = MugenUI.el("button", { type: "button", class: "live-chat-dokumen", title: "Buka file" }, [
+      MugenUI.el("span", { class: "live-chat-dokumen-ikon live-chat-dokumen-ikon--" + jenis.kelas, html: MugenIcons.berkas }),
+      MugenUI.el("span", { class: "live-chat-dokumen-info" }, [
+        MugenUI.el("span", { class: "live-chat-dokumen-nama" }, nama),
+        MugenUI.el("span", { class: "live-chat-dokumen-meta" }, `${jenis.label} · ${_labelUkuran(p.file_ukuran)}`),
+      ]),
+    ]);
+    kartu.addEventListener("click", async () => {
+      if (kartu.classList.contains("memuat")) return;
+      kartu.classList.add("memuat");
+      try {
+        const blob = p._file ? p._file : await MugenApi.fetchBlob(`/api/live-chat/file/${p.id}`);
+        await _bukaDokumen(blob, nama);
+      } catch (e) {
+        MugenUI.toast(e && e.status === 404 ? "File sudah tidak tersedia." : "Gagal membuka file.", "error");
+      } finally {
+        kartu.classList.remove("memuat");
+      }
+    });
+    return kartu;
+  }
+  // Aplikasi desktop (Electron): disimpan sementara lalu dibuka dengan aplikasi bawaan Windows
+  // (lihat desktop-app/src/main.js, "rivoir:buka-file"). Browser/HP: diunduh -- perangkat yang
+  // membukanya dengan aplikasi bawaan (penampil PDF / Excel).
+  async function _bukaDokumen(blob, nama) {
+    if (window.rivoirDesktop && typeof window.rivoirDesktop.bukaFile === "function") {
+      const hasil = await window.rivoirDesktop.bukaFile(nama, await blob.arrayBuffer());
+      if (hasil && hasil.ok === false) throw new Error(hasil.error || "gagal membuka");
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = nama;
+    a.rel = "noopener";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
 
   // FITUR BARU Reply WhatsApp (kutipan pesan, PERMINTAAN Owner, Widget
@@ -538,7 +657,9 @@ const MugenLiveChatWidget = (() => {
   // MAUPUN bar pratinjau "Membalas: ..." di atas kotak ketik -- SATU
   // fungsi dipakai kedua tempat biar konsisten.
   function _previewTeksBalasKe(p) {
+    if (_adalahStiker(p)) return "🙂 Stiker";
     if (p.jenis === "gambar") return p.gambar_dihapus_otomatis ? "📷 Foto sudah dihapus otomatis" : "📷 Gambar";
+    if (p.jenis === "dokumen") return "📄 " + (p.file_nama_asli || "Dokumen");
     return p.isi_teks || "";
   }
 
@@ -679,6 +800,19 @@ const MugenLiveChatWidget = (() => {
   }
 
   async function _bangunBubble(p) {
+    // Keterangan dari Rivoir di tengah percakapan (mis. batas penggunaan layanan terlampaui):
+    // bubble pemberitahuan di tengah, tanpa status/balas.
+    if (p.jenis === "sistem") {
+      const kotak = MugenUI.el("div", { class: "live-chat-sistem", role: "status" }, [
+        MugenUI.el("span", { class: "live-chat-sistem-ikon", html: MugenIcons.alertCircle }),
+        MugenUI.el("div", { class: "live-chat-sistem-isi" }, [
+          MugenUI.el("div", { class: "live-chat-sistem-teks" }, p.isi_teks || ""),
+          MugenUI.el("div", { class: "live-chat-sistem-waktu" }, _formatJam(p.waktu)),
+        ]),
+      ]);
+      if (p.id != null) kotak.dataset.pesanId = String(p.id);
+      return kotak;
+    }
     const bubble = MugenUI.el("div", {
       class: "live-chat-bubble live-chat-bubble--" + (p.arah === "keluar" ? "keluar" : "masuk"),
     });
@@ -703,7 +837,9 @@ const MugenLiveChatWidget = (() => {
       bubble.appendChild(quote);
     }
 
-    if (p.jenis === "gambar") bubble.appendChild(await _bungkusGambar(p));
+    if (_adalahStiker(p)) { if (!p.gambar_dihapus_otomatis) bubble.classList.add("live-chat-bubble--stiker"); bubble.appendChild(await _bungkusStiker(p)); }
+    else if (p.jenis === "gambar") bubble.appendChild(await _bungkusGambar(p));
+    else if (p.jenis === "dokumen") bubble.appendChild(_bungkusDokumen(p));
     else bubble.appendChild(MugenUI.el("div", { class: "live-chat-bubble-teks" }, p.isi_teks || ""));
     const barisWaktu = MugenUI.el("div", { class: "live-chat-bubble-waktu" }, [MugenUI.el("span", {}, _formatJam(p.waktu))]);
     if (p.arah === "keluar") {
@@ -997,6 +1133,101 @@ const MugenLiveChatWidget = (() => {
     }
   }
 
+  // ---- Kirim file (foto / PDF / Excel) ----
+  const _EXT_FOTO = ["jpg", "jpeg", "png", "webp"];
+  const _EXT_DOKUMEN = ["pdf", "xls", "xlsx"];
+  const _MAKS_DOKUMEN_BYTES = 5 * 1024 * 1024;
+  const _FOTO_MAKS_SISI_PX = 1280;
+
+  // Pesan batas penggunaan -- ditampilkan sebagai kotak pesan (message box), bukan toast.
+  function _tampilkanBatasPenggunaan(pesan) {
+    MugenUI.infoModal({
+      title: "Batas penggunaan terlampaui",
+      body: MugenUI.el("p", { class: "subtitle", style: "margin:8px 0 4px;line-height:1.5;" },
+        pesan || "Batas penggunaan layanan melebihi batas. Pengiriman file ditolak, hubungi customer service."),
+    });
+  }
+
+  // Foto diperkecil DI BROWSER sebelum diunggah (sisi terpanjang <= 1280 px, JPEG ~80%) -- hemat
+  // bandwidth dan kuota. Gagal/tidak lebih kecil -> pakai file asli (server tetap memperkecil lagi).
+  async function _perkecilFoto(file) {
+    try {
+      const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+      const skala = Math.min(1, _FOTO_MAKS_SISI_PX / Math.max(bmp.width, bmp.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(bmp.width * skala));
+      canvas.height = Math.max(1, Math.round(bmp.height * skala));
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#fff"; // PNG transparan -> latar putih (JPEG tidak punya alfa)
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+      if (bmp.close) bmp.close();
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.8));
+      if (!blob || blob.size >= file.size) return file;
+      const nama = (file.name || "foto").replace(/\.[^.]+$/, "") + ".jpg";
+      return new File([blob], nama, { type: "image/jpeg" });
+    } catch (e) {
+      return file;
+    }
+  }
+
+  async function _kirimFile(file) {
+    if (!_nomorAktif || !file) return;
+    const nomor = _nomorAktif;
+    const nama = file.name || "file";
+    const ext = nama.includes(".") ? nama.split(".").pop().toLowerCase() : "";
+    const foto = _EXT_FOTO.includes(ext);
+    if (!foto && !_EXT_DOKUMEN.includes(ext)) {
+      MugenUI.toast("Format file tidak didukung. Gunakan foto, PDF, atau Excel (XLS/XLSX).", "error");
+      return;
+    }
+    if (!foto && file.size > _MAKS_DOKUMEN_BYTES) {
+      MugenUI.toast("Ukuran PDF/Excel maksimal 5 MB.", "error");
+      return;
+    }
+    const kirim = foto ? await _perkecilFoto(file) : file;
+    // Cek kuota bulanan DI MUKA -- melebihi batas langsung ditolak dengan kotak pesan.
+    try {
+      const kuota = await MugenApi.get("/api/live-chat/media/kuota");
+      if (kuota && kirim.size > kuota.sisa) { _tampilkanBatasPenggunaan(); return; }
+    } catch (e) { /* gagal cek -- biarkan server yang memutuskan */ }
+
+    const blobUrl = foto ? URL.createObjectURL(kirim) : null;
+    const bubble = await _bangunBubble({
+      arah: "keluar", jenis: foto ? "gambar" : "dokumen", waktu: new Date().toISOString(),
+      status_kirim: "menunggu", file_nama_asli: nama, file_ukuran: kirim.size,
+      _blobUrl: blobUrl, _file: foto ? null : file,
+    });
+    if (_nomorAktif === nomor && _elemThread) {
+      _elemThread.appendChild(bubble);
+      _elemThread.scrollTop = _elemThread.scrollHeight;
+    }
+    await _kirimFileDanTandai(bubble, nomor, kirim);
+  }
+
+  async function _kirimFileDanTandai(bubble, nomor, berkas) {
+    const ikon = bubble.querySelector(".live-chat-status");
+    if (ikon) { _isiIkonStatus(ikon, "menunggu"); ikon.onclick = null; }
+    try {
+      const hasil = await MugenApi.uploadFile(`/api/live-chat/kirim-file/${encodeURIComponent(nomor)}`, berkas, { tandai: false });
+      if (hasil && hasil.id != null) bubble.dataset.pesanId = String(hasil.id);
+      const status = hasil && _STATUS_KIRIM[hasil.status_kirim] ? hasil.status_kirim : "terkirim";
+      if (ikon) _isiIkonStatus(ikon, status);
+      _sinkronIdTerakhir(nomor);
+    } catch (e) {
+      if (e && e.status === 429) { // kuota media bulanan habis -- tolak dengan kotak pesan, bubble dihapus
+        bubble.remove();
+        _tampilkanBatasPenggunaan(e.message);
+        return;
+      }
+      if (ikon) {
+        _isiIkonStatus(ikon, "gagal");
+        ikon.onclick = () => _kirimFileDanTandai(bubble, nomor, berkas);
+      }
+      MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
+    }
+  }
+
   function _kembaliKeList() {
     _nomorAktif = null;
     _gantiLayar("list");
@@ -1106,7 +1337,20 @@ const MugenLiveChatWidget = (() => {
     // di antara thread & kotak ketik, tersembunyi default -- lihat
     // _renderReplyPreview().
     _elemReplyPreview = MugenUI.el("div", { class: "rfc-reply-preview", hidden: true });
-    const formBalas = MugenUI.el("div", { class: "rfc-input-bar" }, [_elemInputBalas, _elemBtnKirim]);
+    // FITUR BARU Kirim File (foto / PDF / Excel): tombol lampiran + pemilih file tersembunyi.
+    _elemInputFile = MugenUI.el("input", {
+      type: "file", hidden: true,
+      accept: "image/jpeg,image/png,image/webp,application/pdf,.pdf,.xls,.xlsx,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
+    _elemInputFile.addEventListener("change", async () => {
+      const berkas = Array.from(_elemInputFile.files || []);
+      _elemInputFile.value = ""; // supaya file yang sama bisa dipilih lagi
+      for (const f of berkas) await _kirimFile(f);
+    });
+    const btnLampiran = MugenUI.el("button", { class: "rfc-icon-btn rfc-lampiran-btn", type: "button", "aria-label": "Lampirkan file", title: "Kirim foto, PDF, atau Excel", html: MugenIcons.lampiran });
+    btnLampiran.addEventListener("click", () => _elemInputFile.click());
+    const pemilihEmoji = _buatPemilihEmoji();
+    const formBalas = MugenUI.el("div", { class: "rfc-input-bar" }, [btnLampiran, pemilihEmoji.tombol, _elemInputBalas, _elemBtnKirim, _elemInputFile, pemilihEmoji.panel]);
     _elemThreadWrap = MugenUI.el("div", { class: "rfc-thread-wrap", hidden: true }, [_elemThread, _elemReplyPreview, formBalas]);
 
     _elemPanel = MugenUI.el("div", { class: "rfc-panel", hidden: true }, [
@@ -1116,6 +1360,61 @@ const MugenLiveChatWidget = (() => {
 
     _dom = MugenUI.el("div", { class: "rfc-root" }, [fab, _elemPanel]);
     document.body.appendChild(_dom);
+  }
+
+  // ---- Pemilih emoji (FITUR BARU, PERMINTAAN Owner) ----
+  // Murni tampilan: emoji dimasukkan ke kotak ketik sebagai teks Unicode biasa (tidak ada permintaan jaringan).
+  const _EMOJI_GRUP = [
+    { ikon: "😀", nama: "Wajah", isi: "😀 😃 😄 😁 😆 😅 😂 🤣 🥲 ☺️ 😊 😇 🙂 🙃 😉 😌 😍 🥰 😘 😗 😙 😚 😋 😛 😜 🤪 😝 🤗 🤭 🤔 🤐 😐 😑 😶 😏 😒 🙄 😬 😮‍💨 😔 😪 😴 😷 🤒 🤕 🤢 🥵 🥶 😵 🤯 🤠 🥳 😎 🤓 😕 😟 🙁 ☹️ 😮 😯 😲 😳 🥺 😦 😧 😨 😰 😥 😢 😭 😱 😖 😣 😞 😓 😩 😫 🥱 😤 😡 😠 🤬 😈 💀 💩 🤡 👻 🙈 🙉 🙊" },
+    { ikon: "👍", nama: "Gestur", isi: "👍 👎 👌 🤌 🤏 ✌️ 🤞 🤟 🤘 🤙 👈 👉 👆 👇 ☝️ ✋ 🤚 🖐️ 🖖 👋 🤝 🙏 👏 🙌 🤲 💪 ✍️ 🙋 🙋‍♂️ 🙋‍♀️ 🤷 🤷‍♂️ 🤷‍♀️ 🙆 🙅 💁 🤦 🤦‍♂️ 🤦‍♀️ 🙇 💇 💅" },
+    { ikon: "❤️", nama: "Hati & simbol", isi: "❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 ❣️ 💕 💞 💓 💗 💖 💘 💝 ✨ ⭐ 🌟 💫 🔥 💯 ✅ ❌ ❓ ❗ ⚠️ 💬 💭 🎉 🎊 🎁 🏆 🥇 👑 💎 💰 💵 💳 🧾" },
+    { ikon: "💈", nama: "Salon & barang", isi: "💈 ✂️ 💇‍♂️ 💇‍♀️ 💆 💅 💄 🧴 🧼 🪒 🪮 🛍️ 🛒 📦 📱 ☎️ 📞 💻 📷 🎧 🎵 ⏰ ⌚ 📅 📍 🗓️ 🏠 🏪 🚗 🛵 🚶 ⏳ 🔔 🔑 🧰 📝 📌" },
+    { ikon: "🍔", nama: "Makanan & alam", isi: "☕ 🍵 🥤 🧋 🍺 🍷 🍔 🍟 🍕 🌭 🥪 🍜 🍝 🍛 🍣 🍱 🍚 🍗 🍖 🍞 🥐 🍰 🎂 🍩 🍪 🍫 🍦 🍎 🍌 🍉 🍇 🍓 🥭 🥑 🌸 🌹 🌻 🌴 🌳 🌞 🌙 ⭐ ☁️ 🌧️ ⚡ 🌈 🐶 🐱 🐰 🦁" },
+  ];
+
+  function _sisipkanEmoji(emoji) {
+    const el = _elemInputBalas;
+    if (!el) return;
+    const awal = el.selectionStart ?? el.value.length;
+    const akhir = el.selectionEnd ?? el.value.length;
+    el.value = el.value.slice(0, awal) + emoji + el.value.slice(akhir);
+    const pos = awal + emoji.length;
+    try { el.setSelectionRange(pos, pos); } catch (e) { /* abaikan */ }
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.focus();
+  }
+
+  function _buatPemilihEmoji() {
+    const panel = MugenUI.el("div", { class: "rfc-emoji-panel", hidden: true, role: "dialog", "aria-label": "Pilih emoji" });
+    const barTab = MugenUI.el("div", { class: "rfc-emoji-tab" });
+    const grid = MugenUI.el("div", { class: "rfc-emoji-grid" });
+    const tombolTab = [];
+    const tampilkan = (i) => {
+      grid.innerHTML = "";
+      grid.scrollTop = 0;
+      _EMOJI_GRUP[i].isi.split(" ").forEach((e) => {
+        const b = MugenUI.el("button", { type: "button", class: "rfc-emoji-item", "aria-label": e }, e);
+        b.addEventListener("click", () => _sisipkanEmoji(e));
+        grid.appendChild(b);
+      });
+      tombolTab.forEach((t, j) => t.classList.toggle("aktif", j === i));
+    };
+    _EMOJI_GRUP.forEach((g, i) => {
+      const t = MugenUI.el("button", { type: "button", class: "rfc-emoji-tab-btn", title: g.nama, "aria-label": g.nama }, g.ikon);
+      t.addEventListener("click", () => tampilkan(i));
+      tombolTab.push(t);
+      barTab.appendChild(t);
+    });
+    panel.append(barTab, grid);
+    const tombol = MugenUI.el("button", { class: "rfc-icon-btn rfc-emoji-btn", type: "button", "aria-label": "Emoji", title: "Emoji", html: MugenIcons.emoji });
+    const tutup = () => { panel.hidden = true; };
+    tombol.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (panel.hidden) { tampilkan(0); panel.hidden = false; } else tutup();
+    });
+    document.addEventListener("click", (e) => { if (!panel.hidden && !panel.contains(e.target)) tutup(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !panel.hidden) tutup(); });
+    return { tombol, panel };
   }
 
   // ---- API publik ----

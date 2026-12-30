@@ -347,6 +347,46 @@ app.post("/tenant/:tenantId/kirim", express.json(), async (req, res) => {
   }
 });
 
+// FITUR BARU Kirim File (foto / PDF / Excel): badan biner mentah + metadata di query string
+// (hemat bandwidth dibanding base64). `idempotency_key` mencegah kirim ganda saat backend
+// mengulang permintaan (pola sama dengan /kirim). GOWA: POST /send/image (field `image`) atau
+// POST /send/file (field `file`), multipart.
+app.post("/tenant/:tenantId/kirim-media", express.raw({ type: "*/*", limit: "12mb" }), async (req, res) => {
+  const tenantId = Number(req.params.tenantId);
+  const { nomor_wa, nama_file, mimetype, jenis, idempotency_key } = req.query || {};
+  if (!nomor_wa || !nama_file || !Buffer.isBuffer(req.body) || req.body.length === 0) {
+    return res.status(422).json({ ok: false, error: "nomor_wa, nama_file, dan isi file wajib diisi." });
+  }
+  let entry = idempotency_key ? _pesanTerkirimCache.get(idempotency_key) : null;
+  if (!entry) {
+    const form = new FormData();
+    form.append("phone", `${nomor_wa}@s.whatsapp.net`);
+    const blob = new Blob([req.body], { type: String(mimetype || "application/octet-stream") });
+    const gambar = jenis === "gambar";
+    form.append(gambar ? "image" : "file", blob, String(nama_file));
+    entry = {
+      promise: _gowaFetch(gambar ? "/send/image" : "/send/file", {
+        method: "POST",
+        headers: { "X-Device-Id": _idDeviceSaatIni(tenantId) }, // Content-Type multipart diisi fetch sendiri
+        body: form,
+      }),
+      waktu: Date.now(),
+    };
+    if (idempotency_key) _pesanTerkirimCache.set(idempotency_key, entry);
+  }
+  try {
+    const hasil = await entry.promise;
+    entry.waktu = Date.now();
+    const id = hasil.results && hasil.results.message_id;
+    if (!id) throw new Error("GOWA tidak mengembalikan message_id: " + JSON.stringify(hasil).slice(0, 200));
+    res.json({ ok: true, baileys_msg_id: id });
+  } catch (e) {
+    console.error(`[tenant ${tenantId}] gagal kirim media:`, e.message);
+    if (idempotency_key) _pesanTerkirimCache.delete(idempotency_key);
+    res.status(502).json({ ok: false, error: String(e.message || e) });
+  }
+});
+
 app.post("/tenant/:tenantId/putuskan", async (req, res) => {
   const tenantId = Number(req.params.tenantId);
   try {
@@ -424,12 +464,139 @@ app.post("/webhook/gowa", express.raw({ type: "*/*", limit: "20mb" }), async (re
   }
 });
 
+const _DOKUMEN_DIDUKUNG = { pdf: "application/pdf", xls: "application/vnd.ms-excel", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" };
+const _DOKUMEN_MAKS_BYTES = 5 * 1024 * 1024;
+const _GAMBAR_MAKS_BYTES = 10 * 1024 * 1024; // sama dengan MAKS_UKURAN_GAMBAR_BYTES di backend (live_chat_db.py)
+
+// Dokumen (PDF/Excel) dari pelanggan: unduh dari GOWA lewat path statis di webhook (pola sama dengan gambar),
+// lalu teruskan ke backend. Nama field di payload GOWA BELUM terverifikasi -- beberapa kemungkinan dicoba.
+async function _teruskanDokumen(tenantId, payload, nomorWa, waktuEpoch, kirimKeterangan) {
+  const info = payload.media_info || {};
+  const path = typeof payload.document === "string" ? payload.document : null;
+  const nama = String(info.file_name || info.filename || payload.file_name || payload.filename || payload.document_name ||
+    (path ? path.split("/").pop() : "") || "dokumen");
+  const ext = (nama.includes(".") ? nama.split(".").pop() : "").toLowerCase()
+    || Object.keys(_DOKUMEN_DIDUKUNG).find((k) => _DOKUMEN_DIDUKUNG[k] === info.mime_type) || "";
+  const ukuranInfo = Number(info.file_length || info.size || payload.file_length || 0);
+  const pesanTolak = "Pelanggan mengirim file yang tidak dapat ditampilkan di Live Chat (hanya foto, PDF, dan Excel, maksimal 5 MB). Buka di WhatsApp untuk melihatnya.";
+  if (!path || !_DOKUMEN_DIDUKUNG[ext] || (ukuranInfo && ukuranInfo > _DOKUMEN_MAKS_BYTES)) {
+    console.log(`[tenant ${tenantId}] dokumen dilewati: nama=${nama} ext=${ext} ukuran=${ukuranInfo}`);
+    await kirimKeterangan(pesanTolak);
+    return;
+  }
+  try {
+    const r = await fetch(`${GOWA_BASE}/${path}`, { headers: { Authorization: GOWA_AUTH } });
+    if (!r.ok) throw new Error(`download HTTP ${r.status}`);
+    const buffer = Buffer.from(await r.arrayBuffer());
+    if (buffer.length > _DOKUMEN_MAKS_BYTES) {
+      await kirimKeterangan(pesanTolak);
+      return;
+    }
+    console.log(`[tenant ${tenantId}] dokumen masuk dari ${nomorWa}: ${nama} (${buffer.length} bytes)`);
+    await backend.laporPesan(tenantId, {
+      arah: "masuk",
+      nomor_wa: nomorWa,
+      nama_kontak: null,
+      jenis: "dokumen",
+      file_base64: buffer.toString("base64"),
+      file_mimetype: info.mime_type || _DOKUMEN_DIDUKUNG[ext],
+      file_nama: nama,
+      isi_teks: payload.caption || null,
+      baileys_msg_id: payload.id,
+      waktu_wa_epoch: waktuEpoch,
+      balas_ke_baileys_msg_id: payload.replied_to_id || null,
+      balas_ke_teks_fallback: payload.quoted_body || null,
+    });
+  } catch (e) {
+    console.error(`[tenant ${tenantId}] gagal unduh/lapor dokumen:`, e.message);
+  }
+}
+
+// FITUR BARU Terima Stiker: stiker WhatsApp (WebP kecil) diunduh dari GOWA lewat path statis (pola sama
+// dengan foto) lalu diteruskan APA ADANYA ke backend. Bentuk field `sticker` di payload GOWA belum
+// terverifikasi (diduga string path seperti `image`) -- dibuat defensif; kalau gagal, staf tetap diberi
+// keterangan supaya stiker pelanggan tidak hilang tanpa jejak.
+const _STIKER_MAKS_BYTES = 1024 * 1024; // sama dengan MAKS_UKURAN_STIKER_BYTES di backend (live_chat_db.py)
+function _pathStiker(v) {
+  if (typeof v === "string") return v;
+  if (v && typeof v === "object") return v.path || v.url || v.media_path || null;
+  return null;
+}
+async function _teruskanStiker(tenantId, payload, nomorWa, waktuEpoch, kirimKeterangan) {
+  const ket = "Pelanggan mengirim stiker yang tidak dapat ditampilkan. Buka di WhatsApp untuk melihatnya.";
+  try {
+    const path = _pathStiker(payload.sticker);
+    if (!path) { await kirimKeterangan(ket); return; }
+    const r = await fetch(`${GOWA_BASE}/${path}`, { headers: { Authorization: GOWA_AUTH } });
+    if (!r.ok) throw new Error(`download HTTP ${r.status}`);
+    const buffer = Buffer.from(await r.arrayBuffer());
+    if (buffer.length > _STIKER_MAKS_BYTES) { await kirimKeterangan(ket); return; }
+    console.log(`[tenant ${tenantId}] stiker masuk dari ${nomorWa} (${buffer.length} bytes)`);
+    await backend.laporPesan(tenantId, {
+      arah: "masuk",
+      nomor_wa: nomorWa,
+      nama_kontak: null,
+      jenis: "stiker",
+      gambar_base64: buffer.toString("base64"),
+      gambar_mimetype: "image/webp",
+      baileys_msg_id: payload.id,
+      waktu_wa_epoch: waktuEpoch,
+      balas_ke_baileys_msg_id: payload.replied_to_id || null,
+      balas_ke_teks_fallback: payload.quoted_body || null,
+    });
+  } catch (e) {
+    console.error(`[tenant ${tenantId}] gagal unduh/lapor stiker:`, e.message);
+    await kirimKeterangan(ket);
+  }
+}
+
 async function _teruskanPesan(tenantId, payload) {
   const nomorWa = _nomorDariJid(payload.chat_id);
   const arah = payload.is_from_me ? "keluar" : "masuk";
   // payload.timestamp dari GOWA berupa string RFC3339 (BEDA dari
   // whatsmeow-node yang sudah epoch number) -- WAJIB dikonversi di sini.
   const waktuEpoch = payload.timestamp ? Math.floor(new Date(payload.timestamp).getTime() / 1000) : null;
+
+  // FITUR BARU Kirim/Terima File: media yang KELUAR (dikirim dari Rivoir sendiri atau dari HP toko)
+  // tidak perlu diunduh lagi -- Rivoir sudah menyimpannya saat mengirim, dan backend memang
+  // mengabaikan gambar/dokumen arah 'keluar' dari webhook. Menghemat bandwidth.
+  const adaMedia = !!(payload.image || payload.document || payload.audio || payload.video || payload.sticker);
+  if (adaMedia && arah === "keluar") return;
+
+  // Pesan masuk berisi media tak dikenal/tidak didukung -> cukup keterangan di percakapan (tanpa unduh).
+  const kirimKeterangan = (teks) =>
+    backend
+      .laporPesan(tenantId, { arah: "masuk", nomor_wa: nomorWa, nama_kontak: null, jenis: "media_ditolak", isi_teks: teks, baileys_msg_id: payload.id, waktu_wa_epoch: waktuEpoch })
+      .catch((e) => console.error(`[tenant ${tenantId}] gagal lapor keterangan media:`, e.message));
+
+  if (adaMedia) {
+    // Format payload dokumen/audio/video dari GOWA belum terverifikasi -- catat bentuknya untuk diagnosis.
+    console.log(`[tenant ${tenantId}] media masuk, field=${Object.keys(payload).join(",")} info=${JSON.stringify(payload.media_info || {}).slice(0, 200)}`);
+    // Kuota media bulanan: kalau habis, JANGAN unduh -- cukup keterangan di percakapan.
+    if (!(await backend.mediaBoleh(tenantId))) {
+      await backend
+        .laporPesan(tenantId, { arah: "masuk", nomor_wa: nomorWa, nama_kontak: null, jenis: "media_ditolak", baileys_msg_id: payload.id, waktu_wa_epoch: waktuEpoch })
+        .catch((e) => console.error(`[tenant ${tenantId}] gagal lapor media ditolak:`, e.message));
+      return;
+    }
+  }
+
+  if (!payload.image && payload.document) {
+    await _teruskanDokumen(tenantId, payload, nomorWa, waktuEpoch, kirimKeterangan);
+    return;
+  }
+  if (!payload.image && payload.sticker) {
+    await _teruskanStiker(tenantId, payload, nomorWa, waktuEpoch, kirimKeterangan);
+    return;
+  }
+  if (!payload.image && payload.audio) {
+    await kirimKeterangan("Pelanggan mengirim pesan suara. Buka di WhatsApp untuk mendengarkannya.");
+    return;
+  }
+  if (!payload.image && payload.video) {
+    await kirimKeterangan("Pelanggan mengirim video. Buka di WhatsApp untuk melihatnya.");
+    return;
+  }
 
   // BUGFIX (dibuktikan lewat uji coba nyata branch diagnostik claude/diag-
   // gowa-test): `GET /message/:id/download` TERNYATA salah rute (balas
@@ -445,6 +612,12 @@ async function _teruskanPesan(tenantId, payload) {
       if (!r.ok) throw new Error(`download HTTP ${r.status}`);
       const mimetype = (payload.media_info && payload.media_info.mime_type) || r.headers.get("content-type") || "image/jpeg";
       const buffer = Buffer.from(await r.arrayBuffer());
+      // Foto di atas 10 MB tidak dikirim ke backend (hemat bandwidth keluar & memori; backend memang menolaknya).
+      if (buffer.length > _GAMBAR_MAKS_BYTES) {
+        console.log(`[tenant ${tenantId}] foto ${buffer.length} bytes melebihi batas, tidak diteruskan`);
+        await kirimKeterangan("Pelanggan mengirim foto yang terlalu besar untuk ditampilkan di Live Chat (maksimal 10 MB). Buka di WhatsApp untuk melihatnya.");
+        return;
+      }
       console.log(`[tenant ${tenantId}] pesan gambar ${arah} dari/ke ${nomorWa} (${buffer.length} bytes)`);
       await backend.laporPesan(tenantId, {
         arah,

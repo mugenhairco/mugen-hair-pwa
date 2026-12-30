@@ -15,15 +15,16 @@ tenant sudah tersambung Baileys -- lihat kirim_balasan() di bawah), serve
 gambar."""
 
 import logging
+from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel
 from fastapi.responses import Response
 
 import live_chat_baileys_db
 import live_chat_db
 from auth import require_permission
-from routers.live_chat_baileys import kirim_pesan_lewat_baileys
+from routers.live_chat_baileys import kirim_media_lewat_baileys, kirim_pesan_lewat_baileys
 
 logger = logging.getLogger("mugen.live_chat")
 
@@ -121,6 +122,84 @@ def kirim_balasan(nomor_wa: str, body: KirimBalasanBody,
     # `id` + `status_kirim` dipakai frontend (Tahap 2) untuk mencocokkan pembaruan status kirim
     # (status bisa sudah 'diterima'/'dibaca' kalau ack WhatsApp tiba lebih dulu dari penyimpanan).
     return {"ok": True, "id": pesan_id, "status_kirim": live_chat_db.get_status_kirim(user["tenant_id"], pesan_id)}
+
+
+@authed_router.get("/media/kuota")
+def kuota_media(user: dict = Depends(require_permission("izin_live_chat_lihat"))):
+    """Pemakaian media (foto + dokumen, terkirim + diterima) bulan ini vs batas per tenant."""
+    return live_chat_db.status_kuota_media(user["tenant_id"])
+
+
+# Tanda awal isi file (magic bytes) -- mencegah file lain yang hanya DIBERI ekstensi .pdf/.xlsx.
+_TANDA_FILE = {
+    "pdf": (b"%PDF",),
+    "xlsx": (b"PK\x03\x04",),
+    "xls": (b"\xd0\xcf\x11\xe0", b"PK\x03\x04"),  # .xls lama (OLE) -- sebagian "xls" sebenarnya xlsx
+    "jpg": (b"\xff\xd8\xff",), "jpeg": (b"\xff\xd8\xff",),
+    "png": (b"\x89PNG",),
+    "webp": (b"RIFF",),
+}
+
+
+@authed_router.post("/kirim-file/{nomor_wa}")
+def kirim_file(nomor_wa: str, file: UploadFile = File(...),
+                user: dict = Depends(require_permission("izin_live_chat_lihat"))):
+    """FITUR BARU Kirim File (PERMINTAAN Owner): foto (JPG/PNG/WebP, SELALU diperkecil lagi di server),
+    PDF, atau Excel (XLS/XLSX, maks. 5 MB). Dibatasi kuota media per tenant per bulan -- melebihi kuota
+    ditolak SEBELUM dikirim (429). Foto yang disimpan & dikirim adalah bytes yang SAMA (sesudah diperkecil)."""
+    tenant_id = user["tenant_id"]
+    if not live_chat_baileys_db.kirim_terpasang(tenant_id):
+        raise HTTPException(status_code=409, detail="WhatsApp toko belum terhubung -- hubungkan dulu lewat menu WhatsApp sebelum mengirim file.")
+    nama = (file.filename or "").strip()
+    ext = nama.rsplit(".", 1)[-1].lower() if "." in nama else ""
+    if ext in live_chat_db.GAMBAR_EXT_KE_CONTENT_TYPE:
+        jenis = "gambar"
+    elif ext in live_chat_db.DOKUMEN_EXT_KE_CONTENT_TYPE:
+        jenis = "dokumen"
+    else:
+        raise HTTPException(status_code=422, detail="Format file tidak didukung. Gunakan foto (JPG/PNG/WebP), PDF, atau Excel (XLS/XLSX).")
+    konten = file.file.read(live_chat_db.MAKS_UKURAN_GAMBAR_BYTES + 1)
+    if len(konten) > live_chat_db.MAKS_UKURAN_GAMBAR_BYTES or (jenis == "dokumen" and len(konten) > live_chat_db.MAKS_UKURAN_DOKUMEN_BYTES):
+        batas = live_chat_db.MAKS_UKURAN_DOKUMEN_BYTES if jenis == "dokumen" else live_chat_db.MAKS_UKURAN_GAMBAR_BYTES
+        raise HTTPException(status_code=413, detail=f"Ukuran file maksimal {batas // (1024 * 1024)} MB.")
+    if not konten:
+        raise HTTPException(status_code=422, detail="File kosong.")
+    if not any(konten.startswith(t) for t in _TANDA_FILE.get(ext, ())):
+        raise HTTPException(status_code=422, detail="Isi file tidak sesuai dengan jenisnya.")
+    try:
+        if jenis == "gambar":
+            siap = live_chat_db.siapkan_gambar_untuk_simpan(nama, konten)
+            kirim_bytes, ukuran, mimetype, nama_kirim = siap["konten"], siap["ukuran"], siap["content_type"], siap["nama_file"]
+        else:
+            siap = None
+            nama_unik, mimetype = live_chat_db.validasi_dokumen(nama, konten)
+            kirim_bytes, ukuran, nama_kirim = konten, len(konten), live_chat_db._bersihkan_nama_asli(nama, nama_unik)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    if not live_chat_db.media_boleh(tenant_id, ukuran):
+        raise HTTPException(status_code=429, detail=live_chat_db.PESAN_KUOTA_MEDIA_KIRIM)
+    try:
+        baileys_msg_id = kirim_media_lewat_baileys(tenant_id, nomor_wa, nama_kirim, mimetype, kirim_bytes, jenis)
+    except Exception as e:
+        logger.error("Gagal kirim file lewat Baileys tenant_id=%s: %s: %s", tenant_id, type(e).__name__, e)
+        raise HTTPException(status_code=502, detail="Gagal mengirim file lewat koneksi WhatsApp.")
+    if jenis == "gambar":
+        pesan_id = live_chat_db.simpan_pesan_gambar_keluar(tenant_id, nomor_wa, nama, konten, baileys_msg_id, siap=siap)
+    else:
+        pesan_id = live_chat_db.simpan_pesan_dokumen(tenant_id, "keluar", nomor_wa, nama, konten, baileys_msg_id=baileys_msg_id)
+    return {"ok": True, "id": pesan_id, "jenis": jenis, "status_kirim": live_chat_db.get_status_kirim(tenant_id, pesan_id),
+            "nama": nama_kirim if jenis == "dokumen" else None, "ukuran": ukuran}
+
+
+@authed_router.get("/file/{pesan_id}")
+def ambil_dokumen(pesan_id: int, user: dict = Depends(require_permission("izin_live_chat_lihat"))):
+    data, content_type, nama_asli = live_chat_db.get_dokumen(user["tenant_id"], pesan_id)
+    if data is None:
+        raise HTTPException(status_code=404, detail="File tidak ditemukan.")
+    nama_aman = (nama_asli or "file").replace('"', "").replace("\r", "").replace("\n", "")
+    return Response(content=data, media_type=content_type,
+                    headers={"Content-Disposition": f'inline; filename="{nama_aman}"; filename*=UTF-8\'\'{quote(nama_aman)}',
+                             "Cache-Control": "private, max-age=300"})
 
 
 @authed_router.get("/gambar/{pesan_id}")

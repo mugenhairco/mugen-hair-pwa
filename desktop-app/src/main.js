@@ -6,7 +6,9 @@
 // salinan frontend/ di sini.
 const { app, BrowserWindow, Menu, Tray, nativeImage, shell, ipcMain, screen } = require("electron");
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
+const crypto = require("crypto");
 
 const START_URL = process.env.RIVOIR_URL || "https://rivoirsett.com/app/";
 const HOST_INTERNAL = /^(?:[a-z0-9-]+\.)*rivoirsett\.com$/i;
@@ -205,6 +207,31 @@ if (!app.requestSingleInstanceLock()) {
   app.on("before-quit", () => { sedangKeluar = true; });
 
   ipcMain.on("rivoir:coba-lagi", () => { if (jendela) jendela.loadURL(START_URL); });
+  // Live Chat: buka file (PDF/Excel/foto) dengan aplikasi bawaan sistem. Isi dikirim dari halaman
+  // Rivoir sebagai ArrayBuffer; disimpan ke folder sementara dengan nama aman (hanya ekstensi
+  // yang diizinkan, tanpa path dari luar) lalu dibuka lewat shell.openPath.
+  ipcMain.handle("rivoir:buka-file", async (event, nama, isi) => {
+    try {
+      if (!urlInternal(event.senderFrame ? event.senderFrame.url : "")) return { ok: false, error: "sumber tidak dikenal" };
+      const dasar = path.basename(String(nama || "file")).replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_").slice(0, 120) || "file";
+      const ext = path.extname(dasar).toLowerCase();
+      if (![".pdf", ".xls", ".xlsx", ".jpg", ".jpeg", ".png", ".webp"].includes(ext)) return { ok: false, error: "jenis file tidak diizinkan" };
+      const data = Buffer.from(isi);
+      if (!data.length || data.length > 12 * 1024 * 1024) return { ok: false, error: "ukuran file tidak valid" };
+      const folder = path.join(os.tmpdir(), "rivoir-file");
+      fs.mkdirSync(folder, { recursive: true });
+      // bersihkan file sementara yang lebih dari 1 hari
+      for (const f of fs.readdirSync(folder)) {
+        try { const fp = path.join(folder, f); if (Date.now() - fs.statSync(fp).mtimeMs > 24 * 3600 * 1000) fs.unlinkSync(fp); } catch (e) { /* abaikan */ }
+      }
+      const tujuan = path.join(folder, crypto.randomBytes(4).toString("hex") + "-" + dasar);
+      fs.writeFileSync(tujuan, data);
+      const galat = await shell.openPath(tujuan);
+      return galat ? { ok: false, error: galat } : { ok: true };
+    } catch (e) {
+      return { ok: false, error: String((e && e.message) || e) };
+    }
+  });
   // Klik pemberitahuan sistem saat jendela disembunyikan di tray -> munculkan lagi.
   ipcMain.on("rivoir:tampilkan", () => tampilkanJendela());
 

@@ -1993,6 +1993,17 @@ ALTER TABLE live_chat_pesan ADD COLUMN IF NOT EXISTS baileys_msg_id TEXT;
 -- biru), diisi dari kabar ack WhatsApp (GOWA message.ack).
 ALTER TABLE live_chat_pesan ADD COLUMN IF NOT EXISTS status_kirim TEXT;
 
+-- FITUR BARU Kirim/Terima File (PDF/Word) + keterangan sistem: nama asli & ukuran file, dan
+-- kuota pemakaian media per tenant per bulan (WIB).
+ALTER TABLE live_chat_pesan ADD COLUMN IF NOT EXISTS file_nama_asli TEXT;
+ALTER TABLE live_chat_pesan ADD COLUMN IF NOT EXISTS file_ukuran INTEGER;
+CREATE TABLE IF NOT EXISTS live_chat_kuota_media (
+    tenant_id      INTEGER NOT NULL,
+    bulan          TEXT NOT NULL,
+    bytes_terpakai INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (tenant_id, bulan)
+);
+
 -- FITUR BARU Dukungan Gambar Masuk -- Thumbnail Otomatis (PERMINTAAN
 -- Owner): thumbnail kecil (target 10-30KB, WebP, lihat live_chat_db.py::
 -- _buat_thumbnail_gambar()) disimpan LANGSUNG sebagai BYTEA di tabel yang

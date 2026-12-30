@@ -123,3 +123,25 @@ def kirim_pesan_lewat_baileys(tenant_id: int, nomor_wa: str, pesan: str, *,
     if not hasil.get("ok"):
         raise RuntimeError(f"Service Baileys menolak kirim: {hasil}")
     return hasil["baileys_msg_id"]
+
+
+def kirim_media_lewat_baileys(tenant_id: int, nomor_wa: str, nama_file: str, mimetype: str, konten: bytes,
+                               jenis: str, *, timeout_detik: int = 60) -> str:
+    """FITUR BARU Kirim File (foto / PDF / Excel) lewat sesi Baileys tenant ini. `jenis` = 'gambar'
+    (GOWA /send/image) atau 'dokumen' (GOWA /send/file). Isi file dikirim sebagai BODY BINER
+    (bukan base64 -- hemat ~33% bandwidth), metadata lewat query string. `idempotency_key`
+    mencegah kirim ganda kalau permintaan diulang (sama seperti kirim teks). Return baileys_msg_id;
+    melempar Exception kalau gagal."""
+    if not BAILEYS_SERVICE_URL:
+        raise RuntimeError("BAILEYS_SERVICE_URL belum dikonfigurasi.")
+    params = {"nomor_wa": nomor_wa, "nama_file": nama_file, "mimetype": mimetype, "jenis": jenis,
+              "idempotency_key": uuid.uuid4().hex}
+    resp = request_baileys_retry(
+        "POST", f"/tenant/{tenant_id}/kirim-media",
+        params=params, data=konten, headers={"Content-Type": "application/octet-stream"},
+        timeout_detik=timeout_detik)
+    resp.raise_for_status()
+    hasil = resp.json()
+    if not hasil.get("ok"):
+        raise RuntimeError(f"Service Baileys menolak kirim media: {hasil}")
+    return hasil["baileys_msg_id"]
