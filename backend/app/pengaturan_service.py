@@ -58,9 +58,10 @@ def _validasi_durasi_kelipatan_interval(durasi_menit: int, tenant_id: int = None
         )
 
 
-def _validasi_komisi(komisi_tipe: str, komisi_nilai, harga):
-    """FITUR BARU Komisi Per Layanan: 'persen' 0-100, 'nominal' >= 0 dan TIDAK boleh melebihi harga layanan.
-    Return (tipe, nilai) yang sudah dinormalkan (nominal dibulatkan ke rupiah utuh)."""
+def _validasi_komisi(komisi_tipe: str, komisi_nilai, harga, modal=0):
+    """FITUR BARU Komisi Per Layanan: 'persen' 0-100, 'nominal' >= 0 dan TIDAK boleh melebihi (Harga - Modal)
+    layanan (PERMINTAAN Owner: komisi nominal tidak boleh membuat toko rugi). Return (tipe, nilai) yang
+    sudah dinormalkan (nominal dibulatkan ke rupiah utuh)."""
     if komisi_tipe not in (db.KOMISI_TIPE_PERSEN, db.KOMISI_TIPE_NOMINAL):
         raise ValueError("Jenis komisi harus Persentase (%) atau Nominal (Rp).")
     if komisi_nilai is None:
@@ -73,8 +74,11 @@ def _validasi_komisi(komisi_tipe: str, komisi_nilai, harga):
             raise ValueError("Komisi persentase maksimal 100%.")
         return komisi_tipe, nilai
     nilai = float(round(nilai))
-    if harga is not None and nilai > harga:
-        raise ValueError("Komisi nominal tidak boleh lebih besar dari harga layanan.")
+    if harga is not None:
+        batas = max(0, int(harga) - int(modal or 0))
+        if nilai > batas:
+            raise ValueError(
+                f"Komisi nominal tidak boleh lebih besar dari Harga - Modal (maksimal Rp {batas:,}).".replace(",", "."))
     return komisi_tipe, nilai
 
 
@@ -105,7 +109,7 @@ def tambah_service_lengkap(nama: str, harga: int, modal: int = 0,
     # Komisi tidak diisi (pemanggil lama) -> default persen 40, sama seperti layanan lama hasil migrasi.
     komisi_tipe, komisi_nilai = _validasi_komisi(
         komisi_tipe or db.KOMISI_TIPE_PERSEN,
-        db.KOMISI_PERSEN_DEFAULT if komisi_nilai is None else komisi_nilai, harga)
+        db.KOMISI_PERSEN_DEFAULT if komisi_nilai is None else komisi_nilai, harga, modal)
     try:
         service_id = db.add_service(nama, harga, pakai_potongan_chemical, tenant_id=tenant_id)
     except IntegrityError:
@@ -128,16 +132,17 @@ def update_service_lengkap(service_id: int, nama: str = None, harga: int = None,
     _validasi_angka("Modal", modal)
     if durasi_menit is not None:
         _validasi_durasi_kelipatan_interval(durasi_menit, tenant_id=service_lama.get("tenant_id"))
-    # Komisi divalidasi terhadap harga BARU (atau harga lama kalau harga tidak diubah) -- supaya menurunkan
-    # harga tidak diam-diam membuat komisi nominal lebih besar dari harga.
+    # Komisi divalidasi terhadap harga & modal BARU (atau yang lama kalau tidak diubah) -- supaya menurunkan
+    # harga / menaikkan modal tidak diam-diam membuat komisi nominal lebih besar dari (Harga - Modal).
     komisi_baru = None
-    if komisi_tipe is not None or komisi_nilai is not None or harga is not None:
+    if komisi_tipe is not None or komisi_nilai is not None or harga is not None or modal is not None:
         tipe_efektif = komisi_tipe or service_lama.get("komisi_tipe") or db.KOMISI_TIPE_PERSEN
         nilai_efektif = komisi_nilai if komisi_nilai is not None else service_lama.get("komisi_nilai")
         if nilai_efektif is None:
             nilai_efektif = db.KOMISI_PERSEN_DEFAULT
         harga_efektif = harga if harga is not None else service_lama["harga"]
-        komisi_baru = _validasi_komisi(tipe_efektif, nilai_efektif, harga_efektif)
+        modal_efektif = modal if modal is not None else (service_lama.get("modal") or 0)
+        komisi_baru = _validasi_komisi(tipe_efektif, nilai_efektif, harga_efektif, modal_efektif)
     try:
         db.update_service(service_id, nama=nama, harga=harga,
                            pakai_potongan_chemical=pakai_potongan_chemical, aktif=aktif)

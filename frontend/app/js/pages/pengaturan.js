@@ -1570,7 +1570,7 @@ const PagePengaturan = (() => {
         komisiPetunjuk.innerHTML = "";
         komisiPetunjuk.appendChild(MugenUI.el("span", { html: MugenIcons.infoCircle }));
         komisiPetunjuk.appendChild(document.createTextNode(nominal
-          ? "Komisi tetap (Rp) per layanan yang dikerjakan, tidak dikurangi Harga Modal. Tidak boleh melebihi Harga."
+          ? "Komisi tetap (Rp) per layanan yang dikerjakan, tidak dikurangi Harga Modal. Tidak boleh melebihi (Harga − Modal)."
           : "Persentase dari (Harga − Harga Modal). Contoh: 40 berarti barber mendapat 40%."));
       }
       btnTipePersen.addEventListener("click", () => { setKomisiTipe("persen"); perbaruiEstimasi(); });
@@ -1650,7 +1650,10 @@ const PagePengaturan = (() => {
         const komisi_nilai = MugenUI.bacaAngkaWajib(inputKomisi);
         if (komisi_nilai === null || komisi_nilai < 0) { formError.textContent = "Komisi wajib diisi dan tidak boleh negatif."; return; }
         if (komisiTipe === "persen" && komisi_nilai > 100) { formError.textContent = "Komisi persentase maksimal 100%."; return; }
-        if (komisiTipe === "nominal" && komisi_nilai > harga) { formError.textContent = "Komisi nominal tidak boleh lebih besar dari harga layanan."; return; }
+        if (komisiTipe === "nominal" && komisi_nilai > Math.max(0, harga - modal)) {
+          formError.textContent = `Komisi nominal tidak boleh lebih besar dari Harga - Modal (maksimal ${MugenUI.formatRupiah(Math.max(0, harga - modal))}).`;
+          return;
+        }
         // Validasi kelipatan interval SENDIRI tetap di backend (sumber
         // kebenaran) -- pesan errornya tampil lewat catch di bawah.
         try {

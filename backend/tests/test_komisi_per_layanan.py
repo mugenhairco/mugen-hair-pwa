@@ -87,6 +87,29 @@ def test_validasi_komisi_ditolak_422(single_tenant):
     assert not any(x["nama"].startswith("Tolak") for x in c.get("/api/pengaturan/service", headers=h).json())
 
 
+def test_komisi_nominal_dibatasi_harga_dikurangi_modal(single_tenant):
+    """PERMINTAAN Owner: komisi nominal maksimal (Harga - Modal), supaya toko tidak rugi."""
+    c, h = single_tenant["client"], single_tenant["headers"]
+    lebih = c.post("/api/pengaturan/service", headers=h, json={
+        "nama": "Batas Modal", "harga": 110000, "modal": 10000, "komisi_tipe": "nominal", "komisi_nilai": 100001})
+    assert lebih.status_code == 422 and "Harga - Modal" in lebih.json()["detail"]
+    assert "100.000" in lebih.json()["detail"]          # batas ditampilkan ke pengguna
+    pas = c.post("/api/pengaturan/service", headers=h, json={
+        "nama": "Batas Modal", "harga": 110000, "modal": 10000, "komisi_tipe": "nominal", "komisi_nilai": 100000})
+    assert pas.status_code == 200
+    sid = pas.json()["id"]
+    # menaikkan modal sehingga nominal melebihi (Harga - Modal) ditolak, modal tidak berubah
+    naik = c.put(f"/api/pengaturan/service/{sid}", json={"modal": 20000}, headers=h)
+    assert naik.status_code == 422
+    assert db.get_service(sid)["modal"] == 10000
+    # menaikkan modal SAMBIL menurunkan komisi nominal diterima
+    ok = c.put(f"/api/pengaturan/service/{sid}", json={"modal": 20000, "komisi_nilai": 90000}, headers=h)
+    assert ok.status_code == 200 and db.get_service(sid)["modal"] == 20000
+    # komisi persentase tidak terpengaruh batas ini (selalu dihitung dari Harga - Modal)
+    persen = c.put(f"/api/pengaturan/service/{sid}", json={"komisi_tipe": "persen", "komisi_nilai": 40}, headers=h)
+    assert persen.status_code == 200
+
+
 def test_edit_komisi_dan_validasi_terhadap_harga_baru(single_tenant):
     c, h = single_tenant["client"], single_tenant["headers"]
     s = _buat_layanan(single_tenant, "Edit Komisi", 80000)

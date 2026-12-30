@@ -2,7 +2,7 @@
 //  * tab "Komisi" (Persentase Komisi global) dihapus dari Setting Owner
 //  * kartu Tambah Layanan: form "Komisi Barber" TEPAT di bawah Nama Layanan, dua pilihan
 //    Persentase (%) / Nominal (Rp), default Persentase 40
-//  * estimasi komisi mengikuti pilihan; validasi sisi browser; daftar layanan menampilkan komisi masing-masing
+//  * estimasi komisi mengikuti pilihan; validasi sisi browser (nominal maks. Harga - Modal); daftar layanan menampilkan komisi masing-masing
 const { test, expect } = require("./fixtures");
 const { login } = require("./helpers");
 
@@ -77,7 +77,13 @@ test.describe("Setting Owner — Komisi per layanan", () => {
     await page.locator(".ly-segmen-btn", { hasText: "Nominal (Rp)" }).click();
     await page.locator(".ly-komisi-kotak input").fill("60000");
     await page.locator("button", { hasText: "Simpan Layanan" }).first().click();
-    await expect(page.locator(".login-error", { hasText: "tidak boleh lebih besar dari harga" })).toBeVisible();
+    await expect(page.locator(".login-error", { hasText: "tidak boleh lebih besar dari Harga - Modal" })).toBeVisible();
+    // batas = Harga - Modal (bukan Harga saja): harga 110.000, modal 10.000 -> maksimal 100.000
+    await kolom(page, /^Harga \(Rp\)/).locator("input").fill("110000");
+    await kolom(page, /^Harga Modal/).locator("input").fill("10000");
+    await page.locator(".ly-komisi-kotak input").fill("100001");
+    await page.locator("button", { hasText: "Simpan Layanan" }).first().click();
+    await expect(page.locator(".login-error", { hasText: "maksimal Rp 100.000" })).toBeVisible();
     expect(terkirim).toBe(0);
   });
 

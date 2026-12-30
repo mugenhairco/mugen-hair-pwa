@@ -5027,15 +5027,19 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
   bottom: calc(20px + env(safe-area-inset-bottom));
   width: 56px; height: 56px;
   border-radius: 50%;
-  background: var(--accent);
+  background: #6D28D9;   /* ungu pekat, sama dengan tombol utama (--pos-ungu) di mode terang MAUPUN gelap */
   color: #fff;
   border: none;
   display: flex; align-items: center; justify-content: center;
   box-shadow: var(--shadow-elevated);
   cursor: pointer;
-  transition: transform 150ms var(--ease-press);
+  transition: transform 150ms var(--ease-press), opacity 500ms ease, background-color 150ms ease;
   z-index: 8000;
 }
+.rfc-fab:hover { background: #5B21B6; }
+/* Tidak dipakai 2 detik -> meredup supaya konten di belakangnya terlihat, TAPI tetap terlihat samar (tidak 0%).
+   Kelas ini dipasang/dilepas oleh live_chat_widget.js (_fabBangunkan()/_fabJadwalkanRedup()). */
+.rfc-fab.rfc-fab--redup { opacity: 0.35; }
 .rfc-fab svg { width: 26px; height: 26px; }
 .rfc-fab:active { transform: scale(0.92); }
 .rfc-root.is-open .rfc-fab { display: none; }
