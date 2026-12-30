@@ -107,6 +107,12 @@ def init_live_chat_db():
             conn.execute("ALTER TABLE live_chat_pesan ADD COLUMN gambar_thumb_data BLOB")
         if "gambar_thumb_content_type" not in kolom_pesan:
             conn.execute("ALTER TABLE live_chat_pesan ADD COLUMN gambar_thumb_content_type TEXT")
+        # FITUR BARU Status Kirim ala WhatsApp (Tahap 2, PERMINTAAN Owner): status
+        # pesan KELUAR -- NULL/'terkirim' (centang 1), 'diterima' (centang 2),
+        # 'dibaca' (centang 2 biru). Diisi dari kabar ack WhatsApp (GOWA
+        # `message.ack`) lewat update_status_kirim(); hanya relevan untuk arah='keluar'.
+        if "status_kirim" not in kolom_pesan:
+            conn.execute("ALTER TABLE live_chat_pesan ADD COLUMN status_kirim TEXT")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_live_chat_pesan_tenant_waktu ON live_chat_pesan(tenant_id, waktu)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_live_chat_pesan_tenant_nomor ON live_chat_pesan(tenant_id, nomor_wa, waktu)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_live_chat_pesan_dibuka ON live_chat_pesan(dibuka_di_rivoir_at)")
@@ -328,6 +334,32 @@ def simpan_pesan_teks_keluar(tenant_id: int, nomor_wa: str, isi_teks: str, baile
              balas_ke_pesan_id, balas_ke_fallback_teks, balas_ke_fallback_jenis),
         )
         return cur.lastrowid
+
+
+def update_status_kirim(tenant_id: int, baileys_msg_ids: list, status: str) -> int:
+    """FITUR BARU Status Kirim ala WhatsApp (Tahap 2): naikkan status pesan KELUAR
+    berdasarkan kabar ack WhatsApp. Aturan:
+    * hanya 'diterima' atau 'dibaca' yang valid;
+    * status hanya boleh NAIK (terkirim < diterima < dibaca) -- ack "diterima" yang
+      terlambat tidak pernah menurunkan pesan yang sudah 'dibaca';
+    * dibatasi ke tenant ini dan arah='keluar' saja (isolasi tenant + pesan masuk tidak disentuh);
+    * id tak dikenal diabaikan diam-diam. Mengembalikan jumlah baris yang berubah."""
+    if status not in ("diterima", "dibaca"):
+        return 0
+    ids = [i for i in dict.fromkeys(baileys_msg_ids or []) if isinstance(i, str) and i][:200]
+    if not ids:
+        return 0
+    lebih_rendah = ["terkirim"] if status == "diterima" else ["terkirim", "diterima"]
+    ph_ids = ",".join("?" * len(ids))
+    ph_rendah = ",".join("?" * len(lebih_rendah))
+    with get_conn() as conn:
+        cur = conn.execute(
+            "UPDATE live_chat_pesan SET status_kirim = ? WHERE tenant_id = ? AND arah = 'keluar' "
+            f"AND baileys_msg_id IN ({ph_ids}) "
+            f"AND (status_kirim IS NULL OR status_kirim IN ({ph_rendah}))",
+            (status, tenant_id, *ids, *lebih_rendah),
+        )
+        return cur.rowcount
 
 
 def baileys_msg_id_sudah_tersimpan(baileys_msg_id: str) -> bool:
@@ -638,12 +670,16 @@ def list_pesan_thread(tenant_id: int, nomor_wa: str, limit: int = 200) -> list:
     with get_conn() as conn:
         rows = conn.execute(
             "SELECT id, arah, jenis, isi_teks, gambar_filename, gambar_content_type, waktu, "
-            "gambar_dihapus_otomatis, balas_ke_pesan_id, balas_ke_fallback_teks, balas_ke_fallback_jenis "
+            "gambar_dihapus_otomatis, balas_ke_pesan_id, balas_ke_fallback_teks, balas_ke_fallback_jenis, "
+            "status_kirim "
             "FROM live_chat_pesan WHERE tenant_id = ? AND nomor_wa = ? ORDER BY waktu DESC, id DESC LIMIT ?",
             (tenant_id, nomor_wa, limit),
         ).fetchall()
     hasil = [dict(r) for r in rows]
     hasil.reverse()
+    for p in hasil:
+        # NULL (pesan lama / belum ada ack) = 'terkirim' (centang 1); pesan MASUK tidak punya status.
+        p["status_kirim"] = (p.get("status_kirim") or "terkirim") if p["arah"] == "keluar" else None
     # FITUR BARU Reply WhatsApp (PERMINTAAN Owner): kutipan diresolve LIVE
     # terhadap pesan asli di jendela yang SAMA ini (status TERKINI-nya --
     # mis. foto yang sudah di-soft-delete otomatis SETELAH balasan ini

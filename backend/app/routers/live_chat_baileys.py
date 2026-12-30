@@ -35,6 +35,7 @@ bawah TETAP ada di sini sebagai wrapper tipis supaya routers/live_chat.py
 import base64
 import logging
 import os
+from typing import Literal
 from urllib.parse import quote
 
 import requests
@@ -160,6 +161,15 @@ class StatusBody(BaseModel):
 
 class DibacaBody(BaseModel):
     nomor_wa: str
+
+
+class AckBody(BaseModel):
+    """Kabar status pesan KELUAR dari WhatsApp (GOWA `message.ack`), sudah diterjemahkan
+    baileys-service/ack.js::parseAck() ke dua nilai: 'diterima' (centang 2) atau 'dibaca'
+    (centang 2 biru). `raw` = cuplikan payload mentah untuk diagnosis format ack di log."""
+    baileys_msg_ids: list[str]
+    status: Literal["diterima", "dibaca"]
+    raw: str | None = None
 
 
 class KontakItemBody(BaseModel):
@@ -391,6 +401,20 @@ def lapor_dibaca(tenant_id: int, body: DibacaBody, x_baileys_secret: str | None 
     _wajib_secret_internal(x_baileys_secret)
     live_chat_db.tandai_dibaca_wa_asli(tenant_id, body.nomor_wa)
     return {"ok": True}
+
+
+@internal_router.post("/ack/{tenant_id}")
+def lapor_ack(tenant_id: int, body: AckBody, x_baileys_secret: str | None = Header(default=None)):
+    """FITUR BARU Status Kirim ala WhatsApp (Tahap 2): dipanggil baileys-service tiap kali
+    WhatsApp mengabari pesan KELUAR sudah masuk ke penerima ('diterima') atau dibaca
+    ('dibaca'). Hanya menaikkan status (lihat live_chat_db.update_status_kirim()); TIDAK
+    memicu push/notifikasi apa pun. Cuplikan `raw` dicatat di log supaya format ack GOWA
+    yang sebenarnya bisa diperiksa dari log backend."""
+    _wajib_secret_internal(x_baileys_secret)
+    diperbarui = live_chat_db.update_status_kirim(tenant_id, body.baileys_msg_ids, body.status)
+    logger.info("ACK tenant=%s status=%s ids=%d diperbarui=%d raw=%s", tenant_id, body.status,
+                len(body.baileys_msg_ids), diperbarui, (body.raw or "")[:300])
+    return {"ok": True, "diperbarui": diperbarui}
 
 
 @internal_router.post("/kontak/{tenant_id}")

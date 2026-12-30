@@ -15,7 +15,7 @@ RUN apk add --no-cache nodejs npm
 WORKDIR /app
 COPY package.json package-lock.json* ./
 RUN npm install --omit=dev
-COPY index.js backend-client.js ./
+COPY index.js backend-client.js ack.js ./
 COPY start.sh /start.sh
 RUN chmod +x /start.sh
 ENTRYPOINT ["/start.sh"]

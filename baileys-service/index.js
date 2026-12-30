@@ -45,6 +45,7 @@ const express = require("express");
 const crypto = require("crypto");
 
 const backend = require("./backend-client");
+const { parseAck } = require("./ack");
 
 const PORT = process.env.PORT || 3000;
 const GOWA_BASE = "http://127.0.0.1:3001";
@@ -199,7 +200,7 @@ async function _pastikanDeviceAda(tenantId) {
       device_id: id,
       webhook_url: _webhookUrlSendiri(),
       webhook_secret: WEBHOOK_SECRET,
-      webhook_events: "message,device.logged_out",
+      webhook_events: "message,message.ack,device.logged_out",
     }),
   });
 }
@@ -392,6 +393,23 @@ app.post("/webhook/gowa", express.raw({ type: "*/*", limit: "20mb" }), async (re
   if (body.event === "device.logged_out") {
     _lepasRemapDevice(tenantId); // device benar2 dicabut -- bersihkan remap, jangan nyangkut di memori
     await backend.laporStatus(tenantId, "terputus").catch(() => {});
+    return;
+  }
+
+  // FITUR BARU Status Kirim ala WhatsApp (Tahap 2): kabar pesan KELUAR sudah masuk ke penerima
+  // ("diterima", centang 2) atau dibaca ("dibaca", centang 2 biru). Cuplikan payload MENTAH dicatat
+  // (di sini dan di log backend) karena bentuk aslinya belum terverifikasi -- lihat ack.js.
+  if (body.event === "message.ack") {
+    const mentah = JSON.stringify(body.payload || {}).slice(0, 300);
+    const ack = parseAck(body.payload);
+    if (!ack) {
+      console.log(`[tenant ${tenantId}] ack diabaikan: ${mentah}`);
+      return;
+    }
+    console.log(`[tenant ${tenantId}] ack ${ack.status} (${ack.ids.length} pesan): ${mentah}`);
+    await backend
+      .laporAck(tenantId, { baileys_msg_ids: ack.ids, status: ack.status, raw: mentah })
+      .catch((e) => console.error(`[tenant ${tenantId}] gagal lapor ack:`, e.message));
     return;
   }
 
@@ -618,7 +636,7 @@ async function _assertWebhookDiBoot(tenantId, idGowa) {
       body: JSON.stringify({
         webhook_url: _webhookUrlSendiri(),
         webhook_secret: WEBHOOK_SECRET,
-        webhook_events: "message,device.logged_out",
+        webhook_events: "message,message.ack,device.logged_out",
       }),
     });
   } catch (e) {
