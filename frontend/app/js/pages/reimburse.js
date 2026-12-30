@@ -74,14 +74,23 @@ const PageReimburse = (() => {
     }
   }
 
-  function buatTombolUploadBukti(r, onSelesai) {
+  // PERMINTAAN Owner (seluruh tombol aksi seragam seperti Booking List): tombol aksi baris = ⋮ (.aksi-btn) + menu
+  // ber-ikon. `buatItems(btn, itemUpload)` mengembalikan array item menu; `itemUpload` = item "Upload/Ganti Bukti"
+  // (memicu <input type=file> tersembunyi yang ikut ditaruh di sel supaya tetap ada di DOM saat menu sudah tertutup).
+  function tombolAksiReimburse(r, onSelesai, buatItems) {
     const inputFile = MugenUI.el("input", { type: "file", accept: "image/jpeg,image/png,image/webp,application/pdf", style: "display:none;" });
-    const btn = MugenUI.el("button", {}, r.bukti_filename ? "Ganti Bukti" : "Upload Bukti");
-    btn.addEventListener("click", () => inputFile.click());
-    inputFile.addEventListener("change", () => {
-      if (inputFile.files[0]) unggahBukti(btn, r.id, inputFile.files[0], onSelesai);
+    const tombol = MugenUI.tombolAksi((btn) => {
+      inputFile.addEventListener("change", () => {
+        if (inputFile.files[0]) unggahBukti(btn, r.id, inputFile.files[0], onSelesai);
+      });
+      const itemUpload = {
+        label: r.bukti_filename ? "Ganti Bukti" : "Upload Bukti",
+        icon: MugenIcons.upload,
+        onClick: () => inputFile.click(),
+      };
+      return buatItems(btn, itemUpload);
     });
-    return MugenUI.el("span", {}, [btn, inputFile]);
+    return MugenUI.el("span", {}, [tombol, inputFile]);
   }
 
   // ================= BARBER: pengajuan milik sendiri =================
@@ -194,24 +203,22 @@ const PageReimburse = (() => {
           {
             key: "aksi", label: "Aksi", format: (_, r) => {
               if (r.status !== "pending") return MugenUI.el("span", { class: "subtitle" }, "-");
-              const wrap = MugenUI.el("div", { class: "actions-cell" });
-              wrap.appendChild(buatTombolUploadBukti(r, loadList));
-              const btnEdit = MugenUI.el("button", {}, "Edit");
-              btnEdit.addEventListener("click", () => isiFormUntukEdit(r));
-              wrap.appendChild(btnEdit);
-              const btnHapus = MugenUI.el("button", { class: "btn-danger" }, "Hapus");
-              btnHapus.addEventListener("click", async () => {
-                if (!(await MugenUI.confirmModal({ message: `Hapus klaim reimburse tanggal ${r.tanggal}?`, danger: true }))) return;
-                try {
-                  await MugenUI.withButtonLoading(btnHapus, () => MugenApi.del(`/api/reimburse/${r.id}`));
-                  MugenUI.toast("Klaim reimburse dihapus.", "success");
-                  loadList();
-                } catch (e) {
-                  MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
-                }
-              });
-              wrap.appendChild(btnHapus);
-              return wrap;
+              return tombolAksiReimburse(r, loadList, (btn, itemUpload) => [
+                itemUpload,
+                { label: "Edit", icon: MugenIcons.pensil, onClick: () => isiFormUntukEdit(r) },
+                {
+                  label: "Hapus", icon: MugenIcons.tempatSampah, danger: true, onClick: async () => {
+                    if (!(await MugenUI.confirmModal({ message: `Hapus klaim reimburse tanggal ${r.tanggal}?`, danger: true }))) return;
+                    try {
+                      await MugenUI.withButtonLoading(btn, () => MugenApi.del(`/api/reimburse/${r.id}`));
+                      MugenUI.toast("Klaim reimburse dihapus.", "success");
+                      loadList();
+                    } catch (e) {
+                      MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
+                    }
+                  },
+                },
+              ]);
             },
           },
         ],
@@ -469,35 +476,27 @@ const PageReimburse = (() => {
               // Hak Akses Menu: level "Baca" -- sembunyikan Setujui/Tolak/
               // Edit/Hapus (data tetap tampil).
               if (!bolehEdit) return MugenUI.el("span", {}, "-");
-              const wrap = MugenUI.el("div", { class: "actions-cell" });
               if (r.status === "pending") {
-                const btnSetujui = MugenUI.el("button", {}, "Setujui");
-                btnSetujui.addEventListener("click", () => ubahStatus(btnSetujui, r.id, "disetujui"));
-                const btnTolak = MugenUI.el("button", { class: "btn-danger" }, "Tolak");
-                btnTolak.addEventListener("click", () => ubahStatus(btnTolak, r.id, "ditolak"));
-                wrap.appendChild(btnSetujui);
-                wrap.appendChild(btnTolak);
-                wrap.appendChild(buatTombolUploadBukti(r, loadList));
-                const btnEdit = MugenUI.el("button", {}, "Edit");
-                btnEdit.addEventListener("click", () => isiFormUntukEdit(r));
-                wrap.appendChild(btnEdit);
-                const btnHapus = MugenUI.el("button", { class: "btn-danger" }, "Hapus");
-                btnHapus.addEventListener("click", async () => {
-                  if (!(await MugenUI.confirmModal({ message: `Hapus klaim reimburse ${r.nama_barber} tanggal ${r.tanggal}?`, danger: true }))) return;
-                  try {
-                    await MugenUI.withButtonLoading(btnHapus, () => MugenApi.del(`/api/reimburse/${r.id}`));
-                    MugenUI.toast("Klaim reimburse dihapus.", "success");
-                    loadList();
-                  } catch (e) {
-                    MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
-                  }
-                });
-                wrap.appendChild(btnHapus);
-              } else {
-                wrap.appendChild(MugenUI.el("span", { class: "subtitle" },
-                  r.catatan_approval ? `Catatan: ${r.catatan_approval}` : "-"));
+                return tombolAksiReimburse(r, loadList, (btn, itemUpload) => [
+                  { label: "Setujui", icon: MugenIcons.centang, onClick: () => ubahStatus(btn, r.id, "disetujui") },
+                  { label: "Tolak", icon: MugenIcons.xCircle, danger: true, onClick: () => ubahStatus(btn, r.id, "ditolak") },
+                  itemUpload,
+                  { label: "Edit", icon: MugenIcons.pensil, onClick: () => isiFormUntukEdit(r) },
+                  {
+                    label: "Hapus", icon: MugenIcons.tempatSampah, danger: true, onClick: async () => {
+                      if (!(await MugenUI.confirmModal({ message: `Hapus klaim reimburse ${r.nama_barber} tanggal ${r.tanggal}?`, danger: true }))) return;
+                      try {
+                        await MugenUI.withButtonLoading(btn, () => MugenApi.del(`/api/reimburse/${r.id}`));
+                        MugenUI.toast("Klaim reimburse dihapus.", "success");
+                        loadList();
+                      } catch (e) {
+                        MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
+                      }
+                    },
+                  },
+                ]);
               }
-              return wrap;
+              return MugenUI.el("span", { class: "subtitle" }, r.catatan_approval ? `Catatan: ${r.catatan_approval}` : "-");
             },
           },
         ],

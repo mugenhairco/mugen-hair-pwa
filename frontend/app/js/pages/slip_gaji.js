@@ -90,66 +90,66 @@ const PageSlipGaji = (() => {
           },
           {
             key: "aksi", label: "Aksi", format: (_, r) => {
-              const wrap = MugenUI.el("div", { class: "actions-cell" });
               // Feature Gating "export_pdf": tombol PDF daftar di atas tabel
               // sudah menampilkan blok upgrade kalau fitur tidak tersedia --
-              // di sini (satu tombol per baris) cukup disembunyikan saja,
-              // supaya tidak berulang kali menampilkan kartu upgrade yang
-              // sama persis untuk tiap baris.
-              if (typeof MugenFeature === "undefined" || MugenFeature.has("export_pdf")) {
-                const btnPdf = MugenUI.el("button", {}, "Cetak PDF");
-                btnPdf.addEventListener("click", () => unduhPdf(r.id, r.nama_barber, r.tahun, r.bulan));
-                wrap.appendChild(btnPdf);
-              }
-
-              if (isAdmin) {
-                const btnStatus = MugenUI.el("button", {},
-                  r.status === "sudah_dibayar" ? "Batalkan Status" : "Tandai Sudah Dibayar");
-                btnStatus.addEventListener("click", async () => {
-                  const statusBaru = r.status === "sudah_dibayar" ? "belum_dibayar" : "sudah_dibayar";
-                  try {
-                    // REVISI UI/UX Premium: withButtonLoading() (spinner inline di
-                    // tombol) menggantikan withLoading() (overlay layar penuh) untuk
-                    // aksi CRUD rutin -- lihat catatan di ui.js.
-                    const hasil = await MugenUI.withButtonLoading(btnStatus, () => MugenApi.put(`/api/slip-gaji/${r.id}/status`, { status: statusBaru }));
-                    MugenUI.toast("Status Slip Gaji diperbarui.", "success");
-                    // BUGFIX "Rekap masih loading penuh setelah Tandai
-                    // Dibayar/Batalkan Status Slip Gaji" (PERMINTAAN Owner,
-                    // pola sama kasbon.js/reimburse.js): "Tandai Dibayar"
-                    // bisa otomatis memotong beberapa kasbon sekaligus
-                    // (FIFO) -- disuntik SATU PER SATU; "Batalkan Status"
-                    // membuang balik baris-baris yang sempat dibuat.
-                    if (typeof PageRekap !== "undefined") {
-                      if (typeof PageRekap.suntikBarisKasbon === "function") {
-                        for (const baris of hasil.kasbon_disuntik || []) PageRekap.suntikBarisKasbon(baris);
-                      }
-                      if (typeof PageRekap.hapusBarisKasbon === "function") {
-                        PageRekap.hapusBarisKasbon(hasil.kasbon_dihapus_ids || []);
-                      }
-                    }
-                    onBerubah();
-                  } catch (e) {
-                    MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
-                  }
-                });
-                wrap.appendChild(btnStatus);
-
-                if (bolehHapus && r.status !== "sudah_dibayar") {
-                  const btnHapus = MugenUI.el("button", { class: "btn-danger" }, "Hapus");
-                  btnHapus.addEventListener("click", async () => {
-                    if (!(await MugenUI.confirmModal({ message: `Hapus Slip Gaji ${r.nama_barber} periode ${periodeText(r)}?`, danger: true }))) return;
-                    try {
-                      await MugenUI.withButtonLoading(btnHapus, () => MugenApi.del(`/api/slip-gaji/${r.id}`));
-                      MugenUI.toast("Slip Gaji dihapus.", "success");
-                      onBerubah();
-                    } catch (e) {
-                      MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
-                    }
-                  });
-                  wrap.appendChild(btnHapus);
+              // di sini (satu menu per baris) item PDF cukup disembunyikan
+              // saja, supaya tidak berulang kali menampilkan kartu upgrade
+              // yang sama persis untuk tiap baris.
+              // PERMINTAAN Owner (seluruh tombol aksi seragam seperti Booking List): ⋮ + menu ber-ikon.
+              return MugenUI.tombolAksi((btn) => {
+                const items = [];
+                if (typeof MugenFeature === "undefined" || MugenFeature.has("export_pdf")) {
+                  items.push({ label: "Cetak PDF", icon: MugenIcons.print, onClick: () => unduhPdf(r.id, r.nama_barber, r.tahun, r.bulan) });
                 }
-              }
-              return wrap;
+                if (isAdmin) {
+                  items.push({
+                    label: r.status === "sudah_dibayar" ? "Batalkan Status" : "Tandai Sudah Dibayar",
+                    icon: r.status === "sudah_dibayar" ? MugenIcons.xCircle : MugenIcons.centang,
+                    onClick: async () => {
+                      const statusBaru = r.status === "sudah_dibayar" ? "belum_dibayar" : "sudah_dibayar";
+                      try {
+                        // REVISI UI/UX Premium: withButtonLoading() (spinner inline di
+                        // tombol) menggantikan withLoading() (overlay layar penuh) untuk
+                        // aksi CRUD rutin -- lihat catatan di ui.js.
+                        const hasil = await MugenUI.withButtonLoading(btn, () => MugenApi.put(`/api/slip-gaji/${r.id}/status`, { status: statusBaru }));
+                        MugenUI.toast("Status Slip Gaji diperbarui.", "success");
+                        // BUGFIX "Rekap masih loading penuh setelah Tandai
+                        // Dibayar/Batalkan Status Slip Gaji" (PERMINTAAN Owner,
+                        // pola sama kasbon.js/reimburse.js): "Tandai Dibayar"
+                        // bisa otomatis memotong beberapa kasbon sekaligus
+                        // (FIFO) -- disuntik SATU PER SATU; "Batalkan Status"
+                        // membuang balik baris-baris yang sempat dibuat.
+                        if (typeof PageRekap !== "undefined") {
+                          if (typeof PageRekap.suntikBarisKasbon === "function") {
+                            for (const baris of hasil.kasbon_disuntik || []) PageRekap.suntikBarisKasbon(baris);
+                          }
+                          if (typeof PageRekap.hapusBarisKasbon === "function") {
+                            PageRekap.hapusBarisKasbon(hasil.kasbon_dihapus_ids || []);
+                          }
+                        }
+                        onBerubah();
+                      } catch (e) {
+                        MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
+                      }
+                    },
+                  });
+                  if (bolehHapus && r.status !== "sudah_dibayar") {
+                    items.push({
+                      label: "Hapus", icon: MugenIcons.tempatSampah, danger: true, onClick: async () => {
+                        if (!(await MugenUI.confirmModal({ message: `Hapus Slip Gaji ${r.nama_barber} periode ${periodeText(r)}?`, danger: true }))) return;
+                        try {
+                          await MugenUI.withButtonLoading(btn, () => MugenApi.del(`/api/slip-gaji/${r.id}`));
+                          MugenUI.toast("Slip Gaji dihapus.", "success");
+                          onBerubah();
+                        } catch (e) {
+                          MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
+                        }
+                      },
+                    });
+                  }
+                }
+                return items;
+              });
             },
           },
         );

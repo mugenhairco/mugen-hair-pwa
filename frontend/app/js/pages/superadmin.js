@@ -596,33 +596,15 @@ const PageSuperadmin = (() => {
       subsManagerCard.scrollIntoView({ behavior: "smooth", block: "start" });
     }
 
-    // Menu "..." per baris: Ubah Slug, Kelola Langganan, Hapus.
+    // Menu aksi per baris: Ubah Slug, Kelola Langganan, Hapus.
+    // PERMINTAAN Owner (seluruh tombol aksi seragam seperti Booking List): ⋮ (.aksi-btn) + menu ber-ikon
+    // bersama (MugenUI.tombolAksi), bukan lagi menu "⋯" khusus (.rf-menu).
     function tenantMenuAksi(t) {
-      const tombol = MugenUI.el("button", { type: "button", class: "rf-ikon-btn rf-ikon-btn--kotak", "aria-label": `Aksi ${t.nama_barbershop}`, "aria-haspopup": "menu" }, "⋯");
-      const menu = MugenUI.el("div", { class: "rf-menu", role: "menu" });
-      const item = (ikon, teks, aksi, bahaya) => {
-        const b = MugenUI.el("button", { type: "button", role: "menuitem", class: "rf-menu-item" + (bahaya ? " rf-menu-item--bahaya" : "") },
-          [MugenUI.el("span", { class: "rf-btn-ikon", html: MugenIcons[ikon] || "" }), teks]);
-        b.addEventListener("click", () => { tutup(); aksi(b); });
-        return b;
-      };
-      menu.appendChild(item("pensil", "Ubah Slug", (b) => ubahSlugTenant(t, b)));
-      menu.appendChild(item("calendar", "Kelola Langganan", () => pilihTenant(t)));
-      menu.appendChild(item("sampah", "Hapus", (b) => hapusTenant(t, b), true));
-      const tutupLuar = (e) => { if (!menu.contains(e.target) && e.target !== tombol) tutup(); };
-      function tutup() { menu.classList.remove("buka"); menu.remove(); document.removeEventListener("click", tutupLuar, true); }
-      tombol.addEventListener("click", () => {
-        if (menu.classList.contains("buka")) return tutup();
-        document.querySelectorAll(".rf-menu.buka").forEach((m) => m.remove());
-        document.body.appendChild(menu);   // dipasang di body: tidak terpengaruh transform/overflow induk
-        const r = tombol.getBoundingClientRect();   // posisi tetap: tidak terpotong gulir tabel
-        menu.style.top = `${Math.min(r.bottom + 4, window.innerHeight - 150)}px`;
-        menu.style.left = `${Math.max(8, r.right - 190)}px`;
-        menu.classList.add("buka");
-        document.addEventListener("click", tutupLuar, true);
-        window.addEventListener("scroll", tutup, { once: true, capture: true });
-      });
-      return MugenUI.el("div", { class: "rf-menu-aksi" }, [tombol]);
+      return MugenUI.tombolAksi((btn) => [
+        { label: "Ubah Slug", icon: MugenIcons.pensil, onClick: () => ubahSlugTenant(t, btn) },
+        { label: "Kelola Langganan", icon: MugenIcons.calendar, onClick: () => pilihTenant(t) },
+        { label: "Hapus", icon: MugenIcons.sampah, danger: true, onClick: () => hapusTenant(t, btn) },
+      ]);
     }
 
     // REVISI UI/UX Premium: refreshInto() (skeleton tabel + crossfade,
@@ -967,17 +949,17 @@ const PageSuperadmin = (() => {
               {
                 key: "aksi", label: "Aksi", format: (_, p) => {
                   if (p.payment_status !== "pending") return "";
-                  const btn = MugenUI.el("button", {}, "Tandai Lunas");
-                  btn.addEventListener("click", async () => {
-                    if (!(await MugenUI.confirmModal({ message: "Tandai pembayaran ini sebagai Lunas?" }))) return;
-                    try {
-                      await MugenUI.withButtonLoading(btn, () => MugenApi.put(`/api/superadmin/subscriptions/payments/${p.id}/status`,
-                        { payment_status: "paid" }));
-                      MugenUI.toast("Pembayaran ditandai Lunas.", "success");
-                      loadAuditLog(); loadPayments();
-                    } catch (e) { MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error"); }
-                  });
-                  return btn;
+                  return MugenUI.tombolAksi((btn) => [{
+                    label: "Tandai Lunas", icon: MugenIcons.centang, onClick: async () => {
+                      if (!(await MugenUI.confirmModal({ message: "Tandai pembayaran ini sebagai Lunas?" }))) return;
+                      try {
+                        await MugenUI.withButtonLoading(btn, () => MugenApi.put(`/api/superadmin/subscriptions/payments/${p.id}/status`,
+                          { payment_status: "paid" }));
+                        MugenUI.toast("Pembayaran ditandai Lunas.", "success");
+                        loadAuditLog(); loadPayments();
+                      } catch (e) { MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error"); }
+                    },
+                  }]);
                 },
               },
             ],
@@ -1529,16 +1511,17 @@ const PageSuperadmin = (() => {
                   }
                 });
                 wrap.appendChild(MugenUI.el("span", { class: "rf-switch rf-switch--ungu" }, [cb, MugenUI.el("span", { class: "rf-switch-geser" })]));
-                const btnHapus = MugenUI.el("button", { type: "button", class: "rf-ikon-btn rf-web-hapus", title: "Hapus fitur", "aria-label": "Hapus fitur", html: MugenIcons.sampah || "" });
-                btnHapus.addEventListener("click", async () => {
-                  if (!(await MugenUI.confirmModal({ message: `Hapus fitur "${f.nama}" dari katalog? Fitur ini otomatis lepas dari SEMUA paket yang sudah mencentangnya.`, danger: true }))) return;
-                  try {
-                    await MugenUI.withButtonLoading(btnHapus, () => MugenApi.del(`/api/superadmin/billing/features/${f.id}`));
-                    MugenUI.toast("Fitur dihapus.", "success");
-                    loadAuditLog(); loadBillingFeatures();
-                  } catch (e) { MugenUI.toast(_pErr(e), "error"); }
-                });
-                wrap.appendChild(btnHapus);
+                // PERMINTAAN Owner (seluruh tombol aksi seragam seperti Booking List): hapus lewat ⋮ + menu ber-ikon.
+                wrap.appendChild(MugenUI.tombolAksi((btn) => [{
+                  label: "Hapus", icon: MugenIcons.sampah, danger: true, onClick: async () => {
+                    if (!(await MugenUI.confirmModal({ message: `Hapus fitur "${f.nama}" dari katalog? Fitur ini otomatis lepas dari SEMUA paket yang sudah mencentangnya.`, danger: true }))) return;
+                    try {
+                      await MugenUI.withButtonLoading(btn, () => MugenApi.del(`/api/superadmin/billing/features/${f.id}`));
+                      MugenUI.toast("Fitur dihapus.", "success");
+                      loadAuditLog(); loadBillingFeatures();
+                    } catch (e) { MugenUI.toast(_pErr(e), "error"); }
+                  },
+                }]));
                 return wrap;
               },
             },
@@ -1708,16 +1691,17 @@ const PageSuperadmin = (() => {
                   }
                 });
                 wrap.appendChild(MugenUI.el("span", { class: "rf-switch rf-switch--ungu" }, [cb, MugenUI.el("span", { class: "rf-switch-geser" })]));
-                const btnHapus = MugenUI.el("button", { type: "button", class: "rf-ikon-btn rf-web-hapus", title: "Hapus FAQ", "aria-label": "Hapus FAQ", html: MugenIcons.sampah || "" });
-                btnHapus.addEventListener("click", async () => {
-                  if (!(await MugenUI.confirmModal({ message: "Hapus FAQ ini?", danger: true }))) return;
-                  try {
-                    await MugenUI.withButtonLoading(btnHapus, () => MugenApi.del(`/api/superadmin/landing/faq/${f.id}`));
-                    MugenUI.toast("FAQ dihapus.", "success");
-                    loadLandingFaq();
-                  } catch (e) { MugenUI.toast(_wErrDetail(e), "error"); }
-                });
-                wrap.appendChild(btnHapus);
+                // PERMINTAAN Owner (seluruh tombol aksi seragam seperti Booking List): hapus lewat ⋮ + menu ber-ikon.
+                wrap.appendChild(MugenUI.tombolAksi((btn) => [{
+                  label: "Hapus", icon: MugenIcons.sampah, danger: true, onClick: async () => {
+                    if (!(await MugenUI.confirmModal({ message: "Hapus FAQ ini?", danger: true }))) return;
+                    try {
+                      await MugenUI.withButtonLoading(btn, () => MugenApi.del(`/api/superadmin/landing/faq/${f.id}`));
+                      MugenUI.toast("FAQ dihapus.", "success");
+                      loadLandingFaq();
+                    } catch (e) { MugenUI.toast(_wErrDetail(e), "error"); }
+                  },
+                }]));
                 return wrap;
               },
             },
@@ -2603,9 +2587,7 @@ const PageSuperadmin = (() => {
     function kolomAksiDetail(lihatDetail) {
       return {
         key: "aksi", label: "Aksi", format: (_, r) => {
-          const btn = MugenUI.el("button", { type: "button", class: "rf-btn-sekunder rf-btn-detail" }, "Detail");
-          btn.addEventListener("click", () => lihatDetail(r));
-          return btn;
+          return MugenUI.tombolAksi([{ label: "Detail", icon: MugenIcons.infoCircle, onClick: () => lihatDetail(r) }]);
         },
       };
     }
@@ -3141,42 +3123,45 @@ const PageSuperadmin = (() => {
             {
               key: "aksi", label: "Aksi", format: (_, k) => {
                 const wrap = MugenUI.el("div", { class: "rf-aksi-ikon" });
-                const btnUbah = MugenUI.el("button", { type: "button", class: "rf-ikon-btn", title: "Ubah Komisi", "aria-label": "Ubah Komisi", html: MugenIcons.pensil || "" });
-                btnUbah.addEventListener("click", async () => {
-                  const baru = prompt("Persen komisi Pendaftaran Baru (0-100):", k.komisi_persen_baru);
-                  if (baru === null) return;
-                  const repeat = prompt("Persen komisi Perpanjangan (0-100):", k.komisi_persen_repeat);
-                  if (repeat === null) return;
-                  const lifetime = prompt("Persen komisi Lisensi Lifetime (0-100):", k.komisi_persen_lifetime);
-                  if (lifetime === null) return;
-                  try {
-                    await MugenApi.put(`/api/superadmin/sales/kode-referral/${k.id}`, {
-                      komisi_persen_baru: Number(baru), komisi_persen_repeat: Number(repeat),
-                      komisi_persen_lifetime: Number(lifetime),
-                    });
-                    MugenUI.toast("Komisi diperbarui.", "success");
-                    loadKodeReferral();
-                    loadAuditLog();
-                  } catch (e) {
-                    MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
-                  }
-                });
-                wrap.appendChild(btnUbah);
-                // Password akun sales TIDAK BISA dilihat (hash satu arah) --
-                // tombol kunci ini satu-satunya cara mengubahnya.
-                const btnGantiPassword = MugenUI.el("button", { type: "button", class: "rf-ikon-btn", title: "Ganti Password", "aria-label": "Ganti Password", html: MugenIcons.kunci || MugenIcons.mata || "" });
-                btnGantiPassword.addEventListener("click", async () => {
-                  const passwordBaru = prompt(`Password baru untuk akun "${k.username}" (minimal 4 karakter):`);
-                  if (passwordBaru === null) return;
-                  try {
-                    await MugenApi.put(`/api/superadmin/sales/akun/${k.user_id}/password`, { password: passwordBaru });
-                    MugenUI.toast("Password akun sales diperbarui.", "success");
-                    loadAuditLog();
-                  } catch (e) {
-                    MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
-                  }
-                });
-                wrap.appendChild(btnGantiPassword);
+                // PERMINTAAN Owner (seluruh tombol aksi seragam seperti Booking List): Ubah Komisi & Ganti Password
+                // lewat ⋮ + menu ber-ikon. Password akun sales TIDAK BISA dilihat (hash satu arah) -- "Ganti
+                // Password" satu-satunya cara mengubahnya.
+                wrap.appendChild(MugenUI.tombolAksi([
+                  {
+                    label: "Ubah Komisi", icon: MugenIcons.pensil, onClick: async () => {
+                      const baru = prompt("Persen komisi Pendaftaran Baru (0-100):", k.komisi_persen_baru);
+                      if (baru === null) return;
+                      const repeat = prompt("Persen komisi Perpanjangan (0-100):", k.komisi_persen_repeat);
+                      if (repeat === null) return;
+                      const lifetime = prompt("Persen komisi Lisensi Lifetime (0-100):", k.komisi_persen_lifetime);
+                      if (lifetime === null) return;
+                      try {
+                        await MugenApi.put(`/api/superadmin/sales/kode-referral/${k.id}`, {
+                          komisi_persen_baru: Number(baru), komisi_persen_repeat: Number(repeat),
+                          komisi_persen_lifetime: Number(lifetime),
+                        });
+                        MugenUI.toast("Komisi diperbarui.", "success");
+                        loadKodeReferral();
+                        loadAuditLog();
+                      } catch (e) {
+                        MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
+                      }
+                    },
+                  },
+                  {
+                    label: "Ganti Password", icon: MugenIcons.kunci || MugenIcons.mata || "", onClick: async () => {
+                      const passwordBaru = prompt(`Password baru untuk akun "${k.username}" (minimal 4 karakter):`);
+                      if (passwordBaru === null) return;
+                      try {
+                        await MugenApi.put(`/api/superadmin/sales/akun/${k.user_id}/password`, { password: passwordBaru });
+                        MugenUI.toast("Password akun sales diperbarui.", "success");
+                        loadAuditLog();
+                      } catch (e) {
+                        MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
+                      }
+                    },
+                  },
+                ]));
                 // Saklar aktif/nonaktif (konfirmasi dulu; kembali ke posisi semula kalau batal/gagal).
                 const cb = MugenUI.el("input", { type: "checkbox", role: "switch", "aria-label": `Status kode ${k.kode}` });
                 cb.checked = !!k.aktif;
@@ -3438,42 +3423,45 @@ const PageSuperadmin = (() => {
             {
               key: "aksi", label: "Aksi", format: (_, p) => {
                 if (p.payment_status !== "pending") return "-";
-                const btnLunas = MugenUI.el("button", { type: "button", class: "rf-btn-sekunder rf-btn-detail" }, "Tandai Lunas");
-                btnLunas.addEventListener("click", async () => {
-                  if (!(await MugenUI.confirmModal({ message: `Tandai transaksi Lifetime "${p.nama_tenant}" LUNAS secara manual? Normalnya ini otomatis begitu pembayaran dikonfirmasi gateway -- hanya pakai ini kalau tenant membayar lewat jalur lain di luar aplikasi. Tenant akan langsung mendapat akses permanen.` }))) return;
-                  try {
-                    await MugenUI.withButtonLoading(btnLunas,
-                      () => MugenApi.put(`/api/superadmin/sales/lifetime/${p.id}/status`, { payment_status: "paid" }));
-                    MugenUI.toast("Transaksi Lifetime ditandai lunas, tenant sudah di-upgrade.", "success");
-                    loadLifetimeList();
-                    loadSalesKomisi();
-                    loadAuditLog();
-                  } catch (e) {
-                    MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
-                  }
-                });
-                // FITUR: tombol Batalkan -- VA/QR yang sudah terlanjur
-                // dibuat & tampil di halaman Billing tenant (lihat
-                // routers/billing.py::lifetime_pending_saya()) perlu bisa
-                // dihentikan kalau transaksinya batal (salah paket, test,
-                // dll). Begitu dibatalkan, baris ini berhenti muncul di
-                // Billing tenant -- TAPI TIDAK bisa membatalkan transfer
-                // bank yang SUDAH terlanjur dilakukan (lihat peringatan
-                // confirm() di bawah).
-                const btnBatal = MugenUI.el("button", { type: "button", class: "rf-btn-bahaya rf-btn-detail" }, "Batalkan");
-                btnBatal.addEventListener("click", async () => {
-                  if (!(await MugenUI.confirmModal({ message: `Batalkan transaksi Lifetime "${p.nama_tenant}"? VA/QR-nya akan berhenti ditampilkan di halaman Billing tenant. PERHATIAN: ini TIDAK membatalkan transfer bank yang mungkin SUDAH terlanjur dilakukan tenant ke VA tersebut -- pastikan dulu belum ada pembayaran masuk sebelum membatalkan.`, danger: true }))) return;
-                  try {
-                    await MugenUI.withButtonLoading(btnBatal,
-                      () => MugenApi.put(`/api/superadmin/sales/lifetime/${p.id}/status`, { payment_status: "cancelled" }));
-                    MugenUI.toast("Transaksi Lifetime dibatalkan.", "success");
-                    loadLifetimeList();
-                    loadAuditLog();
-                  } catch (e) {
-                    MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
-                  }
-                });
-                return MugenUI.el("div", { class: "actions-cell" }, [btnLunas, btnBatal]);
+                return MugenUI.tombolAksi((btn) => [
+                  {
+                    label: "Tandai Lunas", icon: MugenIcons.centang, onClick: async () => {
+                      if (!(await MugenUI.confirmModal({ message: `Tandai transaksi Lifetime "${p.nama_tenant}" LUNAS secara manual? Normalnya ini otomatis begitu pembayaran dikonfirmasi gateway -- hanya pakai ini kalau tenant membayar lewat jalur lain di luar aplikasi. Tenant akan langsung mendapat akses permanen.` }))) return;
+                      try {
+                        await MugenUI.withButtonLoading(btn,
+                          () => MugenApi.put(`/api/superadmin/sales/lifetime/${p.id}/status`, { payment_status: "paid" }));
+                        MugenUI.toast("Transaksi Lifetime ditandai lunas, tenant sudah di-upgrade.", "success");
+                        loadLifetimeList();
+                        loadSalesKomisi();
+                        loadAuditLog();
+                      } catch (e) {
+                        MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
+                      }
+                    },
+                  },
+                  // FITUR: tombol Batalkan -- VA/QR yang sudah terlanjur
+                  // dibuat & tampil di halaman Billing tenant (lihat
+                  // routers/billing.py::lifetime_pending_saya()) perlu bisa
+                  // dihentikan kalau transaksinya batal (salah paket, test,
+                  // dll). Begitu dibatalkan, baris ini berhenti muncul di
+                  // Billing tenant -- TAPI TIDAK bisa membatalkan transfer
+                  // bank yang SUDAH terlanjur dilakukan (lihat peringatan
+                  // confirm() di bawah).
+                  {
+                    label: "Batalkan", icon: MugenIcons.xCircle, danger: true, onClick: async () => {
+                      if (!(await MugenUI.confirmModal({ message: `Batalkan transaksi Lifetime "${p.nama_tenant}"? VA/QR-nya akan berhenti ditampilkan di halaman Billing tenant. PERHATIAN: ini TIDAK membatalkan transfer bank yang mungkin SUDAH terlanjur dilakukan tenant ke VA tersebut -- pastikan dulu belum ada pembayaran masuk sebelum membatalkan.`, danger: true }))) return;
+                      try {
+                        await MugenUI.withButtonLoading(btn,
+                          () => MugenApi.put(`/api/superadmin/sales/lifetime/${p.id}/status`, { payment_status: "cancelled" }));
+                        MugenUI.toast("Transaksi Lifetime dibatalkan.", "success");
+                        loadLifetimeList();
+                        loadAuditLog();
+                      } catch (e) {
+                        MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
+                      }
+                    },
+                  },
+                ]);
               },
             },
           ],

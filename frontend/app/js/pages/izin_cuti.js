@@ -221,23 +221,21 @@ const PageIzinCuti = (() => {
             {
               key: "aksi", label: "Aksi", format: (_, r) => {
                 if (r.status !== "pending") return MugenUI.el("span", { class: "subtitle" }, "-");
-                const wrap = MugenUI.el("div", { class: "actions-cell" });
-                const btnEdit = MugenUI.el("button", {}, "Edit");
-                btnEdit.addEventListener("click", () => isiFormUntukEdit(r));
-                const btnHapus = MugenUI.el("button", { class: "btn-danger" }, "Hapus");
-                btnHapus.addEventListener("click", async () => {
-                  if (!(await MugenUI.confirmModal({ message: `Batalkan pengajuan ${labelJenis(r.jenis)} tanggal ${r.tanggal_mulai}?`, danger: true }))) return;
-                  try {
-                    await MugenUI.withButtonLoading(btnHapus, () => MugenApi.del(`/api/izin-cuti/${r.id}`));
-                    MugenUI.toast("Pengajuan dibatalkan.", "success");
-                    loadList();
-                  } catch (e) {
-                    MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
-                  }
-                });
-                wrap.appendChild(btnEdit);
-                wrap.appendChild(btnHapus);
-                return wrap;
+                return MugenUI.tombolAksi((btn) => [
+                  { label: "Edit", icon: MugenIcons.pensil, onClick: () => isiFormUntukEdit(r) },
+                  {
+                    label: "Hapus", icon: MugenIcons.tempatSampah, danger: true, onClick: async () => {
+                      if (!(await MugenUI.confirmModal({ message: `Batalkan pengajuan ${labelJenis(r.jenis)} tanggal ${r.tanggal_mulai}?`, danger: true }))) return;
+                      try {
+                        await MugenUI.withButtonLoading(btn, () => MugenApi.del(`/api/izin-cuti/${r.id}`));
+                        MugenUI.toast("Pengajuan dibatalkan.", "success");
+                        loadList();
+                      } catch (e) {
+                        MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
+                      }
+                    },
+                  },
+                ]);
               },
             },
           ],
@@ -414,9 +412,9 @@ const PageIzinCuti = (() => {
                   if (bolehHapus) {
                     // PERMINTAAN OWNER: tombol Batalkan untuk pengajuan yang
                     // sudah disetujui (mis. barber ternyata tetap masuk kerja).
-                    const btnBatalkan = MugenUI.el("button", { class: "btn-danger" }, "Batalkan");
-                    btnBatalkan.addEventListener("click", () => batalkanPengajuan(btnBatalkan, r.id));
-                    wrapDisetujui.appendChild(btnBatalkan);
+                    wrapDisetujui.appendChild(MugenUI.tombolAksi((btn) => [
+                      { label: "Batalkan", icon: MugenIcons.xCircle, danger: true, onClick: () => batalkanPengajuan(btn, r.id) },
+                    ]));
                   }
                   return wrapDisetujui;
                 }
@@ -424,14 +422,10 @@ const PageIzinCuti = (() => {
                   return MugenUI.el("span", { class: "subtitle" }, r.catatan_approval ? `Catatan: ${r.catatan_approval}` : "-");
                 }
                 if (!bolehEdit) return MugenUI.el("span", {}, "-"); // Hak Akses Menu: level "Baca"
-                const wrap = MugenUI.el("div", { class: "actions-cell" });
-                const btnSetujui = MugenUI.el("button", {}, "Setujui");
-                btnSetujui.addEventListener("click", () => ubahStatus(btnSetujui, r.id, "disetujui"));
-                const btnTolak = MugenUI.el("button", { class: "btn-danger" }, "Tolak");
-                btnTolak.addEventListener("click", () => ubahStatus(btnTolak, r.id, "ditolak"));
-                wrap.appendChild(btnSetujui);
-                wrap.appendChild(btnTolak);
-                return wrap;
+                return MugenUI.tombolAksi((btn) => [
+                  { label: "Setujui", icon: MugenIcons.centang, onClick: () => ubahStatus(btn, r.id, "disetujui") },
+                  { label: "Tolak", icon: MugenIcons.xCircle, danger: true, onClick: () => ubahStatus(btn, r.id, "ditolak") },
+                ]);
               },
             },
           ],

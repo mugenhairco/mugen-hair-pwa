@@ -383,26 +383,25 @@ const PageKomisi = (() => {
             key: "aksi", label: "Aksi", format: (_, r) => {
               if (r.terkunci) return MugenUI.el("span", { class: "subtitle" }, "Terkunci (Slip Sudah Dibayar)");
               if (!bolehEdit) return MugenUI.el("span", {}, "-"); // Hak Akses Menu: level "Baca"
-              const wrap = MugenUI.el("div", { class: "actions-cell" });
-              const btnEdit = MugenUI.el("button", {}, "Edit");
-              btnEdit.addEventListener("click", () => isiFormUntukEdit(r));
-              if (!bolehHapus) { wrap.appendChild(btnEdit); return wrap; }
-              const btnHapus = MugenUI.el("button", { class: "btn-danger" }, "Hapus");
-              btnHapus.addEventListener("click", async () => {
-                if (!(await MugenUI.confirmModal({ message: `Hapus penyesuaian ${r.jenis} untuk ${r.nama_barber}?`, danger: true }))) return;
-                try {
-                  await MugenUI.withButtonLoading(btnHapus, () => MugenApi.del(`/api/komisi/penyesuaian/${r.id}`));
-                  MugenUI.toast("Penyesuaian komisi dihapus.", "success");
-                  loadList();
-                  MugenState.tandaiHalamanBersih("rekap");
-                  MugenState.tandaiHalamanBersih("rekap_transaksi");
-                } catch (e) {
-                  MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
-                }
+              return MugenUI.tombolAksi((btn) => {
+                const items = [{ label: "Edit", icon: MugenIcons.pensil, onClick: () => isiFormUntukEdit(r) }];
+                if (!bolehHapus) return items;
+                items.push({
+                  label: "Hapus", icon: MugenIcons.tempatSampah, danger: true, onClick: async () => {
+                    if (!(await MugenUI.confirmModal({ message: `Hapus penyesuaian ${r.jenis} untuk ${r.nama_barber}?`, danger: true }))) return;
+                    try {
+                      await MugenUI.withButtonLoading(btn, () => MugenApi.del(`/api/komisi/penyesuaian/${r.id}`));
+                      MugenUI.toast("Penyesuaian komisi dihapus.", "success");
+                      loadList();
+                      MugenState.tandaiHalamanBersih("rekap");
+                      MugenState.tandaiHalamanBersih("rekap_transaksi");
+                    } catch (e) {
+                      MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
+                    }
+                  },
+                });
+                return items;
               });
-              wrap.appendChild(btnEdit);
-              wrap.appendChild(btnHapus);
-              return wrap;
             },
           },
         ],

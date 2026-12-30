@@ -44,12 +44,28 @@ const PageInputData = (() => {
     return MugenUI.isoHariIniWib();
   }
 
+  // REDESAIN tampilan (PERMINTAAN Owner, mockup Input Data): kepala kartu berikon, field berlabel (tanda * = wajib).
+  // Murni tampilan -- logika/endpoint halaman ini tidak berubah.
+  function idKepala(ikon, judulEl, sub) {
+    return MugenUI.el("div", { class: "id-kepala" }, [
+      MugenUI.el("span", { class: "id-ikon", html: ikon }),
+      MugenUI.el("div", { class: "id-kepala-teks" }, [judulEl, MugenUI.el("p", { class: "id-sub" }, sub)]),
+    ]);
+  }
+  function idField(label, kontrol, wajib = false, kelas = "") {
+    return MugenUI.el("div", { class: "id-field" + (kelas ? " " + kelas : "") }, [
+      MugenUI.el("label", {}, wajib ? [label + " ", MugenUI.el("span", { class: "id-wajib" }, "*")] : label),
+      kontrol,
+    ]);
+  }
+
   async function render(root) {
     const user = MugenState.getUser();
     const isAdmin = user.role === "admin" || user.role === "staff";
 
     root.innerHTML = "";
     root.appendChild(MugenUI.pageTitle("Input Data", MugenIcons.inputData));
+    root.appendChild(MugenUI.el("p", { class: "id-subjudul" }, "Input data manual customer (waiting list & booking) atau data non-barber."));
 
     // AUDIT Hak Akses Menu (permintaan Owner): "Tidak Ada Akses" -- HANYA
     // pesan kosong, tanpa form/data apa pun (mencakup kedua mode: Manual
@@ -65,16 +81,24 @@ const PageInputData = (() => {
     const manualCustomerSection = MugenUI.el("div");
     const nonBarberSection = MugenUI.el("div", { style: "display:none;" });
     if (isAdmin) {
-      const selMode = MugenUI.el("select", { style: "max-width:280px;margin-bottom:16px;" }, [
-        MugenUI.el("option", { value: "manual_customer" }, "Manual Customer"),
-        MugenUI.el("option", { value: "non_barber" }, "Input Data Non-Barber"),
-      ]);
-      selMode.value = "manual_customer";
-      selMode.addEventListener("change", () => {
-        manualCustomerSection.style.display = selMode.value === "manual_customer" ? "" : "none";
-        nonBarberSection.style.display = selMode.value === "non_barber" ? "" : "none";
-      });
-      root.appendChild(MugenUI.selectIcon(MugenIcons.filter, selMode));
+      // REDESAIN tampilan (mockup): dua tab pil menggantikan dropdown mode -- pilihannya SAMA
+      // (Manual Customer / Input Data Non-Barber), default Manual Customer.
+      const buatTab = (ikon, teks) => MugenUI.el("button", { type: "button", class: "id-tab", role: "tab" },
+        [MugenUI.el("span", { class: "id-tab-ikon", html: ikon }), teks]);
+      const tabManual = buatTab(MugenIcons.inputData, "Input Data Manual");
+      const tabNonBarber = buatTab(MugenIcons.karyawan, "Input Data Non-Barber");
+      const pilihMode = (mode) => {
+        manualCustomerSection.style.display = mode === "manual_customer" ? "" : "none";
+        nonBarberSection.style.display = mode === "non_barber" ? "" : "none";
+        tabManual.classList.toggle("aktif", mode === "manual_customer");
+        tabNonBarber.classList.toggle("aktif", mode === "non_barber");
+        tabManual.setAttribute("aria-selected", String(mode === "manual_customer"));
+        tabNonBarber.setAttribute("aria-selected", String(mode === "non_barber"));
+      };
+      tabManual.addEventListener("click", () => pilihMode("manual_customer"));
+      tabNonBarber.addEventListener("click", () => pilihMode("non_barber"));
+      root.appendChild(MugenUI.el("div", { class: "id-tabs", role: "tablist" }, [tabManual, tabNonBarber]));
+      pilihMode("manual_customer");
     }
     root.appendChild(manualCustomerSection);
     root.appendChild(nonBarberSection);
@@ -129,27 +153,30 @@ const PageInputData = (() => {
       if (bolehEditInputData) manualCustomerSection.appendChild(mcFormCard);
       manualCustomerSection.appendChild(mcListCard);
 
+      // REDESAIN tampilan (mockup): satu baris -- kotak Tanggal, lencana status (titik hijau = OPEN), dua tombol.
       const mcTanggal = MugenUI.el("input", { type: "date", value: todayIso() });
-      mcStatusCard.appendChild(MugenUI.el("h2", {}, "Manual Customer"));
-      mcStatusCard.appendChild(MugenUI.el("label", {}, "Tanggal"));
-      mcStatusCard.appendChild(mcTanggal);
-      const mcStatusBadge = MugenUI.el("div", { class: "card", style: "background:var(--bg-input);margin-top:8px;" }, "Memuat status...");
+      mcStatusCard.classList.add("id-bar");
+      mcStatusCard.appendChild(MugenUI.el("label", { class: "id-tanggal" }, [
+        MugenUI.el("span", { class: "id-tanggal-ikon", html: MugenIcons.calendar }),
+        MugenUI.el("span", { class: "id-tanggal-isi" }, [MugenUI.el("span", { class: "id-tanggal-label" }, "Tanggal"), mcTanggal]),
+      ]));
+      const mcStatusBadge = MugenUI.el("div", { class: "id-status" }, "Memuat status...");
       mcStatusCard.appendChild(mcStatusBadge);
-      const btnTutupHari = MugenUI.el("button", { class: "btn-primary" }, "🔒 Tutup & Simpan Hari Ini");
+      const btnTutupHari = MugenUI.el("button", { class: "btn-primary" }, "Tutup & Simpan Hari Ini");
       const btnResetHari = MugenUI.el("button", { class: "btn-danger" }, "Reset Semua Transaksi Hari Ini");
-      mcStatusCard.appendChild(MugenUI.el("div", { class: "row", style: "flex:none;margin-top:12px;flex-wrap:wrap;gap:8px;" }, [btnTutupHari, btnResetHari]));
+      mcStatusCard.appendChild(MugenUI.el("div", { class: "id-bar-aksi" }, [btnTutupHari, btnResetHari]));
 
       let mcStatus = { mode: null, status: null };
       let mcEditingId = null;
 
       // --- FORM TAMBAH ---
       const mcFormTitle = MugenUI.el("h2", {}, "Tambah Customer");
-      const inputNamaCustomer = MugenUI.el("input", { type: "text", placeholder: "Nama Customer" });
+      const inputNamaCustomer = MugenUI.el("input", { type: "text", placeholder: "Masukkan nama customer" });
       const selJenis = MugenUI.el("select", {}, [
         MugenUI.el("option", { value: "waiting_list" }, "Waiting List"),
         MugenUI.el("option", { value: "booking" }, "Booking"),
       ]);
-      const bookingFields = MugenUI.el("div", { style: "display:none;" });
+      const bookingFields = MugenUI.el("div", { class: "id-grid id-grid--booking", style: "display:none;" });
       const inputJamBooking = MugenUI.el("input", { type: "time" });
       const selBarberMc = MugenUI.el("select");
       selBarberMc.appendChild(MugenUI.el("option", { value: "" }, "-- pilih barber --"));
@@ -159,18 +186,14 @@ const PageInputData = (() => {
       for (const s of services) {
         const cb = MugenUI.el("input", { type: "checkbox" });
         mcServiceChecks[s.id] = cb;
-        mcServiceList.appendChild(MugenUI.el("label", { style: "display:flex;align-items:center;gap:8px;" },
-          [cb, `${s.nama} (${MugenUI.formatRupiah(s.harga)})`]));
+        mcServiceList.appendChild(MugenUI.el("label", { class: "id-svc" },
+          [cb, MugenUI.el("span", { class: "id-svc-nama" }, s.nama), MugenUI.el("span", { class: "id-svc-harga" }, MugenUI.formatRupiah(s.harga))]));
       }
-      const inputTipsMc = MugenUI.el("input", { type: "number", min: "0", placeholder: "—" });
-      bookingFields.appendChild(MugenUI.el("label", {}, "Jam Booking"));
-      bookingFields.appendChild(inputJamBooking);
-      bookingFields.appendChild(MugenUI.el("label", {}, "Barber"));
-      bookingFields.appendChild(MugenUI.selectIcon(MugenIcons.karyawan, selBarberMc));
-      bookingFields.appendChild(MugenUI.el("label", {}, "Service"));
-      bookingFields.appendChild(mcServiceList);
-      bookingFields.appendChild(MugenUI.el("label", {}, "Tips (Rp, Opsional)"));
-      bookingFields.appendChild(inputTipsMc);
+      const inputTipsMc = MugenUI.el("input", { type: "number", min: "0", placeholder: "Masukkan nominal tips" });
+      bookingFields.appendChild(idField("Jam Booking", inputJamBooking, true));
+      bookingFields.appendChild(idField("Barber", MugenUI.selectIcon(MugenIcons.karyawan, selBarberMc), true));
+      bookingFields.appendChild(idField("Service", mcServiceList, true, "id-field--service"));
+      bookingFields.appendChild(idField("Tips (Rp, Opsional)", inputTipsMc));
 
       // Field khusus mode Koreksi (jam/jenis TIDAK PERNAH bisa diedit -- lihat
       // manual_customer_db.py -- Koreksi selalu tampilkan Barber/Service/Tips
@@ -186,15 +209,16 @@ const PageInputData = (() => {
       const btnMcSubmit = MugenUI.el("button", { class: "btn-primary" }, "Tambah");
       const btnMcBatal = MugenUI.el("button", { style: "display:none;" }, "Batal Koreksi");
 
-      mcFormCard.appendChild(mcFormTitle);
-      mcFormCard.appendChild(MugenUI.el("label", {}, "Nama Customer"));
-      mcFormCard.appendChild(inputNamaCustomer);
-      mcFormCard.appendChild(MugenUI.el("label", {}, "Jenis"));
-      mcFormCard.appendChild(MugenUI.selectIcon(MugenIcons.tag, selJenis));
+      // REDESAIN tampilan (mockup): kepala berikon; baris 1 = Nama, Jenis, tombol Tambah; kolom Booking di bawahnya.
+      mcFormCard.appendChild(idKepala(MugenIcons.karyawan, mcFormTitle, "Tambahkan data customer ke waiting list atau booking."));
+      mcFormCard.appendChild(MugenUI.el("div", { class: "id-grid id-grid--mc" }, [
+        idField("Nama Customer", inputNamaCustomer, true),
+        idField("Jenis", MugenUI.selectIcon(MugenIcons.tag, selJenis), true),
+        MugenUI.el("div", { class: "id-form-aksi" }, [btnMcSubmit, btnMcBatal]),
+      ]));
       mcFormCard.appendChild(mcJamJenisInfo);
       mcFormCard.appendChild(bookingFields);
       mcFormCard.appendChild(mcFormError);
-      mcFormCard.appendChild(MugenUI.el("div", { class: "row", style: "flex:none;margin-top:12px;" }, [btnMcSubmit, btnMcBatal]));
 
       function mcCurrentServiceIds() {
         return Object.entries(mcServiceChecks).filter(([, cb]) => cb.checked).map(([id]) => Number(id));
@@ -312,10 +336,11 @@ const PageInputData = (() => {
           mcStatusBadge.textContent = "Tanggal ini sudah memakai metode Input Barber (data lama) -- Manual Customer tidak bisa dipakai (Reset dulu untuk berganti metode).";
         } else {
           mcStatusBadge.textContent = mcStatus.status === "closed"
-            ? "Mode Manual Customer -- sudah DITUTUP (Closing). Data tetap bisa dikoreksi/dihapus lewat Rekap seperti biasa."
-            : "Mode Manual Customer -- masih OPEN.";
+            ? "Mode Manual Customer — sudah DITUTUP (Closing). Data tetap bisa dikoreksi/dihapus lewat Rekap seperti biasa."
+            : "Mode Manual Customer — masih OPEN.";
         }
         const bolehInput = mcStatus.mode === null || (mcStatus.mode === "manual_customer" && mcStatus.status !== "closed");
+        mcStatusBadge.className = "id-status" + (bolehInput ? "" : " id-status--netral"); // hijau = bisa input, abu = tertutup/terkunci
         inputNamaCustomer.disabled = !bolehInput && !mcEditingId;
         btnMcSubmit.disabled = !bolehInput && !mcEditingId;
         btnTutupHari.style.display = mcStatus.mode === "manual_customer" && mcStatus.status !== "closed" ? "" : "none";
@@ -354,7 +379,8 @@ const PageInputData = (() => {
       });
 
       // --- DAFTAR TRANSAKSI HARI ITU ---
-      mcListCard.appendChild(MugenUI.el("h2", {}, "Transaksi Hari Ini"));
+      mcListCard.appendChild(idKepala(MugenIcons.daftar, MugenUI.el("h2", {}, "Daftar Customer Hari Ini"),
+        "Semua data customer yang diinput secara manual pada tanggal ini."));
       const mcListBody = MugenUI.el("div");
       mcListCard.appendChild(mcListBody);
 
@@ -365,7 +391,7 @@ const PageInputData = (() => {
       // fetch selesai bikin browser mengklem scrollTop turun dan tidak
       // pernah pulih walau data penuh sudah kembali).
       function bangunKontenMc(rows) {
-        const wrap = MugenUI.el("div");
+        const wrap = MugenUI.el("div", { class: "id-tabel" });
         wrap.appendChild(MugenUI.buildTable(
           [
             { key: "jam", label: "Jam" },
@@ -374,34 +400,34 @@ const PageInputData = (() => {
                 r.jenis === "booking" ? MugenUI.el("span", { class: "mc-nama-booking" }, v) : v
               ),
             },
-            { key: "jenis", label: "Jenis", format: (v) => (v === "booking" ? "Booking" : "Waiting List") },
+            {
+              key: "jenis", label: "Jenis", format: (v) => MugenUI.el("span", { class: "id-pil" + (v === "booking" ? " id-pil--booking" : "") },
+                v === "booking" ? "Booking" : "Waiting List"),
+            },
             { key: "nama_barber", label: "Barber", format: (v) => v || "-" },
             { key: "daftar_service", label: "Service", format: (v) => (v && v.length ? v.map((s) => s.nama).join(", ") : "-") },
             { key: "tips", label: "Tips", format: MugenUI.formatRupiahAtauStrip },
             {
-              key: "aksi", label: "Aksi", format: (_, r) => {
-                const wrap = MugenUI.el("div", { class: "actions-cell" });
-                const btnEdit = MugenUI.el("button", {}, "Koreksi");
-                btnEdit.addEventListener("click", () => isiMcFormUntukKoreksi(r));
-                const btnHapus = MugenUI.el("button", { class: "btn-danger" }, "Hapus");
-                btnHapus.addEventListener("click", async () => {
-                  if (!(await MugenUI.confirmModal({ message: `Hapus data customer "${r.nama_customer}"?`, danger: true }))) return;
-                  try {
-                    await MugenUI.withButtonLoading(btnHapus, () => MugenApi.del(`/api/manual-customer/transaksi/${r.id}`));
-                    MugenUI.toast("Data customer dihapus.", "success");
-                    await loadMcStatus();
-                    loadMcList();
-                  } catch (e) {
-                    MugenUI.toast((e.detail && e.detail.detail) ? e.detail.detail : e.message, "error");
-                  }
-                });
-                wrap.appendChild(btnEdit);
-                wrap.appendChild(btnHapus);
-                return wrap;
-              },
+              key: "aksi", label: "Aksi", format: (_, r) => MugenUI.tombolAksi((btn) => [
+                { label: "Koreksi", icon: MugenIcons.pensil, onClick: () => isiMcFormUntukKoreksi(r) },
+                {
+                  label: "Hapus", icon: MugenIcons.tempatSampah, danger: true, onClick: async () => {
+                    if (!(await MugenUI.confirmModal({ message: `Hapus data customer "${r.nama_customer}"?`, danger: true }))) return;
+                    try {
+                      await MugenUI.withButtonLoading(btn, () => MugenApi.del(`/api/manual-customer/transaksi/${r.id}`));
+                      MugenUI.toast("Data customer dihapus.", "success");
+                      await loadMcStatus();
+                      loadMcList();
+                    } catch (e) {
+                      MugenUI.toast((e.detail && e.detail.detail) ? e.detail.detail : e.message, "error");
+                    }
+                  },
+                },
+              ]),
             },
           ],
           rows,
+          { emptyText: "Belum ada data customer. Tambahkan data customer melalui form di atas." },
         ));
         return wrap;
       }
@@ -460,6 +486,23 @@ const PageInputData = (() => {
 
       let nbEditingId = null;
 
+      // REDESAIN tampilan (mockup): bar info + kotak Periode (daftar di bawah memang SELALU bulan berjalan).
+      const namaBulanIni = new Date().toLocaleDateString("id-ID", { month: "long", year: "numeric", timeZone: "Asia/Jakarta" });
+      const nbBar = MugenUI.el("div", { class: "card id-bar" }, [
+        MugenUI.el("div", { class: "id-tanggal id-tanggal--statis" }, [
+          MugenUI.el("span", { class: "id-tanggal-ikon", html: MugenIcons.calendar }),
+          MugenUI.el("span", { class: "id-tanggal-isi" }, [
+            MugenUI.el("span", { class: "id-tanggal-label" }, "Periode"),
+            MugenUI.el("strong", { class: "id-tanggal-nilai" }, namaBulanIni),
+          ]),
+        ]),
+        MugenUI.el("div", { class: "id-info" }, [
+          MugenUI.el("span", { class: "id-info-ikon", html: MugenIcons.infoCircle }),
+          MugenUI.el("span", {}, "Input data gaji karyawan non-barber seperti kasir, OB, dan kru."),
+        ]),
+      ]);
+      nonBarberSection.insertBefore(nbBar, nonBarberSection.firstChild);
+
       const nbFormTitle = MugenUI.el("h2", {}, "Tambah Data Gaji Non-Barber");
       const selKaryawan = MugenUI.el("select");
       selKaryawan.appendChild(MugenUI.el("option", { value: "" }, "-- pilih karyawan --"));
@@ -476,7 +519,7 @@ const PageInputData = (() => {
       const inputBonus = MugenUI.el("input", { type: "number", min: "0", placeholder: "—" });
       const inputPotongan = MugenUI.el("input", { type: "number", min: "0", placeholder: "—" });
       const inputCatatanNb = MugenUI.el("input", { type: "text", placeholder: "Opsional" });
-      const totalGajiBox = MugenUI.el("div", { class: "card", style: "background:var(--bg-input);" }, "Total Gaji: Rp 0");
+      const totalGajiBox = MugenUI.el("div", { class: "id-total" }, "Total Gaji: Rp 0");
 
       function hitungTotalGaji() {
         const total = (Number(inputGajiPerHari.value) || 0) * (Number(inputHariMasuk.value) || 0)
@@ -500,29 +543,21 @@ const PageInputData = (() => {
       const nbBtnBatal = MugenUI.el("button", { style: "display:none;" }, "Batal Koreksi");
       const nbFormError = MugenUI.el("div", { class: "login-error" });
 
-      nbFormCard.appendChild(nbFormTitle);
-      nbFormCard.appendChild(MugenUI.el("label", {}, "Nama Karyawan"));
-      nbFormCard.appendChild(MugenUI.selectIcon(MugenIcons.karyawan, selKaryawan));
-      nbFormCard.appendChild(roleTerpilih);
-      nbFormCard.appendChild(MugenUI.el("label", {}, "Periode: Tanggal Mulai"));
-      nbFormCard.appendChild(inputTglMulai);
-      nbFormCard.appendChild(MugenUI.el("label", {}, "Periode: Tanggal Selesai"));
-      nbFormCard.appendChild(inputTglSelesai);
-      nbFormCard.appendChild(MugenUI.el("label", {}, "Gaji per Hari (Rp)"));
-      nbFormCard.appendChild(inputGajiPerHari);
-      nbFormCard.appendChild(MugenUI.el("label", {}, "Jumlah Hari Masuk"));
-      nbFormCard.appendChild(inputHariMasuk);
-      nbFormCard.appendChild(MugenUI.el("label", {}, "Jumlah Hari Libur"));
-      nbFormCard.appendChild(inputHariLibur);
-      nbFormCard.appendChild(MugenUI.el("label", {}, "Bonus (Rp, Opsional)"));
-      nbFormCard.appendChild(inputBonus);
-      nbFormCard.appendChild(MugenUI.el("label", {}, "Potongan (Rp, Opsional)"));
-      nbFormCard.appendChild(inputPotongan);
-      nbFormCard.appendChild(MugenUI.el("label", {}, "Catatan/Keterangan (Opsional)"));
-      nbFormCard.appendChild(inputCatatanNb);
+      nbFormCard.appendChild(idKepala(MugenIcons.karyawan, nbFormTitle, "Tambahkan data gaji atau pendapatan karyawan non-barber."));
+      nbFormCard.appendChild(MugenUI.el("div", { class: "id-grid id-grid--nb" }, [
+        idField("Nama Karyawan", MugenUI.el("div", {}, [MugenUI.selectIcon(MugenIcons.karyawan, selKaryawan), roleTerpilih]), true),
+        idField("Periode: Tanggal Mulai", inputTglMulai, true),
+        idField("Periode: Tanggal Selesai", inputTglSelesai, true),
+        idField("Gaji per Hari (Rp)", inputGajiPerHari, true),
+        idField("Jumlah Hari Masuk", inputHariMasuk, true),
+        idField("Jumlah Hari Libur", inputHariLibur, true),
+        idField("Bonus (Rp, Opsional)", inputBonus),
+        idField("Potongan (Rp, Opsional)", inputPotongan),
+        idField("Catatan/Keterangan (Opsional)", inputCatatanNb),
+      ]));
       nbFormCard.appendChild(totalGajiBox);
       nbFormCard.appendChild(nbFormError);
-      nbFormCard.appendChild(MugenUI.el("div", { class: "row", style: "flex:none;margin-top:12px;" }, [nbBtnSubmit, nbBtnBatal]));
+      nbFormCard.appendChild(MugenUI.el("div", { class: "id-form-aksi id-form-aksi--bawah" }, [nbBtnSubmit, nbBtnBatal]));
 
       function resetNbForm() {
         nbEditingId = null;
@@ -609,7 +644,8 @@ const PageInputData = (() => {
       });
 
       // --- DAFTAR DATA GAJI NON-BARBER (bulan berjalan) ---
-      nbListCard.appendChild(MugenUI.el("h2", {}, "Data Gaji Non-Barber Bulan Ini"));
+      nbListCard.appendChild(idKepala(MugenIcons.daftar, MugenUI.el("h2", {}, "Daftar Data Non-Barber"),
+        "Semua data gaji non-barber pada bulan berjalan."));
       const nbListBody = MugenUI.el("div");
       nbListCard.appendChild(nbListBody);
 
@@ -617,7 +653,7 @@ const PageInputData = (() => {
       // node baru lalu di-return (BUKAN memutasi nbListBody langsung) --
       // lihat catatan lengkap di bangunKontenBulanan() (pages/rekap.js).
       function bangunKontenNb(rows) {
-        const wrap = MugenUI.el("div");
+        const wrap = MugenUI.el("div", { class: "id-tabel" });
         const daftar = Array.isArray(rows) ? rows : rows.data || [];
         wrap.appendChild(MugenUI.buildTable(
           [
@@ -635,13 +671,9 @@ const PageInputData = (() => {
               // PERMINTAAN OWNER: tombol Hapus Data Gaji Non-Barber dihapus
               // dari sini -- redundan dengan Rekap > Transaksi (lihat
               // rekap.js, kolom Aksi "Hapus Data Gaji Non-Barber").
-              key: "aksi", label: "Aksi", format: (_, r) => {
-                const wrap = MugenUI.el("div", { class: "actions-cell" });
-                const btnEdit = MugenUI.el("button", {}, "Koreksi");
-                btnEdit.addEventListener("click", () => isiNbFormUntukKoreksi(r));
-                wrap.appendChild(btnEdit);
-                return wrap;
-              },
+              key: "aksi", label: "Aksi", format: (_, r) => MugenUI.tombolAksi([
+                { label: "Koreksi", icon: MugenIcons.pensil, onClick: () => isiNbFormUntukKoreksi(r) },
+              ]),
             },
           ],
           daftar,

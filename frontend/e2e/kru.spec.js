@@ -68,6 +68,20 @@ test.describe("Kru (OB) — Dashboard & Pekerjaan", () => {
     // barbershop" -- harus muncul di riwayat (kolom "Kru" TIDAK tampil,
     // lihat renderRiwayat() bolehKelola=false, sudah pasti riwayat sendiri).
     await expect(page.locator("text=Menyapu area barbershop")).toBeVisible({ timeout: 10000 });
+
+    // Redesain: kartu per tanggal (accordion, tanggal terbaru terbuka) berisi kartu kru; kartu kru pertama terbuka
+    // dan menampilkan panel rincian + lencana ringkasan.
+    const hari = page.locator(".rw-hari").first();
+    await expect(hari).toHaveClass(/jk-acc--open/);
+    const kru = hari.locator(".rw-kru").first();
+    await expect(kru).toHaveClass(/jk-acc--open/);
+    await expect(kru.locator(".rw-chip--ok")).toContainText("selesai");
+    expect(await kru.locator(".rw-panel-kepala").count()).toBeGreaterThanOrEqual(1);
+    // Chevron hanya berputar untuk kartunya sendiri (bukan ikut induk saat bersarang): kartu kru terbuka -> terputar.
+    expect(await kru.locator("> .jk-acc-header .jk-acc-chevron").evaluate((e) => getComputedStyle(e).transform)).not.toBe("none");
+    // Kartu tanggal bisa ditutup lewat headernya.
+    await hari.locator("> .jk-acc-header").click();
+    await expect(hari).not.toHaveClass(/jk-acc--open/);
   });
 
   test("Sidebar Kru: label 'Kru' (bukan 'Admin'), tidak ada menu tidak berhak, tanpa kartu Sisa Limit (khusus Barber)", async ({ page }) => {
@@ -182,7 +196,14 @@ test.describe("Kru (OB) — Dashboard & Pekerjaan", () => {
     // SEMUA Kru -- heading ringkasan "E2E Kru (1/2 selesai)" (1 dari 2
     // jobdesk fixture sudah dicentang test sebelumnya) + status "Belum
     // Selesai" untuk jobdesk yang belum dicentang.
-    await expect(page.getByRole("button", { name: /E2E Kru\s+1\/2 pekerjaan selesai/ })).toBeVisible();
-    await expect(page.locator(".jk-card-simple-status", { hasText: "Belum selesai" }).first()).toBeVisible();
+    // Redesain: kartu per kru -- "2 pekerjaan hari ini" + lencana "1/2 selesai"; semua tertutup di awal, dibuka dengan klik.
+    const kartuKru = page.locator(".kk-acc", { hasText: "E2E Kru" });
+    await expect(kartuKru).toContainText("2 pekerjaan hari ini");
+    await expect(kartuKru.locator(".kk-chip-progres")).toHaveText("1/2 selesai");
+    await expect(kartuKru).not.toHaveClass(/jk-acc--open/);
+    await kartuKru.locator(".jk-acc-header").click();
+    await expect(kartuKru.locator(".kk-progres-persen")).toHaveText("50%");
+    await expect(kartuKru.locator(".kk-baris-job", { hasText: "Menyapu area barbershop" }).locator(".kk-chip-status")).toHaveText("Selesai");
+    await expect(kartuKru.locator(".kk-baris-job", { hasText: "Mengepel lantai" }).locator(".kk-chip-status")).toHaveText("Bisa Dikerjakan");
   });
 });
