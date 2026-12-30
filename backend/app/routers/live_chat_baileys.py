@@ -345,6 +345,34 @@ def lapor_pesan(tenant_id: int, body: PesanBody, x_baileys_secret: str | None = 
         )
         return {"ok": True, "disimpan": True}
 
+    if body.jenis == "stiker":
+        # FITUR BARU Terima Stiker: WebP kecil disimpan apa adanya (tanpa diperkecil supaya animasi tetap).
+        if body.arah != "masuk" or not body.gambar_base64:
+            return {"ok": True, "disimpan": False}
+        konten = base64.b64decode(body.gambar_base64)
+        try:
+            live_chat_db.validasi_stiker(konten)
+        except ValueError as e:
+            logger.info("Stiker masuk diabaikan tenant=%s: %s", tenant_id, e)
+            return {"ok": True, "disimpan": False}
+        if not live_chat_db.media_boleh(tenant_id, len(konten)):
+            live_chat_db.simpan_pesan_sistem(tenant_id, body.nomor_wa, live_chat_db.PESAN_KUOTA_MEDIA_MASUK, body.baileys_msg_id)
+            return {"ok": True, "disimpan": False, "ditolak": "kuota"}
+        balas_ke_pesan_id, balas_ke_fallback_teks, balas_ke_fallback_jenis = live_chat_db.resolve_balas_ke(
+            tenant_id, body.nomor_wa, body.balas_ke_baileys_msg_id, body.balas_ke_teks_fallback)
+        live_chat_db.simpan_pesan_stiker_masuk(
+            tenant_id, body.nomor_wa, body.nama_kontak, konten, baileys_msg_id=body.baileys_msg_id,
+            balas_ke_pesan_id=balas_ke_pesan_id, balas_ke_fallback_teks=balas_ke_fallback_teks,
+            balas_ke_fallback_jenis=balas_ke_fallback_jenis)
+        identitas = live_chat_db.ambil_nama_kontak(tenant_id, body.nomor_wa) or body.nomor_wa
+        push_service.kirim_ke_role(
+            tenant_id, ["admin", "staff"], f"{identitas}: 🙂 Stiker",
+            "", url=_url_notif(body.nomor_wa), jenis="live_chat_masuk",
+            data={"nomor_wa": body.nomor_wa, "nama_kontak": body.nama_kontak, "jenis": "gambar", "isi_teks": None,
+                  "arah": "masuk"},
+        )
+        return {"ok": True, "disimpan": True}
+
     if body.jenis == "gambar":
         if body.arah != "masuk" or not body.gambar_base64:
             return {"ok": True, "disimpan": False}

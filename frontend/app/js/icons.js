@@ -97,6 +97,8 @@ const MugenIcons = (() => {
     centang: `<svg ${S}><path d="m5 12.5 4.5 4.5L19 7"/></svg>`,
     // lampiran file (paperclip) + berkas/dokumen (Live Chat kirim/terima file)
     lampiran: `<svg ${S}><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>`,
+    // emoji (wajah tersenyum) -- tombol pemilih emoji Live Chat
+    emoji: `<svg ${S}><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>`,
     berkas: `<svg ${S}><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>`,
     // dua centang (status pesan "diterima"/"dibaca" di Live Chat, glyph Lucide check-check)
     centangGanda: `<svg ${S}><path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/></svg>`,

@@ -68,4 +68,10 @@ test("layanan Baileys: endpoint kirim-media biner (GOWA /send/image & /send/file
   // foto > 10 MB (sama dengan batas backend) tidak diteruskan -- hemat bandwidth keluar
   expect(idx).toMatch(/_GAMBAR_MAKS_BYTES = 10 \* 1024 \* 1024/);
   expect(idx).toMatch(/buffer\.length > _GAMBAR_MAKS_BYTES/);
+  // stiker masuk: diunduh lewat path statis GOWA, maks. 1 MB, diteruskan sebagai jenis "stiker"; gagal -> keterangan
+  expect(idx).toMatch(/payload\.sticker/);
+  expect(idx).toMatch(/_STIKER_MAKS_BYTES = 1024 \* 1024/);
+  expect(idx).toMatch(/async function _teruskanStiker/);
+  expect(idx).toMatch(/jenis: "stiker"/);
+  expect(idx).toMatch(/await _teruskanStiker\(tenantId, payload, nomorWa, waktuEpoch, kirimKeterangan\)/);
 });

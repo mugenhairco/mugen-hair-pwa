@@ -536,6 +536,31 @@ const MugenLiveChatWidget = (() => {
     return wrap;
   }
 
+  // FITUR BARU Terima Stiker: stiker WhatsApp (WebP kecil, jenis='gambar' + file_nama_asli='stiker')
+  // langsung tampil di bubble tanpa thumbnail/lightbox. Blob di-cache per sesi supaya membuka ulang
+  // percakapan tidak mengunduh stiker yang sama berkali-kali.
+  const _cacheStiker = new Map();
+  const _STIKER_NAMA = "stiker";
+  function _adalahStiker(p) { return !!p && p.jenis === "gambar" && p.file_nama_asli === _STIKER_NAMA; }
+  async function _bungkusStiker(p) {
+    if (p.gambar_dihapus_otomatis) {
+      return MugenUI.el("div", { class: "live-chat-bubble-img-dihapus" }, "🙂 Stiker sudah dihapus otomatis");
+    }
+    const wrap = MugenUI.el("div", { class: "live-chat-stiker-wrap" });
+    try {
+      let url = _cacheStiker.get(p.id);
+      if (!url) {
+        const blob = await MugenApi.fetchBlob(`/api/live-chat/gambar/${p.id}`);
+        url = URL.createObjectURL(blob);
+        _cacheStiker.set(p.id, url);
+      }
+      wrap.appendChild(MugenUI.el("img", { src: url, class: "live-chat-stiker", alt: "Stiker" }));
+    } catch (e) {
+      wrap.appendChild(MugenUI.el("div", { class: "live-chat-bubble-img-dihapus" }, "🙂 Stiker tidak dapat dimuat"));
+    }
+    return wrap;
+  }
+
   // ---- Tampilan foto penuh di TENGAH aplikasi, latar diredupkan ----
   // `sumber` = URL (string) atau fungsi async yang mengembalikan Blob. Ditutup dengan klik di luar
   // foto, tombol X, atau Esc.
@@ -632,6 +657,7 @@ const MugenLiveChatWidget = (() => {
   // MAUPUN bar pratinjau "Membalas: ..." di atas kotak ketik -- SATU
   // fungsi dipakai kedua tempat biar konsisten.
   function _previewTeksBalasKe(p) {
+    if (_adalahStiker(p)) return "🙂 Stiker";
     if (p.jenis === "gambar") return p.gambar_dihapus_otomatis ? "📷 Foto sudah dihapus otomatis" : "📷 Gambar";
     if (p.jenis === "dokumen") return "📄 " + (p.file_nama_asli || "Dokumen");
     return p.isi_teks || "";
@@ -811,7 +837,8 @@ const MugenLiveChatWidget = (() => {
       bubble.appendChild(quote);
     }
 
-    if (p.jenis === "gambar") bubble.appendChild(await _bungkusGambar(p));
+    if (_adalahStiker(p)) { if (!p.gambar_dihapus_otomatis) bubble.classList.add("live-chat-bubble--stiker"); bubble.appendChild(await _bungkusStiker(p)); }
+    else if (p.jenis === "gambar") bubble.appendChild(await _bungkusGambar(p));
     else if (p.jenis === "dokumen") bubble.appendChild(_bungkusDokumen(p));
     else bubble.appendChild(MugenUI.el("div", { class: "live-chat-bubble-teks" }, p.isi_teks || ""));
     const barisWaktu = MugenUI.el("div", { class: "live-chat-bubble-waktu" }, [MugenUI.el("span", {}, _formatJam(p.waktu))]);
@@ -1322,7 +1349,8 @@ const MugenLiveChatWidget = (() => {
     });
     const btnLampiran = MugenUI.el("button", { class: "rfc-icon-btn rfc-lampiran-btn", type: "button", "aria-label": "Lampirkan file", title: "Kirim foto, PDF, atau Excel", html: MugenIcons.lampiran });
     btnLampiran.addEventListener("click", () => _elemInputFile.click());
-    const formBalas = MugenUI.el("div", { class: "rfc-input-bar" }, [btnLampiran, _elemInputBalas, _elemBtnKirim, _elemInputFile]);
+    const pemilihEmoji = _buatPemilihEmoji();
+    const formBalas = MugenUI.el("div", { class: "rfc-input-bar" }, [btnLampiran, pemilihEmoji.tombol, _elemInputBalas, _elemBtnKirim, _elemInputFile, pemilihEmoji.panel]);
     _elemThreadWrap = MugenUI.el("div", { class: "rfc-thread-wrap", hidden: true }, [_elemThread, _elemReplyPreview, formBalas]);
 
     _elemPanel = MugenUI.el("div", { class: "rfc-panel", hidden: true }, [
@@ -1332,6 +1360,61 @@ const MugenLiveChatWidget = (() => {
 
     _dom = MugenUI.el("div", { class: "rfc-root" }, [fab, _elemPanel]);
     document.body.appendChild(_dom);
+  }
+
+  // ---- Pemilih emoji (FITUR BARU, PERMINTAAN Owner) ----
+  // Murni tampilan: emoji dimasukkan ke kotak ketik sebagai teks Unicode biasa (tidak ada permintaan jaringan).
+  const _EMOJI_GRUP = [
+    { ikon: "😀", nama: "Wajah", isi: "😀 😃 😄 😁 😆 😅 😂 🤣 🥲 ☺️ 😊 😇 🙂 🙃 😉 😌 😍 🥰 😘 😗 😙 😚 😋 😛 😜 🤪 😝 🤗 🤭 🤔 🤐 😐 😑 😶 😏 😒 🙄 😬 😮‍💨 😔 😪 😴 😷 🤒 🤕 🤢 🥵 🥶 😵 🤯 🤠 🥳 😎 🤓 😕 😟 🙁 ☹️ 😮 😯 😲 😳 🥺 😦 😧 😨 😰 😥 😢 😭 😱 😖 😣 😞 😓 😩 😫 🥱 😤 😡 😠 🤬 😈 💀 💩 🤡 👻 🙈 🙉 🙊" },
+    { ikon: "👍", nama: "Gestur", isi: "👍 👎 👌 🤌 🤏 ✌️ 🤞 🤟 🤘 🤙 👈 👉 👆 👇 ☝️ ✋ 🤚 🖐️ 🖖 👋 🤝 🙏 👏 🙌 🤲 💪 ✍️ 🙋 🙋‍♂️ 🙋‍♀️ 🤷 🤷‍♂️ 🤷‍♀️ 🙆 🙅 💁 🤦 🤦‍♂️ 🤦‍♀️ 🙇 💇 💅" },
+    { ikon: "❤️", nama: "Hati & simbol", isi: "❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 ❣️ 💕 💞 💓 💗 💖 💘 💝 ✨ ⭐ 🌟 💫 🔥 💯 ✅ ❌ ❓ ❗ ⚠️ 💬 💭 🎉 🎊 🎁 🏆 🥇 👑 💎 💰 💵 💳 🧾" },
+    { ikon: "💈", nama: "Salon & barang", isi: "💈 ✂️ 💇‍♂️ 💇‍♀️ 💆 💅 💄 🧴 🧼 🪒 🪮 🛍️ 🛒 📦 📱 ☎️ 📞 💻 📷 🎧 🎵 ⏰ ⌚ 📅 📍 🗓️ 🏠 🏪 🚗 🛵 🚶 ⏳ 🔔 🔑 🧰 📝 📌" },
+    { ikon: "🍔", nama: "Makanan & alam", isi: "☕ 🍵 🥤 🧋 🍺 🍷 🍔 🍟 🍕 🌭 🥪 🍜 🍝 🍛 🍣 🍱 🍚 🍗 🍖 🍞 🥐 🍰 🎂 🍩 🍪 🍫 🍦 🍎 🍌 🍉 🍇 🍓 🥭 🥑 🌸 🌹 🌻 🌴 🌳 🌞 🌙 ⭐ ☁️ 🌧️ ⚡ 🌈 🐶 🐱 🐰 🦁" },
+  ];
+
+  function _sisipkanEmoji(emoji) {
+    const el = _elemInputBalas;
+    if (!el) return;
+    const awal = el.selectionStart ?? el.value.length;
+    const akhir = el.selectionEnd ?? el.value.length;
+    el.value = el.value.slice(0, awal) + emoji + el.value.slice(akhir);
+    const pos = awal + emoji.length;
+    try { el.setSelectionRange(pos, pos); } catch (e) { /* abaikan */ }
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.focus();
+  }
+
+  function _buatPemilihEmoji() {
+    const panel = MugenUI.el("div", { class: "rfc-emoji-panel", hidden: true, role: "dialog", "aria-label": "Pilih emoji" });
+    const barTab = MugenUI.el("div", { class: "rfc-emoji-tab" });
+    const grid = MugenUI.el("div", { class: "rfc-emoji-grid" });
+    const tombolTab = [];
+    const tampilkan = (i) => {
+      grid.innerHTML = "";
+      grid.scrollTop = 0;
+      _EMOJI_GRUP[i].isi.split(" ").forEach((e) => {
+        const b = MugenUI.el("button", { type: "button", class: "rfc-emoji-item", "aria-label": e }, e);
+        b.addEventListener("click", () => _sisipkanEmoji(e));
+        grid.appendChild(b);
+      });
+      tombolTab.forEach((t, j) => t.classList.toggle("aktif", j === i));
+    };
+    _EMOJI_GRUP.forEach((g, i) => {
+      const t = MugenUI.el("button", { type: "button", class: "rfc-emoji-tab-btn", title: g.nama, "aria-label": g.nama }, g.ikon);
+      t.addEventListener("click", () => tampilkan(i));
+      tombolTab.push(t);
+      barTab.appendChild(t);
+    });
+    panel.append(barTab, grid);
+    const tombol = MugenUI.el("button", { class: "rfc-icon-btn rfc-emoji-btn", type: "button", "aria-label": "Emoji", title: "Emoji", html: MugenIcons.emoji });
+    const tutup = () => { panel.hidden = true; };
+    tombol.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (panel.hidden) { tampilkan(0); panel.hidden = false; } else tutup();
+    });
+    document.addEventListener("click", (e) => { if (!panel.hidden && !panel.contains(e.target)) tutup(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !panel.hidden) tutup(); });
+    return { tombol, panel };
   }
 
   // ---- API publik ----

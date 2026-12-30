@@ -27,6 +27,7 @@ import logging
 import os
 import threading
 import time
+import uuid
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -84,6 +85,11 @@ DOKUMEN_EXT_KE_CONTENT_TYPE = {
 MAKS_UKURAN_DOKUMEN_BYTES = 5 * 1024 * 1024
 # Kuota pemakaian media (foto + dokumen, terkirim + diterima) per tenant per bulan (WIB).
 # Dihitung dari ukuran file yang BENAR-BENAR disimpan/dikirim (foto sesudah diperkecil).
+# FITUR BARU Terima Stiker (PERMINTAAN Owner): stiker WhatsApp = WebP (statis/animasi) kecil. Disimpan
+# sebagai jenis='gambar' APA ADANYA (tanpa diperkecil/thumbnail supaya animasi & transparansi tidak
+# hilang) dengan penanda file_nama_asli='stiker' -- jadi retensi/jadwal hapus/kuota otomatis ikut foto.
+NAMA_ASLI_STIKER = "stiker"
+MAKS_UKURAN_STIKER_BYTES = 1024 * 1024  # 1 MB (stiker WA normal 20-100 KB, animasi paling besar ~500 KB)
 KUOTA_MEDIA_BULANAN_BYTES = int(float(os.environ.get("LIVE_CHAT_KUOTA_MEDIA_MB", "20")) * 1024 * 1024)
 PESAN_KUOTA_MEDIA_MASUK = "Batas penggunaan layanan melebihi batas. File dari pelanggan tidak dapat diterima, hubungi customer service."
 PESAN_KUOTA_MEDIA_KIRIM = "Batas penggunaan layanan melebihi batas. Pengiriman file ditolak, hubungi customer service."
@@ -388,6 +394,40 @@ def simpan_pesan_gambar_masuk(tenant_id: int, nomor_wa: str, nama_kontak: str,
         )
         pesan_id = cur.lastrowid
     catat_pemakaian_media(tenant_id, g["ukuran"])
+    return pesan_id
+
+
+def validasi_stiker(konten: bytes) -> None:
+    """Stiker harus WebP asli (header RIFF....WEBP), tidak kosong, maks. MAKS_UKURAN_STIKER_BYTES."""
+    if not konten:
+        raise ValueError("File stiker kosong.")
+    if len(konten) > MAKS_UKURAN_STIKER_BYTES:
+        raise ValueError("Ukuran stiker melebihi batas.")
+    if not (konten[:4] == b"RIFF" and konten[8:12] == b"WEBP"):
+        raise ValueError("Format stiker tidak didukung.")
+
+
+def simpan_pesan_stiker_masuk(tenant_id: int, nomor_wa: str, nama_kontak: str | None, konten: bytes,
+                               baileys_msg_id: str | None = None, balas_ke_pesan_id: int | None = None,
+                               balas_ke_fallback_teks: str | None = None,
+                               balas_ke_fallback_jenis: str | None = None) -> int:
+    """Stiker dari pelanggan. Raise ValueError kalau bukan WebP valid / terlalu besar."""
+    validasi_stiker(konten)
+    nama_file = f"{uuid.uuid4().hex}.webp"
+    r2_key, data_kolom = _simpan_konten(nama_file, konten, "image/webp")
+    with get_conn() as conn:
+        cur = conn.execute(
+            "INSERT INTO live_chat_pesan (tenant_id, arah, nomor_wa, nama_kontak, jenis, "
+            "gambar_filename, gambar_data, gambar_r2_key, gambar_content_type, waktu, baileys_msg_id, "
+            "balas_ke_pesan_id, balas_ke_fallback_teks, balas_ke_fallback_jenis, file_nama_asli, file_ukuran) "
+            "VALUES (?, 'masuk', ?, ?, 'gambar', ?, ?, ?, 'image/webp', ?, ?, ?, ?, ?, ?, ?)",
+            (tenant_id, nomor_wa, nama_kontak, nama_file, data_kolom, r2_key,
+             _sekarang_wib().isoformat(timespec="seconds"), baileys_msg_id,
+             balas_ke_pesan_id, balas_ke_fallback_teks, balas_ke_fallback_jenis,
+             NAMA_ASLI_STIKER, len(konten)),
+        )
+        pesan_id = cur.lastrowid
+    catat_pemakaian_media(tenant_id, len(konten))
     return pesan_id
 
 
@@ -736,7 +776,7 @@ def list_kontak(tenant_id: int) -> list:
     perbandingan leksikal sama hasilnya dengan perbandingan waktu asli)."""
     with get_conn() as conn:
         rows = conn.execute(
-            """SELECT nomor_wa, nama_kontak, jenis, isi_teks, waktu
+            """SELECT nomor_wa, nama_kontak, jenis, isi_teks, waktu, file_nama_asli
                FROM live_chat_pesan p
                WHERE tenant_id = ? AND waktu = (
                    SELECT MAX(waktu) FROM live_chat_pesan WHERE tenant_id = p.tenant_id AND nomor_wa = p.nomor_wa
@@ -774,7 +814,7 @@ def list_kontak(tenant_id: int) -> list:
                 # kosong sejak migrasi GOWA, dibiarkan ada untuk kompatibilitas
                 # mundur kalau suatu saat terisi lagi dari sumber lain).
                 "nama_kontak": (meta["nama_kontak"] if meta and meta["nama_kontak"] else r["nama_kontak"]),
-                "preview": ("📷 Gambar" if r["jenis"] == "gambar" else ("📄 Dokumen" if r["jenis"] == "dokumen" else (r["isi_teks"] or ""))),
+                "preview": (("🙂 Stiker" if r["file_nama_asli"] == NAMA_ASLI_STIKER else "📷 Gambar") if r["jenis"] == "gambar" else ("📄 Dokumen" if r["jenis"] == "dokumen" else (r["isi_teks"] or ""))),
                 "waktu_terakhir": r["waktu"],
                 "belum_dibuka": belum_dibuka,
                 "penting": bool(meta["penting"]) if meta else False,
@@ -921,7 +961,11 @@ def list_pesan_thread(tenant_id: int, nomor_wa: str, limit: int = 200) -> list:
         bid = p.get("balas_ke_pesan_id")
         asli = per_id.get(bid) if bid else None
         if asli:
-            if asli["jenis"] == "gambar":
+            if asli["jenis"] == "gambar" and asli.get("file_nama_asli") == NAMA_ASLI_STIKER:
+                p["balas_ke_preview_jenis"] = "teks"
+                p["balas_ke_preview_teks"] = "🙂 Stiker"
+                p["balas_ke_gambar_dihapus"] = False
+            elif asli["jenis"] == "gambar":
                 p["balas_ke_preview_jenis"] = "gambar"
                 p["balas_ke_preview_teks"] = None
                 p["balas_ke_gambar_dihapus"] = bool(asli["gambar_dihapus_otomatis"])

@@ -8693,3 +8693,31 @@ button.btn-primary.pgw-simpan:hover { background: #5B21B6; }
 .live-chat-sistem-ikon { flex: none; width: 18px; height: 18px; margin-top: 1px; display: inline-flex; }
 .live-chat-sistem-ikon svg { width: 18px; height: 18px; }
 .live-chat-sistem-waktu { font-size: 10.5px; opacity: 0.7; margin-top: 2px; text-align: right; }
+
+/* ---------------------------------------------------------------------
+   Live Chat -- Stiker masuk + pemilih emoji (additif, prefix .rfc-emoji-* / .live-chat-stiker*)
+   --------------------------------------------------------------------- */
+.live-chat-stiker-wrap { line-height: 0; }
+.live-chat-stiker { width: 128px; height: 128px; object-fit: contain; display: block; background: transparent; }
+.live-chat-bubble--stiker { background: transparent !important; box-shadow: none !important; border: 0 !important; padding-left: 0; padding-right: 0; }
+
+.rfc-input-bar { position: relative; }
+.rfc-input-bar .rfc-emoji-btn {
+  flex: none; width: 40px; height: 40px; border-radius: 50%; border: 0; background: transparent;
+  color: var(--text-muted, #64748B); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0;
+}
+.rfc-input-bar .rfc-emoji-btn:hover { background: var(--bg-input); color: var(--text); }
+.rfc-input-bar .rfc-emoji-btn svg { width: 22px; height: 22px; }
+.rfc-emoji-panel {
+  position: absolute; left: 8px; bottom: calc(100% + 6px); z-index: 20;
+  width: min(320px, calc(100% - 16px)); height: 250px; display: flex; flex-direction: column;
+  background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22);
+  overflow: hidden;
+}
+.rfc-emoji-panel[hidden] { display: none; }
+.rfc-emoji-tab { flex: none; display: flex; gap: 2px; padding: 6px; border-bottom: 1px solid var(--border); }
+.rfc-emoji-tab-btn { flex: 1; border: 0; background: transparent; border-radius: 8px; padding: 4px 0; font-size: 18px; line-height: 1.2; cursor: pointer; }
+.rfc-emoji-tab-btn:hover, .rfc-emoji-tab-btn.aktif { background: var(--bg-input); }
+.rfc-emoji-grid { flex: 1; overflow-y: auto; padding: 6px; display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 2px; align-content: start; }
+.rfc-emoji-item { border: 0; background: transparent; border-radius: 8px; font-size: 22px; line-height: 1; padding: 6px 0; cursor: pointer; }
+.rfc-emoji-item:hover { background: var(--bg-input); }

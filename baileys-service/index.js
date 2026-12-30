@@ -512,6 +512,44 @@ async function _teruskanDokumen(tenantId, payload, nomorWa, waktuEpoch, kirimKet
   }
 }
 
+// FITUR BARU Terima Stiker: stiker WhatsApp (WebP kecil) diunduh dari GOWA lewat path statis (pola sama
+// dengan foto) lalu diteruskan APA ADANYA ke backend. Bentuk field `sticker` di payload GOWA belum
+// terverifikasi (diduga string path seperti `image`) -- dibuat defensif; kalau gagal, staf tetap diberi
+// keterangan supaya stiker pelanggan tidak hilang tanpa jejak.
+const _STIKER_MAKS_BYTES = 1024 * 1024; // sama dengan MAKS_UKURAN_STIKER_BYTES di backend (live_chat_db.py)
+function _pathStiker(v) {
+  if (typeof v === "string") return v;
+  if (v && typeof v === "object") return v.path || v.url || v.media_path || null;
+  return null;
+}
+async function _teruskanStiker(tenantId, payload, nomorWa, waktuEpoch, kirimKeterangan) {
+  const ket = "Pelanggan mengirim stiker yang tidak dapat ditampilkan. Buka di WhatsApp untuk melihatnya.";
+  try {
+    const path = _pathStiker(payload.sticker);
+    if (!path) { await kirimKeterangan(ket); return; }
+    const r = await fetch(`${GOWA_BASE}/${path}`, { headers: { Authorization: GOWA_AUTH } });
+    if (!r.ok) throw new Error(`download HTTP ${r.status}`);
+    const buffer = Buffer.from(await r.arrayBuffer());
+    if (buffer.length > _STIKER_MAKS_BYTES) { await kirimKeterangan(ket); return; }
+    console.log(`[tenant ${tenantId}] stiker masuk dari ${nomorWa} (${buffer.length} bytes)`);
+    await backend.laporPesan(tenantId, {
+      arah: "masuk",
+      nomor_wa: nomorWa,
+      nama_kontak: null,
+      jenis: "stiker",
+      gambar_base64: buffer.toString("base64"),
+      gambar_mimetype: "image/webp",
+      baileys_msg_id: payload.id,
+      waktu_wa_epoch: waktuEpoch,
+      balas_ke_baileys_msg_id: payload.replied_to_id || null,
+      balas_ke_teks_fallback: payload.quoted_body || null,
+    });
+  } catch (e) {
+    console.error(`[tenant ${tenantId}] gagal unduh/lapor stiker:`, e.message);
+    await kirimKeterangan(ket);
+  }
+}
+
 async function _teruskanPesan(tenantId, payload) {
   const nomorWa = _nomorDariJid(payload.chat_id);
   const arah = payload.is_from_me ? "keluar" : "masuk";
@@ -522,7 +560,7 @@ async function _teruskanPesan(tenantId, payload) {
   // FITUR BARU Kirim/Terima File: media yang KELUAR (dikirim dari Rivoir sendiri atau dari HP toko)
   // tidak perlu diunduh lagi -- Rivoir sudah menyimpannya saat mengirim, dan backend memang
   // mengabaikan gambar/dokumen arah 'keluar' dari webhook. Menghemat bandwidth.
-  const adaMedia = !!(payload.image || payload.document || payload.audio || payload.video);
+  const adaMedia = !!(payload.image || payload.document || payload.audio || payload.video || payload.sticker);
   if (adaMedia && arah === "keluar") return;
 
   // Pesan masuk berisi media tak dikenal/tidak didukung -> cukup keterangan di percakapan (tanpa unduh).
@@ -545,6 +583,10 @@ async function _teruskanPesan(tenantId, payload) {
 
   if (!payload.image && payload.document) {
     await _teruskanDokumen(tenantId, payload, nomorWa, waktuEpoch, kirimKeterangan);
+    return;
+  }
+  if (!payload.image && payload.sticker) {
+    await _teruskanStiker(tenantId, payload, nomorWa, waktuEpoch, kirimKeterangan);
     return;
   }
   if (!payload.image && payload.audio) {
