@@ -4948,30 +4948,18 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
 .live-chat-bubble-waktu { font-size: 10.5px; opacity: 0.7; margin-top: 4px; text-align: right; }
 
 /* FITUR BARU Reply WhatsApp -- kutipan pesan dua arah (PERMINTAAN Owner,
-   Widget Live Chat mengambang SAJA -- lihat live_chat_widget.js). Tombol
-   "reply" ditaruh MENGAMBANG di pojok bubble (bukan elemen row baru) --
-   `.live-chat-bubble` dipakai BERSAMA pages/live_chat.js (halaman penuh,
-   TIDAK ikut diubah sama sekali, lihat keputusan cakupan), jadi struktur/
-   align-self bubble LAMA sengaja TIDAK disentuh -- cuma `position:relative`
-   ditambah di atas supaya tombol ini (anak elemen bubble, HANYA disisipkan
-   widget) bisa mengambang pas di pojoknya tanpa pengaruh apa pun ke
-   halaman Live Chat penuh (yang tidak pernah menyisipkan tombol ini). */
-.live-chat-bubble-reply-btn {
-  position: absolute; top: -10px; width: 26px; height: 26px; min-width: 26px; border-radius: 50%; border: none;
-  background: var(--bg-input); color: var(--text); box-shadow: var(--shadow-elevated);
-  display: flex; align-items: center; justify-content: center;
-  cursor: pointer; flex-shrink: 0; opacity: 0; transition: opacity 120ms ease; padding: 0;
+   Widget Live Chat mengambang SAJA). Membalas dilakukan dengan GESER KE KANAN pada
+   bubble (menggantikan tombol "Balas"); `.live-chat-bubble` dipakai BERSAMA
+   pages/live_chat.js (halaman penuh, TIDAK ikut diubah), jadi `position:relative`
+   di bawah hanya untuk menambatkan ikon geser yang HANYA disisipkan widget. */
+.live-chat-bubble { position: relative; }
+.live-chat-swipe-ikon {
+  position: absolute; left: -38px; top: 50%; width: 30px; height: 30px; border-radius: 50%;
+  background: var(--bg-input); color: var(--text); opacity: 0; transform: translateY(-50%) scale(0.6);
+  display: flex; align-items: center; justify-content: center; pointer-events: none;
 }
-.live-chat-bubble--masuk .live-chat-bubble-reply-btn { right: -10px; }
-.live-chat-bubble--keluar .live-chat-bubble-reply-btn { left: -10px; }
-.live-chat-bubble-reply-btn svg { width: 14px; height: 14px; }
-.live-chat-bubble:hover .live-chat-bubble-reply-btn,
-.live-chat-bubble-reply-btn:focus-visible { opacity: 1; }
-@media (hover: none) {
-  /* Perangkat sentuh tidak punya hover sungguhan -- tombol tetap agak
-     terlihat (redup) supaya tetap bisa ditekan ("tap") tanpa trik lain. */
-  .live-chat-bubble-reply-btn { opacity: 0.55; }
-}
+.live-chat-swipe-ikon svg { width: 16px; height: 16px; }
+.live-chat-swipe-ikon.siap { background: var(--pos-ungu, var(--accent)); color: #fff; }
 /* Kutipan pesan asli DI DALAM bubble balasan (balas_ke_preview_*/balas_ke_
    fallback_* dari list_pesan_thread(), lihat live_chat_db.py). */
 .live-chat-bubble-quote {
@@ -5132,6 +5120,8 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
   padding: 6px 12px; border-top: 1px solid var(--border); background: var(--bg-input);
   font-size: 12.5px;
 }
+/* BUGFIX: `display:flex` di atas mengalahkan atribut [hidden] -> bar ungu KOSONG selalu terlihat di atas kotak ketik walau tidak sedang membalas. */
+.rfc-reply-preview[hidden] { display: none; }
 .rfc-reply-preview-teks {
   flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   border-left: 3px solid var(--accent); padding-left: 8px;
@@ -6570,12 +6560,18 @@ button.rfc-k-menu svg { width: 18px; height: 18px; }
 :root[data-theme="dark"] .rfc-panel .live-chat-bubble--keluar { background: rgba(124, 58, 237, 0.45); color: var(--text); }
 .rfc-panel .live-chat-bubble--keluar .live-chat-bubble-quote { background: rgba(255, 255, 255, 0.55); border-left-color: var(--pos-ungu); }
 .rfc-panel .live-chat-bubble-waktu { text-align: right; opacity: 0.65; }
-.rfc-panel .live-chat-bubble-reply-btn {
-  position: static; width: auto; height: auto; min-width: 0; margin: 6px 0 0 auto; padding: 4px 12px; border-radius: 999px; opacity: 1;
-  background: var(--pos-ungu-muda); color: var(--pos-ungu); box-shadow: none; gap: 5px; font: inherit; font-size: 13px; font-weight: 700;
-}
-.rfc-panel .live-chat-bubble-reply-btn svg { width: 14px; height: 14px; }
-.rfc-balas-ikon { display: inline-flex; }
+/* Bubble yang bergeser ke kanan saat geser-balas tidak boleh memunculkan scroll horizontal */
+.rfc-panel .rfc-thread { overflow-x: hidden; }
+/* Geser-balas: gulir vertikal tetap milik browser, geser horizontal milik bubble */
+.rfc-panel .live-chat-bubble[data-pesan-id] { touch-action: pan-y; -webkit-user-select: none; user-select: none; }
+.rfc-panel .live-chat-bubble[data-pesan-id] .live-chat-bubble-teks { -webkit-user-select: text; user-select: text; }
+/* Jam saja + ikon status kirim (hanya pesan keluar) */
+.rfc-panel .live-chat-bubble-waktu { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.live-chat-status { display: inline-flex; width: 15px; height: 15px; line-height: 0; }
+.live-chat-status svg { width: 15px; height: 15px; stroke-width: 2.2; }
+.live-chat-status--menunggu { opacity: 0.7; }
+.live-chat-status--terkirim { opacity: 0.75; }
+.live-chat-status--gagal { color: #DC2626; opacity: 1; cursor: pointer; }
 /* Bar membalas + kotak ketik */
 .rfc-panel .rfc-reply-preview { margin: 8px 12px 0; border: 0; border-radius: 12px; background: var(--pos-ungu-muda); padding: 8px 10px; gap: 10px; }
 .rfc-reply-preview-ikon { flex: none; display: inline-flex; width: 22px; height: 22px; color: var(--pos-ungu); }
