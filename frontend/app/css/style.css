@@ -8636,3 +8636,60 @@ button.btn-primary.pgw-simpan:hover { background: #5B21B6; }
 @media (max-width: 480px) {
   .mugen-tabs.mugen-tabs--pil.bk-tabs-pipih .mt-scroll button.mt-tab { min-height: 30px; padding: 3px 12px; }
 }
+
+/* ---------------------------------------------------------------------
+   Live Chat -- Kirim/Terima File (foto, PDF, Excel) + keterangan sistem
+   --------------------------------------------------------------------- */
+.rfc-input-bar .rfc-lampiran-btn {
+  flex: none; width: 40px; height: 40px; border-radius: 50%; border: 0; background: transparent;
+  color: var(--text-muted, #64748B); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0;
+}
+.rfc-input-bar .rfc-lampiran-btn:hover { background: var(--bg-input); color: var(--text); }
+.rfc-input-bar .rfc-lampiran-btn svg { width: 22px; height: 22px; }
+
+/* Foto di bubble: dapat diklik -> tampil di tengah aplikasi */
+.live-chat-bubble-img-thumb.dapat-diklik { filter: none; cursor: zoom-in; max-width: 220px; max-height: 220px; object-fit: cover; }
+.live-chat-img-buka { border: 0; background: transparent; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; padding: 4px 0; }
+
+/* Tampilan foto penuh: di TENGAH layar, latar diredupkan */
+.rfc-lightbox {
+  position: fixed; inset: 0; z-index: 9000; background: rgba(8, 10, 20, 0.72);
+  display: flex; align-items: center; justify-content: center; padding: 24px; box-sizing: border-box;
+  animation: rfc-lightbox-masuk 160ms ease-out both;
+}
+.rfc-lightbox-img { max-width: min(92vw, 1100px); max-height: 88vh; object-fit: contain; border-radius: 10px; box-shadow: 0 12px 48px rgba(0, 0, 0, 0.5); background: #fff; }
+.rfc-lightbox-tutup {
+  position: absolute; top: 14px; right: 14px; width: 40px; height: 40px; border-radius: 50%; border: 0; cursor: pointer;
+  background: rgba(255, 255, 255, 0.16); color: #fff; display: flex; align-items: center; justify-content: center;
+}
+.rfc-lightbox-tutup:hover { background: rgba(255, 255, 255, 0.28); }
+.rfc-lightbox-tutup svg { width: 22px; height: 22px; }
+.rfc-lightbox-muat { display: flex; align-items: center; justify-content: center; }
+@keyframes rfc-lightbox-masuk { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .rfc-lightbox { animation: none; } }
+
+/* Bubble dokumen (PDF / Excel) */
+.live-chat-dokumen {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-width: 190px; max-width: 280px; text-align: left;
+  border: 0; border-radius: 10px; padding: 8px 10px; cursor: pointer; font: inherit; color: inherit;
+  background: rgba(0, 0, 0, 0.06);
+}
+.live-chat-dokumen:hover { background: rgba(0, 0, 0, 0.1); }
+.live-chat-dokumen.memuat { opacity: 0.6; cursor: progress; }
+.live-chat-dokumen-ikon { flex: none; width: 38px; height: 38px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; color: #fff; }
+.live-chat-dokumen-ikon svg { width: 22px; height: 22px; }
+.live-chat-dokumen-ikon--pdf { background: #DC2626; }
+.live-chat-dokumen-ikon--excel { background: #16A34A; }
+.live-chat-dokumen-info { display: flex; flex-direction: column; min-width: 0; }
+.live-chat-dokumen-nama { font-weight: 700; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-chat-dokumen-meta { font-size: 11.5px; opacity: 0.7; margin-top: 2px; }
+
+/* Keterangan dari Rivoir di tengah percakapan (mis. batas penggunaan layanan terlampaui) */
+.live-chat-sistem {
+  align-self: center; max-width: 88%; display: flex; gap: 8px; align-items: flex-start;
+  padding: 8px 12px; border-radius: 12px; background: #FEF3C7; color: #78350F; border: 1px solid #FDE68A; font-size: 13px; line-height: 1.4;
+}
+:root[data-theme="dark"] .live-chat-sistem { background: rgba(245, 158, 11, 0.16); color: #FCD34D; border-color: rgba(245, 158, 11, 0.35); }
+.live-chat-sistem-ikon { flex: none; width: 18px; height: 18px; margin-top: 1px; display: inline-flex; }
+.live-chat-sistem-ikon svg { width: 18px; height: 18px; }
+.live-chat-sistem-waktu { font-size: 10.5px; opacity: 0.7; margin-top: 2px; text-align: right; }

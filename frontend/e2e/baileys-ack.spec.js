@@ -48,3 +48,21 @@ test("ack.js ikut disalin Dockerfile; event message.ack didaftarkan di start.sh 
   expect(idx).toMatch(/body\.event === "message\.ack"/);
   expect(baca("../../baileys-service/backend-client.js")).toMatch(/laporAck/);
 });
+
+// ---- Kirim/Terima File (foto, PDF, Excel) di layanan Baileys ----
+test("layanan Baileys: endpoint kirim-media biner (GOWA /send/image & /send/file), cek kuota sebelum unduh, dokumen masuk", () => {
+  const idx = baca("../../baileys-service/index.js");
+  expect(idx).toMatch(/app\.post\("\/tenant\/:tenantId\/kirim-media", express\.raw\(/);
+  expect(idx).toMatch(/gambar \? "\/send\/image" : "\/send\/file"/);
+  expect(idx).toMatch(/form\.append\(gambar \? "image" : "file"/);
+  expect(idx).toMatch(/idempotency_key/);
+  // media KELUAR tidak diunduh lagi; kuota dicek SEBELUM mengunduh file pelanggan
+  expect(idx).toMatch(/if \(adaMedia && arah === "keluar"\) return;/);
+  expect(idx).toMatch(/await backend\.mediaBoleh\(tenantId\)/);
+  expect(idx.indexOf("backend.mediaBoleh")).toBeLessThan(idx.indexOf("await _teruskanDokumen(tenantId, payload"));
+  // dokumen hanya pdf/xls/xlsx, maksimal 5 MB, selain itu -> keterangan (bukan diunduh)
+  expect(idx).toMatch(/_DOKUMEN_DIDUKUNG = \{ pdf:/);
+  expect(idx).toMatch(/_DOKUMEN_MAKS_BYTES = 5 \* 1024 \* 1024/);
+  expect(idx).toMatch(/jenis: "media_ditolak"/);
+  expect(baca("../../baileys-service/backend-client.js")).toMatch(/media-boleh/);
+});

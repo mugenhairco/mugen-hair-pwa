@@ -64,6 +64,20 @@ async function laporPesan(tenantId, body) {
   if (!r.ok) throw new Error(`laporPesan gagal (HTTP ${r.status})`);
 }
 
+// FITUR BARU Kirim/Terima File: cek ringan SEBELUM mengunduh file pelanggan dari GOWA -- kuota media
+// bulanan tenant ini masih ada? Gagal menghubungi backend = diizinkan (jangan memblokir pesan karena
+// gangguan sesaat; backend tetap memeriksa lagi saat menyimpan).
+async function mediaBoleh(tenantId) {
+  try {
+    const r = await fetch(`${BACKEND_URL}/api/internal/baileys/media-boleh/${tenantId}`, { headers: _headers() });
+    if (!r.ok) return true;
+    const data = await r.json();
+    return data.boleh !== false;
+  } catch (e) {
+    return true;
+  }
+}
+
 // FITUR BARU Status Kirim ala WhatsApp (Tahap 2): kabar pesan KELUAR sudah diterima/dibaca
 // penerima (GOWA `message.ack`, sudah diterjemahkan ack.js::parseAck()).
 async function laporAck(tenantId, body) {
@@ -104,4 +118,4 @@ async function kirimKontak(tenantId, kontak) {
   if (!r.ok) throw new Error(`kirimKontak gagal (HTTP ${r.status})`);
 }
 
-module.exports = { ambilTenantTersambung, laporStatus, laporPesan, laporDibaca, laporAck, kirimKontak };
+module.exports = { ambilTenantTersambung, laporStatus, laporPesan, laporDibaca, laporAck, mediaBoleh, kirimKontak };
