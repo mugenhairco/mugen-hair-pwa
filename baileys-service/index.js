@@ -466,6 +466,7 @@ app.post("/webhook/gowa", express.raw({ type: "*/*", limit: "20mb" }), async (re
 
 const _DOKUMEN_DIDUKUNG = { pdf: "application/pdf", xls: "application/vnd.ms-excel", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" };
 const _DOKUMEN_MAKS_BYTES = 5 * 1024 * 1024;
+const _GAMBAR_MAKS_BYTES = 10 * 1024 * 1024; // sama dengan MAKS_UKURAN_GAMBAR_BYTES di backend (live_chat_db.py)
 
 // Dokumen (PDF/Excel) dari pelanggan: unduh dari GOWA lewat path statis di webhook (pola sama dengan gambar),
 // lalu teruskan ke backend. Nama field di payload GOWA BELUM terverifikasi -- beberapa kemungkinan dicoba.
@@ -569,6 +570,12 @@ async function _teruskanPesan(tenantId, payload) {
       if (!r.ok) throw new Error(`download HTTP ${r.status}`);
       const mimetype = (payload.media_info && payload.media_info.mime_type) || r.headers.get("content-type") || "image/jpeg";
       const buffer = Buffer.from(await r.arrayBuffer());
+      // Foto di atas 10 MB tidak dikirim ke backend (hemat bandwidth keluar & memori; backend memang menolaknya).
+      if (buffer.length > _GAMBAR_MAKS_BYTES) {
+        console.log(`[tenant ${tenantId}] foto ${buffer.length} bytes melebihi batas, tidak diteruskan`);
+        await kirimKeterangan("Pelanggan mengirim foto yang terlalu besar untuk ditampilkan di Live Chat (maksimal 10 MB). Buka di WhatsApp untuk melihatnya.");
+        return;
+      }
       console.log(`[tenant ${tenantId}] pesan gambar ${arah} dari/ke ${nomorWa} (${buffer.length} bytes)`);
       await backend.laporPesan(tenantId, {
         arah,

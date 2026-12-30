@@ -65,4 +65,7 @@ test("layanan Baileys: endpoint kirim-media biner (GOWA /send/image & /send/file
   expect(idx).toMatch(/_DOKUMEN_MAKS_BYTES = 5 \* 1024 \* 1024/);
   expect(idx).toMatch(/jenis: "media_ditolak"/);
   expect(baca("../../baileys-service/backend-client.js")).toMatch(/media-boleh/);
+  // foto > 10 MB (sama dengan batas backend) tidak diteruskan -- hemat bandwidth keluar
+  expect(idx).toMatch(/_GAMBAR_MAKS_BYTES = 10 \* 1024 \* 1024/);
+  expect(idx).toMatch(/buffer\.length > _GAMBAR_MAKS_BYTES/);
 });
