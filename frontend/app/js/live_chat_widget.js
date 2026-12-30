@@ -43,6 +43,12 @@ const MugenLiveChatWidget = (() => {
 
   let _dom = null; // root element, dibangun SEKALI (lihat _bangunDomSekali())
   let _elemFabBadge = null;
+  // Tombol mengambang meredup (opacity 0.35, tidak pernah hilang total) kalau 2 detik tidak dipakai.
+  let _elemFab = null;
+  let _fabTimerRedup = null;
+  let _fabKursorDiAtas = false;
+  let _fabTotalBelumDibuka = 0;
+  const _FAB_REDUP_MS = 2000;
   let _elemPanel = null;
   let _elemHeaderTitle = null;
   let _elemBtnBack = null;
@@ -961,9 +967,25 @@ const MugenLiveChatWidget = (() => {
     _elemList.scrollTop = scrollSebelum;
   }
 
+  // Tombol mengambang: terang penuh sekarang, lalu dijadwalkan meredup 2 detik kemudian (kecuali kursor
+  // mouse sedang di atasnya). Dipanggil saat disentuh/di-hover/difokus, panel ditutup, atau ada chat baru.
+  function _fabJadwalkanRedup() {
+    clearTimeout(_fabTimerRedup);
+    _fabTimerRedup = setTimeout(() => {
+      if (_elemFab && !_fabKursorDiAtas && document.activeElement !== _elemFab) _elemFab.classList.add("rfc-fab--redup");
+    }, _FAB_REDUP_MS);
+  }
+  function _fabBangunkan() {
+    if (!_elemFab) return;
+    _elemFab.classList.remove("rfc-fab--redup");
+    _fabJadwalkanRedup();
+  }
+
   function _updateFabBadge(kontakList) {
     if (!_elemFabBadge) return;
     const total = kontakList.reduce((a, k) => a + (k.belum_dibuka || 0), 0);
+    if (total > _fabTotalBelumDibuka) _fabBangunkan();   // chat baru masuk -> tombol terang lagi supaya terlihat
+    _fabTotalBelumDibuka = total;
     if (total > 0) {
       _elemFabBadge.textContent = total > 99 ? "99+" : String(total);
       _elemFabBadge.style.display = "";
@@ -1264,6 +1286,8 @@ const MugenLiveChatWidget = (() => {
     if (_dom) _dom.classList.remove("is-open");
     document.body.classList.remove("rfc-panel-open");
     document.documentElement.classList.remove("rfc-panel-open");
+    _fabKursorDiAtas = false;   // tombol sempat disembunyikan saat panel terbuka -> pointerleave tidak pernah terpicu
+    _fabBangunkan();            // tombol muncul lagi: terang dulu, meredup 2 detik kemudian
   }
 
   function _togglePanel() {
@@ -1280,6 +1304,13 @@ const MugenLiveChatWidget = (() => {
     _elemFabBadge = MugenUI.el("span", { class: "rfc-fab-badge", style: "display:none;" });
     fab.appendChild(_elemFabBadge);
     fab.addEventListener("click", _togglePanel);
+    _elemFab = fab;
+    fab.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") _fabKursorDiAtas = true; _fabBangunkan(); });
+    fab.addEventListener("pointerleave", () => { _fabKursorDiAtas = false; _fabJadwalkanRedup(); });
+    fab.addEventListener("pointerdown", _fabBangunkan);
+    fab.addEventListener("focus", _fabBangunkan);
+    fab.addEventListener("blur", _fabJadwalkanRedup);
+    _fabJadwalkanRedup();   // sejak muncul: 2 detik tanpa dipakai -> meredup
 
     _elemBtnBack = MugenUI.el("button", { class: "rfc-icon-btn", type: "button", "aria-label": "Kembali", html: MugenIcons.arrowLeft, hidden: true });
     _elemBtnBack.addEventListener("click", _kembaliKeList);

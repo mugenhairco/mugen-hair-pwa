@@ -703,7 +703,13 @@ def hapus_service(service_id: int):
 # PERHITUNGAN KOMISI (per transaksi)
 # ---------------------------------------------------------------------------
 
-def hitung_komisi_service(harga: int, modal: int = 0, tenant_id=None, conn=None, persentase=None) -> float:
+KOMISI_TIPE_PERSEN = "persen"
+KOMISI_TIPE_NOMINAL = "nominal"
+KOMISI_PERSEN_DEFAULT = 40.0
+
+
+def hitung_komisi_service(harga: int, modal: int = 0, tenant_id=None, conn=None, persentase=None,
+                          komisi_tipe=None, komisi_nilai=None) -> float:
     """
     REVISI Struktur Setting: Komisi = (Harga - Harga Modal) x Persentase Komisi.
     `modal` datang dari Harga Modal per-service (Setting > Layanan, kolom
@@ -728,7 +734,16 @@ def hitung_komisi_service(harga: int, modal: int = 0, tenant_id=None, conn=None,
     untuk SETIAP item service, 36x dalam satu request Dashboard Barber),
     dipakai langsung tanpa query lagi. Default None = perilaku lama persis.
     """
-    if persentase is None:
+    # FITUR BARU Komisi Per Layanan (PERMINTAAN Owner): kalau `komisi_tipe` diberikan (komisi milik layanan,
+    # atau snapshot-nya di transaksi_detail), dipakai LANGSUNG:
+    #   'nominal' -> rupiah tetap per layanan (TIDAK dikurangi modal);
+    #   'persen'  -> (Harga - Modal) x nilai/100 (modal tetap dikurangkan, sama seperti sebelumnya).
+    # `komisi_tipe` None = baris transaksi LAMA (sebelum fitur ini) -> persentase global lama, persis seperti dulu.
+    if komisi_tipe == KOMISI_TIPE_NOMINAL:
+        return round(max(0, komisi_nilai or 0))
+    if komisi_tipe == KOMISI_TIPE_PERSEN:
+        persentase = (komisi_nilai if komisi_nilai is not None else KOMISI_PERSEN_DEFAULT) / 100.0
+    elif persentase is None:
         persentase = _setting_float("persentase_komisi", tenant_id=tenant_id, conn=conn) / 100.0
     dasar = max(0, harga - modal)
     return round(dasar * persentase)
@@ -817,10 +832,12 @@ def tambah_transaksi(tanggal: str, barber_id: int, items: list, tips: int = 0, c
                 if service is None:
                     raise ValueError("Service tidak ditemukan")
                 conn.execute(
-                    """INSERT INTO transaksi_detail (transaksi_id, service_id, nama_service, harga, modal, jumlah)
-                       VALUES (?, ?, ?, ?, ?, ?)""",
+                    """INSERT INTO transaksi_detail (transaksi_id, service_id, nama_service, harga, modal, jumlah,
+                                                      komisi_tipe, komisi_nilai)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
                     (transaksi_id, service["id"], service["nama"], service["harga"], service["modal"] or 0,
-                     it["jumlah"]),
+                     it["jumlah"], service["komisi_tipe"] or KOMISI_TIPE_PERSEN,
+                     service["komisi_nilai"] if service["komisi_nilai"] is not None else KOMISI_PERSEN_DEFAULT),
                 )
             return transaksi_id
     except IntegrityError:
@@ -880,10 +897,12 @@ def koreksi_transaksi(transaksi_id: int, tanggal: str = None, barber_id: int = N
                 if service is None:
                     raise ValueError("Service tidak ditemukan")
                 conn.execute(
-                    """INSERT INTO transaksi_detail (transaksi_id, service_id, nama_service, harga, modal, jumlah)
-                       VALUES (?, ?, ?, ?, ?, ?)""",
+                    """INSERT INTO transaksi_detail (transaksi_id, service_id, nama_service, harga, modal, jumlah,
+                                                      komisi_tipe, komisi_nilai)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
                     (transaksi_id, service["id"], service["nama"], service["harga"], service["modal"] or 0,
-                     it["jumlah"]),
+                     it["jumlah"], service["komisi_tipe"] or KOMISI_TIPE_PERSEN,
+                     service["komisi_nilai"] if service["komisi_nilai"] is not None else KOMISI_PERSEN_DEFAULT),
                 )
 
 
@@ -977,6 +996,15 @@ def _peta_modal_service(conn) -> dict:
     return {r["id"]: (r["modal"] or 0) for r in conn.execute("SELECT id, modal FROM services").fetchall()}
 
 
+def _komisi_baris(item_detail: dict, modal_map: dict, tenant_id=None, conn=None, persentase=None) -> float:
+    """Komisi SATU satuan layanan di baris transaksi_detail: memakai SNAPSHOT komisi layanan yang disalin
+    saat transaksi dibuat (komisi_tipe/komisi_nilai). Baris LAMA (snapshot NULL, dari sebelum fitur Komisi
+    Per Layanan) memakai persentase global lama -- hasilnya SAMA PERSIS seperti sebelum fitur ini."""
+    return hitung_komisi_service(
+        item_detail["harga"], _modal_snapshot_atau_live(item_detail, modal_map), tenant_id=tenant_id, conn=conn,
+        persentase=persentase, komisi_tipe=item_detail.get("komisi_tipe"), komisi_nilai=item_detail.get("komisi_nilai"))
+
+
 def _modal_snapshot_atau_live(item_detail: dict, modal_map: dict) -> int:
     """PERBAIKAN Owner (audit "komisi berubah kalau harga diubah kemudian
     hari"): pakai `modal` yang DISNAPSHOT di baris transaksi_detail ini
@@ -1024,7 +1052,7 @@ def _lengkapi_transaksi(conn, header: dict) -> dict:
     header["jumlah_item"] = sum(it["jumlah"] for it in items)
     header["total_harga"] = sum(it["harga"] * it["jumlah"] for it in items)
     header["total_komisi"] = sum(
-        hitung_komisi_service(it["harga"], _modal_snapshot_atau_live(it, modal_map), tenant_id=tenant_id, conn=conn) * it["jumlah"]
+        _komisi_baris(it, modal_map, tenant_id=tenant_id, conn=conn) * it["jumlah"]
         for it in items
     )
     header["daftar_service"] = ", ".join(f"{it['nama_service']} x{it['jumlah']}" for it in items)
@@ -1074,8 +1102,8 @@ def _lengkapi_transaksi_batch(conn, headers: list) -> list:
         header["jumlah_item"] = sum(it["jumlah"] for it in items)
         header["total_harga"] = sum(it["harga"] * it["jumlah"] for it in items)
         header["total_komisi"] = sum(
-            hitung_komisi_service(it["harga"], _modal_snapshot_atau_live(it, modal_map), tenant_id=tenant_id, conn=conn,
-                                  persentase=_persentase_komisi(tenant_id)) * it["jumlah"]
+            _komisi_baris(it, modal_map, tenant_id=tenant_id, conn=conn,
+                          persentase=_persentase_komisi(tenant_id)) * it["jumlah"]
             for it in items
         )
         header["daftar_service"] = ", ".join(f"{it['nama_service']} x{it['jumlah']}" for it in items)
@@ -1164,7 +1192,9 @@ def hitung_preview_items(items: list, tenant_id=None) -> dict:
             if tenant_id is not None and service["tenant_id"] != tenant_id:
                 continue
             jumlah = it["jumlah"]
-            komisi_satuan = hitung_komisi_service(service["harga"], service["modal"] or 0, tenant_id=tenant_id, conn=conn)
+            komisi_satuan = hitung_komisi_service(
+                service["harga"], service["modal"] or 0, tenant_id=tenant_id, conn=conn,
+                komisi_tipe=service["komisi_tipe"], komisi_nilai=service["komisi_nilai"])
             subtotal = service["harga"] * jumlah
             komisi = komisi_satuan * jumlah
             total_harga += subtotal
