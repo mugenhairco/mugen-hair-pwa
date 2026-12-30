@@ -8737,3 +8737,19 @@ button.btn-primary.pgw-simpan:hover { background: #5B21B6; }
 .ly-komisi-kotak { display: flex; align-items: stretch; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--bg-card, #fff); }
 .ly-komisi-kotak > span { display: inline-flex; align-items: center; padding: 0 12px; font-weight: 800; background: var(--pos-ungu-muda); color: var(--pos-ungu-gelap); }
 .ly-komisi-kotak input { border: 0; border-radius: 0; min-width: 0; }
+
+/* ---------------------------------------------------------------------
+   Keypad angka MELAYANG (layar lebar >= 900px, mis. laptop layar sentuh / tablet landscape): kartu yang menempel
+   di bawah/atas kolom yang diisi -- TIDAK mendorong konten (tanpa spacer & tanpa scroll otomatis). Posisi diatur
+   JS (_keypadMelayang di ui.js). Layar sempit tetap memakai bottom sheet di atas.
+   --------------------------------------------------------------------- */
+.numkeypad-overlay--melayang { left: 0; right: auto; top: 0; bottom: auto; width: 0; height: 0; pointer-events: none; animation: none; }
+.numkeypad-overlay--melayang .numkeypad-sheet {
+  position: fixed; pointer-events: auto; width: 340px; max-width: calc(100vw - 16px);
+  padding: 12px 14px 14px; border-radius: 18px; border: 1px solid var(--border);
+  box-shadow: 0 14px 44px rgba(76, 29, 149, 0.28);
+  animation: mugen-fade-slide-in var(--dur-base) var(--ease-standard) both;
+}
+.numkeypad-overlay--melayang .numkeypad-pegangan { display: none; }
+.numkeypad-overlay--melayang .numkeypad-kepala { margin-bottom: 10px; }
+.numkeypad-overlay--melayang .numkeypad-grid { grid-auto-rows: 50px; gap: 8px; }
