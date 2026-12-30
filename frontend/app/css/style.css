@@ -8816,3 +8816,94 @@ button.btn-primary.pgw-simpan:hover { background: #5B21B6; }
 :root[data-theme="dark"] .kk-chip--aktif, :root[data-theme="dark"] .kk-chip-progres--penuh, :root[data-theme="dark"] .kk-chip-status.kk-st--selesai { background: rgba(34, 197, 94, 0.2); color: #86EFAC; }
 :root[data-theme="dark"] .kk-chip-progres--sebagian, :root[data-theme="dark"] .kk-chip-status.kk-st--belum { background: rgba(245, 158, 11, 0.2); color: #FCD34D; }
 :root[data-theme="dark"] .kk-chip-status.kk-st--terlewat { background: rgba(239, 68, 68, 0.22); color: #FCA5A5; }
+
+/* ---------------------------------------------------------------------
+   Input Data (Owner/Admin) -- redesain mockup: tab pil, bar status satu baris, kartu berkepala ikon,
+   form berkolom, lencana jenis. Prefix .id-* (aditif). Fungsi halaman tidak berubah, hanya tampilan.
+   --------------------------------------------------------------------- */
+.id-subjudul { margin: -4px 0 14px; color: var(--text-dim); font-size: 14px; }
+.id-tabs { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+.id-tab {
+  display: inline-flex; align-items: center; gap: 8px; padding: 10px 22px; min-height: 0; border-radius: 14px;
+  border: 1px solid var(--border); background: var(--bg-card, #fff); color: var(--text); font-weight: 800; font-size: 15px; box-shadow: none; cursor: pointer;
+}
+.id-tab-ikon { display: inline-flex; }
+.id-tab-ikon svg { width: 20px; height: 20px; }
+.id-tab.aktif { background: var(--pos-ungu); border-color: var(--pos-ungu); color: #fff; box-shadow: 0 6px 14px rgba(109, 40, 217, .25); }
+
+.id-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
+.id-tanggal {
+  display: inline-flex; align-items: center; gap: 10px; padding: 8px 14px; border: 1px solid var(--border); border-radius: 12px;
+  background: var(--bg-card, #fff); min-width: 220px; margin: 0; cursor: pointer;
+}
+.id-tanggal--statis { cursor: default; }
+.id-tanggal-ikon { display: inline-flex; color: var(--pos-ungu); }
+.id-tanggal-ikon svg { width: 22px; height: 22px; }
+.id-tanggal-isi { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.id-tanggal-label { font-size: 12px; color: var(--text-dim); font-weight: 600; }
+.id-tanggal-nilai { font-size: 15px; color: var(--text); }
+.id-tanggal input[type="date"] { border: 0; padding: 0; min-height: 0; height: auto; background: transparent; box-shadow: none; font-weight: 800; font-size: 15px; width: 100%; }
+.id-status {
+  display: inline-flex; align-items: center; gap: 10px; padding: 11px 18px; border-radius: 12px; font-weight: 700; font-size: 14px;
+  background: #dcfce7; color: #14532d; flex: 1 1 260px; min-width: 0;
+}
+.id-status::before { content: ""; flex: none; width: 12px; height: 12px; border-radius: 50%; background: #16a34a; box-shadow: 0 0 0 3px rgba(22, 163, 74, .2); }
+.id-status--netral { background: var(--bg-input); color: var(--text-dim); }
+.id-status--netral::before { background: #9ca3af; box-shadow: none; }
+.id-bar-aksi { display: flex; flex-wrap: wrap; gap: 10px; margin-left: auto; }
+.id-bar-aksi button { margin: 0; width: auto; }
+.id-info {
+  display: inline-flex; align-items: center; gap: 10px; padding: 10px 16px; border-radius: 12px; background: var(--pos-ungu-muda);
+  color: var(--pos-ungu-gelap); font-weight: 600; font-size: 14px; flex: 1 1 260px;
+}
+.id-info-ikon { display: inline-flex; flex: none; }
+.id-info-ikon svg { width: 22px; height: 22px; }
+
+.id-kepala { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
+.id-kepala h2 { margin: 0; }
+.id-ikon {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; width: 46px; height: 46px; border-radius: 14px;
+  background: var(--pos-ungu-muda); color: var(--pos-ungu);
+}
+.id-ikon svg { width: 24px; height: 24px; }
+.id-kepala-teks { min-width: 0; }
+.id-sub { margin: 2px 0 0; color: var(--text-dim); font-size: 13.5px; }
+
+.id-grid { display: grid; gap: 14px 16px; align-items: start; }
+.id-grid--mc { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.1fr) auto; align-items: end; }
+.id-grid--booking { grid-template-columns: minmax(0, .8fr) minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr); margin-top: 14px; }
+.id-grid--nb { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.id-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.id-field > label { margin: 0; font-weight: 800; font-size: 14px; }
+.id-wajib { color: #dc2626; }
+.id-form-aksi { display: flex; flex-wrap: wrap; gap: 10px; }
+.id-form-aksi button { margin: 0; width: auto; min-width: 130px; }
+.id-form-aksi--bawah { margin-top: 14px; }
+.id-svc { display: flex; align-items: center; gap: 10px; margin: 0; padding: 7px 10px; border-bottom: 1px solid var(--border); font-weight: 400; }
+.id-svc:last-child { border-bottom: 0; }
+.id-svc-nama { font-weight: 700; flex: 1; min-width: 0; }
+.id-svc-harga { margin-left: auto; font-size: 13px; color: var(--text-dim); white-space: nowrap; }
+.id-grid--booking .checklist-service { border: 1px solid var(--border); border-radius: 12px; background: var(--bg-card, #fff); max-height: 180px; overflow: auto; }
+.id-total { margin-top: 14px; padding: 12px 16px; border-radius: 12px; background: var(--pos-ungu-muda); color: var(--pos-ungu-gelap); font-weight: 800; }
+
+.id-tabel table.data-table thead th { background: var(--pos-ungu-muda); color: var(--text); font-weight: 800; }
+.id-pil {
+  display: inline-block; padding: 3px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 700;
+  background: var(--pos-ungu-muda); color: var(--pos-ungu-gelap); white-space: nowrap;
+}
+.id-pil--booking { background: #ddd6fe; color: #4c1d95; }
+
+@media (max-width: 900px) {
+  .id-grid--mc, .id-grid--nb { grid-template-columns: 1fr 1fr; }
+  .id-grid--booking { grid-template-columns: 1fr 1fr; }
+  .id-grid--mc .id-form-aksi { grid-column: 1 / -1; }
+}
+@media (max-width: 560px) {
+  .id-grid--mc, .id-grid--nb, .id-grid--booking { grid-template-columns: 1fr; }
+  .id-bar-aksi { margin-left: 0; width: 100%; }
+  .id-bar-aksi button, .id-form-aksi button { flex: 1 1 100%; }
+  .id-tab { flex: 1 1 100%; justify-content: center; }
+}
+.id-grid--booking .checklist-service { display: block; }
+.id-form-aksi .btn-primary, .id-bar-aksi .btn-primary { background: var(--pos-ungu); border-color: var(--pos-ungu); color: #fff; }
+:root[data-theme="dark"] .id-form-aksi .btn-primary, :root[data-theme="dark"] .id-bar-aksi .btn-primary { color: #1e1b4b; }

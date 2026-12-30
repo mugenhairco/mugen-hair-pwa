@@ -21,8 +21,8 @@ test.describe("Input Data — Manual Customer", () => {
     await page.click("text=Input Data");
     await page.waitForTimeout(1000);
 
-    const selMode = page.locator("select").filter({ has: page.locator("option", { hasText: "Manual Customer" }) });
-    await selMode.selectOption({ label: "Manual Customer" });
+    // Mode dipilih lewat tab pil (default: Input Data Manual).
+    await page.locator(".id-tab", { hasText: "Input Data Manual" }).click();
     await page.waitForTimeout(500);
 
     // Tanggal HARUS unik setiap kali test ini dijalankan -- bukan cuma
@@ -40,12 +40,24 @@ test.describe("Input Data — Manual Customer", () => {
     await page.waitForTimeout(500);
 
     // --- Waiting List: hanya Nama Customer, field Booking harus tersembunyi ---
-    await page.fill('input[placeholder="Nama Customer"]', "Budi Waiting");
+    await page.fill('input[placeholder="Masukkan nama customer"]', "Budi Waiting");
     await expect(page.locator('input[type="time"]')).toBeHidden();
     await page.locator("button", { hasText: /^Tambah$/ }).click();
     await page.waitForTimeout(1000);
 
     await expect(page.locator("text=Budi Waiting")).toBeVisible();
+    // Tombol aksi baris = ⋮ polos + menu (Koreksi/Hapus), bukan dua tombol teks di sel.
+    const barisBudi = page.locator("tr", { hasText: "Budi Waiting" });
+    await expect(barisBudi.locator("button.aksi-btn")).toHaveCount(1);
+    await expect(barisBudi.locator("button", { hasText: /^(Koreksi|Hapus)$/ })).toHaveCount(0);
+    await barisBudi.locator("button.aksi-btn").click();
+    await expect(page.locator(".aksi-menu-item")).toHaveText(["Koreksi", "Hapus"]);
+    await page.keyboard.press("Escape");
+    await page.mouse.click(5, 5);
+    // Lencana jenis + status OPEN hijau; tidak ada keterangan "Jika memilih Booking ...".
+    await expect(barisBudi.locator(".id-pil")).toHaveText("Waiting List");
+    await expect(page.locator(".id-status")).toContainText("masih OPEN");
+    await expect(page.locator("body")).not.toContainText("akan muncul kolom tambahan");
     // Nama Waiting List TIDAK memakai class highlight kuning.
     await expect(page.locator(".mc-nama-booking")).toHaveCount(0);
 
@@ -55,7 +67,7 @@ test.describe("Input Data — Manual Customer", () => {
     await page.waitForTimeout(300);
     await expect(page.locator('input[type="time"]')).toBeVisible();
 
-    await page.fill('input[placeholder="Nama Customer"]', "Andi Booking");
+    await page.fill('input[placeholder="Masukkan nama customer"]', "Andi Booking");
     await page.fill('input[type="time"]', "14:30");
     const selectBarber = page.locator("select:visible").filter({ has: page.locator("option", { hasText: "-- pilih barber --" }) });
     await selectBarber.selectOption({ label: "E2E Barber" });
@@ -66,6 +78,13 @@ test.describe("Input Data — Manual Customer", () => {
     // Nama Booking HARUS memakai highlight kuning (.mc-nama-booking), Waiting List tidak.
     await expect(page.locator(".mc-nama-booking")).toHaveCount(1);
     await expect(page.locator(".mc-nama-booking")).toHaveText("Andi Booking");
+
+    // Tab "Input Data Non-Barber" menampilkan seksinya sendiri, lalu kembali ke Manual.
+    await page.locator(".id-tab", { hasText: "Input Data Non-Barber" }).click();
+    await expect(page.locator(".id-info")).toBeVisible();
+    await expect(page.locator(".id-tab.aktif")).toHaveText("Input Data Non-Barber");
+    await page.locator(".id-tab", { hasText: "Input Data Manual" }).click();
+    await expect(page.locator(".id-status")).toBeVisible();
 
     // --- Tutup & Simpan Hari Ini ---
     // BUGFIX (regresi tes, bukan regresi aplikasi): konfirmasi ini DULU
