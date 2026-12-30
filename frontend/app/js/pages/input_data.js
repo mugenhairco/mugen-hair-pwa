@@ -379,26 +379,22 @@ const PageInputData = (() => {
             { key: "daftar_service", label: "Service", format: (v) => (v && v.length ? v.map((s) => s.nama).join(", ") : "-") },
             { key: "tips", label: "Tips", format: MugenUI.formatRupiahAtauStrip },
             {
-              key: "aksi", label: "Aksi", format: (_, r) => {
-                const wrap = MugenUI.el("div", { class: "actions-cell" });
-                const btnEdit = MugenUI.el("button", {}, "Koreksi");
-                btnEdit.addEventListener("click", () => isiMcFormUntukKoreksi(r));
-                const btnHapus = MugenUI.el("button", { class: "btn-danger" }, "Hapus");
-                btnHapus.addEventListener("click", async () => {
-                  if (!(await MugenUI.confirmModal({ message: `Hapus data customer "${r.nama_customer}"?`, danger: true }))) return;
-                  try {
-                    await MugenUI.withButtonLoading(btnHapus, () => MugenApi.del(`/api/manual-customer/transaksi/${r.id}`));
-                    MugenUI.toast("Data customer dihapus.", "success");
-                    await loadMcStatus();
-                    loadMcList();
-                  } catch (e) {
-                    MugenUI.toast((e.detail && e.detail.detail) ? e.detail.detail : e.message, "error");
-                  }
-                });
-                wrap.appendChild(btnEdit);
-                wrap.appendChild(btnHapus);
-                return wrap;
-              },
+              key: "aksi", label: "Aksi", format: (_, r) => MugenUI.tombolAksi((btn) => [
+                { label: "Koreksi", icon: MugenIcons.pensil, onClick: () => isiMcFormUntukKoreksi(r) },
+                {
+                  label: "Hapus", icon: MugenIcons.tempatSampah, danger: true, onClick: async () => {
+                    if (!(await MugenUI.confirmModal({ message: `Hapus data customer "${r.nama_customer}"?`, danger: true }))) return;
+                    try {
+                      await MugenUI.withButtonLoading(btn, () => MugenApi.del(`/api/manual-customer/transaksi/${r.id}`));
+                      MugenUI.toast("Data customer dihapus.", "success");
+                      await loadMcStatus();
+                      loadMcList();
+                    } catch (e) {
+                      MugenUI.toast((e.detail && e.detail.detail) ? e.detail.detail : e.message, "error");
+                    }
+                  },
+                },
+              ]),
             },
           ],
           rows,
@@ -635,13 +631,9 @@ const PageInputData = (() => {
               // PERMINTAAN OWNER: tombol Hapus Data Gaji Non-Barber dihapus
               // dari sini -- redundan dengan Rekap > Transaksi (lihat
               // rekap.js, kolom Aksi "Hapus Data Gaji Non-Barber").
-              key: "aksi", label: "Aksi", format: (_, r) => {
-                const wrap = MugenUI.el("div", { class: "actions-cell" });
-                const btnEdit = MugenUI.el("button", {}, "Koreksi");
-                btnEdit.addEventListener("click", () => isiNbFormUntukKoreksi(r));
-                wrap.appendChild(btnEdit);
-                return wrap;
-              },
+              key: "aksi", label: "Aksi", format: (_, r) => MugenUI.tombolAksi([
+                { label: "Koreksi", icon: MugenIcons.pensil, onClick: () => isiNbFormUntukKoreksi(r) },
+              ]),
             },
           ],
           daftar,

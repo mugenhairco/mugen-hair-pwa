@@ -2550,18 +2550,17 @@ const PageBooking = (() => {
               { key: "keterangan", label: "Keterangan", format: (v) => v || "-" },
               {
                 key: "aksi", label: "Aksi", format: (_, r) => {
-                  const btn = MugenUI.el("button", { class: "btn-danger oh-hapus", type: "button" }, [
-                    MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.tempatSampah }), "Hapus",
-                  ]);
-                  btn.addEventListener("click", async () => {
-                    if (!(await MugenUI.confirmModal({ message: `Hapus libur toko ${r.tanggal}?`, danger: true }))) return;
-                    try {
-                      await MugenUI.withButtonLoading(btn, () => MugenApi.del(`/api/booking/toko-libur/${r.id}`));
-                      MugenUI.toast("Libur toko dihapus.", "success");
-                      loadLiburToko();
-                    } catch (e) { MugenUI.toast(e.message, "error"); }
-                  });
-                  return btn;
+                  // PERMINTAAN Owner (seluruh tombol aksi seragam seperti Booking List): ⋮ + menu ber-ikon.
+                  return MugenUI.tombolAksi((btn) => [{
+                    label: "Hapus", icon: MugenIcons.tempatSampah, danger: true, onClick: async () => {
+                      if (!(await MugenUI.confirmModal({ message: `Hapus libur toko ${r.tanggal}?`, danger: true }))) return;
+                      try {
+                        await MugenUI.withButtonLoading(btn, () => MugenApi.del(`/api/booking/toko-libur/${r.id}`));
+                        MugenUI.toast("Libur toko dihapus.", "success");
+                        loadLiburToko();
+                      } catch (e) { MugenUI.toast(e.message, "error"); }
+                    },
+                  }]);
                 },
               },
             ],
@@ -2823,18 +2822,17 @@ const PageBooking = (() => {
               { key: "keterangan", label: "Keterangan", format: (v) => v || "-" },
               {
                 key: "aksi", label: "Aksi", format: (_, r) => {
-                  const btn = MugenUI.el("button", { class: "btn-danger oh-hapus", type: "button" }, [
-                    MugenUI.el("span", { class: "oh-btn-ikon", html: MugenIcons.tempatSampah }), "Hapus",
-                  ]);
-                  btn.addEventListener("click", async () => {
-                    if (!(await MugenUI.confirmModal({ message: `Hapus tutup slot ${r.tanggal} ${r.jam_mulai}-${r.jam_selesai}?`, danger: true }))) return;
-                    try {
-                      await MugenUI.withButtonLoading(btn, () => MugenApi.del(`/api/booking/closed-slot/${r.id}`));
-                      MugenUI.toast("Slot dibuka kembali.", "success");
-                      loadList();
-                    } catch (e) { MugenUI.toast(e.message, "error"); }
-                  });
-                  return btn;
+                  // PERMINTAAN Owner (seluruh tombol aksi seragam seperti Booking List): ⋮ + menu ber-ikon.
+                  return MugenUI.tombolAksi((btn) => [{
+                    label: "Hapus", icon: MugenIcons.tempatSampah, danger: true, onClick: async () => {
+                      if (!(await MugenUI.confirmModal({ message: `Hapus tutup slot ${r.tanggal} ${r.jam_mulai}-${r.jam_selesai}?`, danger: true }))) return;
+                      try {
+                        await MugenUI.withButtonLoading(btn, () => MugenApi.del(`/api/booking/closed-slot/${r.id}`));
+                        MugenUI.toast("Slot dibuka kembali.", "success");
+                        loadList();
+                      } catch (e) { MugenUI.toast(e.message, "error"); }
+                    },
+                  }]);
                 },
               },
             ],

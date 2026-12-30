@@ -3346,7 +3346,7 @@ const PagePos = (() => {
       // Baris sumber "pos" -> menu "Hapus"; Booking Online (tanpa posId)
       // TIDAK bisa dihapus dari sini -- menunya hanya penjelasan.
       const btn = MugenUI.el("button", {
-        type: "button", class: "pos-aksi-titik", title: "Aksi", "aria-label": "Aksi", html: MugenIcons.moreVertical,
+        type: "button", class: "aksi-btn", title: "Aksi", "aria-label": "Aksi", html: MugenIcons.moreVertical,
       });
       btn.addEventListener("click", (e) => {
         e.stopPropagation();

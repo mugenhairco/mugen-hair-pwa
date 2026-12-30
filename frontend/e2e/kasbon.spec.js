@@ -40,7 +40,9 @@ test.describe("Kasbon (Owner) — tab Daftar Kasbon + modal Riwayat", () => {
     // ---- Baris baru muncul di Daftar Kasbon, buka "Riwayat" ----
     const baris = page.locator("tr", { hasText: "E2E Barber" }).first();
     await expect(baris).toContainText("Rp 500.000");
-    await baris.locator('button:has-text("Riwayat")').click();
+    // Tombol aksi seragam seperti Booking List: ⋮ (.aksi-btn) -> menu ber-ikon.
+    await baris.locator("button.aksi-btn").click();
+    await page.locator(".aksi-menu-item", { hasText: "Riwayat" }).click();
     await page.waitForTimeout(500);
 
     const modal = page.locator(".modal-box--info");
@@ -60,7 +62,8 @@ test.describe("Kasbon (Owner) — tab Daftar Kasbon + modal Riwayat", () => {
     await expect(barisRiwayat).toBeVisible();
 
     // ---- Edit tanggal pembayaran yang baru dibuat (koreksi salah input) ----
-    await barisRiwayat.locator('button:has-text("Edit")').click();
+    await barisRiwayat.locator("button.aksi-btn").click();
+    await page.locator(".aksi-menu-item", { hasText: "Edit" }).click();
     await page.waitForTimeout(300);
     await expect(modal.locator("h3", { hasText: "Edit Pembayaran" })).toBeVisible();
     const inputTanggalEdit = modal.locator('input[type="date"]').last();

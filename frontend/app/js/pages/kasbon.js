@@ -132,9 +132,9 @@ const PageKasbon = (() => {
           { key: "keterangan", label: "Keterangan", format: (v) => v || "-" },
           {
             key: "aksi", label: "Aksi", format: (_, r) => {
-              const btnRiwayat = MugenUI.el("button", {}, "Riwayat");
-              btnRiwayat.addEventListener("click", () => tampilkanRiwayat(riwayatCard, riwayatBody, r));
-              return btnRiwayat;
+              return MugenUI.tombolAksi([
+                { label: "Riwayat", icon: MugenIcons.clock, onClick: () => tampilkanRiwayat(riwayatCard, riwayatBody, r) },
+              ]);
             },
           },
         ],
@@ -362,11 +362,9 @@ const PageKasbon = (() => {
             // Hapus yang dulu di sini pindah ke DALAM modal "Riwayat" --
             // kolom Aksi baris tabel sekarang HANYA tombol "Riwayat".
             key: "aksi", label: "Aksi", format: (_, r) => {
-              const wrap = MugenUI.el("div", { class: "actions-cell" });
-              const btnRiwayat = MugenUI.el("button", {}, "Riwayat");
-              btnRiwayat.addEventListener("click", () => bukaModalRiwayat(r));
-              wrap.appendChild(btnRiwayat);
-              return wrap;
+              return MugenUI.tombolAksi([
+                { label: "Riwayat", icon: MugenIcons.clock, onClick: () => bukaModalRiwayat(r) },
+              ]);
             },
           },
         ],
@@ -487,12 +485,14 @@ const PageKasbon = (() => {
             ...(bolehEdit ? [{
               key: "aksi", label: "Aksi", format: (_, p) => {
                 if (p.sumber !== "manual") return ""; // potong_gaji dikoreksi lewat Slip Gaji, bukan di sini
-                const btnEditBayar = MugenUI.el("button", {}, "Edit");
-                btnEditBayar.addEventListener("click", () => {
-                  editDraft = { id: p.id, tanggal: p.tanggal, jumlah: p.jumlah, keterangan: p.keterangan || "" };
-                  refresh();
-                });
-                return btnEditBayar;
+                return MugenUI.tombolAksi([
+                  {
+                    label: "Edit", icon: MugenIcons.pensil, onClick: () => {
+                      editDraft = { id: p.id, tanggal: p.tanggal, jumlah: p.jumlah, keterangan: p.keterangan || "" };
+                      refresh();
+                    },
+                  },
+                ]);
               },
             }] : []),
           ],

@@ -5961,11 +5961,6 @@ span.pos-sumber-pil {
   background: var(--pos-ungu-muda); color: var(--pos-ungu); white-space: nowrap;
 }
 span.pos-sumber-pil--kasir { background: var(--bg-input); color: var(--text-dim); border: 1px solid var(--border); }
-button.pos-aksi-titik {
-  display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; min-height: 0; padding: 0;
-  border-radius: 9px; box-shadow: none; background: var(--bg-card); border: 1px solid var(--border); color: var(--text);
-}
-button.pos-aksi-titik svg { width: 16px; height: 16px; }
 
 /* Kartu Detail Transaksi */
 .pos-det-kepala { display: flex; align-items: center; gap: 10px; padding-right: 30px; margin-bottom: 8px; }

@@ -962,6 +962,10 @@ const MugenUI = (() => {
       });
       menu.appendChild(btnItem);
     }
+    // Tombol pemicu di DALAM modal (mis. Kasbon > Riwayat Pembayaran): menu harus di atas .modal-overlay (9500),
+    // kalau tidak tertutup overlay & tidak bisa diklik. Aman untuk konfirmasi: menu sudah ditutup (tutupMenu) sebelum
+    // handler item -- yang bisa membuka confirmModal -- dijalankan.
+    if (anchorBtn.closest(".modal-overlay")) menu.style.zIndex = "9600";
     document.body.appendChild(menu);
 
     const rect = anchorBtn.getBoundingClientRect();
@@ -987,6 +991,21 @@ const MugenUI = (() => {
       document.addEventListener("click", tutupSaatKlikLuar);
       window.addEventListener("scroll", tutupMenu, true);
     }, 0);
+  }
+
+  // PERMINTAAN Owner (seluruh tombol aksi seragam seperti Booking List): SATU fungsi untuk tombol aksi per baris --
+  // titik tiga "⋮" polos (.aksi-btn + MugenIcons.moreVertical) yang membuka bukaMenuAksi(). `items` boleh array
+  // [{ label, icon, danger, onClick }] ATAU fungsi (btn) => array (supaya handler bisa memakai tombolnya sebagai
+  // target spinner withButtonLoading()). Kosong -> "-" (sama seperti Booking List).
+  function tombolAksi(items) {
+    const btn = el("button", { type: "button", class: "aksi-btn", "aria-label": "Aksi", html: MugenIcons.moreVertical });
+    const daftar = typeof items === "function" ? items(btn) : items;
+    if (!daftar || !daftar.length) return el("span", {}, "-");
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      bukaMenuAksi(btn, daftar);
+    });
+    return btn;
   }
 
   // REDESIGN UI/UX Checklist & Riwayat Pekerjaan (PERMINTAAN Owner): kartu
@@ -1809,7 +1828,7 @@ const MugenUI = (() => {
   return {
     formatRupiah, formatRupiahAtauStrip, parseAngka, nilaiTampilAngka, bacaAngkaWajib, bacaRupiahWajib, formatTanggal, namaBulan, namaTanggalIndo, namaFileAman, toast, el, buildTable,
     serviceCell, keteranganCell, offlineBanner, progressRing, showLoading, hideLoading, withLoading,
-    themeSwitch, confirmModal, infoModal, bukaMenuAksi, buatNomorTransaksi,
+    themeSwitch, confirmModal, infoModal, bukaMenuAksi, tombolAksi, buatNomorTransaksi,
     skeleton, refreshInto, withButtonLoading, tabs, emptyState, errorState, pageTitle, ambilQueryHash, buatPaginasi,
     loadingRing, pindahkanLoadingKeSamping,
     isoHariIniWib, tambahHariWib, awalBulanWib, bankLogoBadge, bankNamaLengkap, qrisGatewayFrame,

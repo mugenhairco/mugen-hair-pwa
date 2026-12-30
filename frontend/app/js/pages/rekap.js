@@ -510,38 +510,42 @@ const PageRekap = (() => {
   // kombinasi barber_id+tanggal di body, bukan lewat path param seperti
   // transaksi/reimburse/kasbon/non_barber -- lihat DELETE /api/input-data/libur,
   // pola SAMA seperti tombol "Batalkan Libur" yang sudah ada di Input Data).
-  function tombolAksi({ label, title, confirmTitle, confirmMessage, hapusUrl, hapusBody, pesanSukses, onSelesai }) {
-    // PERMINTAAN Owner: link teks polos (gaya SAMA seperti "Lupa Kata
-    // Sandi?" di Login / "Tambah Transaksi" di atas / Hapus POS "Transaksi
-    // Hari Ini"), BUKAN tombol pil berwarna -- lihat .text-link-aksi di
-    // style.css untuk detail class-nya.
-    const wrap = MugenUI.el("div", { class: "actions-cell" });
-    const btn = MugenUI.el("button", { type: "button", class: "text-link-aksi", title }, label);
-    btn.addEventListener("click", async () => {
-      const ok = await MugenUI.confirmModal({
-        title: confirmTitle,
-        message: confirmMessage,
-        confirmText: "Ya, Lanjutkan",
-        cancelText: "Batal",
+  // PERMINTAAN Owner (seluruh tombol aksi seragam seperti Booking List): tampilannya kini ⋮ (.aksi-btn) yang
+  // membuka menu ber-ikon (MugenUI.tombolAksi), bukan lagi link teks. `itemAwal` (opsional) = item menu tambahan
+  // yang ditaruh SEBELUM item Hapus/Batalkan (mis. "Koreksi" pada baris transaksi).
+  function tombolAksi({ label, title, confirmTitle, confirmMessage, hapusUrl, hapusBody, pesanSukses, onSelesai }, itemAwal = []) {
+    return MugenUI.tombolAksi((btn) => [
+      ...itemAwal,
+      {
+        label,
+        icon: label === "Batalkan" ? MugenIcons.xCircle : MugenIcons.tempatSampah,
         danger: true,
-      });
-      if (!ok) return;
-      try {
-        // REVISI UI/UX Premium: spinner inline di tombol sendiri, bukan overlay layar penuh
-        await MugenUI.withButtonLoading(btn, () => MugenApi.del(hapusUrl, hapusBody));
-        MugenUI.toast(pesanSukses, "success", { force: true });
-        if (onSelesai) {
-          onSelesai();
-        } else {
-          const tr = btn.closest("tr");
-          if (tr) tr.remove();
-        }
-      } catch (e) {
-        MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
-      }
-    });
-    wrap.appendChild(btn);
-    return wrap;
+        onClick: async () => {
+          const ok = await MugenUI.confirmModal({
+            title: confirmTitle,
+            message: confirmMessage,
+            confirmText: "Ya, Lanjutkan",
+            cancelText: "Batal",
+            danger: true,
+          });
+          if (!ok) return;
+          try {
+            // REVISI UI/UX Premium: spinner inline di tombol sendiri, bukan overlay layar penuh
+            await MugenUI.withButtonLoading(btn, () => MugenApi.del(hapusUrl, hapusBody));
+            MugenUI.toast(pesanSukses, "success", { force: true });
+            if (onSelesai) {
+              onSelesai();
+            } else {
+              // Baris tabel (<tr>) ATAU kartu accordion (.jk-acc, tampilan Owner/Admin) dibuang dari DOM.
+              const baris = btn.closest("tr, .jk-acc");
+              if (baris) baris.remove();
+            }
+          } catch (e) {
+            MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
+          }
+        },
+      },
+    ]);
   }
 
   // PENGHAPUSAN Input Data Barber: `services` dulu selalu ikut dimuat di
@@ -1430,32 +1434,9 @@ const PageRekap = (() => {
                     const SUMBER_TERKELOLA_OTOMATIS = ["pos_booking", "manual_customer", "pos", "booking"];
                     const bolehKoreksi = bolehKoreksiTransaksi && !SUMBER_TERKELOLA_OTOMATIS.includes(r.sumber);
                     if (!bolehHapusTransaksi && !bolehKoreksi) return "-";
-                    const wrap = bolehHapusTransaksi
-                      ? tombolAksi({
-                          label: "Hapus", title: "Hapus Transaksi",
-                          confirmTitle: "Hapus Transaksi",
-                          confirmMessage: [
-                            "Apakah Anda yakin ingin menghapus transaksi ini?",
-                            "Data yang dihapus tidak dapat dikembalikan.",
-                          ],
-                          hapusUrl: `/api/input-data/transaksi/${r.id}`,
-                          pesanSukses: "Transaksi berhasil dihapus.",
-                          // PERMINTAAN Owner: lihat catatan lengkap di
-                          // hapusBarisTransaksi() -- buang baris ini dari
-                          // cache + render ulang dari situ, TANPA fetch
-                          // ulang sama sekali (beda dari default tombolAksi()
-                          // yang cuma membuang <tr> dari DOM, cache-nya
-                          // tetap basi sampai kunjungan berikutnya).
-                          onSelesai: () => {
-                            const dataBaru = hapusBarisTransaksi(r.id);
-                            if (dataBaru) renderDenganData(dataBaru);
-                            else load();
-                          },
-                        })
-                      : MugenUI.el("div", { class: "actions-cell" });
-                    if (bolehKoreksi) {
-                      const btnKoreksi = MugenUI.el("button", { type: "button", title: "Koreksi Transaksi" }, "✏ Koreksi");
-                      btnKoreksi.addEventListener("click", () => bukaModalKoreksi(r.id, {
+                    const itemKoreksi = {
+                      label: "Koreksi", icon: MugenIcons.pensil,
+                      onClick: () => bukaModalKoreksi(r.id, {
                         karyawanPromise,
                         // PERMINTAAN Owner: tabel yang SEDANG terbuka ikut
                         // diperbarui diam-diam (suntikBarisTransaksi() --
@@ -1495,10 +1476,31 @@ const PageRekap = (() => {
                           }
                           load();
                         },
-                      }));
-                      wrap.insertBefore(btnKoreksi, wrap.firstChild);
-                    }
-                    return wrap;
+                      }),
+                    };
+                    return bolehHapusTransaksi
+                      ? tombolAksi({
+                          label: "Hapus", title: "Hapus Transaksi",
+                          confirmTitle: "Hapus Transaksi",
+                          confirmMessage: [
+                            "Apakah Anda yakin ingin menghapus transaksi ini?",
+                            "Data yang dihapus tidak dapat dikembalikan.",
+                          ],
+                          hapusUrl: `/api/input-data/transaksi/${r.id}`,
+                          pesanSukses: "Transaksi berhasil dihapus.",
+                          // PERMINTAAN Owner: lihat catatan lengkap di
+                          // hapusBarisTransaksi() -- buang baris ini dari
+                          // cache + render ulang dari situ, TANPA fetch
+                          // ulang sama sekali (beda dari default tombolAksi()
+                          // yang cuma membuang <tr> dari DOM, cache-nya
+                          // tetap basi sampai kunjungan berikutnya).
+                          onSelesai: () => {
+                            const dataBaru = hapusBarisTransaksi(r.id);
+                            if (dataBaru) renderDenganData(dataBaru);
+                            else load();
+                          },
+                        }, bolehKoreksi ? [itemKoreksi] : [])
+                      : MugenUI.tombolAksi([itemKoreksi]);
                   }
                   if (r.tipe === "reimburse") {
                     if (!bolehHapusReimburse) return "-";

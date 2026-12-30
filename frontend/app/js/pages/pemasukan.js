@@ -251,26 +251,24 @@ const PagePemasukan = (() => {
           {
             key: "aksi", label: "Aksi", format: (_, r) => {
               if (!bolehEdit) return MugenUI.el("span", {}, "-"); // Hak Akses Menu: level "Baca"
-              const wrap = MugenUI.el("div", { class: "actions-cell" });
-              const btnEdit = MugenUI.el("button", {}, "Edit");
-              btnEdit.addEventListener("click", () => isiFormUntukEdit(r));
-              const btnHapus = MugenUI.el("button", { class: "btn-danger" }, "Hapus");
-              btnHapus.addEventListener("click", async () => {
-                if (!(await MugenUI.confirmModal({ message: `Hapus pemasukan "${r.keterangan}" tanggal ${r.tanggal}?`, danger: true }))) return;
-                try {
-                  // REVISI UI/UX Premium: spinner inline di tombol Hapus, bukan overlay layar penuh.
-                  await MugenUI.withButtonLoading(btnHapus, () => MugenApi.del(`/api/pemasukan/${r.id}`));
-                  MugenUI.toast("Pemasukan dihapus.", "success");
-                  loadList();
-                  MugenState.tandaiHalamanBersih("rekap");
-                  MugenState.tandaiHalamanBersih("rekap_transaksi");
-                } catch (e) {
-                  MugenUI.toast(e.message, "error");
-                }
-              });
-              wrap.appendChild(btnEdit);
-              wrap.appendChild(btnHapus);
-              return wrap;
+              return MugenUI.tombolAksi((btn) => [
+                { label: "Edit", icon: MugenIcons.pensil, onClick: () => isiFormUntukEdit(r) },
+                {
+                  label: "Hapus", icon: MugenIcons.tempatSampah, danger: true, onClick: async () => {
+                    if (!(await MugenUI.confirmModal({ message: `Hapus pemasukan "${r.keterangan}" tanggal ${r.tanggal}?`, danger: true }))) return;
+                    try {
+                      // REVISI UI/UX Premium: spinner inline di tombol aksi, bukan overlay layar penuh.
+                      await MugenUI.withButtonLoading(btn, () => MugenApi.del(`/api/pemasukan/${r.id}`));
+                      MugenUI.toast("Pemasukan dihapus.", "success");
+                      loadList();
+                      MugenState.tandaiHalamanBersih("rekap");
+                      MugenState.tandaiHalamanBersih("rekap_transaksi");
+                    } catch (e) {
+                      MugenUI.toast(e.message, "error");
+                    }
+                  },
+                },
+              ]);
             },
           },
         ],
