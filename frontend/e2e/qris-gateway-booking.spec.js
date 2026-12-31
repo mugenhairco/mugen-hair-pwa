@@ -35,7 +35,8 @@ test.describe("QRIS Payment Gateway — desain POS di Booking Online", () => {
     // penanda memuat hilang begitu QR termuat (logo + QR muncul serentak)
     await expect(gateway).not.toHaveClass(/pos-qris-tunggu(?!-)/, { timeout: 8000 });
     await expect(gateway.locator(".pos-qris-tunggu-cincin")).toHaveCount(0);
-    expect(await gateway.locator(".pos-qris-blok").evaluate((e) => getComputedStyle(e).opacity)).toBe("1");
+    // transisi muncul 0,35 dtk: tunggu sampai benar-benar terlihat penuh (bukan membaca di tengah transisi)
+    await expect.poll(() => gateway.locator(".pos-qris-blok").evaluate((e) => getComputedStyle(e).opacity), { timeout: 4000 }).toBe("1");
     return gateway;
   }
 
@@ -62,6 +63,40 @@ test.describe("QRIS Payment Gateway — desain POS di Booking Online", () => {
     await expect(page.locator(".pos-sorot")).toHaveCount(0, { timeout: 4000 });
   });
 
+  test("baris Powered by / Secure Payment tidak meluber di layar sempit; .book-polos tanpa tampilan kartu", async ({ page }) => {
+    await login(page, "e2eowner", "e2eowner12345");
+    await page.waitForTimeout(800);
+    for (const lebar of [320, 390]) {
+      await page.setViewportSize({ width: lebar, height: 800 });
+      await page.waitForTimeout(300);
+      const hasil = await page.evaluate((lebar) => {
+        const host = document.createElement("div");
+        host.id = "uji-aman";
+        host.style.cssText = `position:absolute;top:80px;left:16px;width:${lebar - 32}px;z-index:2500;background:#fff;`;
+        host.appendChild(MugenUI.qrisBarisAman());
+        const polos = document.createElement("div");
+        polos.className = "book-polos";
+        polos.textContent = "isi";
+        host.appendChild(polos);
+        document.body.appendChild(host);
+        const baris = host.querySelector(".pos-aman-baris").getBoundingClientRect();
+        const anak = [...host.querySelectorAll(".pos-aman-kiri, .pos-aman-kanan")].map((e) => e.getBoundingClientRect());
+        const cs = getComputedStyle(polos);
+        const out = {
+          meluber: anak.some((r) => r.right > baris.right + 0.5 || r.left < baris.left - 0.5),
+          border: cs.borderTopWidth, bayangan: cs.boxShadow, latar: cs.backgroundColor, padding: cs.paddingTop,
+        };
+        host.remove();
+        return out;
+      }, lebar);
+      expect(hasil.meluber, `lebar ${lebar}`).toBe(false);
+      expect(hasil.border).toBe("0px");
+      expect(hasil.bayangan).toBe("none");
+      expect(hasil.latar).toBe("rgba(0, 0, 0, 0)");
+      expect(hasil.padding).toBe("0px");
+    }
+  });
+
   test("penjaga sumber: Booking Online memakai kartu POS tanpa zoom; judul QRIS dihapus; teks keamanan ada", async () => {
     const dir = path.join(__dirname, "../app/js");
     const book = fs.readFileSync(path.join(dir, "pages/book_public.js"), "utf8");
@@ -69,9 +104,13 @@ test.describe("QRIS Payment Gateway — desain POS di Booking Online", () => {
     expect((book.match(/kartuQrisGatewayBooking\(/g) || []).length).toBeGreaterThanOrEqual(3);   // definisi + 2 pemakaian
     expect(book).toContain("MugenUI.qrisKartuGateway(qrUrl, { zoom: false })");
     expect(book).not.toContain("Tap the QRIS card to close");
+    // tombol "I've Paid" di KEDUA layar tunggu (status & wizard) tampil sejak awal, tidak disembunyikan
+    expect(book).not.toMatch(/display:none;"\s*\},\s*"I've Paid"/);
     // judul "Awaiting Payment Confirmation" tidak tampil untuk QRIS (di kedua layar tunggu), tetap untuk metode lain
     expect(book).toContain('hasil.channel === "qris" ? "" : "Awaiting Payment Confirmation"');
     expect(book).toContain('state.bookingResult.channel !== "qris"');
+    // layar tunggu pembayaran wizard: tampilan kartu dihilangkan (permintaan Owner) -> class book-polos, bukan "card"
+    expect(book).toContain('MugenUI.el("div", { class: "book-polos" }, [');
     // dua tulisan dari POS ("Powered by Payment Gateway" dan "Pembayaran Aman", versi Inggris) lewat helper bersama
     expect(book).toContain("MugenUI.qrisBarisAman()");
     const ui = fs.readFileSync(path.join(dir, "ui.js"), "utf8");
@@ -88,5 +127,39 @@ test.describe("QRIS Payment Gateway — desain POS di Booking Online", () => {
     expect(pos).toContain("MugenUI.qrisTahan");
     expect(pos).toContain("MugenUI.qrisSorot(");
     expect(pos).not.toMatch(/function (blokQrisPos|tahanBlokQrisPos)\(/);   // tidak ada salinan sendiri lagi
+  });
+
+  test("Booking Online: tombol I've Paid langsung tampil di layar tunggu pembayaran (tanpa menunggu polling habis)", async ({ page }) => {
+    const API_LOCAL = "http://127.0.0.1:8031";
+    await page.setViewportSize({ width: 390, height: 1000 });
+    await page.route("https://api.rivoirsett.com/**", async (route) => {
+      const req = route.request();
+      const u = new URL(req.url().replace("https://api.rivoirsett.com", API_LOCAL));
+      if (!u.searchParams.has("tenant")) u.searchParams.set("tenant", "mugen-hair-co");
+      if (req.method() === "POST" && u.pathname.endsWith("/api/public/booking/cek-status")) {
+        return route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*" }, contentType: "application/json", body: JSON.stringify({
+          ditemukan: true, fase: "menunggu_gateway", channel: "qris", qr_url: QR, nomor_transaksi: "INV-UJI-0001",
+          gateway_detik_tersisa: 600, nama_barber: "Rizky", tanggal: "2027-01-02", jam_mulai: "14:30", daftar_service: "Haircut",
+          total_harga: 50000, payment_reference: "PAY-UJI-IPAID" }) });
+      }
+      if (u.pathname.includes("/api/public/booking/snap-status/")) {
+        return route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*" }, contentType: "application/json", body: JSON.stringify({ status: "PENDING" }) });
+      }
+      const response = await route.fetch({ url: u.toString() });
+      await route.fulfill({ response });
+    });
+    await page.goto("/app/#/book", { waitUntil: "networkidle" });
+    await page.waitForTimeout(800);
+    await page.locator(".book-sudah-booking-link").first().click();
+    await page.waitForTimeout(400);
+    await page.locator('input[type="tel"]').fill("081234567890");
+    await page.locator("button", { hasText: "Check Status" }).click();
+
+    const btn = page.locator("button", { hasText: "I've Paid" });
+    await expect(btn).toBeVisible({ timeout: 6000 });          // tampil segera, polling otomatis (10x @3 dtk) belum habis
+    await expect(btn).toBeEnabled();
+    await expect(page.locator(".book-bayar-bar .book-countdown")).toBeVisible();   // desain "C": hitung mundur + tombol satu bilah
+    await expect(page.locator(".book-bayar-bar button", { hasText: "I've Paid" })).toBeVisible();
+    await expect(page.locator(".book-countdown")).toBeVisible();   // masih di layar tunggu, bukan setelah polling habis
   });
 });
