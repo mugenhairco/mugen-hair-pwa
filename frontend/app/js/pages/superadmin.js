@@ -520,8 +520,8 @@ const PageSuperadmin = (() => {
       try {
         await MugenApi.put(`/api/superadmin/tenants/${t.id}/status`, { status: statusBaru });
         MugenUI.toast("Status toko diperbarui.", "success");
-        loadTenantList();
-        loadAuditLog();
+        loadTenantList({ senyap: true });
+        loadAuditLog({ senyap: true });
         return true;
       } catch (e) {
         MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
@@ -559,8 +559,8 @@ const PageSuperadmin = (() => {
         await MugenUI.withButtonLoading(tombol,
           () => MugenApi.put(`/api/superadmin/tenants/${t.id}/slug`, { slug: slugBaru.trim() }));
         MugenUI.toast("Slug toko diperbarui.", "success", { force: true });
-        loadTenantList();
-        loadAuditLog();
+        loadTenantList({ senyap: true });
+        loadAuditLog({ senyap: true });
       } catch (e) {
         MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error", { force: true });
       }
@@ -581,8 +581,8 @@ const PageSuperadmin = (() => {
           () => MugenApi.del(`/api/superadmin/tenants/${t.id}`, { konfirmasi_slug: ketik.trim() }));
         MugenUI.toast(`Toko "${t.nama_barbershop}" dihapus permanen.`, "success", { force: true });
         if (tenantAktifId === t.id) { tenantAktifId = null; subsManagerBody.innerHTML = ""; }
-        loadTenantList();
-        loadAuditLog();
+        loadTenantList({ senyap: true });
+        loadAuditLog({ senyap: true });
       } catch (e) {
         MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error", { force: true });
       }
@@ -592,7 +592,7 @@ const PageSuperadmin = (() => {
       tenantAktifId = t.id;
       subsManagerBody.innerHTML = "";
       renderSubscriptionManager(t);
-      loadTenantList();
+      loadTenantList({ senyap: true });
       subsManagerCard.scrollIntoView({ behavior: "smooth", block: "start" });
     }
 
@@ -611,7 +611,7 @@ const PageSuperadmin = (() => {
     // TIDAK menghapus baris lama sebelum data baru siap -- mencegah posisi
     // scroll melompat ke atas saat refresh dipicu aksi seperti Aktifkan/
     // Nonaktifkan/Ubah Slug/Hapus) menggantikan pola innerHTML="" manual.
-    async function loadTenantList() {
+    async function loadTenantList(opts = {}) {
       await MugenUI.refreshInto(listBody, async () => {
         try {
           const [tenants, subs, potonganMap] = await Promise.all([
@@ -674,7 +674,7 @@ const PageSuperadmin = (() => {
         } catch (e) {
           return MugenUI.errorState(e.message);
         }
-      }, { skeleton: { kind: "table", cols: 7, rows: 4 } });
+      }, { senyap: opts.senyap === true, skeleton: { kind: "table", cols: 7, rows: 4 } });
     }
 
     // ---------------------------------------------------------------
@@ -722,8 +722,8 @@ const PageSuperadmin = (() => {
         inputNama.value = "";
         inputOwnerUsername.value = "";
         inputOwnerPassword.value = "";
-        loadTenantList();
-        loadAuditLog();
+        loadTenantList({ senyap: true });
+        loadAuditLog({ senyap: true });
       } catch (e) {
         formError.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message;
       }
@@ -760,7 +760,7 @@ const PageSuperadmin = (() => {
           trial_hari: parseInt(inputTrialHari.value, 10) || null,
         }));
         MugenUI.toast("Konfigurasi Subscription disimpan.", "success");
-        loadAuditLog();
+        loadAuditLog({ senyap: true });
       } catch (e) {
         configError.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message;
       }
@@ -879,7 +879,7 @@ const PageSuperadmin = (() => {
             if (berubahStatus) await MugenApi.put(`/api/superadmin/subscriptions/${tenant.id}/status`, { status: selStatus.value });
           });
           MugenUI.toast("Perubahan langganan disimpan.", "success", { force: true });
-          loadTenantList(); loadAuditLog(); renderSubscriptionManager(tenant);
+          loadTenantList({ senyap: true }); loadAuditLog({ senyap: true }); renderSubscriptionManager(tenant);
         } catch (e) { errPackageStatus.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message; }
       });
       btnResetSubs.addEventListener("click", () => bukaModalResetSubscription(tenant, sub));
@@ -895,7 +895,7 @@ const PageSuperadmin = (() => {
           await MugenUI.withButtonLoading(btnSetTrial, () => MugenApi.put(`/api/superadmin/subscriptions/${tenant.id}/trial`,
             { hari: inputTrialHariTenant.value ? parseInt(inputTrialHariTenant.value, 10) : null }));
           MugenUI.toast("Trial disimpan.", "success", { force: true });
-          loadAuditLog(); renderSubscriptionManager(tenant);
+          loadAuditLog({ senyap: true }); renderSubscriptionManager(tenant);
         } catch (e) { errTrial.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message; }
       });
 
@@ -935,7 +935,7 @@ const PageSuperadmin = (() => {
       // REVISI UI/UX: refreshInto() (cegah lompat scroll saat Tandai Lunas/
       // Catat Pembayaran Baru memicu refresh daftar ini) menggantikan
       // innerHTML="" manual.
-      async function loadPayments() {
+      async function loadPayments(opts = {}) {
         await MugenUI.refreshInto(paymentListBody, async () => {
         try {
           const payments = await MugenApi.get(`/api/superadmin/subscriptions/${tenant.id}/payments`);
@@ -956,7 +956,7 @@ const PageSuperadmin = (() => {
                         await MugenUI.withButtonLoading(btn, () => MugenApi.put(`/api/superadmin/subscriptions/payments/${p.id}/status`,
                           { payment_status: "paid" }));
                         MugenUI.toast("Pembayaran ditandai Lunas.", "success");
-                        loadAuditLog(); loadPayments();
+                        loadAuditLog({ senyap: true }); loadPayments({ senyap: true });
                       } catch (e) { MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error"); }
                     },
                   }]);
@@ -969,7 +969,7 @@ const PageSuperadmin = (() => {
         } catch (e) {
           return MugenUI.errorState(e.message);
         }
-        }, { skeleton: { kind: "table", cols: 5, rows: 3 } });
+        }, { senyap: opts.senyap === true, skeleton: { kind: "table", cols: 5, rows: 3 } });
       }
 
       const inputProvider = MugenUI.el("input", { type: "text", placeholder: "Provider (mis. BCA, Mandiri)" });
@@ -992,7 +992,7 @@ const PageSuperadmin = (() => {
           }));
           MugenUI.toast("Pembayaran dicatat.", "success");
           inputProvider.value = ""; inputVaNumber.value = ""; inputAmount.value = "";
-          loadAuditLog(); loadPayments();
+          loadAuditLog({ senyap: true }); loadPayments({ senyap: true });
         } catch (e) { errPembayaran.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message; }
       });
 
@@ -1014,7 +1014,7 @@ const PageSuperadmin = (() => {
       // seluruh konten dibangun ke `wrapper` (bukan langsung ke
       // paymentSettingsBody) supaya baris lama tetap tampil sampai data
       // baru SIAP, konsisten pola refreshInto() di ui.js.
-      async function loadPaymentSettings() {
+      async function loadPaymentSettings(opts = {}) {
         await MugenUI.refreshInto(paymentSettingsBody, async () => {
         let ps;
         try {
@@ -1078,7 +1078,7 @@ const PageSuperadmin = (() => {
               pos_cash_aktif: cbPosCash.checked,
             }));
             MugenUI.toast("Payment Settings disimpan.", "success", { force: true });
-            loadAuditLog(); loadPaymentSettings();
+            loadAuditLog({ senyap: true }); loadPaymentSettings({ senyap: true });
           } catch (e) { errSimpanPs.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message; }
         });
 
@@ -1097,7 +1097,7 @@ const PageSuperadmin = (() => {
             try {
               await MugenUI.withButtonLoading(btnHapusQris, () => MugenApi.del(`/api/superadmin/tenants/${tenant.id}/qris-foto`));
               MugenUI.toast("Foto QRIS dihapus.", "success");
-              loadAuditLog(); loadPaymentSettings();
+              loadAuditLog({ senyap: true }); loadPaymentSettings({ senyap: true });
             } catch (e) { MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error"); }
           });
         } else {
@@ -1116,11 +1116,11 @@ const PageSuperadmin = (() => {
             await MugenUI.withButtonLoading(btnUploadQris,
               () => MugenApi.uploadFile(`/api/superadmin/tenants/${tenant.id}/qris-foto`, inputFileQris.files[0]));
             MugenUI.toast("Foto QRIS diunggah.", "success", { force: true });
-            loadAuditLog(); loadPaymentSettings();
+            loadAuditLog({ senyap: true }); loadPaymentSettings({ senyap: true });
           } catch (e) { errQris.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message; }
         });
         return wrapper;
-        }, { skeleton: { kind: "card", lines: 3 } });
+        }, { senyap: opts.senyap === true, skeleton: { kind: "card", lines: 3 } });
       }
 
       await loadPaymentSettings();
@@ -1211,7 +1211,7 @@ const PageSuperadmin = (() => {
             status: selStatus.value,
           });
           MugenUI.toast("Subscription berhasil direset.", "success", { force: true });
-          loadTenantList(); loadAuditLog(); renderSubscriptionManager(tenant);
+          loadTenantList({ senyap: true }); loadAuditLog({ senyap: true }); renderSubscriptionManager(tenant);
         } catch (e) {
           MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
         }
@@ -1260,7 +1260,7 @@ const PageSuperadmin = (() => {
 
     let _katalogFiturCache = [];
 
-    async function loadBillingPackages() {
+    async function loadBillingPackages(opts = {}) {
       await MugenUI.refreshInto(billingPackagesListBody, async () => {
       try {
         const paket = await MugenApi.get("/api/superadmin/billing/packages");
@@ -1290,7 +1290,7 @@ const PageSuperadmin = (() => {
       } catch (e) {
         return MugenUI.errorState(e.message);
       }
-      }, { skeleton: { kind: "table", cols: 6, rows: 3 } });
+      }, { senyap: opts.senyap === true, skeleton: { kind: "table", cols: 6, rows: 3 } });
     }
 
     // REVISI UI/UX: refreshInto() (cegah lompat scroll saat Simpan Paket
@@ -1299,7 +1299,7 @@ const PageSuperadmin = (() => {
     // tampil sampai data baru SIAP.
     async function renderBillingPackageEdit(paket) {
       _paketSel.id = paket.id;
-      loadBillingPackages();
+      loadBillingPackages({ senyap: true });
       await MugenUI.refreshInto(billingPackageEditBody, async () => {
       let fiturTertandai, permissionTree, paketPermissions;
       try {
@@ -1316,7 +1316,7 @@ const PageSuperadmin = (() => {
 
       const wrapper = MugenUI.el("div");
       const btnTutup = MugenUI.el("button", { type: "button", class: "rf-ikon-btn rf-pk-tutup", title: "Tutup", "aria-label": "Tutup", html: MugenIcons.close || "" });
-      btnTutup.addEventListener("click", () => { tampilkanPlaceholderEditPaket(); loadBillingPackages(); });
+      btnTutup.addEventListener("click", () => { tampilkanPlaceholderEditPaket(); loadBillingPackages({ senyap: true }); });
       wrapper.appendChild(MugenUI.el("div", { class: "rf-judul-halaman rf-judul-kartu" }, [
         _pIk("pensil", "rf-judul-ikon rf-judul-ikon--kecil"),
         MugenUI.el("div", { style: "flex:1;" }, [
@@ -1406,7 +1406,7 @@ const PageSuperadmin = (() => {
 
       const errEdit = MugenUI.el("div", { class: "login-error" });
       const btnBatal = MugenUI.el("button", { type: "button", class: "rf-btn-sekunder" }, "Batal");
-      btnBatal.addEventListener("click", () => { tampilkanPlaceholderEditPaket(); loadBillingPackages(); });
+      btnBatal.addEventListener("click", () => { tampilkanPlaceholderEditPaket(); loadBillingPackages({ senyap: true }); });
       const btnSimpan = MugenUI.el("button", { type: "button", class: "rf-btn-pekat rf-btn-ikon-teks" }, [_pIk("simpan"), "Simpan Perubahan"]);
       wrapper.appendChild(errEdit);
       wrapper.appendChild(MugenUI.el("div", { class: "rf-pk-aksi" }, [btnBatal, btnSimpan]));
@@ -1443,9 +1443,9 @@ const PageSuperadmin = (() => {
             await MugenApi.put(`/api/superadmin/billing/packages/${paket.id}/permissions`, { izin: izinPaket });
           });
           MugenUI.toast("Paket billing disimpan.", "success");
-          loadAuditLog();
+          loadAuditLog({ senyap: true });
           tampilkanPlaceholderEditPaket();
-          await loadBillingPackages();
+          await loadBillingPackages({ senyap: true });
         } catch (e) {
           errEdit.textContent = _pErr(e);
         }
@@ -1478,7 +1478,7 @@ const PageSuperadmin = (() => {
       return "tag";
     }
 
-    async function loadBillingFeatures() {
+    async function loadBillingFeatures(opts = {}) {
       await MugenUI.refreshInto(billingFeaturesListBody, async () => {
       try {
         const fitur = await MugenApi.get("/api/superadmin/billing/features");
@@ -1503,7 +1503,7 @@ const PageSuperadmin = (() => {
                   try {
                     await MugenApi.put(`/api/superadmin/billing/features/${f.id}`, { aktif: menujuAktif });
                     MugenUI.toast("Fitur diperbarui.", "success");
-                    loadAuditLog(); loadBillingFeatures();
+                    loadAuditLog({ senyap: true }); loadBillingFeatures({ senyap: true });
                   } catch (e) {
                     cb.checked = !menujuAktif;
                     cb.disabled = false;
@@ -1518,7 +1518,7 @@ const PageSuperadmin = (() => {
                     try {
                       await MugenUI.withButtonLoading(btn, () => MugenApi.del(`/api/superadmin/billing/features/${f.id}`));
                       MugenUI.toast("Fitur dihapus.", "success");
-                      loadAuditLog(); loadBillingFeatures();
+                      loadAuditLog({ senyap: true }); loadBillingFeatures({ senyap: true });
                     } catch (e) { MugenUI.toast(_pErr(e), "error"); }
                   },
                 }]));
@@ -1532,7 +1532,7 @@ const PageSuperadmin = (() => {
       } catch (e) {
         return MugenUI.errorState(e.message);
       }
-      }, { skeleton: { kind: "table", cols: 4, rows: 3 } });
+      }, { senyap: opts.senyap === true, skeleton: { kind: "table", cols: 4, rows: 3 } });
     }
 
     // ---------------------------------------------------------------
@@ -1658,7 +1658,7 @@ const PageSuperadmin = (() => {
     _wKepala(landingFaqCard, "tanya", "FAQ Landing Page", "Kelola daftar pertanyaan yang sering ditanyakan (FAQ) pada landing page Rivoir.");
     const landingFaqListBody = MugenUI.el("div", { class: "rf-web-kotak rf-web-kotak--tabel" });
 
-    async function loadLandingFaq() {
+    async function loadLandingFaq(opts = {}) {
       await MugenUI.refreshInto(landingFaqListBody, async () => {
       try {
         const list = (await MugenApi.get("/api/superadmin/landing/faq")).map((f, i) => ({ ...f, no: i + 1 }));
@@ -1683,7 +1683,7 @@ const PageSuperadmin = (() => {
                   try {
                     await MugenApi.put(`/api/superadmin/landing/faq/${f.id}`, { aktif: menujuAktif });
                     MugenUI.toast("FAQ diperbarui.", "success");
-                    loadLandingFaq();
+                    loadLandingFaq({ senyap: true });
                   } catch (e) {
                     cb.checked = !menujuAktif;
                     cb.disabled = false;
@@ -1698,7 +1698,7 @@ const PageSuperadmin = (() => {
                     try {
                       await MugenUI.withButtonLoading(btn, () => MugenApi.del(`/api/superadmin/landing/faq/${f.id}`));
                       MugenUI.toast("FAQ dihapus.", "success");
-                      loadLandingFaq();
+                      loadLandingFaq({ senyap: true });
                     } catch (e) { MugenUI.toast(_wErrDetail(e), "error"); }
                   },
                 }]));
@@ -1712,7 +1712,7 @@ const PageSuperadmin = (() => {
       } catch (e) {
         return MugenUI.errorState(e.message);
       }
-      }, { skeleton: { kind: "table", cols: 3, rows: 3 } });
+      }, { senyap: opts.senyap === true, skeleton: { kind: "table", cols: 3, rows: 3 } });
     }
 
     const inputFaqPertanyaan = MugenUI.el("input", { type: "text", placeholder: "Masukkan pertanyaan..." });
@@ -1738,7 +1738,7 @@ const PageSuperadmin = (() => {
         }));
         MugenUI.toast("FAQ ditambahkan.", "success");
         inputFaqPertanyaan.value = ""; inputFaqJawaban.value = "";
-        loadLandingFaq();
+        loadLandingFaq({ senyap: true });
       } catch (e) {
         errFaq.textContent = _wErrDetail(e);
       }
@@ -2220,7 +2220,7 @@ const PageSuperadmin = (() => {
           masa_berlaku_billing_menit: Number(inSnapMasaBilling.value) || 0,
         }));
         MugenUI.toast("Konfigurasi SNAP Advance disimpan.", "success");
-        loadAuditLog();
+        loadAuditLog({ senyap: true });
       } catch (e) {
         errorSnap.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message;
       }
@@ -2702,7 +2702,7 @@ const PageSuperadmin = (() => {
             () => MugenApi.post(`/api/superadmin/settlement-faspay/${s.id}/rekonsiliasi-h1`));
           MugenUI.toast("Pemeriksaan ke Payment Gateway selesai.", "success", { force: true });
           renderStlRincian(updated);
-          await muatSettlement();
+          await muatSettlement({ senyap: true });
         } catch (e) {
           MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
         }
@@ -2723,12 +2723,12 @@ const PageSuperadmin = (() => {
           tampilkanToko: true,
           gaya: "lengkap",
           aksiTambahan: aksi,
-          onTutup: () => { stlIdAktif = null; stlRincianBody.innerHTML = ""; muatSettlement(); },
+          onTutup: () => { stlIdAktif = null; stlRincianBody.innerHTML = ""; muatSettlement({ senyap: true }); },
         }),
       ]));
     }
 
-    async function muatSettlement() {
+    async function muatSettlement(opts = {}) {
       stlSelTenant.innerHTML = "";
       stlSelTenant.appendChild(MugenUI.el("option", { value: "" }, "Semua Toko"));
       for (const t of tenantList) stlSelTenant.appendChild(MugenUI.el("option", { value: String(t.id) }, t.nama_barbershop));
@@ -2751,10 +2751,10 @@ const PageSuperadmin = (() => {
       } catch (e) {
         return MugenUI.errorState(e.message);
       }
-      }, { skeleton: { kind: "table", cols: 8, rows: 4 } });
+      }, { senyap: opts.senyap === true, skeleton: { kind: "table", cols: 8, rows: 4 } });
     }
     stlBtnFilter.addEventListener("click", muatSettlement);
-    stlBtnTerbaru.addEventListener("click", () => { stlPakaiTerbaru = true; muatSettlement(); });
+    stlBtnTerbaru.addEventListener("click", () => { stlPakaiTerbaru = true; muatSettlement({ senyap: true }); });
 
     // ---------------------------------------------------------------
     // 13c. TRANSFER KE TENANT -- uang yang masuk lewat Payment Gateway
@@ -2820,8 +2820,8 @@ const PageSuperadmin = (() => {
         try {
           await MugenUI.withButtonLoading(btn, () => MugenApi.put(`/api/superadmin/transfer-tenant/${row.id}/potongan`, { persen: Number(input.value) }));
           MugenUI.toast(`Potongan ${row.nama_barbershop} disimpan.`, "success");
-          loadTenantList();
-          if (_kelompokDimuat.has("keuangan")) await muatTransfer();
+          loadTenantList({ senyap: true });
+          if (_kelompokDimuat.has("keuangan")) await muatTransfer({ senyap: true });
         } catch (e) { err.textContent = e.message; }
       });
       return MugenUI.el("div", {}, [
@@ -2886,7 +2886,7 @@ const PageSuperadmin = (() => {
       } catch (e) {
         MugenUI.toast(e.message, "error");
       }
-      await muatTransfer();
+      await muatTransfer({ senyap: true });
     }
 
     function trfTile(ikon, label, nilai, sorot) {
@@ -2896,7 +2896,7 @@ const PageSuperadmin = (() => {
       ]);
     }
 
-    async function muatTransfer() {
+    async function muatTransfer(opts = {}) {
       await MugenUI.refreshInto(trfBody, async () => {
         try {
           const params = new URLSearchParams();
@@ -2932,7 +2932,7 @@ const PageSuperadmin = (() => {
         } catch (e) {
           return MugenUI.errorState(e.message);
         }
-      }, { skeleton: { kind: "table", cols: 6, rows: 4 } });
+      }, { senyap: opts.senyap === true, skeleton: { kind: "table", cols: 6, rows: 4 } });
       await muatRiwayatTransfer();
     }
     async function muatRiwayatTransfer() {
@@ -3021,7 +3021,7 @@ const PageSuperadmin = (() => {
     const auditBody = MugenUI.el("div");
     auditCard.appendChild(auditBody);
 
-    async function loadAuditLog() {
+    async function loadAuditLog(opts = {}) {
       await MugenUI.refreshInto(auditBody, async () => {
       try {
         const log = await MugenApi.get("/api/superadmin/audit-log");
@@ -3039,7 +3039,7 @@ const PageSuperadmin = (() => {
       } catch (e) {
         return MugenUI.errorState(e.message);
       }
-      }, { skeleton: { kind: "table", cols: 5, rows: 4 } });
+      }, { senyap: opts.senyap === true, skeleton: { kind: "table", cols: 5, rows: 4 } });
     }
 
     // ---------------------------------------------------------------
@@ -3088,8 +3088,8 @@ const PageSuperadmin = (() => {
         }));
         MugenUI.toast("Akun sales dibuat.", "success");
         fUsername.value = ""; fPassword.value = ""; fNamaSales.value = ""; fKode.value = "";
-        loadKodeReferral();
-        loadAuditLog();
+        loadKodeReferral({ senyap: true });
+        loadAuditLog({ senyap: true });
       } catch (e) {
         MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
       }
@@ -3099,7 +3099,7 @@ const PageSuperadmin = (() => {
     _kepalaKartu(salesKodeCard, "penggunaGanda", "Daftar Sales & Kode Referral", "Daftar akun sales, kode referral, dan pengaturan komisi.");
     salesKodeCard.appendChild(kodeReferralBody);
 
-    async function loadKodeReferral() {
+    async function loadKodeReferral(opts = {}) {
       await MugenUI.refreshInto(kodeReferralBody, async () => {
       try {
         const daftar = await MugenApi.get("/api/superadmin/sales/kode-referral");
@@ -3141,8 +3141,8 @@ const PageSuperadmin = (() => {
                           komisi_persen_lifetime: Number(lifetime),
                         });
                         MugenUI.toast("Komisi diperbarui.", "success");
-                        loadKodeReferral();
-                        loadAuditLog();
+                        loadKodeReferral({ senyap: true });
+                        loadAuditLog({ senyap: true });
                       } catch (e) {
                         MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
                       }
@@ -3155,7 +3155,7 @@ const PageSuperadmin = (() => {
                       try {
                         await MugenApi.put(`/api/superadmin/sales/akun/${k.user_id}/password`, { password: passwordBaru });
                         MugenUI.toast("Password akun sales diperbarui.", "success");
-                        loadAuditLog();
+                        loadAuditLog({ senyap: true });
                       } catch (e) {
                         MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
                       }
@@ -3174,8 +3174,8 @@ const PageSuperadmin = (() => {
                       await MugenApi.put(`/api/superadmin/sales/kode-referral/${k.id}`, { aktif: menujuAktif });
                       MugenUI.toast("Status kode diperbarui.", "success");
                       ok = true;
-                      loadKodeReferral();
-                      loadAuditLog();
+                      loadKodeReferral({ senyap: true });
+                      loadAuditLog({ senyap: true });
                     } catch (e) {
                       MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
                     }
@@ -3194,7 +3194,7 @@ const PageSuperadmin = (() => {
       } catch (e) {
         return MugenUI.errorState(e.message);
       }
-      }, { skeleton: { kind: "table", cols: 6, rows: 3 } });
+      }, { senyap: opts.senyap === true, skeleton: { kind: "table", cols: 6, rows: 3 } });
     }
 
     // --- Transaksi Lisensi Lifetime (Beli Putus) ---
@@ -3363,14 +3363,14 @@ const PageSuperadmin = (() => {
         }));
         MugenUI.toast("Transaksi Lifetime dibuat -- VA/QR siap ditagihkan ke tenant.", "success");
         ltTenantSelect.value = ""; ltKodeReferral.value = "";
-        loadLifetimeList();
-        loadAuditLog();
+        loadLifetimeList({ senyap: true });
+        loadAuditLog({ senyap: true });
       } catch (e) {
         MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
       }
     });
 
-    async function loadLifetimeList() {
+    async function loadLifetimeList(opts = {}) {
       await MugenUI.refreshInto(lifetimeListBody, async () => {
       try {
         const daftar = await MugenApi.get("/api/superadmin/sales/lifetime");
@@ -3431,9 +3431,9 @@ const PageSuperadmin = (() => {
                         await MugenUI.withButtonLoading(btn,
                           () => MugenApi.put(`/api/superadmin/sales/lifetime/${p.id}/status`, { payment_status: "paid" }));
                         MugenUI.toast("Transaksi Lifetime ditandai lunas, tenant sudah di-upgrade.", "success");
-                        loadLifetimeList();
-                        loadSalesKomisi();
-                        loadAuditLog();
+                        loadLifetimeList({ senyap: true });
+                        loadSalesKomisi({ senyap: true });
+                        loadAuditLog({ senyap: true });
                       } catch (e) {
                         MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
                       }
@@ -3454,8 +3454,8 @@ const PageSuperadmin = (() => {
                         await MugenUI.withButtonLoading(btn,
                           () => MugenApi.put(`/api/superadmin/sales/lifetime/${p.id}/status`, { payment_status: "cancelled" }));
                         MugenUI.toast("Transaksi Lifetime dibatalkan.", "success");
-                        loadLifetimeList();
-                        loadAuditLog();
+                        loadLifetimeList({ senyap: true });
+                        loadAuditLog({ senyap: true });
                       } catch (e) {
                         MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
                       }
@@ -3471,7 +3471,7 @@ const PageSuperadmin = (() => {
       } catch (e) {
         return MugenUI.errorState(e.message);
       }
-      }, { skeleton: { kind: "table", cols: 7, rows: 3 } });
+      }, { senyap: opts.senyap === true, skeleton: { kind: "table", cols: 7, rows: 3 } });
     }
 
     // --- Komisi lintas sales ---
@@ -3479,7 +3479,7 @@ const PageSuperadmin = (() => {
     const salesKomisiBody = MugenUI.el("div");
     salesKomisiCard.appendChild(salesKomisiBody);
 
-    async function loadSalesKomisi() {
+    async function loadSalesKomisi(opts = {}) {
       await MugenUI.refreshInto(salesKomisiBody, async () => {
       try {
         const daftar = await MugenApi.get("/api/superadmin/sales/komisi");
@@ -3516,8 +3516,8 @@ const PageSuperadmin = (() => {
                   try {
                     await MugenApi.put(`/api/superadmin/sales/komisi/${k.id}/status`, { status: menujuStatus });
                     MugenUI.toast("Status komisi diperbarui.", "success");
-                    loadSalesKomisi();
-                    loadAuditLog();
+                    loadSalesKomisi({ senyap: true });
+                    loadAuditLog({ senyap: true });
                   } catch (e) {
                     cb.checked = !cb.checked;
                     cb.disabled = false;
@@ -3534,7 +3534,7 @@ const PageSuperadmin = (() => {
       } catch (e) {
         return MugenUI.errorState(e.message);
       }
-      }, { skeleton: { kind: "table", cols: 7, rows: 3 } });
+      }, { senyap: opts.senyap === true, skeleton: { kind: "table", cols: 7, rows: 3 } });
     }
 
     // BUGFIX PERFORMA (LAZY LOADING): HANYA kelompok yang sedang aktif

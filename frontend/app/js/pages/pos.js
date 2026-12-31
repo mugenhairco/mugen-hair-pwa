@@ -1110,38 +1110,10 @@ const PagePos = (() => {
   // Kartu Payment Gateway (QRIS atau Virtual Account) + kotak "Menunggu
   // Pembayaran" dengan Sisa Waktu + tombol Cek Status/Batalkan. Mengembalikan
   // elemen-elemen yang dipakai logika polling/cek/batalkan di pemanggil.
-  // Blok QRIS: logo + kode QR (nama toko SENGAJA tidak ditampilkan, permintaan Owner). Dipakai layar memuat DAN
-  // layar menunggu pembayaran supaya tata letaknya sama persis (tidak melompat saat kode QR muncul).
-  function blokQrisPos(isiQr) {
-    return MugenUI.el("div", { class: "pos-qris-gateway" }, [
-      MugenUI.el("div", { class: "pos-qris-blok" }, [
-        MugenUI.el("div", { class: "pos-qris-logo", role: "img", "aria-label": "QRIS", html: MugenIcons.logoQris }),
-        isiQr,
-      ]),
-    ]);
-  }
+  // Desain kartu QRIS Payment Gateway dipakai bersama Booking Online -> implementasinya di MugenUI (ui.js).
+  const blokQrisPos = MugenUI.qrisBlok;
 
-  // Tahan blok QRIS (logo + kode QR) tetap tak terlihat -- yang tampil hanya loading standar aplikasi
-  // (MugenUI.loadingRing, tiga bola) di tengahnya -- sampai `gambar` (kode QR) benar-benar termuat. Setelah itu
-  // logo QRIS dan kode QR muncul SERENTAK (fade-in). `gambar` kosong = tahan terus (layar memuat).
-  function tahanBlokQrisPos(gateway, gambar) {
-    gateway.classList.add("pos-qris-tunggu");
-    const cincin = MugenUI.loadingRing(72).el;
-    cincin.classList.add("pos-qris-tunggu-cincin");
-    gateway.appendChild(cincin);
-    if (!gambar) return;
-    let selesai = false;
-    const tampil = () => {
-      if (selesai) return; selesai = true;
-      gateway.classList.remove("pos-qris-tunggu"); cincin.remove();
-    };
-    if (gambar.complete && gambar.naturalWidth > 0) tampil();
-    else {
-      gambar.addEventListener("load", tampil, { once: true });
-      gambar.addEventListener("error", tampil, { once: true });
-      setTimeout(tampil, 10000);   // jaring pengaman kalau gambar tak kunjung selesai
-    }
-  }
+  const tahanBlokQrisPos = MugenUI.qrisTahan;
 
   // Kartu "sedang membuat kode QR": hanya loading standar aplikasi; tulisan QRIS BELUM tampil
   // (ruangnya sudah disisakan supaya tata letak tidak melompat saat logo + kode QR muncul serentak).
@@ -1151,91 +1123,7 @@ const PagePos = (() => {
     return MugenUI.el("div", { class: "pos-box pos-pay-box pos-gateway-box" }, [gateway]);
   }
 
-  // Efek sorotan: setelah kode QR benar-benar tampil, layar belakang diredupkan dan blok (logo QRIS +
-  // kode QR) membesar 1/4 dengan gerakan cepat berefek. Hanya diketuk di KARTU putih QRIS yang
-  // menutupnya (layar kembali terang, kartu mengecil mulus ke tempat semula); otomatis hilang kalau layar diganti.
-  function sorotKodeQrisPos(root) {
-    const blok = root.querySelector(".pos-qris-blok");
-    const img = blok && blok.querySelector(".pos-qris-gateway-qr img");
-    if (!blok || !img) return;
-    const kurangiGerak = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    let aktif = false, bukaPada = 0;   // aktif: sorotan sedang tampil (atau sedang menutup)
-    function mulai() {
-      if (aktif || !document.body.contains(blok)) return;
-      aktif = true; bukaPada = Date.now();
-      blok.scrollIntoView({ block: "center" });
-      const r = blok.getBoundingClientRect();
-      // sama dengan padding .pos-sorot-panel di CSS: atas/bawah 10px; kiri/kanan 6,2px (dikurangi 38%). Kotak QR selebar
-      // 92,4% blok (gambar QR tetap 80% lebar blok), jadi kartu putih lebih sempit daripada blok tetapi QR & logo tidak berubah.
-      const PAD = 10, PAD_X = 6.2, LEBAR_KOTAK = 0.924;
-      const lebarPanel = r.width * LEBAR_KOTAK + 2 * PAD_X, tinggiPanel = r.height + 2 * PAD;
-      const kiriPanel = (b) => b.left + (b.width - lebarPanel) / 2;   // panel berada di tengah blok
-      const skala = Math.max(1, Math.min(1.25, (window.innerHeight - 2 * PAD - 48) / tinggiPanel, (window.innerWidth - 24) / lebarPanel));
-      const lapis = MugenUI.el("div", { class: "pos-sorot" });
-      const salinan = blok.cloneNode(true);
-      salinan.style.width = r.width + "px";
-      const panel = MugenUI.el("div", { class: "pos-sorot-panel", role: "dialog", "aria-label": "Kode QRIS" }, [salinan]);
-      panel.style.cssText = `left:${kiriPanel(r)}px;top:${r.top - PAD}px;width:${lebarPanel}px;height:${tinggiPanel}px;`;
-      const petunjuk = MugenUI.el("div", { class: "pos-sorot-petunjuk" }, "Ketuk kartu QRIS untuk menutup");
-      // tulisan petunjuk persis di bawah kartu yang sudah membesar (tengah kartu, 12px di bawah tepi bawahnya)
-      const bawahKartu = (r.top - PAD) + tinggiPanel / 2 + (tinggiPanel * skala) / 2;
-      petunjuk.style.left = (r.left + r.width / 2) + "px";
-      petunjuk.style.top = (bawahKartu + 12) + "px";
-      document.body.append(lapis, panel, petunjuk);
-      blok.style.visibility = "hidden";
-      let tertutup = false;
-      function bersihkan() {
-        if (tertutup) return; tertutup = true;
-        clearInterval(pantau); document.removeEventListener("keydown", tombol);
-        lapis.remove(); panel.remove(); petunjuk.remove(); blok.style.visibility = "";
-        aktif = false;
-      }
-      let menutup = false;
-      function tutup() {
-        if (tertutup || menutup) return;
-        if (kurangiGerak) { bersihkan(); return; }
-        menutup = true;
-        // kartu kembali ke posisi & ukuran semula (posisi dihitung ulang kalau halaman sempat bergeser), layar kembali terang
-        const r2 = blok.getBoundingClientRect();
-        panel.classList.add("menutup");
-        panel.style.left = kiriPanel(r2) + "px"; panel.style.top = (r2.top - PAD) + "px";
-        panel.style.transform = "scale(1)";
-        lapis.classList.add("menutup"); lapis.classList.remove("tampil"); petunjuk.classList.remove("tampil");
-        setTimeout(bersihkan, 680);
-      }
-      function tombol(e) { if (e.key === "Escape") tutup(); }
-      // hanya kartu putih QRIS yang menutup (ketukan susulan dari ketuk-dua-kali yang membuka diabaikan sebentar)
-      panel.addEventListener("click", () => { if (Date.now() - bukaPada > 400) tutup(); });
-      // halaman di belakang tidak ikut bergulir selama sorotan aktif (supaya kartu kembali tepat ke tempat semula)
-      const cegahGulir = (e) => e.preventDefault();
-      lapis.addEventListener("wheel", cegahGulir, { passive: false }); lapis.addEventListener("touchmove", cegahGulir, { passive: false });
-      panel.addEventListener("wheel", cegahGulir, { passive: false }); panel.addEventListener("touchmove", cegahGulir, { passive: false });
-      document.addEventListener("keydown", tombol);
-      const pantau = setInterval(() => { if (!document.body.contains(blok)) bersihkan(); }, 300);
-      requestAnimationFrame(() => requestAnimationFrame(() => {
-        lapis.classList.add("tampil"); petunjuk.classList.add("tampil");
-        if (!kurangiGerak) panel.classList.add("zoom");
-        panel.style.transform = `scale(${skala})`;
-      }));
-    }
-    // setelah sorotan tertutup: klik 2 kali / ketuk 2 kali kartu QRIS di halaman menyorotnya lagi (ketuk 1 kali menutup)
-    blok.style.touchAction = "manipulation";   // ketuk dua kali tidak memicu zoom halaman bawaan browser
-    let klikAkhir = { t: 0, x: 0, y: 0 };
-    blok.addEventListener("click", (e) => {
-      const t = Date.now();
-      const dekat = Math.abs(e.clientX - klikAkhir.x) < 30 && Math.abs(e.clientY - klikAkhir.y) < 30;
-      if (t - klikAkhir.t < 400 && dekat) {
-        klikAkhir = { t: 0, x: 0, y: 0 };
-        if (img.complete && img.naturalWidth > 0) mulai();
-      } else {
-        klikAkhir = { t, x: e.clientX, y: e.clientY };
-      }
-    });
-    // tunggu gambar QR benar-benar termuat, lalu jeda singkat supaya tampil dulu baru disorot
-    const jalankan = () => setTimeout(mulai, 480);   // beri waktu logo + QR selesai fade-in dulu
-    if (img.complete && img.naturalWidth > 0) jalankan();
-    else img.addEventListener("load", jalankan, { once: true });
-  }
+  function sorotKodeQrisPos(root) { return MugenUI.qrisSorot(root, "Ketuk kartu QRIS untuk menutup"); }
 
   function kartuGatewayPos(r, channelVa, namaToko, total) {
     const rp = (n) => MugenUI.formatRupiah(n);

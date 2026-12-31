@@ -333,7 +333,7 @@ const PageKasbon = (() => {
           MugenUI.toast("Kasbon disimpan.", "success");
         }
         resetForm();
-        loadList();
+        loadList({ senyap: true });
       } catch (e) {
         formError.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message;
       }
@@ -402,7 +402,7 @@ const PageKasbon = (() => {
         } catch (e) {
           return MugenUI.errorState(e.detail && e.detail.detail ? e.detail.detail : e.message);
         }
-      }, { skeleton: { kind: "table", cols: 7, rows: 4 } });
+      }, { senyap: opts.senyap === true, skeleton: { kind: "table", cols: 7, rows: 4 } });
     }
 
     // ---- Modal "Riwayat" (PERMINTAAN Owner, lihat catatan panjang
@@ -428,15 +428,18 @@ const PageKasbon = (() => {
       let editDraft = null;
 
       async function refresh() {
-        wrap.innerHTML = "";
+        // PERBAIKAN (kedipan modal): isi lama TETAP tampil selama data baru diambil; baru dikosongkan
+        // sesaat sebelum diganti (sebelumnya dikosongkan dulu, sehingga modal sempat kosong tiap Simpan).
         let kasbon, rows;
         try {
           kasbon = await MugenApi.get(`/api/kasbon/${kasbonSaatIni.id}`);
           rows = await MugenApi.get(`/api/kasbon/${kasbonSaatIni.id}/pembayaran`);
         } catch (e) {
+          wrap.innerHTML = "";
           wrap.appendChild(MugenUI.errorState(e.detail && e.detail.detail ? e.detail.detail : e.message));
           return;
         }
+        wrap.innerHTML = "";
         kasbonSaatIni = kasbon;
         rows = Array.isArray(rows) ? rows : [];
 
@@ -463,7 +466,7 @@ const PageKasbon = (() => {
                 await MugenUI.withButtonLoading(btnHapusKasbon, () => MugenApi.del(`/api/kasbon/${kasbon.id}`));
                 MugenUI.toast("Kasbon dihapus.", "success");
                 modalCtl.close();
-                loadList();
+                loadList({ senyap: true });
               } catch (e) {
                 MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
               }
@@ -558,7 +561,7 @@ const PageKasbon = (() => {
                 }
               }
               await refresh();
-              loadList();
+              loadList({ senyap: true });
             } catch (e) {
               errBayar.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message;
             }

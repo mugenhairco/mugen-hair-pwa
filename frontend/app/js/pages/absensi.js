@@ -819,7 +819,7 @@ const PageAbsensi = (() => {
         }));
       }
       return hasil;
-      }, { skeleton: { kind: "card", lines: 4 } });
+      }, { senyap: true, skeleton: { kind: "card", lines: 4 } });
     }
     load();
 
@@ -890,7 +890,7 @@ const PageAbsensi = (() => {
         _historyRowsCache = rows || [];
         if (!rows || !rows.length) return MugenUI.emptyState("Belum ada riwayat absensi.");
         return MugenUI.el("div", {}, rows.map((r, i) => buatKartuRiwayat(r, i)));
-      }, { skeleton: { kind: "card", lines: 6 } });
+      }, { senyap: true, skeleton: { kind: "card", lines: 6 } });
     }
     loadHistory();
 
@@ -934,7 +934,7 @@ const PageAbsensi = (() => {
             limitRow(MugenIcons.clock, "Keterlambatan", r.sisa_limit_terlambat, r.batas_menit_terlambat, r.ambang_peringatan_menit),
             limitRow(MugenIcons.logout, "Pulang lebih awal", r.sisa_limit_pulang_awal, r.batas_menit_pulang_awal, r.ambang_peringatan_menit),
           ]);
-        }, { skeleton: { kind: "card", lines: 1 } });
+        }, { senyap: true, skeleton: { kind: "card", lines: 1 } });
       };
       loadLimitSaya();
     }
@@ -1274,7 +1274,7 @@ const PageAbsensi = (() => {
         const filtered = koreksiFilterSelect.value ? _koreksiRowsCache.filter((r) => r.status === koreksiFilterSelect.value) : _koreksiRowsCache;
         if (!filtered.length) return MugenUI.emptyState(_koreksiRowsCache.length ? "Tidak ada pengajuan dengan status ini." : "Belum ada pengajuan koreksi.");
         return MugenUI.el("div", {}, filtered.map((r) => buatKartuKoreksi(r)));
-      }, { skeleton: { kind: "card", lines: 4 } });
+      }, { senyap: true, skeleton: { kind: "card", lines: 4 } });
     }
     loadKoreksiSaya();
 
@@ -1870,7 +1870,7 @@ const PageAbsensi = (() => {
           MugenUI.el("div", { class: "lk-sel" }, pilLimit(r.sisa_limit_terlambat, r.ambang_peringatan_menit)),
           MugenUI.el("div", { class: "lk-sel" }, pilLimit(r.sisa_limit_pulang_awal, r.ambang_peringatan_menit)),
         ], "Belum ada barber aktif.");
-      }, { skeleton: { kind: "table", cols: 3, rows: 3 } });
+      }, { senyap: true, skeleton: { kind: "table", cols: 3, rows: 3 } });
     }
     pemuatTab["limit-kuota"] = [loadLimit];
 
@@ -1902,7 +1902,7 @@ const PageAbsensi = (() => {
             : lkPil("-", "netral");
           return [lkNama(r.nama_barber), MugenUI.el("div", { class: "lk-sel" }, izinCuti), MugenUI.el("div", { class: "lk-sel" }, libur)];
         }, "Belum ada barber aktif.");
-      }, { skeleton: { kind: "table", cols: 3, rows: 3 } });
+      }, { senyap: true, skeleton: { kind: "table", cols: 3, rows: 3 } });
     }
     pemuatTab["limit-kuota"].push(loadRingkasanKuota);
 
@@ -2076,7 +2076,7 @@ const PageAbsensi = (() => {
       MugenUI.infoModal({ title: `Detail Absensi -- ${r.nama_barber}`, body: body2 });
     }
 
-    async function loadList() {
+    async function loadList(opts) {
       await MugenUI.refreshInto(listBody, async () => {
         const qs = new URLSearchParams(paramsAktif());
         let rows;
@@ -2116,7 +2116,7 @@ const PageAbsensi = (() => {
           tabel,
           MugenUI.el("div", { class: "uh-kaki" }, [MugenUI.el("span", {}, `Menampilkan 1 – ${rows.length} dari ${rows.length} data`)]),
         ]);
-      }, { skeleton: { kind: "table", cols: 7, rows: 4 } });
+      }, { senyap: !!(opts && opts.senyap === true), skeleton: { kind: "table", cols: 7, rows: 4 } });
     }
     filBarber.addEventListener("change", loadList);
     filStatus.addEventListener("change", loadList);
@@ -2135,7 +2135,7 @@ const PageAbsensi = (() => {
     // loadList() yang DIPANGGIL di baris ini -- render() memanggilnya ulang
     // SETIAP KALI cache adminRoot dipakai ulang, supaya tabel Daftar Absensi
     // tidak pernah basi walau DOM-nya tidak dibangun ulang dari nol.
-    _cacheAdminRefresh = () => { loadList(); };
+    _cacheAdminRefresh = () => { loadList({ senyap: true }); };
 
     // ---- Pengajuan Koreksi Absensi (barber lupa Check In/Check Out) ----
     // RESTYLE (PERMINTAAN Owner, tampilan saja): header halaman, baris filter
@@ -2245,7 +2245,7 @@ const PageAbsensi = (() => {
         const row = semuaKoreksi.find((x) => x.id === id);
         if (row) { row.status = status; row.catatan_approval = catatan; }
         renderKoreksi();
-        loadList();
+        loadList({ senyap: true }); // senyap: baris lain tidak berkedip
         loadLimit();
         loadRingkasanKuota();
       } catch (e) {

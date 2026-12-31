@@ -170,7 +170,7 @@ const PagePemasukan = (() => {
           if (selKategori) selKategori.appendChild(MugenUI.el("option", { value: body.kategori }, body.kategori));
         }
         resetForm();
-        loadList();
+        loadList({ senyap: true });
         // Data Pemasukan TIDAK PERNAH dibaca Rekap (tab manapun) -- lihat
         // bugfix sama untuk Pengeluaran di rekap.js. Bersihkan lagi di
         // sini supaya Rekap tidak reload penuh tanpa alasan.
@@ -260,7 +260,7 @@ const PagePemasukan = (() => {
                       // REVISI UI/UX Premium: spinner inline di tombol aksi, bukan overlay layar penuh.
                       await MugenUI.withButtonLoading(btn, () => MugenApi.del(`/api/pemasukan/${r.id}`));
                       MugenUI.toast("Pemasukan dihapus.", "success");
-                      loadList();
+                      loadList({ senyap: true });
                       MugenState.tandaiHalamanBersih("rekap");
                       MugenState.tandaiHalamanBersih("rekap_transaksi");
                     } catch (e) {
@@ -306,7 +306,7 @@ const PagePemasukan = (() => {
             MugenState.tandaiHalamanBersih("pemasukan");
           }
           return boxDariData(data);
-        }, { skeleton: { kind: "table", cols: 7, rows: 4 } });
+        }, { senyap: opts.senyap === true, skeleton: { kind: "table", cols: 7, rows: 4 } });
       } catch (e) {
         if (e === _RESPON_BASI) return;
         listBody.innerHTML = "";

@@ -1218,7 +1218,9 @@ const PageBooking = (() => {
         qrisBox.appendChild(MugenUI.el("div", { class: "subtitle" }, booking.va_bank_label || "Virtual Account"));
         qrisBox.appendChild(MugenUI.el("div", { style: "font-size:22px;font-weight:700;letter-spacing:1px;" }, booking.va_number || "-"));
       } else if (booking.qr_url) {
-        qrisBox.appendChild(MugenUI.qrisGatewayFrame(booking.qr_url, MugenBrand.get().nama_barbershop));
+        // Desain QRIS Payment Gateway SAMA dengan POS/Booking Online (tanpa efek zoom, teks Inggris) -- lihat MugenUI.qrisKartuGateway().
+        qrisBox.appendChild(MugenUI.qrisKartuGateway(booking.qr_url, { zoom: false }).el);
+        qrisBox.appendChild(MugenUI.qrisBarisAman());
       } else if (booking.qr_content) {
         const btnBuka = MugenUI.el("button", { type: "button", class: "book-download-qris-btn" }, "Buka Halaman QRIS");
         btnBuka.addEventListener("click", () => window.open(booking.qr_content, "_blank"));
@@ -2535,7 +2537,7 @@ const PageBooking = (() => {
     // momen menyusut itu dan tidak pernah memulihkannya sendiri.
     // refreshInto() membiarkan baris lama tetap tampil sampai data baru
     // benar-benar siap, baru menukarnya sekali jalan (synchronous).
-    async function loadLiburToko() {
+    async function loadLiburToko(opts = {}) {
       await MugenUI.refreshInto(liburListBody, async () => {
         try {
           const data = await MugenApi.get("/api/booking/toko-libur", { useCache: true });
@@ -2557,7 +2559,7 @@ const PageBooking = (() => {
                       try {
                         await MugenUI.withButtonLoading(btn, () => MugenApi.del(`/api/booking/toko-libur/${r.id}`));
                         MugenUI.toast("Libur toko dihapus.", "success");
-                        loadLiburToko();
+                        loadLiburToko({ senyap: true });
                       } catch (e) { MugenUI.toast(e.message, "error"); }
                     },
                   }]);
@@ -2574,7 +2576,7 @@ const PageBooking = (() => {
         } catch (e) {
           return MugenUI.errorState(e.message);
         }
-      }, { skeleton: { kind: "table", cols: 3, rows: 3 } });
+      }, { senyap: opts.senyap === true, skeleton: { kind: "table", cols: 3, rows: 3 } });
     }
 
     btnTambahLibur.addEventListener("click", async () => {
@@ -2587,7 +2589,7 @@ const PageBooking = (() => {
         }));
         MugenUI.toast("Libur toko ditambahkan.", "success");
         inLiburKeterangan.value = "";
-        loadLiburToko();
+        loadLiburToko({ senyap: true });
       } catch (e) { liburError.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message; }
     });
 
@@ -2799,7 +2801,7 @@ const PageBooking = (() => {
     // catatan di ui.js. BUGFIX (posisi scroll berpindah ke atas setelah
     // Hapus/Hapus Semua slot ditutup): lihat catatan panjang di
     // loadLiburToko() di atas -- pola SAMA PERSIS.
-    async function loadList() {
+    async function loadList(opts = {}) {
       const today = new Date();
       await MugenUI.refreshInto(listBody, async () => {
         try {
@@ -2829,7 +2831,7 @@ const PageBooking = (() => {
                       try {
                         await MugenUI.withButtonLoading(btn, () => MugenApi.del(`/api/booking/closed-slot/${r.id}`));
                         MugenUI.toast("Slot dibuka kembali.", "success");
-                        loadList();
+                        loadList({ senyap: true });
                       } catch (e) { MugenUI.toast(e.message, "error"); }
                     },
                   }]);
@@ -2847,7 +2849,7 @@ const PageBooking = (() => {
           btnHapusSemua.style.display = "none";
           return MugenUI.errorState(e.message);
         }
-      }, { skeleton: { kind: "table", cols: 5, rows: 3 } });
+      }, { senyap: opts.senyap === true, skeleton: { kind: "table", cols: 5, rows: 3 } });
     }
 
     btnHapusSemua.addEventListener("click", async () => {
@@ -2857,7 +2859,7 @@ const PageBooking = (() => {
         const hasil = await MugenUI.withButtonLoading(btnHapusSemua, () => MugenApi.del(
           `/api/booking/closed-slot?tahun=${today.getFullYear()}&bulan=${today.getMonth() + 1}`));
         MugenUI.toast(`${hasil.jumlah_terhapus} slot ditutup dihapus.`, "success");
-        loadList();
+        loadList({ senyap: true });
       } catch (e) { MugenUI.toast(e.message, "error"); }
     });
 
@@ -2873,7 +2875,7 @@ const PageBooking = (() => {
         }));
         MugenUI.toast("Slot ditutup.", "success");
         inputJamMulai.value = ""; inputJamSelesai.value = ""; inputKeterangan.value = "";
-        loadList();
+        loadList({ senyap: true });
       } catch (e) { errorBox.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message; }
     });
 

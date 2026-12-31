@@ -72,8 +72,22 @@ test.describe("Input Data — Manual Customer", () => {
     const selectBarber = page.locator("select:visible").filter({ has: page.locator("option", { hasText: "-- pilih barber --" }) });
     await selectBarber.selectOption({ label: "E2E Barber" });
     await page.locator(".checklist-service label", { hasText: "E2E Haircut" }).locator('input[type="checkbox"]').check();
+    // Tandai baris Waiting List yang SUDAH ada: menambah baris baru TIDAK boleh membangun ulang/mengedipkannya.
+    await page.evaluate(() => { document.querySelectorAll(".id-tabel tbody tr[data-id]").forEach((tr) => { tr.dataset.uji = "lama"; }); });
+    await page.evaluate(() => {
+      window.__mutasiBarisLama = 0;
+      const tbody = document.querySelector(".id-tabel tbody tr[data-id]").parentElement;
+      window.__pengamat = new MutationObserver((daftar) => {
+        for (const m of daftar) for (const n of m.removedNodes) if (n.nodeType === 1 && n.dataset && n.dataset.uji === "lama") window.__mutasiBarisLama++;
+      });
+      window.__pengamat.observe(tbody, { childList: true });
+    });
     await page.locator("button", { hasText: /^Tambah$/ }).click();
     await page.waitForTimeout(1000);
+    await expect(page.locator(".id-tabel tbody tr[data-id]")).toHaveCount(2);
+    await expect(page.locator('.id-tabel tbody tr[data-uji="lama"]')).toHaveCount(1);   // baris lama = node DOM yang sama
+    expect(await page.evaluate(() => window.__mutasiBarisLama)).toBe(0);                 // tidak pernah dilepas/dibangun ulang
+    await expect(page.locator(".id-tabel tbody tr[data-id]:not([data-uji])")).toContainText("Andi Booking");  // hanya baris baru
 
     // Nama Booking HARUS memakai highlight kuning (.mc-nama-booking), Waiting List tidak.
     await expect(page.locator(".mc-nama-booking")).toHaveCount(1);

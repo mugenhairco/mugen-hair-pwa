@@ -404,6 +404,15 @@ const PageBookPublic = (() => {
 
   // Efek ripple ringan (murni CSS animasi + JS posisi klik) saat tombol
   // Download QRIS ditekan, supaya terasa modern tanpa perlu library apa pun.
+  // Kartu QRIS Payment Gateway: DESAIN SAMA dengan POS (logo QRIS + kode QR di kartu putih, loading standar sampai
+  // kode QR termuat) -- implementasinya dipakai bersama di MugenUI.qrisKartuGateway(). PERMINTAAN Owner: TANPA efek
+  // sorotan zoom (tidak ada zoom otomatis, tidak ada ketuk dua kali, tidak ada tulisan "ketuk untuk menutup").
+  // Mengembalikan [kartuQr, barisAman].
+  function kartuQrisGatewayBooking(qrUrl) {
+    const k = MugenUI.qrisKartuGateway(qrUrl, { zoom: false });
+    return [k.el, MugenUI.qrisBarisAman()];
+  }
+
   function tambahkanEfekRipple(tombol) {
     tombol.addEventListener("click", (e) => {
       const rect = tombol.getBoundingClientRect();
@@ -916,7 +925,7 @@ const PageBookPublic = (() => {
       const kelasIkon = "book-dlx-success-icon" + (varian ? ` book-dlx-hero-icon--${varian}` : "");
       return MugenUI.el("div", { class: "book-confirmed-hero" }, [
         MugenUI.el("div", { class: kelasIkon, html: icon }),
-        MugenUI.el("h2", {}, judul),
+        ...(judul ? [MugenUI.el("h2", {}, judul)] : []),   // judul kosong = tanpa heading
         MugenUI.el("div", { class: "subtitle" }, subjudul),
       ]);
     }
@@ -1028,7 +1037,8 @@ const PageBookPublic = (() => {
     // supaya countdown TIDAK reset walau customer baru kembali lewat sini.
     function renderGatewayWaiting(hasil) {
       body.innerHTML = "";
-      body.appendChild(statusHero(IKON_DOMPET_SVG, "neutral", "Awaiting Payment Confirmation",
+      body.appendChild(statusHero(IKON_DOMPET_SVG, "neutral",
+        hasil.channel === "qris" ? "" : "Awaiting Payment Confirmation",   // QRIS: tulisan judul dihapus (permintaan Owner)
         "Complete the payment using the info below."));
       body.appendChild(refChipStatus(hasil.nomor_transaksi));
       const statusLabelEl = MugenUI.el("div", { class: "subtitle" }, "Waiting for payment to be completed.");
@@ -1059,7 +1069,7 @@ const PageBookPublic = (() => {
           "Transfer the EXACT Total Payment amount below to this Virtual Account number via m-banking/ATM."));
       } else if (hasil.channel === "qris") {
         if (hasil.qr_url) {
-          kontenItems.push(MugenUI.qrisGatewayFrame(hasil.qr_url, MugenBrand.get().nama_barbershop));
+          kontenItems.push(...kartuQrisGatewayBooking(hasil.qr_url));
           kontenItems.push(MugenUI.el("div", { class: "subtitle", style: "margin-top:8px;" },
             "Scan the QR code above using any e-wallet/m-banking app that supports QRIS."));
         } else if (hasil.qr_content) {
@@ -2259,7 +2269,7 @@ const PageBookPublic = (() => {
             "Transfer the EXACT Total Payment amount below to this Virtual Account number via m-banking/ATM."));
         } else if (r.channel === "qris") {
           if (r.qr_url) {
-            items.push(MugenUI.qrisGatewayFrame(r.qr_url, MugenBrand.get().nama_barbershop));
+            items.push(...kartuQrisGatewayBooking(r.qr_url));
             items.push(MugenUI.el("div", { class: "subtitle", style: "margin-top:8px;" },
               "Scan the QR code above using any e-wallet/m-banking app that supports QRIS."));
           } else if (r.qr_content) {
@@ -2312,7 +2322,8 @@ const PageBookPublic = (() => {
           identitas.nama_barbershop,
         );
         const paymentReference = state.bookingResult.payment_reference;
-        body.appendChild(MugenUI.el("h2", {}, "Awaiting Payment Confirmation"));
+        // QRIS: tulisan judul "Awaiting Payment Confirmation" dihapus (permintaan Owner); VA/e-wallet tetap.
+        if (state.bookingResult.channel !== "qris") body.appendChild(MugenUI.el("h2", {}, "Awaiting Payment Confirmation"));
         const statusLabelEl = MugenUI.el("div", { class: "subtitle" }, "Complete the payment using the info below.");
         const sisaAwal = Math.max(0, state.bookingResult.gateway_detik_tersisa || 0);
         const countdownEl = MugenUI.el("div", { class: "book-countdown" },

@@ -186,7 +186,7 @@ const PageIzinCuti = (() => {
           MugenUI.toast("Pengajuan berhasil dikirim.", "success");
         }
         resetForm();
-        loadList();
+        loadList({ senyap: true });
       } catch (e) {
         formError.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message;
       } finally {
@@ -205,7 +205,7 @@ const PageIzinCuti = (() => {
     // membuat tinggi kontainer menyusut drastis sesaat sehingga browser
     // meng-klem scrollTop turun dan tidak pernah pulih begitu data asli
     // kembali.
-    async function loadList() {
+    async function loadList(opts = {}) {
       await MugenUI.refreshInto(listBody, async () => {
         try {
           const data = await MugenApi.get("/api/izin-cuti");
@@ -229,7 +229,7 @@ const PageIzinCuti = (() => {
                       try {
                         await MugenUI.withButtonLoading(btn, () => MugenApi.del(`/api/izin-cuti/${r.id}`));
                         MugenUI.toast("Pengajuan dibatalkan.", "success");
-                        loadList();
+                        loadList({ senyap: true });
                       } catch (e) {
                         MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
                       }
@@ -245,7 +245,7 @@ const PageIzinCuti = (() => {
         } catch (e) {
           return MugenUI.errorState(e.detail && e.detail.detail ? e.detail.detail : e.message);
         }
-      }, { skeleton: { kind: "table", cols: 6, rows: 3 } });
+      }, { senyap: opts.senyap === true, skeleton: { kind: "table", cols: 6, rows: 3 } });
     }
 
     resetForm();
@@ -349,7 +349,7 @@ const PageIzinCuti = (() => {
         MugenState.tandaiHalamanBersih("rekap");
         MugenState.tandaiHalamanBersih("rekap_transaksi");
         if (typeof MugenIzinNotif !== "undefined") MugenIzinNotif.refreshNow();
-        loadList();
+        loadList({ senyap: true });
       } catch (e) {
         MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
       }
@@ -373,7 +373,7 @@ const PageIzinCuti = (() => {
         // menyentuh data yang ditampilkan Rekap.
         MugenState.tandaiHalamanBersih("rekap");
         MugenState.tandaiHalamanBersih("rekap_transaksi");
-        loadList();
+        loadList({ senyap: true });
       } catch (e) {
         MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
       }
@@ -381,7 +381,7 @@ const PageIzinCuti = (() => {
 
     // REVISI UI/UX Premium: refreshInto() (skeleton tabel + crossfade)
     // menggantikan pola innerHTML="Memuat..." manual -- lihat catatan di ui.js.
-    async function loadList() {
+    async function loadList(opts = {}) {
       await MugenUI.refreshInto(listBody, async () => {
         const qs = new URLSearchParams();
         if (filBarber.value) qs.set("barber_id", filBarber.value);
@@ -432,7 +432,7 @@ const PageIzinCuti = (() => {
           rows,
           { emptyText: "Belum ada pengajuan Izin/Cuti." },
         );
-      }, { skeleton: { kind: "table", cols: 6, rows: 4 } });
+      }, { senyap: opts.senyap === true, skeleton: { kind: "table", cols: 6, rows: 4 } });
     }
 
     filBarber.addEventListener("change", loadList);

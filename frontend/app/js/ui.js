@@ -519,9 +519,18 @@ const MugenUI = (() => {
   // ditukar -- fade-out ini berjalan BERSAMAAN dengan fetch data (bukan
   // menunggunya), jadi tidak menambah jeda kalau fetch-nya sendiri sudah
   // lebih lama dari durasi fade.
-  async function refreshInto(container, asyncRenderFn, { skeleton: bentukSkeleton } = {}) {
+  //
+  // `senyap: true` (opt-in, default TIDAK berubah): untuk refresh SETELAH aksi
+  // user (check in/out, setujui koreksi, dst) -- kalau container sudah ada isi,
+  // isi lama TETAP tampil apa adanya (tanpa fade-out, tanpa skeleton) sampai
+  // data baru tiba, lalu ditukar langsung tanpa fade-in, jadi daftar tidak
+  // berkedip. Pemuatan PERTAMA (container kosong) tetap pakai skeleton.
+  async function refreshInto(container, asyncRenderFn, { skeleton: bentukSkeleton, senyap = false } = {}) {
     const sudahAdaIsi = container.children.length > 0;
-    if (sudahAdaIsi) {
+    const diamDiam = senyap && sudahAdaIsi;
+    if (diamDiam) {
+      // isi lama dibiarkan
+    } else if (sudahAdaIsi) {
       container.classList.add("mugen-refresh-fade-out");
     } else if (bentukSkeleton) {
       container.appendChild(skeleton(bentukSkeleton.kind || "table", bentukSkeleton));
@@ -530,8 +539,10 @@ const MugenUI = (() => {
     container.innerHTML = "";
     container.appendChild(hasil);
     container.classList.remove("mugen-refresh-fade-out");
-    container.classList.add("mugen-refresh-fade-in");
-    setTimeout(() => container.classList.remove("mugen-refresh-fade-in"), 220);
+    if (!diamDiam) {
+      container.classList.add("mugen-refresh-fade-in");
+      setTimeout(() => container.classList.remove("mugen-refresh-fade-in"), 220);
+    }
     return hasil;
   }
 
@@ -1282,6 +1293,152 @@ const MugenUI = (() => {
     return el("div", { class: "book-qris-wrap book-qris-frame" }, anak);
   }
 
+  // Blok QRIS: logo + kode QR (nama toko SENGAJA tidak ditampilkan, permintaan Owner). Dipakai layar memuat DAN
+  // layar menunggu pembayaran supaya tata letaknya sama persis (tidak melompat saat kode QR muncul).
+  function qrisBlok(isiQr) {
+    return el("div", { class: "pos-qris-gateway" }, [
+      el("div", { class: "pos-qris-blok" }, [
+        el("div", { class: "pos-qris-logo", role: "img", "aria-label": "QRIS", html: MugenIcons.logoQris }),
+        isiQr,
+      ]),
+    ]);
+  }
+
+
+  // Tahan blok QRIS (logo + kode QR) tetap tak terlihat -- yang tampil hanya loading standar aplikasi
+  // (MugenUI.loadingRing, tiga bola) di tengahnya -- sampai `gambar` (kode QR) benar-benar termuat. Setelah itu
+  // logo QRIS dan kode QR muncul SERENTAK (fade-in). `gambar` kosong = tahan terus (layar memuat).
+  function qrisTahan(gateway, gambar) {
+    gateway.classList.add("pos-qris-tunggu");
+    const cincin = loadingRing(72).el;
+    cincin.classList.add("pos-qris-tunggu-cincin");
+    gateway.appendChild(cincin);
+    if (!gambar) return;
+    let selesai = false;
+    const tampil = () => {
+      if (selesai) return; selesai = true;
+      gateway.classList.remove("pos-qris-tunggu"); cincin.remove();
+    };
+    if (gambar.complete && gambar.naturalWidth > 0) tampil();
+    else {
+      gambar.addEventListener("load", tampil, { once: true });
+      gambar.addEventListener("error", tampil, { once: true });
+      setTimeout(tampil, 10000);   // jaring pengaman kalau gambar tak kunjung selesai
+    }
+  }
+
+  // Efek sorotan: setelah kode QR benar-benar tampil, layar belakang diredupkan dan blok (logo QRIS +
+  // kode QR) membesar 1/4 dengan gerakan cepat berefek. Hanya diketuk di KARTU putih QRIS yang
+  // menutupnya (layar kembali terang, kartu mengecil mulus ke tempat semula); otomatis hilang kalau layar diganti.
+  function qrisSorot(root, teksTutup) {
+    const blok = root.querySelector(".pos-qris-blok");
+    const img = blok && blok.querySelector(".pos-qris-gateway-qr img");
+    if (!blok || !img) return;
+    const kurangiGerak = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let aktif = false, bukaPada = 0;   // aktif: sorotan sedang tampil (atau sedang menutup)
+    function mulai() {
+      if (aktif || !document.body.contains(blok)) return;
+      aktif = true; bukaPada = Date.now();
+      blok.scrollIntoView({ block: "center" });
+      const r = blok.getBoundingClientRect();
+      // sama dengan padding .pos-sorot-panel di CSS: atas/bawah 10px; kiri/kanan 6,2px (dikurangi 38%). Kotak QR selebar
+      // 92,4% blok (gambar QR tetap 80% lebar blok), jadi kartu putih lebih sempit daripada blok tetapi QR & logo tidak berubah.
+      const PAD = 10, PAD_X = 6.2, LEBAR_KOTAK = 0.924;
+      const lebarPanel = r.width * LEBAR_KOTAK + 2 * PAD_X, tinggiPanel = r.height + 2 * PAD;
+      const kiriPanel = (b) => b.left + (b.width - lebarPanel) / 2;   // panel berada di tengah blok
+      const skala = Math.max(1, Math.min(1.25, (window.innerHeight - 2 * PAD - 48) / tinggiPanel, (window.innerWidth - 24) / lebarPanel));
+      const lapis = el("div", { class: "pos-sorot" });
+      const salinan = blok.cloneNode(true);
+      salinan.style.width = r.width + "px";
+      const panel = el("div", { class: "pos-sorot-panel", role: "dialog", "aria-label": "Kode QRIS" }, [salinan]);
+      panel.style.cssText = `left:${kiriPanel(r)}px;top:${r.top - PAD}px;width:${lebarPanel}px;height:${tinggiPanel}px;`;
+      const petunjuk = el("div", { class: "pos-sorot-petunjuk" }, teksTutup || "Ketuk kartu QRIS untuk menutup");
+      // tulisan petunjuk persis di bawah kartu yang sudah membesar (tengah kartu, 12px di bawah tepi bawahnya)
+      const bawahKartu = (r.top - PAD) + tinggiPanel / 2 + (tinggiPanel * skala) / 2;
+      petunjuk.style.left = (r.left + r.width / 2) + "px";
+      petunjuk.style.top = (bawahKartu + 12) + "px";
+      document.body.append(lapis, panel, petunjuk);
+      blok.style.visibility = "hidden";
+      let tertutup = false;
+      function bersihkan() {
+        if (tertutup) return; tertutup = true;
+        clearInterval(pantau); document.removeEventListener("keydown", tombol);
+        lapis.remove(); panel.remove(); petunjuk.remove(); blok.style.visibility = "";
+        aktif = false;
+      }
+      let menutup = false;
+      function tutup() {
+        if (tertutup || menutup) return;
+        if (kurangiGerak) { bersihkan(); return; }
+        menutup = true;
+        // kartu kembali ke posisi & ukuran semula (posisi dihitung ulang kalau halaman sempat bergeser), layar kembali terang
+        const r2 = blok.getBoundingClientRect();
+        panel.classList.add("menutup");
+        panel.style.left = kiriPanel(r2) + "px"; panel.style.top = (r2.top - PAD) + "px";
+        panel.style.transform = "scale(1)";
+        lapis.classList.add("menutup"); lapis.classList.remove("tampil"); petunjuk.classList.remove("tampil");
+        setTimeout(bersihkan, 680);
+      }
+      function tombol(e) { if (e.key === "Escape") tutup(); }
+      // hanya kartu putih QRIS yang menutup (ketukan susulan dari ketuk-dua-kali yang membuka diabaikan sebentar)
+      panel.addEventListener("click", () => { if (Date.now() - bukaPada > 400) tutup(); });
+      // halaman di belakang tidak ikut bergulir selama sorotan aktif (supaya kartu kembali tepat ke tempat semula)
+      const cegahGulir = (e) => e.preventDefault();
+      lapis.addEventListener("wheel", cegahGulir, { passive: false }); lapis.addEventListener("touchmove", cegahGulir, { passive: false });
+      panel.addEventListener("wheel", cegahGulir, { passive: false }); panel.addEventListener("touchmove", cegahGulir, { passive: false });
+      document.addEventListener("keydown", tombol);
+      const pantau = setInterval(() => { if (!document.body.contains(blok)) bersihkan(); }, 300);
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        lapis.classList.add("tampil"); petunjuk.classList.add("tampil");
+        if (!kurangiGerak) panel.classList.add("zoom");
+        panel.style.transform = `scale(${skala})`;
+      }));
+    }
+    // setelah sorotan tertutup: klik 2 kali / ketuk 2 kali kartu QRIS di halaman menyorotnya lagi (ketuk 1 kali menutup)
+    blok.style.touchAction = "manipulation";   // ketuk dua kali tidak memicu zoom halaman bawaan browser
+    let klikAkhir = { t: 0, x: 0, y: 0 };
+    blok.addEventListener("click", (e) => {
+      const t = Date.now();
+      const dekat = Math.abs(e.clientX - klikAkhir.x) < 30 && Math.abs(e.clientY - klikAkhir.y) < 30;
+      if (t - klikAkhir.t < 400 && dekat) {
+        klikAkhir = { t: 0, x: 0, y: 0 };
+        if (img.complete && img.naturalWidth > 0) mulai();
+      } else {
+        klikAkhir = { t, x: e.clientX, y: e.clientY };
+      }
+    });
+    // tunggu gambar QR benar-benar termuat, lalu jeda singkat supaya tampil dulu baru disorot
+    const jalankan = () => setTimeout(mulai, 480);   // beri waktu logo + QR selesai fade-in dulu
+    if (img.complete && img.naturalWidth > 0) jalankan();
+    else img.addEventListener("load", jalankan, { once: true });
+  }
+
+  // Kartu QRIS Payment Gateway DESAIN POS (logo QRIS + kode QR di kartu putih, loading standar sampai kode QR
+  // termuat lalu muncul serentak, sorotan zoom otomatis + ketuk dua kali -- bisa dimatikan lewat `zoom: false`). Dipakai POS dan Booking Online supaya
+  // tampilannya SAMA di SATU tempat. Mengembalikan { el, sorot }: panggil `sorot()` SETELAH `el` terpasang di
+  // dokumen (efek sorotan butuh elemennya sudah ada di halaman). `teksTutup` = petunjuk di bawah kartu saat disorot.
+  // Baris "Powered by Payment Gateway | Secure Payment" (versi Inggris dari baris di POS) di bawah kartu QRIS --
+  // dipakai Booking Online dan layar Booking Mandiri (kasir) supaya tulisannya SAMA di satu tempat.
+  function qrisBarisAman() {
+    return el("div", { class: "pos-aman-baris" }, [
+      el("span", { class: "pos-aman-kiri" }, ["Powered by ", el("b", {}, "Payment Gateway")]),
+      el("span", { class: "pos-aman-kanan" }, [
+        el("span", { class: "pos-konfirmasi-ikon", html: MugenIcons.statusCheck }),
+        el("span", {}, [el("b", {}, "Secure Payment"), el("small", {}, "Encrypted data (SSL)")]),
+      ]),
+    ]);
+  }
+
+  // `zoom: false` = kartu polos TANPA efek sorotan (tidak ada zoom otomatis maupun ketuk dua kali; kursor biasa) --
+  // dipakai Booking Online. Default (zoom) tetap seperti POS.
+  function qrisKartuGateway(qrUrl, { teksTutup, zoom = true } = {}) {
+    const gambar = el("img", { src: qrUrl, alt: "QRIS" });
+    const gateway = qrisBlok(el("div", { class: "pos-qris-gateway-qr" }, gambar));
+    qrisTahan(gateway, gambar);
+    if (!zoom) gateway.classList.add("pos-qris-tanpa-zoom");
+    return { el: gateway, sorot: zoom ? () => qrisSorot(gateway, teksTutup) : () => {} };
+  }
+
   // Nama bank LENGKAP untuk customer (lihat catatan _BANK_BRAND di atas) --
   // `fallbackLabel` (label mentah dari backend) dipakai HANYA kalau kode
   // banknya belum ada di peta (bank baru yang Super Admin aktifkan sebelum
@@ -1831,7 +1988,7 @@ const MugenUI = (() => {
     themeSwitch, confirmModal, infoModal, bukaMenuAksi, tombolAksi, buatNomorTransaksi,
     skeleton, refreshInto, withButtonLoading, tabs, emptyState, errorState, pageTitle, ambilQueryHash, buatPaginasi,
     loadingRing, pindahkanLoadingKeSamping,
-    isoHariIniWib, tambahHariWib, awalBulanWib, bankLogoBadge, bankNamaLengkap, qrisGatewayFrame,
+    isoHariIniWib, tambahHariWib, awalBulanWib, bankLogoBadge, bankNamaLengkap, qrisGatewayFrame, qrisBlok, qrisTahan, qrisSorot, qrisKartuGateway, qrisBarisAman,
     attachNumericKeypad, dropdownSelect, selectIcon, dateRangePicker, morphDariTombol, accordionCard,
   };
 })();
