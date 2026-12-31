@@ -14,22 +14,45 @@
 // suntik diam-diam daftar booking, Live Chat dst. memakai jalur yang sama
 // seperti di browser; tidak ada logika baru yang diduplikasi.
 //
-// HANYA aktif kalau userAgent memuat "Electron/". Browser/HP tidak
-// tersentuh sama sekali (mereka memakai Web Push).
+// Aktif untuk (1) aplikasi desktop (userAgent memuat "Electron/") dan (2) PWA yang dipasang di layar depan (Android/iOS,
+// display-mode standalone) -- PERMINTAAN Owner: melengkapi Web Push saat aplikasi SEDANG terbuka (centang pesan & pesan masuk
+// realtime). Di PWA sambungan HANYA dibuka saat aplikasi terlihat dan diputus saat tersembunyi (OS memutus sambungan di
+// background, dan server tidak perlu menahannya); backend membatasi PWA ke Owner + akun Role "Admin" dan bisa dimatikan lewat
+// env SSE_PWA_AKTIF (lihat routers/desktop_stream.py) -- ditolak 403 = berhenti mencoba. Web Push TETAP jalur utama saat aplikasi
+// tertutup; kabar yang sama yang tiba dari dua jalur sekaligus diproses SEKALI (event_id, lihat app.js).
 const MugenDesktopStream = (() => {
   const CEK_LOGIN_MS = 10000;   // murni cek lokal (tanpa jaringan): sudah login / sudah logout?
   const JEDA_MIN_MS = 3000;
   const JEDA_MAKS_MS = 60000;
   const TANPA_KABAR_MAKS_MS = 90000; // server kirim ping tiap ~25 dtk; sepi selama ini = sambungan mati
 
-  function aktif() {
+  function _adalahElectron() {
     try { return /Electron\//.test(navigator.userAgent || ""); } catch (e) { return false; }
   }
+
+  // PWA di layar depan: Android/Chrome (display-mode: standalone) atau iOS Safari (navigator.standalone).
+  function _adalahPwa() {
+    if (_adalahElectron()) return false;
+    try {
+      return (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+    } catch (e) { return false; }
+  }
+
+  function aktif() {
+    return _adalahElectron() || _adalahPwa();
+  }
+
+  let _dilarangUntukUser = null; // PWA: server menjawab 403 untuk akun ini -> berhenti mencoba (sampai ganti akun/muat ulang)
 
   function _boleh() {
     if (typeof MugenState === "undefined" || !MugenState.isLoggedIn()) return false;
     const u = MugenState.getUser();
-    return !!u && (u.role === "admin" || u.role === "staff");
+    if (!u || (u.role !== "admin" && u.role !== "staff")) return false;
+    if (_adalahPwa()) {
+      if (_dilarangUntukUser === u.id) return false;
+      return document.visibilityState === "visible"; // PWA: hanya saat aplikasi terlihat
+    }
+    return true;
   }
 
   let _abort = null;
@@ -53,7 +76,9 @@ const MugenDesktopStream = (() => {
         navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: event }));
       }
     } catch (e) { /* abaikan */ }
-    _pemberitahuanChat(event);
+    // Notifikasi sistem dari halaman HANYA untuk aplikasi desktop (tanpa service worker/Web Push); di PWA notifikasi
+    // sistem sudah ditampilkan service worker lewat Web Push.
+    if (_adalahElectron()) _pemberitahuanChat(event);
   }
 
   // Booking baru sudah ditangani booking_notif.js (badge, suara, pemberitahuan
@@ -103,13 +128,19 @@ const MugenDesktopStream = (() => {
       if (Date.now() - terakhirAda > TANPA_KABAR_MAKS_MS) ac.abort();
     }, 15000);
     try {
-      const res = await fetch(MugenApi.baseUrl + "/api/desktop/stream", {
+      const pwa = _adalahPwa();
+      const res = await fetch(MugenApi.baseUrl + "/api/desktop/stream" + (pwa ? "?klien=pwa" : ""), {
         headers: { Authorization: `Bearer ${MugenState.getToken()}`, Accept: "text/event-stream" },
         signal: ac.signal,
         cache: "no-store",
       });
       if (res.status === 401 || res.status === 403) {
         _tundaHingga = Date.now() + JEDA_MAKS_MS; // sesi/izin bermasalah: jangan menggempur server
+        if (pwa && res.status === 403) {
+          // Akun ini tidak berhak SSE PWA (bukan Owner/Admin) atau fitur dimatikan server: berhenti, tidak mengulang.
+          const u = MugenState.getUser();
+          _dilarangUntukUser = u ? u.id : null;
+        }
         return;
       }
       if (!res.ok || !res.body) throw new Error("HTTP " + res.status);
@@ -153,6 +184,12 @@ const MugenDesktopStream = (() => {
     if (!aktif()) return;
     setInterval(_siklus, CEK_LOGIN_MS);
     setTimeout(_siklus, 1500);
+    if (_adalahPwa()) {
+      // Terlihat -> sambung SEGERA; tersembunyi -> putus (hemat server & baterai, OS toh memutusnya di background).
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") { _tundaHingga = 0; _jeda = JEDA_MIN_MS; _siklus(); } else _putus();
+      });
+    }
   }
 
   return { init, aktif, _proses };
