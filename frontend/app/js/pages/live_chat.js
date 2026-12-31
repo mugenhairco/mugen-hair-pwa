@@ -237,6 +237,8 @@ const PageLiveChat = (() => {
 
   async function _bukaThread(nomor) {
     _nomorAktif = nomor;
+    // Pengingat bunyi Live Chat (live_chat_widget.js): chat dibuka di halaman ini -> bunyi ulang untuk chat ini berhenti.
+    if (typeof MugenLiveChatWidget !== "undefined" && MugenLiveChatWidget.tandaiDibukaUntukPengingat) MugenLiveChatWidget.tandaiDibukaUntukPengingat(nomor);
     _renderKontakList();
     _elemThread.innerHTML = "";
     _elemThread.appendChild(MugenUI.el("div", { style: "display:flex;justify-content:center;padding:32px 0;" },
@@ -346,6 +348,6 @@ const PageLiveChat = (() => {
     if (_nomorAktif) _bukaThread(_nomorAktif);
   });
 
-  return { render, suntikPesanMasuk, refreshKontakSaatBookingBaru };
+  return { render, suntikPesanMasuk, refreshKontakSaatBookingBaru, nomorAktif: () => _nomorAktif };
 })();
 window.PageLiveChat = PageLiveChat;

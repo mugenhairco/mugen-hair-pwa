@@ -66,6 +66,18 @@ const MugenLiveChatWidget = (() => {
   let _screen = "list"; // "list" | "thread"
   let _nomorAktif = null;
   let _kontakList = [];
+
+  // FITUR BARU Pengingat Bunyi Live Chat (PERMINTAAN Owner, model SAMA seperti pengingat booking di booking_notif.js):
+  // chat masuk yang BELUM DIBUKA di Live Chat -> nada notif dibunyikan ulang tiap 1 MENIT sampai chatnya dibuka, atau
+  // otomatis berhenti 60 MENIT sesudah pesan itu masuk (pengaman: chat yang sengaja didiamkan tidak berbunyi terus).
+  // MURNI LOKAL di aplikasi (setInterval) -- TANPA cron, TANPA polling, TANPA query database tambahan. Sengaja TIDAK
+  // bergantung pada status "sudah dibaca di WhatsApp HP toko": yang dihitung hanya "sudah dibuka di Live Chat atau belum".
+  // Seperti pengingat booking, hanya berbunyi selagi aplikasi terbuka (aplikasi tertutup = hanya notifikasi push pertama).
+  const PENGINGAT_JEDA_MS = 60000;           // 1 menit
+  const PENGINGAT_BATAS_MS = 60 * 60000;     // 60 menit sejak pesan masuk
+  const _pengingat = new Map();              // nomor_wa -> ms waktu pesan masuk terakhir yang belum dibuka
+  let _pengingatTimer = null;
+  let _pengingatDisemai = false;             // seed dari daftar kontak hanya SEKALI (saat boot), bukan tiap _muatKontak()
   // FITUR BARU Reply WhatsApp (kutipan pesan, PERMINTAAN Owner, Widget
   // mengambang SAJA -- lihat keputusan cakupan di pages/live_chat.js).
   // Diisi _setBalasKe() saat Admin menekan tombol "reply" pada sebuah
@@ -430,6 +442,8 @@ const MugenLiveChatWidget = (() => {
   // seperti biasa (_antrePemutaran()'s finally), supaya tidak pernah ada
   // DUA keputusan suspend yang berebut/race.
   function _nonaktifkanMekanismeSuara() {
+    _hentikanSemuaPengingat(); // logout/izin dicabut -> tidak ada lagi bunyi berulang
+    _pengingatDisemai = false; // login berikutnya (mungkin akun lain) disemai ulang
     // Hentikan SEMUA oscillator yang masih aktif (fundamental+harmonik,
     // kedua nada -- BUKAN LAGI satu oscillator tunggal, lihat catatan
     // _oscAktifSet di atas). Iterasi SALINAN array (bukan Set-nya
@@ -446,6 +460,52 @@ const MugenLiveChatWidget = (() => {
     ["pointerdown", "keydown"].forEach((ev) =>
       document.removeEventListener(ev, _unlockAudioPesanMasuk));
     _listenerUnlockTerpasang = false;
+  }
+
+  function _hentikanTimerPengingat() {
+    if (_pengingatTimer) { clearInterval(_pengingatTimer); _pengingatTimer = null; }
+  }
+
+  function _hentikanSemuaPengingat() {
+    _pengingat.clear();
+    _hentikanTimerPengingat();
+  }
+
+  function _tickPengingat() {
+    const sekarang = Date.now();
+    for (const [nomor, sejak] of _pengingat) {
+      if (sekarang - sejak >= PENGINGAT_BATAS_MS) _pengingat.delete(nomor); // lewat 60 menit -> berhenti untuk chat ini
+    }
+    if (!_pengingat.size || !_bolehTampil()) { _hentikanSemuaPengingat(); return; }
+    mainkanSuaraPesanMasuk();
+  }
+
+  // `sejakMs` = waktu pesan masuk (ms). Pesan baru dari nomor yang sama memulai ulang jendela 60 menitnya.
+  function _catatPengingat(nomor, sejakMs) {
+    if (!nomor || !_bolehTampil()) return;
+    if (!(sejakMs > 0) || Date.now() - sejakMs >= PENGINGAT_BATAS_MS) return;
+    _pengingat.set(nomor, sejakMs);
+    if (!_pengingatTimer) _pengingatTimer = setInterval(_tickPengingat, PENGINGAT_JEDA_MS);
+  }
+
+  // Chat dibuka di Live Chat (widget ATAU halaman Live Chat) -> pengingat untuk chat itu berhenti; kalau tidak ada lagi
+  // yang tersisa, timer ikut dimatikan.
+  function tandaiDibukaUntukPengingat(nomor) {
+    if (!nomor) return;
+    _pengingat.delete(nomor);
+    if (!_pengingat.size) _hentikanTimerPengingat();
+  }
+
+  // Dipanggil SEKALI setelah daftar kontak pertama termuat: aplikasi baru dibuka sementara ada chat belum dibuka yang
+  // masuk <60 menit lalu -> pengingat langsung lanjut (setara booking_notif.js yang membaca jumlah saat boot).
+  function _semaiPengingat(daftar) {
+    if (_pengingatDisemai) return;
+    _pengingatDisemai = true;
+    for (const k of daftar || []) {
+      if (!(k.belum_dibuka > 0) || !k.waktu_terakhir) continue;
+      const ms = Date.parse(k.waktu_terakhir);
+      if (!isNaN(ms)) _catatPengingat(k.nomor_wa, ms);
+    }
   }
 
   function mainkanSuaraPesanMasuk() {
@@ -1013,6 +1073,7 @@ const MugenLiveChatWidget = (() => {
     } catch (e) {
       return; // offline/gagal -- diamkan, pola sama booking_notif.js
     }
+    _semaiPengingat(_kontakList);
     _updateFabBadge(_kontakList);
     _renderChips();
     if (_isOpenPanel && _screen === "list") _renderListScreen();
@@ -1228,6 +1289,12 @@ const MugenLiveChatWidget = (() => {
     return [...penting, ...lain].slice(0, 100).join(",");
   }
 
+  // Halaman penuh Live Chat (#/live-chat) sedang menampilkan thread nomor ini?
+  function _threadHalamanSedangTampil(nomor) {
+    return typeof PageLiveChat !== "undefined" && typeof PageLiveChat.nomorAktif === "function"
+      && location.hash.startsWith("#/live-chat") && PageLiveChat.nomorAktif() === nomor;
+  }
+
   function _threadSedangTampil(nomor) {
     return _isOpenPanel && _screen === "thread" && _nomorAktif === nomor;
   }
@@ -1320,6 +1387,7 @@ const MugenLiveChatWidget = (() => {
     if (_nomorAktif !== nomor) _setBalasKe(null);
     _nomorAktif = nomor;
     _gantiLayar("thread");
+    tandaiDibukaUntukPengingat(nomor); // chat dibuka di Live Chat -> bunyi pengingat untuk chat ini berhenti
 
     let entri = _threadMem.get(nomor);
     if (!entri) {
@@ -1819,6 +1887,7 @@ const MugenLiveChatWidget = (() => {
     _bangunDomSekali();
     _dom.style.display = "";
     _nomorAktif = nomor;
+    tandaiDibukaUntukPengingat(nomor);
     _bukaPanel();
   }
 
@@ -1830,6 +1899,11 @@ const MugenLiveChatWidget = (() => {
   function suntikPesanMasuk(data) {
     if (!data || !_bolehTampil()) return;
     const nomor = data.nomor_wa;
+    // Pesan MASUK yang tidak sedang dibaca (thread di widget / di halaman Live Chat tidak sedang menampilkannya) ->
+    // mulai/ulang pengingat bunyi 1 menit.
+    if (data.arah === "masuk" && nomor && !_threadSedangTampil(nomor) && !_threadHalamanSedangTampil(nomor)) {
+      _catatPengingat(nomor, Date.now());
+    }
     if (nomor && _threadSedangTampil(nomor) && _threadMem.has(nomor)) {
       // Thread yang sedang dibaca: tambah HANYA bubble baru (sinkron inkremental), lalu daftar kontak disegarkan
       // setelah thread ditandai dibaca -- TIDAK memuat ulang riwayat lama.
@@ -1867,7 +1941,7 @@ const MugenLiveChatWidget = (() => {
     for (const e of diubah) _simpanCache(e);
   }
 
-  return { init, refreshBadge, suntikPesanMasuk, bukaKontak, mainkanSuaraPesanMasuk, refreshKontakSaatBookingBaru, perbaruiStatusKirim };
+  return { init, refreshBadge, suntikPesanMasuk, bukaKontak, mainkanSuaraPesanMasuk, refreshKontakSaatBookingBaru, perbaruiStatusKirim, tandaiDibukaUntukPengingat };
 })();
 
 // PERBAIKAN PERFORMA: modul ini dimuat NON-lazy lewat <script> biasa di
