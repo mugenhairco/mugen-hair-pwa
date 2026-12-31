@@ -553,7 +553,7 @@ const PagePengaturan = (() => {
             try {
               await MugenUI.withButtonLoading(btnHapus, () => MugenApi.del(`/api/pengaturan/bonus-tiers/${tier.target}`));
               MugenUI.toast("Tier dihapus.", "success");
-              loadTiers();
+              loadTiers({ senyap: true });
             } catch (e) {
               MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
             }
@@ -591,7 +591,7 @@ const PagePengaturan = (() => {
           } catch (e) {
             return MugenUI.errorState(e.message);
           }
-        }, { skeleton: { kind: "table", cols: 3, rows: 3 } });
+        }, { senyap: loadOpts.senyap === true, skeleton: { kind: "table", cols: 3, rows: 3 } });
       }
 
       btnTierSimpan.addEventListener("click", async () => {
@@ -611,7 +611,7 @@ const PagePengaturan = (() => {
             }
           });
           resetTierForm();
-          loadTiers();
+          loadTiers({ senyap: true });
         } catch (e) {
           tierFormError.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message;
         }
@@ -1668,7 +1668,7 @@ const PagePengaturan = (() => {
             }
           });
           resetForm();
-          loadList();
+          loadList({ senyap: true });
         } catch (e) {
           formError.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message;
         }
@@ -1699,7 +1699,7 @@ const PagePengaturan = (() => {
         } catch (e) {
           MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
         }
-        loadList();
+        loadList({ senyap: true });
       }
 
       function barisLayanan(r, rows) {
@@ -1728,7 +1728,7 @@ const PagePengaturan = (() => {
               try {
                 await MugenApi.put(`/api/booking/service/${r.id}/urutan`, { urutan: other.urutan || 0 });
                 await MugenApi.put(`/api/booking/service/${other.id}/urutan`, { urutan: r.urutan || 0 });
-                loadList();
+                loadList({ senyap: true });
               } catch (e) { MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error"); }
             },
           });
@@ -1740,7 +1740,7 @@ const PagePengaturan = (() => {
               try {
                 await MugenApi.put(`/api/booking/service/${r.id}/urutan`, { urutan: other.urutan || 0 });
                 await MugenApi.put(`/api/booking/service/${other.id}/urutan`, { urutan: r.urutan || 0 });
-                loadList();
+                loadList({ senyap: true });
               } catch (e) { MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error"); }
             },
           });
@@ -1751,7 +1751,7 @@ const PagePengaturan = (() => {
             try {
               await MugenApi.del(`/api/pengaturan/service/${r.id}`);
               MugenUI.toast("Layanan dihapus.", "success");
-              loadList();
+              loadList({ senyap: true });
             } catch (e) {
               MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
             }
@@ -1767,7 +1767,7 @@ const PagePengaturan = (() => {
           try {
             await MugenApi.put(`/api/pengaturan/service/${r.id}`, { aktif: aktifBaru });
             MugenUI.toast(aktifBaru ? "Layanan diaktifkan." : "Layanan dinonaktifkan.", "success");
-            loadList();
+            loadList({ senyap: true });
           } catch (e) {
             saklarInput.checked = !aktifBaru;
             MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
@@ -1859,7 +1859,7 @@ const PagePengaturan = (() => {
           } catch (e) {
             return MugenUI.errorState(e.message);
           }
-        }, { skeleton: { kind: "table", cols: 7, rows: 4 } });
+        }, { senyap: loadOpts.senyap === true, skeleton: { kind: "table", cols: 7, rows: 4 } });
       }
       loadList(opts);
     }
@@ -2049,7 +2049,7 @@ const PagePengaturan = (() => {
           }));
           MugenUI.toast(inputEmail.value.trim() ? "User ditambahkan, email undangan terkirim." : "User ditambahkan.", "success");
           resetFormUser();
-          loadList();
+          loadList({ senyap: true });
         } catch (e) {
           formError.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message;
         }
@@ -2125,7 +2125,7 @@ const PagePengaturan = (() => {
                         try {
                           await MugenApi.put(`/api/pengaturan/user/${r.id}/username`, { username: baru.trim() });
                           MugenUI.toast("Username diperbarui.", "success");
-                          loadList();
+                          loadList({ senyap: true });
                         } catch (e) { MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error"); }
                       },
                     });
@@ -2156,7 +2156,7 @@ const PagePengaturan = (() => {
                               { custom_role_id: Number(sel.value) }));
                             MugenUI.toast(`Role "${r.username}" diperbarui.`, "success");
                             modal.close();
-                            loadList();
+                            loadList({ senyap: true });
                           } catch (e) { err.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message; }
                         });
                         const modal = MugenUI.infoModal({
@@ -2186,7 +2186,7 @@ const PagePengaturan = (() => {
                       try {
                         await MugenApi.put(`/api/pengaturan/user/${r.id}/${r.aktif ? "nonaktifkan" : "aktifkan"}`, {});
                         MugenUI.toast(r.aktif ? "User dinonaktifkan." : "User diaktifkan.", "success");
-                        loadList();
+                        loadList({ senyap: true });
                       } catch (e) { MugenUI.toast(e.message, "error"); }
                     },
                   });
@@ -2202,7 +2202,7 @@ const PagePengaturan = (() => {
                         try {
                           await MugenApi.del(`/api/pengaturan/user/${r.id}`);
                           MugenUI.toast("User dihapus.", "success");
-                          loadList();
+                          loadList({ senyap: true });
                         } catch (e) {
                           MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
                         }
@@ -2272,7 +2272,7 @@ const PagePengaturan = (() => {
           } catch (e) {
             return MugenUI.errorState(e.message);
           }
-        }, { skeleton: { kind: "table", cols: 4, rows: 4 } });
+        }, { senyap: loadOpts.senyap === true, skeleton: { kind: "table", cols: 4, rows: 4 } });
       }
       loadList(opts);
     }

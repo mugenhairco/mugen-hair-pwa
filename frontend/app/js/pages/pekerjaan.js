@@ -318,7 +318,7 @@ const PagePekerjaan = (() => {
     const listEl = MugenUI.el("div");
     root.appendChild(listEl);
 
-    async function muat() {
+    async function muat(opts = {}) {
       await MugenUI.refreshInto(listEl, async () => {
         let checklist;
         try {
@@ -329,8 +329,8 @@ const PagePekerjaan = (() => {
         }
         const { total, selesai } = _ringkasanChecklist(checklist);
         _perbaruiHeaderChecklist(headerCard, total, selesai);
-        return _bangunIsiChecklist(checklist, { interaktif: true, muatUlang: muat });
-      }, { skeleton: { kind: "table", cols: 1, rows: 4 } });
+        return _bangunIsiChecklist(checklist, { interaktif: true, muatUlang: () => muat({ senyap: true }) });
+      }, { senyap: opts.senyap === true, skeleton: { kind: "table", cols: 1, rows: 4 } });
     }
     await muat();
   }
@@ -466,7 +466,7 @@ const PagePekerjaan = (() => {
           }
         });
         resetForm();
-        loadList();
+        loadList({ senyap: true });
       } catch (e) {
         formError.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message;
       }
@@ -533,7 +533,7 @@ const PagePekerjaan = (() => {
                 label: r.aktif ? "Nonaktifkan" : "Aktifkan", icon: r.aktif ? MugenIcons.jeda : MugenIcons.centang, onClick: async () => {
                   try {
                     await MugenApi.put(`/api/jobdesk/${r.id}`, { aktif: !r.aktif });
-                    loadList();
+                    loadList({ senyap: true });
                   } catch (e) {
                     MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
                   }
@@ -550,7 +550,7 @@ const PagePekerjaan = (() => {
                   try {
                     await MugenApi.del(`/api/jobdesk/${r.id}`);
                     MugenUI.toast("Pekerjaan dihapus.", "success");
-                    loadList();
+                    loadList({ senyap: true });
                   } catch (e) {
                     MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
                   }
@@ -570,7 +570,7 @@ const PagePekerjaan = (() => {
       ], rows, { emptyText: "Belum ada pekerjaan. Tambahkan lewat form di atas." });
     }
 
-    async function loadList() {
+    async function loadList(opts = {}) {
       await MugenUI.refreshInto(listBody, async () => {
         let rows;
         try {
@@ -579,7 +579,7 @@ const PagePekerjaan = (() => {
           return MugenUI.errorState(e.detail && e.detail.detail ? e.detail.detail : e.message);
         }
         return tabelPekerjaan(rows);
-      }, { skeleton: { kind: "table", cols: 5, rows: 3 } });
+      }, { senyap: opts.senyap === true, skeleton: { kind: "table", cols: 5, rows: 3 } });
     }
     await loadList();
 

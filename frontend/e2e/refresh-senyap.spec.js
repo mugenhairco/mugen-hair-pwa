@@ -66,4 +66,64 @@ test.describe("refreshInto senyap", () => {
     // approve/tolak koreksi + penyegaran cache admin memakai versi senyap
     expect((src.match(/loadList\(\{ senyap: true \}\)/g) || []).length).toBeGreaterThanOrEqual(2);
   });
+
+  test("Kasbon: simpan data baru -> baris lama tetap tampil selama daftar dimuat ulang (tanpa fade/skeleton)", async ({ page }) => {
+    await login(page, "e2eowner", "e2eowner12345");
+    await page.click("text=Karyawan");
+    await page.waitForTimeout(300);
+    await page.click("text=Kasbon");
+    await page.waitForTimeout(1000);
+
+    const simpan = async (jumlah) => {
+      await page.locator("select").first().selectOption({ label: "E2E Barber" });
+      await page.locator('input[placeholder="—"]').first().fill(jumlah);
+      await page.locator('button:has-text("Simpan")').first().click();
+    };
+
+    await simpan("111111");
+    await expect(page.locator("tr", { hasText: "Rp 111.111" }).first()).toBeVisible();
+
+    // Muat ulang daftar sengaja diperlambat: selama menunggu, baris lama HARUS tetap terlihat
+    // dan kontainer tidak boleh sedang memudar (itu yang dulu membuat semua baris berkedip).
+    // Pemeriksaan dilakukan SESAAT (bukan expect auto-retry, yang akan menunggu sampai kondisi benar sendiri).
+    let getTertahan = false;
+    await page.route(/\/api\/kasbon$/, async (route) => {
+      if (route.request().method() === "GET") {
+        getTertahan = true;
+        await new Promise((r) => setTimeout(r, 1500));
+        getTertahan = false;
+      }
+      await route.fallback();   // fallback (bukan continue) agar tetap lewat rute fixture ke server uji lokal
+    });
+    await simpan("222222");
+    await page.waitForTimeout(600);   // POST selesai, GET daftar masih tertahan
+    const saatTertahan = await page.evaluate(() => ({
+      memudar: document.querySelectorAll(".mugen-refresh-fade-out").length,
+      baris: [...document.querySelectorAll("tr")].some((tr) => tr.textContent.includes("Rp 111.111")),
+    }));
+    expect(getTertahan).toBe(true);        // memang sedang menunggu muat ulang (pemeriksaan tidak kosong)
+    expect(saatTertahan.memudar).toBe(0);  // tanpa fade-out
+    expect(saatTertahan.baris).toBe(true); // baris lama tetap tampil
+    // sesudah GET selesai, baris baru muncul
+    await expect(page.locator("tr", { hasText: "Rp 222.222" }).first()).toBeVisible({ timeout: 8000 });
+    await expect(page.locator("tr", { hasText: "Rp 111.111" }).first()).toBeVisible();
+  });
+
+  test("semua menu yang di-refresh setelah aksi memakai senyap (penjaga sumber)", async () => {
+    const dir = path.join(__dirname, "../app/js/pages");
+    // file -> jumlah minimal pemanggilan pasca-aksi { senyap: true } dan pemuat yang menerima opsinya
+    const harapan = {
+      "izin_cuti.js": 4, "kasbon.js": 3, "komisi.js": 2, "pemasukan.js": 2, "reimburse.js": 5, "pekerjaan.js": 4,
+      "produk.js": 7, "booking.js": 5, "input_data.js": 1, "pengaturan.js": 13, "superadmin.js": 40,
+    };
+    for (const [file, minimal] of Object.entries(harapan)) {
+      const src = fs.readFileSync(path.join(dir, file), "utf8");
+      expect(src, file).toMatch(/senyap: (opts|loadOpts)\.senyap === true, skeleton:/);
+      const jumlah = (src.match(/\(\{ senyap: true \}\)/g) || []).length;
+      expect(jumlah, `${file}: pemanggil pasca-aksi`).toBeGreaterThanOrEqual(minimal);
+    }
+    // pemuat awal & filter TIDAK boleh ikut senyap: pemuatan pertama tetap skeleton, filter tetap fade
+    const abs = fs.readFileSync(path.join(dir, "absensi.js"), "utf8");
+    expect(abs).toMatch(/filBarber\.addEventListener\("change", loadList\)/);
+  });
 });

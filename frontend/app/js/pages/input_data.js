@@ -698,7 +698,7 @@ const PageInputData = (() => {
             }
           });
           resetNbForm();
-          loadNbList();
+          loadNbList({ senyap: true });
         } catch (e) {
           nbFormError.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message;
         }
@@ -771,7 +771,7 @@ const PageInputData = (() => {
           } catch (e) {
             return MugenUI.errorState(e.message);
           }
-        }, { skeleton: { kind: "table", cols: 11, rows: 4 } });
+        }, { senyap: opts.senyap === true, skeleton: { kind: "table", cols: 11, rows: 4 } });
       }
 
       resetNbForm();

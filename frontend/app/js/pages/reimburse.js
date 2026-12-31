@@ -180,7 +180,7 @@ const PageReimburse = (() => {
           MugenUI.toast("Klaim reimburse diajukan.", "success");
         }
         resetForm();
-        loadList();
+        loadList({ senyap: true });
       } catch (e) {
         formError.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message;
       }
@@ -203,7 +203,7 @@ const PageReimburse = (() => {
           {
             key: "aksi", label: "Aksi", format: (_, r) => {
               if (r.status !== "pending") return MugenUI.el("span", { class: "subtitle" }, "-");
-              return tombolAksiReimburse(r, loadList, (btn, itemUpload) => [
+              return tombolAksiReimburse(r, () => loadList({ senyap: true }), (btn, itemUpload) => [
                 itemUpload,
                 { label: "Edit", icon: MugenIcons.pensil, onClick: () => isiFormUntukEdit(r) },
                 {
@@ -212,7 +212,7 @@ const PageReimburse = (() => {
                     try {
                       await MugenUI.withButtonLoading(btn, () => MugenApi.del(`/api/reimburse/${r.id}`));
                       MugenUI.toast("Klaim reimburse dihapus.", "success");
-                      loadList();
+                      loadList({ senyap: true });
                     } catch (e) {
                       MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
                     }
@@ -254,7 +254,7 @@ const PageReimburse = (() => {
           return MugenUI.errorState(e.detail && e.detail.detail ? e.detail.detail : e.message);
         }
         return tabelDariRowsBarber(rows);
-      }, { skeleton: { kind: "table", cols: 7, rows: 4 } });
+      }, { senyap: opts.senyap === true, skeleton: { kind: "table", cols: 7, rows: 4 } });
     }
 
     resetForm();
@@ -392,7 +392,7 @@ const PageReimburse = (() => {
           MugenUI.toast("Klaim reimburse disimpan.", "success");
         }
         resetForm();
-        loadList();
+        loadList({ senyap: true });
       } catch (e) {
         formError.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message;
       }
@@ -456,7 +456,7 @@ const PageReimburse = (() => {
         if (status === "disetujui" && typeof PageRekap !== "undefined" && typeof PageRekap.suntikBarisReimburse === "function") {
           PageRekap.suntikBarisReimburse(hasil);
         }
-        loadList();
+        loadList({ senyap: true });
       } catch (e) {
         MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
       }
@@ -477,7 +477,7 @@ const PageReimburse = (() => {
               // Edit/Hapus (data tetap tampil).
               if (!bolehEdit) return MugenUI.el("span", {}, "-");
               if (r.status === "pending") {
-                return tombolAksiReimburse(r, loadList, (btn, itemUpload) => [
+                return tombolAksiReimburse(r, () => loadList({ senyap: true }), (btn, itemUpload) => [
                   { label: "Setujui", icon: MugenIcons.centang, onClick: () => ubahStatus(btn, r.id, "disetujui") },
                   { label: "Tolak", icon: MugenIcons.xCircle, danger: true, onClick: () => ubahStatus(btn, r.id, "ditolak") },
                   itemUpload,
@@ -488,7 +488,7 @@ const PageReimburse = (() => {
                       try {
                         await MugenUI.withButtonLoading(btn, () => MugenApi.del(`/api/reimburse/${r.id}`));
                         MugenUI.toast("Klaim reimburse dihapus.", "success");
-                        loadList();
+                        loadList({ senyap: true });
                       } catch (e) {
                         MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
                       }
@@ -537,7 +537,7 @@ const PageReimburse = (() => {
           return MugenUI.errorState(e.detail && e.detail.detail ? e.detail.detail : e.message);
         }
         return tabelDariRowsAdmin(rows);
-      }, { skeleton: { kind: "table", cols: 6, rows: 4 } });
+      }, { senyap: opts.senyap === true, skeleton: { kind: "table", cols: 6, rows: 4 } });
     }
 
     filBarber.addEventListener("change", () => loadList());

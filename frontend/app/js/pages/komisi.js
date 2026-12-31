@@ -101,7 +101,7 @@ const PageKomisi = (() => {
       } catch (e) {
         return MugenUI.errorState(e.detail && e.detail.detail ? e.detail.detail : e.message);
       }
-    }, { skeleton: { kind: "table", cols: 7, rows: 4 } });
+    }, { senyap: opts.senyap === true, skeleton: { kind: "table", cols: 7, rows: 4 } });
   }
 
   // ================= BARBER: riwayat penyesuaian milik sendiri, read-only =================
@@ -319,7 +319,7 @@ const PageKomisi = (() => {
           MugenUI.toast("Penyesuaian komisi disimpan.", "success");
         }
         resetForm();
-        loadList();
+        loadList({ senyap: true });
         // Penyesuaian Komisi TIDAK PERNAH dibaca Rekap (tab manapun) --
         // perhitungan komisi dasar di Bulanan tetap berjalan terpisah,
         // lihat komisi_penyesuaian_db.py. Bersihkan lagi di sini supaya
@@ -392,7 +392,7 @@ const PageKomisi = (() => {
                     try {
                       await MugenUI.withButtonLoading(btn, () => MugenApi.del(`/api/komisi/penyesuaian/${r.id}`));
                       MugenUI.toast("Penyesuaian komisi dihapus.", "success");
-                      loadList();
+                      loadList({ senyap: true });
                       MugenState.tandaiHalamanBersih("rekap");
                       MugenState.tandaiHalamanBersih("rekap_transaksi");
                     } catch (e) {
@@ -443,7 +443,7 @@ const PageKomisi = (() => {
         } catch (e) {
           return MugenUI.errorState(e.detail && e.detail.detail ? e.detail.detail : e.message);
         }
-      }, { skeleton: { kind: "table", cols: 5, rows: 3 } });
+      }, { senyap: opts.senyap === true, skeleton: { kind: "table", cols: 5, rows: 3 } });
     }
 
     filBarber.addEventListener("change", () => loadList());

@@ -239,10 +239,10 @@ const PageProduk = (() => {
           produkPendingList = produkPendingList.filter((e) => e.tempId !== entry.tempId);
           tulisPendingProduk(user.id, produkPendingList);
           renderProdukPendingBanner();
-          loadProdukList().then(() => {
+          loadProdukList({ senyap: true }).then(() => {
             if (entry.jenis === "produk") isiOpsiProdukFilter();
           });
-          if (entry.jenis === "mutasi") loadRiwayat();
+          if (entry.jenis === "mutasi") loadRiwayat({ senyap: true });
           // Data Produk TIDAK PERNAH dibaca Rekap (tab Transaksi maupun
           // Bulanan) sama sekali -- api.js tetap menandai "rekap"/
           // "rekap_transaksi" kotor untuk SETIAP mutasi (blanket default),
@@ -499,7 +499,7 @@ const PageProduk = (() => {
         } catch (e) {
           return MugenUI.errorState(e.message);
         }
-      }, { skeleton: { kind: "table", cols: 5, rows: 4 } });
+      }, { senyap: opts.senyap === true, skeleton: { kind: "table", cols: 5, rows: 4 } });
     }
 
     // ---------------------------------------------------------------
@@ -660,7 +660,7 @@ const PageProduk = (() => {
       try {
         await MugenApi.del(`/api/produk/${produk.id}`);
         MugenUI.toast("Produk dinonaktifkan.", "success");
-        loadProdukList();
+        loadProdukList({ senyap: true });
         MugenState.tandaiHalamanBersih("rekap");
         MugenState.tandaiHalamanBersih("rekap_transaksi");
       } catch (e) {
@@ -742,8 +742,8 @@ const PageProduk = (() => {
             catatan: catatanBaru || null,
           });
           MugenUI.toast("Mutasi dikoreksi.", "success");
-          loadProdukList();
-          loadRiwayat();
+          loadProdukList({ senyap: true });
+          loadRiwayat({ senyap: true });
           MugenState.tandaiHalamanBersih("rekap");
           MugenState.tandaiHalamanBersih("rekap_transaksi");
         } catch (e) {
@@ -812,8 +812,8 @@ const PageProduk = (() => {
                       try {
                         await MugenApi.del(`/api/produk/mutasi/${m.id}`);
                         MugenUI.toast("Data mutasi dihapus.", "success");
-                        loadProdukList();
-                        loadRiwayat();
+                        loadProdukList({ senyap: true });
+                        loadRiwayat({ senyap: true });
                         MugenState.tandaiHalamanBersih("rekap");
                         MugenState.tandaiHalamanBersih("rekap_transaksi");
                       } catch (e) {
@@ -882,7 +882,7 @@ const PageProduk = (() => {
         } catch (e) {
           return MugenUI.errorState(e.message);
         }
-      }, { skeleton: { kind: "table", cols: 6, rows: 4 } });
+      }, { senyap: opts.senyap === true, skeleton: { kind: "table", cols: 6, rows: 4 } });
     }
 
     // REVISI UI/UX Premium (Contextual Loading): tanpa overlay layar penuh
