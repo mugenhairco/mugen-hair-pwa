@@ -127,7 +127,7 @@ const PageSlipGaji = (() => {
                             PageRekap.hapusBarisKasbon(hasil.kasbon_dihapus_ids || []);
                           }
                         }
-                        onBerubah();
+                        onBerubah({ senyap: true });
                       } catch (e) {
                         MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
                       }
@@ -140,7 +140,7 @@ const PageSlipGaji = (() => {
                         try {
                           await MugenUI.withButtonLoading(btn, () => MugenApi.del(`/api/slip-gaji/${r.id}`));
                           MugenUI.toast("Slip Gaji dihapus.", "success");
-                          onBerubah();
+                          onBerubah({ senyap: true });
                         } catch (e) {
                           MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
                         }
@@ -178,7 +178,7 @@ const PageSlipGaji = (() => {
       } catch (e) {
         return MugenUI.errorState(e.detail && e.detail.detail ? e.detail.detail : e.message);
       }
-    }, { skeleton: { kind: "table", cols: isAdmin ? 6 : 5, rows: 4 } });
+    }, { senyap: opts.senyap === true, skeleton: { kind: "table", cols: isAdmin ? 6 : 5, rows: 4 } });
   }
 
   // ================= BARBER: riwayat milik sendiri, read-only =================
@@ -450,7 +450,7 @@ const PageSlipGaji = (() => {
         const b = barbers.find((x) => String(x.id) === selBarber.value);
         if (b && barberMode) b.gaji_pokok = MugenUI.parseAngka(inputGajiPokok.value);
         MugenUI.toast("Slip Gaji berhasil dibuat.", "success");
-        loadList();
+        loadList({ senyap: true });
       } catch (e) {
         formError.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message;
       } finally {
@@ -490,7 +490,7 @@ const PageSlipGaji = (() => {
     listCard.appendChild(listBody);
 
     function loadList(opts = {}) {
-      loadListInto(listBody, paramsFilterAktif(), true, () => loadList(), bolehHapus, opts);
+      loadListInto(listBody, paramsFilterAktif(), true, (o) => loadList(o), bolehHapus, opts);
     }
 
     filBarber.addEventListener("change", () => loadList());
