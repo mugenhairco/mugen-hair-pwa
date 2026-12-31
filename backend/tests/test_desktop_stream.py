@@ -166,10 +166,15 @@ def _rekam_publish(monkeypatch):
 def test_kirim_ke_role_dengan_jenis_ikut_dilepas_ke_desktop(_rekam_publish):
     push_service.kirim_ke_role(5, ["admin", "staff"], "Booking Baru", "Budi 10:00", url="/app/#/booking",
                                jenis="booking_baru", data={"id": 7})
-    assert _rekam_publish == [(5, ["admin", "staff"], {
+    assert len(_rekam_publish) == 1
+    tenant_id, roles, event = _rekam_publish[0]
+    # `event_id` = pengenal kejadian yang sama dibawa Web Push & SSE (dedup di klien) -- acak, jadi diperiksa bentuknya saja.
+    event_id = event.pop("event_id")
+    assert len(event_id) == 32 and int(event_id, 16) >= 0
+    assert (tenant_id, roles, event) == (5, ["admin", "staff"], {
         "type": "push-notifikasi", "title": "Booking Baru", "body": "Budi 10:00",
         "url": "/app/#/booking", "jenis": "booking_baru", "data": {"id": 7},
-    })]
+    })
 
 
 def test_kirim_ke_role_tanpa_jenis_tidak_dilepas_ke_desktop(_rekam_publish):
