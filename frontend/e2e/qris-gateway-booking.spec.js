@@ -104,6 +104,8 @@ test.describe("QRIS Payment Gateway — desain POS di Booking Online", () => {
     expect((book.match(/kartuQrisGatewayBooking\(/g) || []).length).toBeGreaterThanOrEqual(3);   // definisi + 2 pemakaian
     expect(book).toContain("MugenUI.qrisKartuGateway(qrUrl, { zoom: false })");
     expect(book).not.toContain("Tap the QRIS card to close");
+    // tombol "I've Paid" di KEDUA layar tunggu (status & wizard) tampil sejak awal, tidak disembunyikan
+    expect(book).not.toMatch(/display:none;"\s*\},\s*"I've Paid"/);
     // judul "Awaiting Payment Confirmation" tidak tampil untuk QRIS (di kedua layar tunggu), tetap untuk metode lain
     expect(book).toContain('hasil.channel === "qris" ? "" : "Awaiting Payment Confirmation"');
     expect(book).toContain('state.bookingResult.channel !== "qris"');
@@ -125,5 +127,37 @@ test.describe("QRIS Payment Gateway — desain POS di Booking Online", () => {
     expect(pos).toContain("MugenUI.qrisTahan");
     expect(pos).toContain("MugenUI.qrisSorot(");
     expect(pos).not.toMatch(/function (blokQrisPos|tahanBlokQrisPos)\(/);   // tidak ada salinan sendiri lagi
+  });
+
+  test("Booking Online: tombol I've Paid langsung tampil di layar tunggu pembayaran (tanpa menunggu polling habis)", async ({ page }) => {
+    const API_LOCAL = "http://127.0.0.1:8031";
+    await page.setViewportSize({ width: 390, height: 1000 });
+    await page.route("https://api.rivoirsett.com/**", async (route) => {
+      const req = route.request();
+      const u = new URL(req.url().replace("https://api.rivoirsett.com", API_LOCAL));
+      if (!u.searchParams.has("tenant")) u.searchParams.set("tenant", "mugen-hair-co");
+      if (req.method() === "POST" && u.pathname.endsWith("/api/public/booking/cek-status")) {
+        return route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*" }, contentType: "application/json", body: JSON.stringify({
+          ditemukan: true, fase: "menunggu_gateway", channel: "qris", qr_url: QR, nomor_transaksi: "INV-UJI-0001",
+          gateway_detik_tersisa: 600, nama_barber: "Rizky", tanggal: "2027-01-02", jam_mulai: "14:30", daftar_service: "Haircut",
+          total_harga: 50000, payment_reference: "PAY-UJI-IPAID" }) });
+      }
+      if (u.pathname.includes("/api/public/booking/snap-status/")) {
+        return route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*" }, contentType: "application/json", body: JSON.stringify({ status: "PENDING" }) });
+      }
+      const response = await route.fetch({ url: u.toString() });
+      await route.fulfill({ response });
+    });
+    await page.goto("/app/#/book", { waitUntil: "networkidle" });
+    await page.waitForTimeout(800);
+    await page.locator(".book-sudah-booking-link").first().click();
+    await page.waitForTimeout(400);
+    await page.locator('input[type="tel"]').fill("081234567890");
+    await page.locator("button", { hasText: "Check Status" }).click();
+
+    const btn = page.locator("button", { hasText: "I've Paid" });
+    await expect(btn).toBeVisible({ timeout: 6000 });          // tampil segera, polling otomatis (10x @3 dtk) belum habis
+    await expect(btn).toBeEnabled();
+    await expect(page.locator(".book-countdown")).toBeVisible();   // masih di layar tunggu, bukan setelah polling habis
   });
 });

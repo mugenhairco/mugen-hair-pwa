@@ -1050,7 +1050,9 @@ const PageBookPublic = (() => {
       // masih berjalan, tombol manual tidak perlu tampil. Baru ditampilkan
       // (lihat pollTimer di bawah) kalau 10x percobaan habis DAN status
       // terbaru dicek ULANG sesaat sebelumnya masih PENDING.
-      const btnSudahBayar = MugenUI.el("button", { type: "button", class: "book-btn-pill", style: "margin-top:12px;display:none;" }, "I've Paid");
+      // PERMINTAAN Owner (revisi): tombol "I've Paid" SELALU tampil sejak layar tunggu terbuka (dulu disembunyikan sampai
+      // polling otomatis 10x habis). Tombol hanya memicu cek ulang ke provider (bukan klaim status dari customer).
+      const btnSudahBayar = MugenUI.el("button", { type: "button", class: "book-btn-pill", style: "margin-top:12px;" }, "I've Paid");
       tambahkanEfekRipple(btnSudahBayar);
 
       const kontenItems = [];
@@ -2340,7 +2342,8 @@ const PageBookPublic = (() => {
         // pembayaran): disembunyikan DEFAULT -- lihat pollTimer di bawah,
         // baru ditampilkan setelah 10x percobaan habis DAN status terbaru
         // dicek ULANG masih PENDING.
-        const btnSudahBayar = MugenUI.el("button", { type: "button", style: "margin-top:12px;display:none;" }, "I've Paid");
+        // PERMINTAAN Owner (revisi): tombol "I've Paid" SELALU tampil (dulu disembunyikan sampai polling 10x habis).
+        const btnSudahBayar = MugenUI.el("button", { type: "button", style: "margin-top:12px;" }, "I've Paid");
         tambahkanEfekRipple(btnSudahBayar);
         // PERMINTAAN Owner: tampilan KARTU (kotak berbingkai/bayangan) di layar tunggu pembayaran dihilangkan --
         // isinya tampil polos di halaman (class book-polos, bukan lagi "card").
