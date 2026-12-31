@@ -268,9 +268,10 @@ const PageInputData = (() => {
         const nama = inputNamaCustomer.value.trim();
         if (!nama) { mcFormError.textContent = "Nama Customer wajib diisi."; return; }
         try {
+          let hasil = null;
           await MugenUI.withButtonLoading(btnMcSubmit, async () => {
             if (mcEditingId) {
-              await MugenApi.put(`/api/manual-customer/transaksi/${mcEditingId}`, {
+              hasil = await MugenApi.put(`/api/manual-customer/transaksi/${mcEditingId}`, {
                 nama_customer: nama,
                 barber_id: selBarberMc.value ? Number(selBarberMc.value) : null,
                 service_ids: mcCurrentServiceIds(),
@@ -284,7 +285,7 @@ const PageInputData = (() => {
                 if (!selBarberMc.value) { throw { message: "Pilih barber terlebih dahulu untuk Booking." }; }
                 if (mcCurrentServiceIds().length === 0) { throw { message: "Pilih minimal satu Service untuk Booking." }; }
               }
-              await MugenApi.post("/api/manual-customer/transaksi", {
+              hasil = await MugenApi.post("/api/manual-customer/transaksi", {
                 tanggal: mcTanggal.value,
                 nama_customer: nama,
                 jenis,
@@ -297,8 +298,10 @@ const PageInputData = (() => {
             }
           });
           resetMcForm();
+          // Respons POST/PUT = baris lengkap (bentuk sama seperti daftar) -> sisipkan/ganti HANYA baris itu.
+          if (hasil && hasil.id != null && hasil.tanggal === mcTanggal.value) terapkanBarisMc(hasil);
+          else await loadMcList();
           await loadMcStatus();
-          await loadMcList();
         } catch (e) {
           mcFormError.textContent = (e.detail && e.detail.detail) ? e.detail.detail : e.message;
         }
@@ -390,46 +393,104 @@ const PageInputData = (() => {
       // untuk alasannya (konten yang menyusut drastis ke skeleton sebelum
       // fetch selesai bikin browser mengklem scrollTop turun dan tidak
       // pernah pulih walau data penuh sudah kembali).
+      // PERBAIKAN (PERMINTAAN Owner): tambah/koreksi/hapus satu customer HANYA menyentuh barisnya sendiri -- baris lain
+      // tidak dibangun ulang, tidak berkedip, tidak ada skeleton/crossfade (sebelumnya seluruh daftar dimuat ulang tiap
+      // aksi). `mcRows` = baris yang sedang tampil (urutan SAMA seperti server: jam, id); `mcTbody` = <tbody>-nya.
+      let mcRows = [];
+      let mcTbody = null;
+      const urutMc = (x, y) => String(x.jam || "").localeCompare(String(y.jam || "")) || (x.id - y.id);
+
+      function kolomMc() {
+        return [
+          { key: "jam", label: "Jam" },
+          {
+            key: "nama_customer", label: "Nama Customer", format: (v, r) => (
+              r.jenis === "booking" ? MugenUI.el("span", { class: "mc-nama-booking" }, v) : v
+            ),
+          },
+          {
+            key: "jenis", label: "Jenis", format: (v) => MugenUI.el("span", { class: "id-pil" + (v === "booking" ? " id-pil--booking" : "") },
+              v === "booking" ? "Booking" : "Waiting List"),
+          },
+          { key: "nama_barber", label: "Barber", format: (v) => v || "-" },
+          { key: "daftar_service", label: "Service", format: (v) => (v && v.length ? v.map((s) => s.nama).join(", ") : "-") },
+          { key: "tips", label: "Tips", format: MugenUI.formatRupiahAtauStrip },
+          {
+            key: "aksi", label: "Aksi", format: (_, r) => MugenUI.tombolAksi((btn) => [
+              { label: "Koreksi", icon: MugenIcons.pensil, onClick: () => isiMcFormUntukKoreksi(r) },
+              {
+                label: "Hapus", icon: MugenIcons.tempatSampah, danger: true, onClick: async () => {
+                  if (!(await MugenUI.confirmModal({ message: `Hapus data customer "${r.nama_customer}"?`, danger: true }))) return;
+                  try {
+                    await MugenUI.withButtonLoading(btn, () => MugenApi.del(`/api/manual-customer/transaksi/${r.id}`));
+                    MugenUI.toast("Data customer dihapus.", "success");
+                    hapusBarisMc(r.id); // hanya baris ini yang hilang; baris lain tidak dimuat ulang
+                    await loadMcStatus();
+                  } catch (e) {
+                    MugenUI.toast((e.detail && e.detail.detail) ? e.detail.detail : e.message, "error");
+                  }
+                },
+              },
+            ]),
+          },
+        ];
+      }
+
       function bangunKontenMc(rows) {
         const wrap = MugenUI.el("div", { class: "id-tabel" });
         wrap.appendChild(MugenUI.buildTable(
-          [
-            { key: "jam", label: "Jam" },
-            {
-              key: "nama_customer", label: "Nama Customer", format: (v, r) => (
-                r.jenis === "booking" ? MugenUI.el("span", { class: "mc-nama-booking" }, v) : v
-              ),
-            },
-            {
-              key: "jenis", label: "Jenis", format: (v) => MugenUI.el("span", { class: "id-pil" + (v === "booking" ? " id-pil--booking" : "") },
-                v === "booking" ? "Booking" : "Waiting List"),
-            },
-            { key: "nama_barber", label: "Barber", format: (v) => v || "-" },
-            { key: "daftar_service", label: "Service", format: (v) => (v && v.length ? v.map((s) => s.nama).join(", ") : "-") },
-            { key: "tips", label: "Tips", format: MugenUI.formatRupiahAtauStrip },
-            {
-              key: "aksi", label: "Aksi", format: (_, r) => MugenUI.tombolAksi((btn) => [
-                { label: "Koreksi", icon: MugenIcons.pensil, onClick: () => isiMcFormUntukKoreksi(r) },
-                {
-                  label: "Hapus", icon: MugenIcons.tempatSampah, danger: true, onClick: async () => {
-                    if (!(await MugenUI.confirmModal({ message: `Hapus data customer "${r.nama_customer}"?`, danger: true }))) return;
-                    try {
-                      await MugenUI.withButtonLoading(btn, () => MugenApi.del(`/api/manual-customer/transaksi/${r.id}`));
-                      MugenUI.toast("Data customer dihapus.", "success");
-                      await loadMcStatus();
-                      loadMcList();
-                    } catch (e) {
-                      MugenUI.toast((e.detail && e.detail.detail) ? e.detail.detail : e.message, "error");
-                    }
-                  },
-                },
-              ]),
-            },
-          ],
+          kolomMc(),
           rows,
           { emptyText: "Belum ada data customer. Tambahkan data customer melalui form di atas." },
         ));
+        mcRows = [...(rows || [])];
+        mcTbody = wrap.querySelector("tbody");
+        if (mcRows.length) [...mcTbody.children].forEach((tr, k) => { tr.dataset.id = String(mcRows[k].id); });
         return wrap;
+      }
+
+      function buatTrMc(row) {
+        const tr = MugenUI.buildTable(kolomMc(), [row]).querySelector("tbody tr");
+        tr.dataset.id = String(row.id);
+        return tr;
+      }
+
+      function simpanCacheMc() {
+        _simpanKeCache("mc_list", MugenState.getUser().id, `/api/manual-customer/transaksi?tanggal=${mcTanggal.value}`, mcRows);
+        MugenState.tandaiHalamanBersih("input_data");
+      }
+
+      // Tambah ATAU ganti satu baris (hasil POST/PUT) di posisi yang benar; baris lain tidak disentuh.
+      function terapkanBarisMc(row) {
+        mcRows = mcRows.filter((r) => r.id !== row.id);
+        mcRows.push(row);
+        mcRows.sort(urutMc);
+        const trBaru = buatTrMc(row);
+        const trLama = mcTbody && mcTbody.querySelector(`tr[data-id="${row.id}"]`);
+        if (trLama) {
+          trLama.replaceWith(trBaru);
+        } else if (!mcTbody || !mcTbody.querySelector("tr[data-id]")) {
+          // tabel masih kosong ("Belum ada data customer") -> bangun SEKALI; tidak ada baris lain yang bisa berkedip
+          mcListBody.replaceChildren(bangunKontenMc(mcRows));
+        } else {
+          const berikut = mcRows[mcRows.findIndex((r) => r.id === row.id) + 1];
+          const acuan = berikut ? mcTbody.querySelector(`tr[data-id="${berikut.id}"]`) : null;
+          mcTbody.insertBefore(trBaru, acuan);
+        }
+        const trSekarang = mcTbody && mcTbody.querySelector(`tr[data-id="${row.id}"]`);
+        if (trSekarang) {
+          trSekarang.classList.add("mc-baris-sorot"); // sorot lembut HANYA baris ini
+          setTimeout(() => trSekarang.classList.remove("mc-baris-sorot"), 1600);
+        }
+        simpanCacheMc();
+      }
+
+      function hapusBarisMc(id) {
+        mcRows = mcRows.filter((r) => r.id !== id);
+        const tr = mcTbody && mcTbody.querySelector(`tr[data-id="${id}"]`);
+        if (tr) tr.remove();
+        if (!mcRows.length) mcListBody.replaceChildren(bangunKontenMc([])); // tampilkan keadaan kosong
+        simpanCacheMc();
       }
 
       async function loadMcList(opts = {}) {
