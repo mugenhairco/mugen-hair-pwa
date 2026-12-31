@@ -157,13 +157,29 @@ def test_http_tambah_service_ditolak_saat_limit_tercapai(app_client):
 
 # ============================= max_booking (per bulan berjalan) =============================
 
+def _kunci_bulan_ke(monkeypatch, tanggal_iso):
+    """Kuota booking dihitung per BULAN KALENDER BERJALAN berdasarkan TANGGAL booking (billing_limits._hitung_pemakaian_booking).
+    Tes-tes di bawah memesan "besok" -- di hari TERAKHIR bulan, besok jatuh ke bulan depan sehingga tidak terhitung di bulan
+    berjalan dan tes gagal hanya pada tanggal itu (kasus nyata 31 Des). "Sekarang" milik billing_limits dikunci ke bulan
+    booking supaya tes tidak bergantung tanggal asli menjalankannya."""
+    from datetime import date, datetime as _dt
+    tgl = date.fromisoformat(tanggal_iso)
+
+    class _DatetimeTerkunci(_dt):
+        @classmethod
+        def now(cls, tz=None):
+            return _dt(tgl.year, tgl.month, 15, 12, 0, tzinfo=tz)
+
+    monkeypatch.setattr(billing_limits, "datetime", _DatetimeTerkunci)
+
+
 def _siapkan_barber_dan_service(tenant_id):
     barber_id = db.add_barber("Barber Booking", tenant_id=tenant_id)
     service_id = db.add_service("Potong Rambut", 50000, tenant_id=tenant_id)
     return barber_id, service_id
 
 
-def test_booking_diblokir_saat_mencapai_limit_bulan_ini(app_client):
+def test_booking_diblokir_saat_mencapai_limit_bulan_ini(app_client, monkeypatch):
     tenant = _tenant_default()
     free = billing_db.get_package_by_kode("free")
     billing_db.update_package(free["id"], max_booking=1)
@@ -172,6 +188,7 @@ def test_booking_diblokir_saat_mencapai_limit_bulan_ini(app_client):
     from datetime import timedelta
     from booking_db import _hari_ini_wib
     tanggal = (_hari_ini_wib() + timedelta(days=1)).isoformat()
+    _kunci_bulan_ke(monkeypatch, tanggal)
 
     booking_db.buat_booking(barber_id=barber_id, tanggal=tanggal, jam_mulai="10:00",
                              service_ids=[service_id], customer_nama="Budi",
@@ -185,7 +202,7 @@ def test_booking_diblokir_saat_mencapai_limit_bulan_ini(app_client):
         assert "maksimal 1 booking" in str(e)
 
 
-def test_booking_dibatalkan_tidak_memakan_kuota(app_client):
+def test_booking_dibatalkan_tidak_memakan_kuota(app_client, monkeypatch):
     tenant = _tenant_default()
     free = billing_db.get_package_by_kode("free")
     billing_db.update_package(free["id"], max_booking=1)
@@ -194,6 +211,7 @@ def test_booking_dibatalkan_tidak_memakan_kuota(app_client):
     from datetime import timedelta
     from booking_db import _hari_ini_wib
     tanggal = (_hari_ini_wib() + timedelta(days=1)).isoformat()
+    _kunci_bulan_ke(monkeypatch, tanggal)
 
     booking = booking_db.buat_booking(barber_id=barber_id, tanggal=tanggal, jam_mulai="10:00",
                                        service_ids=[service_id], customer_nama="Budi",
@@ -204,7 +222,7 @@ def test_booking_dibatalkan_tidak_memakan_kuota(app_client):
     billing_limits.pastikan_boleh_tambah_booking(tenant["id"])  # tidak melempar
 
 
-def test_http_public_booking_ditolak_saat_limit_tercapai(app_client):
+def test_http_public_booking_ditolak_saat_limit_tercapai(app_client, monkeypatch):
     tenant = _tenant_default()
     free = billing_db.get_package_by_kode("free")
     billing_db.update_package(free["id"], max_booking=1)
@@ -213,6 +231,7 @@ def test_http_public_booking_ditolak_saat_limit_tercapai(app_client):
     from datetime import timedelta
     from booking_db import _hari_ini_wib
     tanggal = (_hari_ini_wib() + timedelta(days=1)).isoformat()
+    _kunci_bulan_ke(monkeypatch, tanggal)
 
     body = {
         "barber_id": barber_id, "tanggal": tanggal, "jam_mulai": "10:00",
@@ -230,7 +249,7 @@ def test_http_public_booking_ditolak_saat_limit_tercapai(app_client):
     assert "maksimal 1 booking" in r2.json()["detail"]
 
 
-def test_dua_tenant_kuota_booking_terpisah(two_tenants):
+def test_dua_tenant_kuota_booking_terpisah(two_tenants, monkeypatch):
     subscription_db.create_default_subscription(two_tenants["tenant_a"], package="free", status="active")
     subscription_db.create_default_subscription(two_tenants["tenant_b"], package="free", status="active")
     free = billing_db.get_package_by_kode("free")
@@ -247,6 +266,7 @@ def test_dua_tenant_kuota_booking_terpisah(two_tenants):
     from datetime import timedelta
     from booking_db import _hari_ini_wib
     tanggal = (_hari_ini_wib() + timedelta(days=1)).isoformat()
+    _kunci_bulan_ke(monkeypatch, tanggal)
 
     booking_db.buat_booking(barber_id=barber_a, tanggal=tanggal, jam_mulai="10:00",
                              service_ids=[service_a], customer_nama="Budi",
