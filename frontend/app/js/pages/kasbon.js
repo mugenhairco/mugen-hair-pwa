@@ -428,15 +428,18 @@ const PageKasbon = (() => {
       let editDraft = null;
 
       async function refresh() {
-        wrap.innerHTML = "";
+        // PERBAIKAN (kedipan modal): isi lama TETAP tampil selama data baru diambil; baru dikosongkan
+        // sesaat sebelum diganti (sebelumnya dikosongkan dulu, sehingga modal sempat kosong tiap Simpan).
         let kasbon, rows;
         try {
           kasbon = await MugenApi.get(`/api/kasbon/${kasbonSaatIni.id}`);
           rows = await MugenApi.get(`/api/kasbon/${kasbonSaatIni.id}/pembayaran`);
         } catch (e) {
+          wrap.innerHTML = "";
           wrap.appendChild(MugenUI.errorState(e.detail && e.detail.detail ? e.detail.detail : e.message));
           return;
         }
+        wrap.innerHTML = "";
         kasbonSaatIni = kasbon;
         rows = Array.isArray(rows) ? rows : [];
 

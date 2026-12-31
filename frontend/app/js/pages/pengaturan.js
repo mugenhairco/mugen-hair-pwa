@@ -139,11 +139,13 @@ const PagePengaturan = (() => {
       const kiri = MugenUI.el("div", { class: "uh-kolom" });
       body.appendChild(grid);
       grid.appendChild(kiri);
-      await renderUser(opts, kiri);
+      const kait = {};
+      await renderUser(opts, kiri, kait);
       if (isOwner) {
         const kanan = MugenUI.el("div", { class: "uh-kolom" });
         grid.appendChild(kanan);
-        await renderHakAksesAdmin(opts, kanan, () => renderBody());
+        // Role berubah -> segarkan dropdown Role + daftar User di tempat (tanpa merender ulang seluruh tab).
+        await renderHakAksesAdmin(opts, kanan, () => (kait.segarkanRole ? kait.segarkanRole() : renderBody()));
       }
     }
 
@@ -1865,7 +1867,7 @@ const PagePengaturan = (() => {
     }
 
     // ================= TAB: USER =================
-    async function renderUser(opts = {}, wadah = body) {
+    async function renderUser(opts = {}, wadah = body, kait = null) {
       // REVISI Hak Akses Admin: role 'admin' (Owner) dan 'staff' (Admin,
       // BARU) sekarang dua peran berbeda -- lihat backend/permissions.py.
       // Akun ber-role 'staff' HANYA boleh mengelola user ber-role 'barber'
@@ -1950,15 +1952,21 @@ const PagePengaturan = (() => {
       // opsi awal "Pilih Role" (kosong, wajib dipilih) supaya akun tidak
       // terbuat dengan role bawaan secara tidak sengaja.
       const selRole = MugenUI.el("select");
-      if (!isStaffActor) {
-        selRole.appendChild(MugenUI.el("option", { value: "" }, "Pilih Role"));
-        selRole.appendChild(MugenUI.el("option", { value: "admin" }, "Owner"));
-        // REVISI Hak Akses (hapus Role "Admin" bawaan): TIDAK ADA LAGI opsi
-        // "Admin" polos -- setiap akun Admin WAJIB langsung dikaitkan ke
-        // salah satu Role yang sudah dibuat Owner (Hak Akses User).
-        for (const r of roles) selRole.appendChild(MugenUI.el("option", { value: `staff:${r.id}` }, r.nama));
+      // Opsi dibangun lewat fungsi supaya bisa disegarkan DI TEMPAT saat Role ditambah/diganti nama/dihapus
+      // (kait.segarkanRole di bawah) tanpa merender ulang seluruh tab.
+      function isiOpsiRole() {
+        selRole.innerHTML = "";
+        if (!isStaffActor) {
+          selRole.appendChild(MugenUI.el("option", { value: "" }, "Pilih Role"));
+          selRole.appendChild(MugenUI.el("option", { value: "admin" }, "Owner"));
+          // REVISI Hak Akses (hapus Role "Admin" bawaan): TIDAK ADA LAGI opsi
+          // "Admin" polos -- setiap akun Admin WAJIB langsung dikaitkan ke
+          // salah satu Role yang sudah dibuat Owner (Hak Akses User).
+          for (const r of roles) selRole.appendChild(MugenUI.el("option", { value: `staff:${r.id}` }, r.nama));
+        }
+        selRole.appendChild(MugenUI.el("option", { value: "barber" }, "Barber"));
       }
-      selRole.appendChild(MugenUI.el("option", { value: "barber" }, "Barber"));
+      isiOpsiRole();
       if (isStaffActor) selRole.value = "barber"; else selRole.value = "";
       const selBarberAkun = MugenUI.el("select");
       selBarberAkun.appendChild(MugenUI.el("option", { value: "" }, "Pilih Barber"));
@@ -2274,6 +2282,25 @@ const PagePengaturan = (() => {
           }
         }, { senyap: loadOpts.senyap === true, skeleton: { kind: "table", cols: 4, rows: 4 } });
       }
+      // PERBAIKAN (kedipan tab Hak Akses): sebelumnya setiap Role ditambah/diganti nama/dihapus, SELURUH tab
+      // (form User + daftar User + tab Role) dikosongkan lalu dirender ulang. Sekarang hanya dropdown Role di
+      // form ini disegarkan di tempat (pilihan & isian form tetap), dan daftar User dimuat ulang senyap
+      // (nama Role di kolom Role ikut segar).
+      if (kait) {
+        kait.segarkanRole = async () => {
+          try {
+            roles = await MugenApi.get("/api/pengaturan/user-roles");
+            _simpanKeCache("user_roles", MugenState.getUser().id, roles);
+          } catch (e) { return; }
+          for (const k of Object.keys(NAMA_ROLE)) delete NAMA_ROLE[k];
+          Object.assign(NAMA_ROLE, Object.fromEntries(roles.map((r) => [r.id, r.nama])));
+          const terpilih = selRole.value;
+          isiOpsiRole();
+          selRole.value = [...selRole.options].some((o) => o.value === terpilih) ? terpilih : (isStaffActor ? "barber" : "");
+          _terapkanTampilanRole();
+          loadList({ senyap: true });
+        };
+      }
       loadList(opts);
     }
 
@@ -2479,7 +2506,9 @@ const PagePengaturan = (() => {
       // Daftar Role dipakai juga oleh dropdown Role di form User (kolom
       // sebelah) -- setelah Role ditambah/diganti nama/dihapus, tab dimuat
       // ulang supaya dropdown itu ikut segar.
-      const segarkanSemua = () => { if (onRoleBerubah) onRoleBerubah(); };
+      // Daftar Role di tab ini disegarkan senyap (tanpa fade); sisanya (dropdown Role + daftar User di kolom
+      // sebelah) disegarkan di tempat oleh pemanggil lewat onRoleBerubah.
+      const segarkanSemua = () => { loadRoles({ senyap: true }); if (onRoleBerubah) onRoleBerubah(); };
       const card = MugenUI.el("div", { class: "card uh-kartu" });
       const izinCard = MugenUI.el("div", { class: "card uh-kartu", style: "display:none;" });
       wadah.appendChild(card);
@@ -2628,7 +2657,7 @@ const PagePengaturan = (() => {
           _simpanKeCache("hak_akses_roles", MugenState.getUser().id, roles);
           MugenState.tandaiHalamanBersih("pengaturan");
           return tabelRoles(roles);
-        }, { skeleton: { kind: "table", cols: 2, rows: 2 } });
+        }, { senyap: loadOpts.senyap === true, skeleton: { kind: "table", cols: 2, rows: 2 } });
       }
 
       btnTambah.addEventListener("click", async () => {

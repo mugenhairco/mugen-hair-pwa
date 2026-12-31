@@ -126,4 +126,64 @@ test.describe("refreshInto senyap", () => {
     const abs = fs.readFileSync(path.join(dir, "absensi.js"), "utf8");
     expect(abs).toMatch(/filBarber\.addEventListener\("change", loadList\)/);
   });
+
+  test("Pengaturan > Hak Akses: tambah Role menyegarkan dropdown Role di tempat (isian form User tidak hilang)", async ({ page }) => {
+    await login(page, "e2eowner", "e2eowner12345");
+    await page.locator('a[aria-label="Setting"]').click();
+    await page.waitForTimeout(700);
+    await page.locator(".mugen-tabs button", { hasText: "User & Hak Akses" }).click();
+    await page.waitForTimeout(1200);
+
+    // isian form User yang BELUM disimpan: dulu hilang karena seluruh tab dirender ulang tiap Role berubah
+    const inputUsername = page.locator('input[placeholder="Masukkan username"]');
+    await inputUsername.fill("ketikan-belum-disimpan");
+    const namaRole = "RoleUji" + (Date.now() % 100000);
+    await page.locator('input[placeholder^="Nama Role"]').fill(namaRole);
+    await page.locator('input[placeholder^="Nama Role"]').locator("xpath=ancestor::div[contains(@class,'uh-kartu')][1]")
+      .locator("button.kw-btn-simpan").click();
+
+    // Role baru muncul di daftar Role DAN di dropdown Role form User, tanpa render ulang tab
+    await expect(page.locator(".uh-kartu", { hasText: namaRole }).first()).toBeVisible({ timeout: 8000 });
+    await expect(page.locator("select option", { hasText: namaRole }).first()).toBeAttached({ timeout: 8000 });
+    await expect(inputUsername).toHaveValue("ketikan-belum-disimpan");
+    await page.waitForTimeout(600);   // biarkan permintaan susulan selesai sebelum halaman ditutup
+  });
+
+  test("Kasbon modal Bayar: isi modal tetap tampil selama data dimuat ulang (tidak sempat kosong)", async ({ page }) => {
+    await login(page, "e2eowner", "e2eowner12345");
+    await page.click("text=Karyawan");
+    await page.waitForTimeout(300);
+    await page.click("text=Kasbon");
+    await page.waitForTimeout(1000);
+    await page.locator("select").first().selectOption({ label: "E2E Barber" });
+    await page.locator('input[placeholder="—"]').first().fill("333333");
+    await page.locator('button:has-text("Simpan")').first().click();
+    const baris = page.locator("tr", { hasText: "Rp 333.333" }).first();
+    await expect(baris).toBeVisible();
+    await baris.locator("button.aksi-btn").click();
+    await page.locator(".aksi-menu-item", { hasText: "Riwayat" }).click();
+    const modal = page.locator(".modal-box--info");
+    await expect(modal.locator("h3", { hasText: "Riwayat Pembayaran" })).toBeVisible();
+
+    let tertahan = false;
+    await page.route(/\/api\/kasbon\/\d+\/pembayaran$/, async (route) => {
+      if (route.request().method() === "GET") {
+        tertahan = true;
+        await new Promise((r) => setTimeout(r, 1500));
+        tertahan = false;
+      }
+      await route.fallback();
+    });
+    await modal.locator('input[placeholder="—"]').first().fill("100000");
+    await modal.locator('button:has-text("Simpan Pembayaran")').click();
+    await page.waitForTimeout(700);   // POST selesai, muat ulang riwayat masih tertahan
+    const saatTertahan = await page.evaluate(() => {
+      const m = document.querySelector(".modal-box--info");
+      return m ? m.textContent.includes("Riwayat Pembayaran") && m.textContent.includes("Rp 333.333") : false;
+    });
+    expect(tertahan).toBe(true);
+    expect(saatTertahan).toBe(true);   // isi modal TIDAK kosong selama menunggu
+    await expect(modal).toContainText("Rp 233.333", { timeout: 8000 });   // sisa setelah dibayar 100.000
+    await page.waitForTimeout(600);
+  });
 });

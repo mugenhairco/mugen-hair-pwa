@@ -404,6 +404,22 @@ const PageBookPublic = (() => {
 
   // Efek ripple ringan (murni CSS animasi + JS posisi klik) saat tombol
   // Download QRIS ditekan, supaya terasa modern tanpa perlu library apa pun.
+  // Kartu QRIS Payment Gateway: DESAIN SAMA dengan POS (logo QRIS + kode QR di kartu putih, loading standar sampai
+  // kode QR termuat, sorotan zoom otomatis + ketuk dua kali) -- implementasinya dipakai bersama di MugenUI.qrisKartuGateway().
+  // Mengembalikan [kartuQr, barisAman]; efek sorotan dijalankan setelah elemen terpasang (setTimeout 0).
+  function kartuQrisGatewayBooking(qrUrl) {
+    const k = MugenUI.qrisKartuGateway(qrUrl, { teksTutup: "Tap the QRIS card to close" });
+    setTimeout(() => k.sorot(), 0);
+    const aman = MugenUI.el("div", { class: "pos-aman-baris" }, [
+      MugenUI.el("span", { class: "pos-aman-kiri" }, ["Powered by ", MugenUI.el("b", {}, "Payment Gateway")]),
+      MugenUI.el("span", { class: "pos-aman-kanan" }, [
+        MugenUI.el("span", { class: "pos-konfirmasi-ikon", html: MugenIcons.statusCheck }),
+        MugenUI.el("span", {}, [MugenUI.el("b", {}, "Secure Payment"), MugenUI.el("small", {}, "Encrypted data (SSL)")]),
+      ]),
+    ]);
+    return [k.el, aman];
+  }
+
   function tambahkanEfekRipple(tombol) {
     tombol.addEventListener("click", (e) => {
       const rect = tombol.getBoundingClientRect();
@@ -1059,7 +1075,7 @@ const PageBookPublic = (() => {
           "Transfer the EXACT Total Payment amount below to this Virtual Account number via m-banking/ATM."));
       } else if (hasil.channel === "qris") {
         if (hasil.qr_url) {
-          kontenItems.push(MugenUI.qrisGatewayFrame(hasil.qr_url, MugenBrand.get().nama_barbershop));
+          kontenItems.push(...kartuQrisGatewayBooking(hasil.qr_url));
           kontenItems.push(MugenUI.el("div", { class: "subtitle", style: "margin-top:8px;" },
             "Scan the QR code above using any e-wallet/m-banking app that supports QRIS."));
         } else if (hasil.qr_content) {
@@ -2259,7 +2275,7 @@ const PageBookPublic = (() => {
             "Transfer the EXACT Total Payment amount below to this Virtual Account number via m-banking/ATM."));
         } else if (r.channel === "qris") {
           if (r.qr_url) {
-            items.push(MugenUI.qrisGatewayFrame(r.qr_url, MugenBrand.get().nama_barbershop));
+            items.push(...kartuQrisGatewayBooking(r.qr_url));
             items.push(MugenUI.el("div", { class: "subtitle", style: "margin-top:8px;" },
               "Scan the QR code above using any e-wallet/m-banking app that supports QRIS."));
           } else if (r.qr_content) {
