@@ -72,10 +72,17 @@ test.describe("QRIS Payment Gateway — desain POS di Booking Online", () => {
     // judul "Awaiting Payment Confirmation" tidak tampil untuk QRIS (di kedua layar tunggu), tetap untuk metode lain
     expect(book).toContain('hasil.channel === "qris" ? "" : "Awaiting Payment Confirmation"');
     expect(book).toContain('state.bookingResult.channel !== "qris"');
-    // dua tulisan dari POS: "Powered by Payment Gateway" dan "Pembayaran Aman" (versi Inggris)
-    expect(book).toContain('"Powered by "');
-    expect(book).toContain('"Payment Gateway"');
-    expect(book).toContain('"Secure Payment"');
+    // dua tulisan dari POS ("Powered by Payment Gateway" dan "Pembayaran Aman", versi Inggris) lewat helper bersama
+    expect(book).toContain("MugenUI.qrisBarisAman()");
+    const ui = fs.readFileSync(path.join(dir, "ui.js"), "utf8");
+    expect(ui).toContain('"Powered by "');
+    expect(ui).toContain('"Secure Payment"');
+    expect(ui).toContain('"Encrypted data (SSL)"');
+    // layar Booking Mandiri (kasir) juga memakai desain yang sama, bukan bingkai lama
+    const mandiri = fs.readFileSync(path.join(dir, "pages/booking.js"), "utf8");
+    expect(mandiri).not.toContain("qrisGatewayFrame");
+    expect(mandiri).toContain("MugenUI.qrisKartuGateway(booking.qr_url, { zoom: false })");
+    expect(mandiri).toContain("MugenUI.qrisBarisAman()");
     const pos = fs.readFileSync(path.join(dir, "pages/pos.js"), "utf8");
     expect(pos).toContain("MugenUI.qrisBlok");
     expect(pos).toContain("MugenUI.qrisTahan");

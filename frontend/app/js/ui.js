@@ -1417,6 +1417,18 @@ const MugenUI = (() => {
   // termuat lalu muncul serentak, sorotan zoom otomatis + ketuk dua kali -- bisa dimatikan lewat `zoom: false`). Dipakai POS dan Booking Online supaya
   // tampilannya SAMA di SATU tempat. Mengembalikan { el, sorot }: panggil `sorot()` SETELAH `el` terpasang di
   // dokumen (efek sorotan butuh elemennya sudah ada di halaman). `teksTutup` = petunjuk di bawah kartu saat disorot.
+  // Baris "Powered by Payment Gateway | Secure Payment" (versi Inggris dari baris di POS) di bawah kartu QRIS --
+  // dipakai Booking Online dan layar Booking Mandiri (kasir) supaya tulisannya SAMA di satu tempat.
+  function qrisBarisAman() {
+    return el("div", { class: "pos-aman-baris" }, [
+      el("span", { class: "pos-aman-kiri" }, ["Powered by ", el("b", {}, "Payment Gateway")]),
+      el("span", { class: "pos-aman-kanan" }, [
+        el("span", { class: "pos-konfirmasi-ikon", html: MugenIcons.statusCheck }),
+        el("span", {}, [el("b", {}, "Secure Payment"), el("small", {}, "Encrypted data (SSL)")]),
+      ]),
+    ]);
+  }
+
   // `zoom: false` = kartu polos TANPA efek sorotan (tidak ada zoom otomatis maupun ketuk dua kali; kursor biasa) --
   // dipakai Booking Online. Default (zoom) tetap seperti POS.
   function qrisKartuGateway(qrUrl, { teksTutup, zoom = true } = {}) {
@@ -1976,7 +1988,7 @@ const MugenUI = (() => {
     themeSwitch, confirmModal, infoModal, bukaMenuAksi, tombolAksi, buatNomorTransaksi,
     skeleton, refreshInto, withButtonLoading, tabs, emptyState, errorState, pageTitle, ambilQueryHash, buatPaginasi,
     loadingRing, pindahkanLoadingKeSamping,
-    isoHariIniWib, tambahHariWib, awalBulanWib, bankLogoBadge, bankNamaLengkap, qrisGatewayFrame, qrisBlok, qrisTahan, qrisSorot, qrisKartuGateway,
+    isoHariIniWib, tambahHariWib, awalBulanWib, bankLogoBadge, bankNamaLengkap, qrisGatewayFrame, qrisBlok, qrisTahan, qrisSorot, qrisKartuGateway, qrisBarisAman,
     attachNumericKeypad, dropdownSelect, selectIcon, dateRangePicker, morphDariTombol, accordionCard,
   };
 })();

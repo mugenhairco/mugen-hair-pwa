@@ -410,14 +410,7 @@ const PageBookPublic = (() => {
   // Mengembalikan [kartuQr, barisAman].
   function kartuQrisGatewayBooking(qrUrl) {
     const k = MugenUI.qrisKartuGateway(qrUrl, { zoom: false });
-    const aman = MugenUI.el("div", { class: "pos-aman-baris" }, [
-      MugenUI.el("span", { class: "pos-aman-kiri" }, ["Powered by ", MugenUI.el("b", {}, "Payment Gateway")]),
-      MugenUI.el("span", { class: "pos-aman-kanan" }, [
-        MugenUI.el("span", { class: "pos-konfirmasi-ikon", html: MugenIcons.statusCheck }),
-        MugenUI.el("span", {}, [MugenUI.el("b", {}, "Secure Payment"), MugenUI.el("small", {}, "Encrypted data (SSL)")]),
-      ]),
-    ]);
-    return [k.el, aman];
+    return [k.el, MugenUI.qrisBarisAman()];
   }
 
   function tambahkanEfekRipple(tombol) {
