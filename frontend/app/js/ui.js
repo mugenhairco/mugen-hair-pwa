@@ -1420,7 +1420,7 @@ const MugenUI = (() => {
   // Baris "Powered by Payment Gateway | Secure Payment" (versi Inggris dari baris di POS) di bawah kartu QRIS --
   // dipakai Booking Online dan layar Booking Mandiri (kasir) supaya tulisannya SAMA di satu tempat.
   function qrisBarisAman() {
-    return el("div", { class: "pos-aman-baris" }, [
+    return el("div", { class: "pos-aman-baris pos-aman-baris--rapat" }, [
       el("span", { class: "pos-aman-kiri" }, ["Powered by ", el("b", {}, "Payment Gateway")]),
       el("span", { class: "pos-aman-kanan" }, [
         el("span", { class: "pos-konfirmasi-ikon", html: MugenIcons.statusCheck }),

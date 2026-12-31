@@ -5917,6 +5917,11 @@ button.pos-uang-chip.selected { border-color: var(--pos-ungu); color: var(--pos-
 .pos-aman-kanan { display: inline-flex; align-items: center; gap: 6px; }
 .pos-aman-kanan small { display: block; font-size: 11px; color: var(--text-dim); }
 .pos-aman-kanan b, .pos-aman-kiri { white-space: nowrap; }
+/* varian layar sempit (Booking Online / Booking Mandiri): dua bagian boleh turun baris & rata tengah, tidak meluber keluar kotak */
+.pos-aman-baris--rapat { flex-wrap: wrap; justify-content: center; row-gap: 6px; }
+.pos-aman-baris--rapat .pos-aman-kanan small { white-space: nowrap; }
+/* layar tunggu pembayaran Booking Online: isi tampil polos, tanpa tampilan kartu (permintaan Owner) */
+.book-polos { background: transparent; border: 0; box-shadow: none; padding: 0; border-radius: 0; margin-bottom: 12px; }
 .pos-menunggu-box { align-items: center; }
 .pos-menunggu-teks { flex: 1; min-width: 0; }
 .pos-sisa-kotak { flex-shrink: 0; text-align: center; padding: 4px 12px; border-radius: 10px; background: var(--bg-card); box-shadow: var(--shadow-card); }

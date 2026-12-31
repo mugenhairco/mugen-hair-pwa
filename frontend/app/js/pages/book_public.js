@@ -2342,7 +2342,9 @@ const PageBookPublic = (() => {
         // dicek ULANG masih PENDING.
         const btnSudahBayar = MugenUI.el("button", { type: "button", style: "margin-top:12px;display:none;" }, "I've Paid");
         tambahkanEfekRipple(btnSudahBayar);
-        body.appendChild(MugenUI.el("div", { class: "card" }, [
+        // PERMINTAAN Owner: tampilan KARTU (kotak berbingkai/bayangan) di layar tunggu pembayaran dihilangkan --
+        // isinya tampil polos di halaman (class book-polos, bukan lagi "card").
+        body.appendChild(MugenUI.el("div", { class: "book-polos" }, [
           MugenUI.el("div", { style: "text-align:center;" }, [
             statusLabelEl,
             countdownEl,
