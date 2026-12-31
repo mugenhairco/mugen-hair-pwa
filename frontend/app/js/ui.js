@@ -519,9 +519,18 @@ const MugenUI = (() => {
   // ditukar -- fade-out ini berjalan BERSAMAAN dengan fetch data (bukan
   // menunggunya), jadi tidak menambah jeda kalau fetch-nya sendiri sudah
   // lebih lama dari durasi fade.
-  async function refreshInto(container, asyncRenderFn, { skeleton: bentukSkeleton } = {}) {
+  //
+  // `senyap: true` (opt-in, default TIDAK berubah): untuk refresh SETELAH aksi
+  // user (check in/out, setujui koreksi, dst) -- kalau container sudah ada isi,
+  // isi lama TETAP tampil apa adanya (tanpa fade-out, tanpa skeleton) sampai
+  // data baru tiba, lalu ditukar langsung tanpa fade-in, jadi daftar tidak
+  // berkedip. Pemuatan PERTAMA (container kosong) tetap pakai skeleton.
+  async function refreshInto(container, asyncRenderFn, { skeleton: bentukSkeleton, senyap = false } = {}) {
     const sudahAdaIsi = container.children.length > 0;
-    if (sudahAdaIsi) {
+    const diamDiam = senyap && sudahAdaIsi;
+    if (diamDiam) {
+      // isi lama dibiarkan
+    } else if (sudahAdaIsi) {
       container.classList.add("mugen-refresh-fade-out");
     } else if (bentukSkeleton) {
       container.appendChild(skeleton(bentukSkeleton.kind || "table", bentukSkeleton));
@@ -530,8 +539,10 @@ const MugenUI = (() => {
     container.innerHTML = "";
     container.appendChild(hasil);
     container.classList.remove("mugen-refresh-fade-out");
-    container.classList.add("mugen-refresh-fade-in");
-    setTimeout(() => container.classList.remove("mugen-refresh-fade-in"), 220);
+    if (!diamDiam) {
+      container.classList.add("mugen-refresh-fade-in");
+      setTimeout(() => container.classList.remove("mugen-refresh-fade-in"), 220);
+    }
     return hasil;
   }
 
