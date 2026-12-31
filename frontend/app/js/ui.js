@@ -1414,14 +1414,17 @@ const MugenUI = (() => {
   }
 
   // Kartu QRIS Payment Gateway DESAIN POS (logo QRIS + kode QR di kartu putih, loading standar sampai kode QR
-  // termuat lalu muncul serentak, sorotan zoom otomatis + ketuk dua kali). Dipakai POS dan Booking Online supaya
+  // termuat lalu muncul serentak, sorotan zoom otomatis + ketuk dua kali -- bisa dimatikan lewat `zoom: false`). Dipakai POS dan Booking Online supaya
   // tampilannya SAMA di SATU tempat. Mengembalikan { el, sorot }: panggil `sorot()` SETELAH `el` terpasang di
   // dokumen (efek sorotan butuh elemennya sudah ada di halaman). `teksTutup` = petunjuk di bawah kartu saat disorot.
-  function qrisKartuGateway(qrUrl, { teksTutup } = {}) {
+  // `zoom: false` = kartu polos TANPA efek sorotan (tidak ada zoom otomatis maupun ketuk dua kali; kursor biasa) --
+  // dipakai Booking Online. Default (zoom) tetap seperti POS.
+  function qrisKartuGateway(qrUrl, { teksTutup, zoom = true } = {}) {
     const gambar = el("img", { src: qrUrl, alt: "QRIS" });
     const gateway = qrisBlok(el("div", { class: "pos-qris-gateway-qr" }, gambar));
     qrisTahan(gateway, gambar);
-    return { el: gateway, sorot: () => qrisSorot(gateway, teksTutup) };
+    if (!zoom) gateway.classList.add("pos-qris-tanpa-zoom");
+    return { el: gateway, sorot: zoom ? () => qrisSorot(gateway, teksTutup) : () => {} };
   }
 
   // Nama bank LENGKAP untuk customer (lihat catatan _BANK_BRAND di atas) --

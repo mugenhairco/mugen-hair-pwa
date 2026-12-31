@@ -8378,6 +8378,7 @@ table.data-table tr.rf-baris-aktif td { background: #EDE7FF; }
 .pos-qris-memuat { aspect-ratio: 1 / 1; background: transparent; }
 /* logo QRIS + kode QR tidak terlihat sampai kode QR selesai terbit/termuat, lalu muncul serentak */
 .pos-qris-gateway { position: relative; }
+.pos-qris-tanpa-zoom .pos-qris-blok { cursor: default; }   /* Booking Online: tanpa efek sorotan -> kursor biasa */
 .pos-qris-blok { transition: opacity 0.35s ease; cursor: zoom-in; user-select: none; -webkit-user-select: none; }
 .pos-qris-tunggu .pos-qris-blok { opacity: 0; }
 /* selama menunggu gambar QR termuat, ruang seukuran kode QR tetap disisakan (kartu tidak menyusut lalu melompat) */
