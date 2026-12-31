@@ -780,6 +780,9 @@ def tambah_user(body: UserBody, user: dict = Depends(require_owner_or_staff)):
         role_target = user_roles_db.get_role(body.custom_role_id)
         if role_target is None or role_target.get("tenant_id") != user["tenant_id"]:
             raise HTTPException(status_code=422, detail="Role tidak ditemukan.")
+        # BATAS Akun Admin (PERMINTAAN Owner): maksimal SATU akun ber-Role "Admin" per tenant (Role lain tidak dibatasi).
+        if user_roles_db.adalah_nama_role_admin(role_target.get("nama")) and user_roles_db.jumlah_user_role_admin(user["tenant_id"]) >= 1:
+            raise HTTPException(status_code=422, detail=user_roles_db.PESAN_BATAS_ADMIN)
     email = (body.email or "").strip().lower()
     if email:
         if "@" not in email:
@@ -942,6 +945,10 @@ def ubah_role_user(user_id: int, body: UserRoleBody, user: dict = Depends(requir
     role_target = user_roles_db.get_role(body.custom_role_id)
     if role_target is None or role_target.get("tenant_id") != user["tenant_id"]:
         raise HTTPException(status_code=422, detail="Role tidak ditemukan.")
+    # BATAS Akun Admin (PERMINTAAN Owner): akun lain ber-Role "Admin" (selain target ini) sudah ada -> tolak.
+    if (user_roles_db.adalah_nama_role_admin(role_target.get("nama"))
+            and user_roles_db.jumlah_user_role_admin(user["tenant_id"], kecuali_user_id=user_id) >= 1):
+        raise HTTPException(status_code=422, detail=user_roles_db.PESAN_BATAS_ADMIN)
     auth_db.set_custom_role(user_id, body.custom_role_id)
     hasil = auth_db.get_user(user_id)
     hasil.pop("password_hash", None)
@@ -1027,6 +1034,10 @@ def buat_user_role(body: UserRoleNamaBody, user: dict = Depends(require_admin)):
 @router.put("/user-roles/{role_id}")
 def ubah_user_role(role_id: int, body: UserRoleNamaBody, user: dict = Depends(require_admin)):
     _pastikan_role_tenant_sama(user, user_roles_db.get_role(role_id))
+    # BATAS Akun Admin (PERMINTAAN Owner): mengganti nama Role menjadi "Admin" tidak boleh membuat tenant punya >1 akun Admin.
+    if (user_roles_db.adalah_nama_role_admin(body.nama)
+            and user_roles_db.jumlah_user_role_admin_setelah_rename(user["tenant_id"], role_id) > 1):
+        raise HTTPException(status_code=422, detail=user_roles_db.PESAN_BATAS_ADMIN)
     try:
         return user_roles_db.rename_role(role_id, body.nama)
     except ValueError as e:

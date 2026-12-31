@@ -1964,6 +1964,7 @@ CREATE TABLE IF NOT EXISTS live_chat_pesan (
 
 CREATE INDEX IF NOT EXISTS idx_live_chat_pesan_tenant_waktu ON live_chat_pesan(tenant_id, waktu);
 CREATE INDEX IF NOT EXISTS idx_live_chat_pesan_tenant_nomor ON live_chat_pesan(tenant_id, nomor_wa, waktu);
+CREATE INDEX IF NOT EXISTS idx_live_chat_pesan_tenant_nomor_id ON live_chat_pesan(tenant_id, nomor_wa, id);
 CREATE INDEX IF NOT EXISTS idx_live_chat_pesan_dibuka ON live_chat_pesan(dibuka_di_rivoir_at);
 
 -- FITUR Live Chat via Baileys (live_chat_baileys_db.py) -- tenant yang

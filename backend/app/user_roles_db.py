@@ -73,6 +73,42 @@ def get_role(role_id: int) -> dict | None:
         return dict(row) if row else None
 
 
+# BATAS Akun "Admin" (PERMINTAAN Owner): satu tenant hanya boleh punya SATU akun ber-Role custom bernama "Admin"
+# (tanpa membedakan huruf besar/kecil). Role lain -- mis. "Staf", "Kasir", "kru" -- TIDAK dibatasi. Akun "Admin" inilah yang
+# (selain Owner) boleh membuka sambungan SSE realtime (lihat routers/desktop_stream.py).
+NAMA_ROLE_ADMIN = "admin"
+PESAN_BATAS_ADMIN = "Satu tenant hanya boleh memiliki satu akun ber-Role Admin."
+
+
+def adalah_nama_role_admin(nama: str | None) -> bool:
+    return (nama or "").strip().lower() == NAMA_ROLE_ADMIN
+
+
+def jumlah_user_role_admin(tenant_id: int, kecuali_user_id: int | None = None) -> int:
+    """Jumlah akun 'staff' tenant ini yang Role custom-nya bernama "Admin" (semua akun dihitung, aktif maupun tidak --
+    akun nonaktif tetap memegang jatah sampai dihapus)."""
+    sql = ("SELECT COUNT(*) AS n FROM users u JOIN user_roles r ON r.id = u.custom_role_id "
+           "WHERE u.tenant_id = ? AND u.role = 'staff' AND lower(trim(r.nama)) = ?")
+    param: list = [tenant_id, NAMA_ROLE_ADMIN]
+    if kecuali_user_id is not None:
+        sql += " AND u.id <> ?"
+        param.append(kecuali_user_id)
+    with get_conn() as conn:
+        return conn.execute(sql, tuple(param)).fetchone()["n"]
+
+
+def jumlah_user_role_admin_setelah_rename(tenant_id: int, role_id: int) -> int:
+    """Jumlah akun ber-Role "Admin" di tenant ini JIKA role `role_id` diganti namanya menjadi "Admin" (anggota role itu
+    + anggota role lain yang sudah bernama Admin)."""
+    with get_conn() as conn:
+        return conn.execute(
+            "SELECT COUNT(*) AS n FROM users u JOIN user_roles r ON r.id = u.custom_role_id "
+            "WHERE u.tenant_id = ? AND u.role = 'staff' AND "
+            "((lower(trim(r.nama)) = ? AND r.id <> ?) OR r.id = ?)",
+            (tenant_id, NAMA_ROLE_ADMIN, role_id, role_id),
+        ).fetchone()["n"]
+
+
 def create_role(tenant_id: int, nama: str) -> dict:
     nama = (nama or "").strip()
     if not nama:

@@ -26,6 +26,7 @@ psycopg2-binary/boto3/R2 di modul lain.
 
 import json
 import logging
+import uuid
 import os
 
 import desktop_stream
@@ -93,7 +94,7 @@ def _kirim_ke_satu_subscription(sub: dict, payload: dict) -> bool:
 
 
 def _kirim_ke_daftar_subscription(subs: list, title: str, body: str, url: str = None, jenis: str = None,
-                                   data: dict = None, notifikasi_sistem: bool = True) -> int:
+                                   data: dict = None, notifikasi_sistem: bool = True, event_id: str = None) -> int:
     if not IS_ENABLED:
         logger.info("Push '%s' TIDAK dikirim (%d subscription dilewati) -- VAPID_* belum dikonfigurasi.",
                      title, len(subs))
@@ -115,6 +116,10 @@ def _kirim_ke_daftar_subscription(subs: list, title: str, body: str, url: str = 
     # relay apa pun -- lihat service-worker.js::push listener.
     if jenis:
         payload["jenis"] = jenis
+    # `event_id`: pengenal kejadian yang SAMA dibawa Web Push (service worker) DAN SSE -- klien yang menerima kabar yang sama
+    # lewat dua jalur sekaligus (PWA terbuka) memproses SEKALI saja (lihat app.js).
+    if event_id:
+        payload["event_id"] = event_id
     # PERMINTAAN Owner (suntik diam-diam ke List Booking, BUKAN cuma "muat
     # ulang diam-diam"): `data` opsional -- payload mentah (mis. SATU baris
     # booking lengkap, lihat booking_db.py::_kirim_notifikasi_push_booking_
@@ -157,12 +162,14 @@ def kirim_ke_role(tenant_id: int, roles: list, title: str, body: str, url: str =
     lewat SSE -- lihat desktop_stream.py. Tanpa sambungan desktop = tidak
     melakukan apa-apa, dan tidak bergantung VAPID_* terkonfigurasi atau
     tidak."""
+    event_id = uuid.uuid4().hex if jenis else None
     if jenis:
-        event = {"type": "push-notifikasi", "title": title, "body": body, "url": url or "/app/", "jenis": jenis}
+        event = {"type": "push-notifikasi", "title": title, "body": body, "url": url or "/app/", "jenis": jenis,
+                 "event_id": event_id}
         if data is not None:
             event["data"] = data
         if not notifikasi_sistem:
             event["notifikasi_sistem"] = False
         desktop_stream.publish(tenant_id, roles, event)
     return _kirim_ke_daftar_subscription(push_db.get_subscriptions_untuk_role(tenant_id, roles), title, body, url, jenis,
-                                          data, notifikasi_sistem)
+                                          data, notifikasi_sistem, event_id=event_id)

@@ -153,9 +153,17 @@ if ("serviceWorker" in navigator) {
   // seluruh halaman seperti MugenRouter.handle() SEBELUMNYA. TIDAK
   // menambah aktivitas jaringan saat idle -- listener ini sama sekali
   // tidak memicu apa pun kalau tidak ada push yang masuk.
+  // Kabar yang sama bisa tiba lewat DUA jalur sekaligus saat PWA terbuka (Web Push via service worker + SSE, lihat
+  // desktop_stream.js) -- `event_id` (dibuat backend, sama di kedua jalur) dipakai supaya suara/suntik/notifikasi diproses SEKALI.
+  const _eventIdSudahDiproses = [];
   navigator.serviceWorker.addEventListener("message", (event) => {
     const data = event.data || {};
     if (data.type !== "push-notifikasi") return;
+    if (data.event_id) {
+      if (_eventIdSudahDiproses.includes(data.event_id)) return;
+      _eventIdSudahDiproses.push(data.event_id);
+      if (_eventIdSudahDiproses.length > 100) _eventIdSudahDiproses.shift();
+    }
     // FITUR Auto-Refresh Booking List via Push, LANJUTAN booking_baru
     // (PERMINTAAN Owner: "hilangkan loading penuh Booking List" --
     // Verifikasi/Batalkan/Reschedule SEKARANG ikut mengirim push jenis

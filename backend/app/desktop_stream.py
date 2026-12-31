@@ -33,6 +33,9 @@ logger = logging.getLogger("mugen.desktop_stream")
 # (bukan menolak yang baru), supaya sambungan "zombi" yang tidak terdeteksi
 # putus tidak pernah mengunci tenant dari sambungan baru.
 MAKS_SAMBUNGAN_PER_TENANT = 30
+# Batas per AKUN (SSE untuk PWA, lihat routers/desktop_stream.py): satu akun paling banyak 2 sambungan sekaligus (mis. HP + laptop);
+# sambungan TERLAMA milik akun itu diputus kalau melebihi -- mencegah satu akun menumpuk sambungan (tab ganda, reconnect berulang).
+MAKS_SAMBUNGAN_PER_USER = 2
 ANTREAN_MAKS = 200
 HEARTBEAT_DETIK = 25
 # Sambungan ditutup server supaya klien menyambung ulang dan login-nya
@@ -63,11 +66,12 @@ _pelanggan: dict[int, deque] = {}   # tenant_id -> deque[Pelanggan] (terlama di 
 
 
 class Pelanggan:
-    __slots__ = ("tenant_id", "role", "loop", "antrean")
+    __slots__ = ("tenant_id", "role", "loop", "antrean", "user_id")
 
-    def __init__(self, tenant_id: int, role: str, loop: asyncio.AbstractEventLoop):
+    def __init__(self, tenant_id: int, role: str, loop: asyncio.AbstractEventLoop, user_id: int | None = None):
         self.tenant_id = tenant_id
         self.role = role
+        self.user_id = user_id
         self.loop = loop
         self.antrean: asyncio.Queue = asyncio.Queue(maxsize=ANTREAN_MAKS)
 
@@ -85,16 +89,22 @@ class Pelanggan:
             pass  # loop sudah ditutup -- pelanggan ini sudah mati
 
 
-def daftar(tenant_id: int, role: str, loop: asyncio.AbstractEventLoop) -> Pelanggan:
-    p = Pelanggan(tenant_id, role, loop)
-    diputus = None
+def daftar(tenant_id: int, role: str, loop: asyncio.AbstractEventLoop, user_id: int | None = None) -> Pelanggan:
+    p = Pelanggan(tenant_id, role, loop, user_id)
+    diputus = []
     with _lock:
         antre = _pelanggan.setdefault(tenant_id, deque())
         antre.append(p)
+        if user_id is not None:
+            milik = [x for x in antre if x.user_id == user_id]
+            while len(milik) > MAKS_SAMBUNGAN_PER_USER:
+                lama = milik.pop(0)  # terlama milik akun ini
+                antre.remove(lama)
+                diputus.append(lama)
         if len(antre) > MAKS_SAMBUNGAN_PER_TENANT:
-            diputus = antre.popleft()
-    if diputus is not None:
-        diputus.kirim(None)  # sentinel: hentikan generator-nya
+            diputus.append(antre.popleft())
+    for d in diputus:
+        d.kirim(None)  # sentinel: hentikan generator-nya
     return p
 
 

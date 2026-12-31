@@ -17,7 +17,7 @@ async function siapkan(page, pesan, { kuota = { terpakai: 0, batas: 20 * 1024 * 
     status: 200, contentType: "application/json",
     body: JSON.stringify([{ nomor_wa: NOMOR, nama_kontak: "Budi", preview: "halo", waktu_terakhir: lokal(2020, 3, 5, 9, 7), belum_dibuka: 0, penting: false }]),
   }));
-  await page.route(`**/api/live-chat/pesan/${NOMOR}`, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(pesan) }));
+  await page.route(new RegExp(`/api/live-chat/pesan/${NOMOR}(\\?.*)?$`), (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(pesan) }));
   await page.route("**/api/live-chat/media/kuota", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(kuota) }));
   await page.route("**/api/live-chat/gambar/*/thumbnail", (r) => r.fulfill({ status: 200, contentType: "image/png", body: PNG_1X1 }));
   await page.route(/\/api\/live-chat\/gambar\/\d+$/, (r) => r.fulfill({ status: 200, contentType: "image/png", body: PNG_1X1 }));

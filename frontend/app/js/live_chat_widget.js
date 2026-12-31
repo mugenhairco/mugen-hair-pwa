@@ -78,6 +78,10 @@ const MugenLiveChatWidget = (() => {
   // tab "Semua"/"Belum Dibaca"/"Penting" -- MURNI client-side.
   let _filterAktif = "semua";
   let _cariQuery = ""; // RESTYLE: pencarian nama/nomor (client-side)
+  // Daftar percakapan: tampil 10 terbaru dulu, "Muat lebih" menambah 10. Filter/pencarian/hitungan tetap atas SELURUH daftar
+  // (hanya metadata ringan, tanpa isi pesan) -- jadi badge total & filter "Belum Dibaca"/"Penting" tetap benar.
+  const _KONTAK_PER_HALAMAN = 10;
+  let _jumlahKontakTampil = _KONTAK_PER_HALAMAN;
   let _elemHeaderSub = null;
   let _elemIkonHeader = null;
   let _btnHeaderStar = null;
@@ -95,7 +99,6 @@ const MugenLiveChatWidget = (() => {
   // biasanya diikuti pesan WA customer juga, jadi momen itu dipakai
   // sekalian mengecek ulang kontak, TANPA timer jaringan apa pun yang jalan
   // sendiri selagi tidak ada aktivitas.
-  let _idPesanTerakhir = null;
 
   // FITUR BARU Suara Notifikasi Pesan Masuk (PERMINTAAN Owner): dipakai
   // app.js SETIAP kali push "live_chat_masuk" berarah "masuk" (pesan
@@ -887,7 +890,7 @@ const MugenLiveChatWidget = (() => {
     _elemChips.innerHTML = "";
     for (const [key, label] of daftar) {
       const chip = MugenUI.el("button", { type: "button", class: "rfc-chip" + (_filterAktif === key ? " aktif" : "") }, `${label} (${hitung[key]})`);
-      chip.addEventListener("click", () => { _filterAktif = key; _renderChips(); _renderListScreen(); });
+      chip.addEventListener("click", () => { _filterAktif = key; _jumlahKontakTampil = _KONTAK_PER_HALAMAN; _renderChips(); _renderListScreen(); });
       _elemChips.appendChild(chip);
     }
   }
@@ -914,6 +917,10 @@ const MugenLiveChatWidget = (() => {
       MugenUI.toast(e.detail && e.detail.detail ? e.detail.detail : e.message, "error");
       return;
     }
+    // Percakapan sudah dihapus di server -- buang juga salinan di memori & IndexedDB (jangan muncul lagi dari cache).
+    _threadMem.delete(nomor);
+    if (_th && _th.nomor === nomor) { _th = null; if (_elemThread) _elemThread.replaceChildren(); }
+    if (typeof MugenLiveChatCache !== "undefined") MugenLiveChatCache.hapus(nomor);
     if (_nomorAktif === nomor) _kembaliKeList();
     await _muatKontak();
   }
@@ -933,7 +940,7 @@ const MugenLiveChatWidget = (() => {
       _elemList.scrollTop = scrollSebelum;
       return;
     }
-    for (const k of terfilter) {
+    for (const k of terfilter.slice(0, _jumlahKontakTampil)) {
       const btnStar = MugenUI.el("button", {
         type: "button", class: "rfc-k-star" + (k.penting ? " aktif" : ""), "aria-label": k.penting ? "Lepas tandai penting" : "Tandai penting",
         html: k.penting ? MugenIcons.bintangIsi : MugenIcons.bintangKosong,
@@ -963,6 +970,12 @@ const MugenLiveChatWidget = (() => {
         MugenUI.el("div", { class: "rfc-k-aksi" }, [btnStar, btnAksi]),
       ]);
       _elemList.appendChild(item);
+    }
+    if (terfilter.length > _jumlahKontakTampil) {
+      const btnLebih = MugenUI.el("button", { type: "button", class: "rfc-k-lebih" },
+        `Muat lebih (${terfilter.length - _jumlahKontakTampil} percakapan lagi)`);
+      btnLebih.addEventListener("click", () => { _jumlahKontakTampil += _KONTAK_PER_HALAMAN; _renderListScreen(); });
+      _elemList.appendChild(btnLebih);
     }
     _elemList.scrollTop = scrollSebelum;
   }
@@ -1038,68 +1051,332 @@ const MugenLiveChatWidget = (() => {
     return k ? (k.nama_kontak || k.nomor_wa) : null;
   }
 
-  async function _renderThread(pesanList) {
-    _elemThread.innerHTML = "";
-    let hariTerakhir = null;
-    for (const p of pesanList) {
-      const kunciHari = _kunciHari(p.waktu);
-      if (kunciHari && kunciHari !== hariTerakhir) {
-        _elemThread.appendChild(MugenUI.el("div", { class: "rfc-hari" }, MugenUI.el("span", {}, _labelHari(p.waktu))));
-        hariTerakhir = kunciHari;
-      }
-      _elemThread.appendChild(await _bangunBubble(p));
+  // =========================================================================
+  // OPTIMASI Live Chat ala WhatsApp (PERMINTAAN Owner): percakapan yang sudah dibuka TIDAK dimuat ulang. Tiap nomor punya
+  // "entri thread" (DOM bubble + baris data) yang disimpan di memori (maks. _MAKS_THREAD_MEM terakhir) DAN di IndexedDB
+  // (live_chat_cache.js, bertahan lintas reload). Aturan:
+  //   * buka pertama kali  -> GET ?limit=10 (10 pesan terbaru), simpan ke cache
+  //   * buka lagi          -> tampil SEGERA dari memori/cache, lalu sinkron latar belakang (?setelah_id=...) yang hanya
+  //                           membawa pesan BARU + status terkini (ids_cek) -- tanpa spinner, tanpa muat ulang riwayat lama
+  //   * pesan baru (push)  -> sinkron inkremental: hanya bubble baru yang ditambahkan (dedup per id pesan)
+  //   * scroll ke atas     -> GET ?sebelum_id=...&limit=20 (kursor id), posisi scroll dipertahankan
+  //   * reconnect/online   -> sinkron pesan yang terlewat dengan kursor yang sama (TIDAK ada polling/timer jaringan)
+  // Pesan keluar optimistis diadopsi (bukan digandakan) begitu baris aslinya datang dari server.
+  // =========================================================================
+  const _MAKS_THREAD_MEM = 6;
+  const _threadMem = new Map(); // nomor -> entri (urutan sisip = LRU)
+  let _th = null;               // entri yang sedang tampil di _elemThread
+
+  function _entriBaru(nomor) {
+    return {
+      nomor, isi: MugenUI.el("div", { class: "rfc-thread-isi" }), pesan: [], idSet: new Set(), adaLebihLama: false,
+      hariTerakhir: null, memuatLama: false, sinkron: false, sinkronUlang: false, maxId: 0, minId: null,
+    };
+  }
+
+  function _simpanMem(entri) {
+    _threadMem.delete(entri.nomor);
+    _threadMem.set(entri.nomor, entri);
+    for (const k of _threadMem.keys()) {
+      if (_threadMem.size <= _MAKS_THREAD_MEM) break;
+      if (_th && _th.nomor === k) continue; // jangan buang yang sedang tampil
+      _threadMem.delete(k);
     }
+  }
+
+  function _urutPesan(a, b) {
+    return String(a.waktu || "").localeCompare(String(b.waktu || "")) || (a.id - b.id);
+  }
+
+  function _normalisasiHalaman(r) {
+    if (Array.isArray(r)) return { pesan: r, ada_lebih_lama: false, ada_lebih_baru: false, status: [], hilang: [] };
+    return { pesan: [], ada_lebih_lama: false, ada_lebih_baru: false, status: [], hilang: [], ...(r || {}) };
+  }
+
+  function _simpanCache(entri) {
+    if (typeof MugenLiveChatCache === "undefined") return;
+    MugenLiveChatCache.simpan(entri.nomor, {
+      pesan: [...entri.pesan].sort(_urutPesan), adaLebihLama: entri.adaLebihLama,
+    });
+  }
+
+  function _sisipkanPemisahHari(entri, waktu) {
+    const k = _kunciHari(waktu);
+    if (!k || k === entri.hariTerakhir) return;
+    const pemisah = MugenUI.el("div", { class: "rfc-hari" }, MugenUI.el("span", {}, _labelHari(waktu)));
+    pemisah.dataset.hari = k;
+    entri.isi.appendChild(pemisah);
+    entri.hariTerakhir = k;
+  }
+
+  // Samakan bubble yang SUDAH ada dengan baris server (status centang naik, geser-balas terpasang).
+  function _selaraskanBubble(bubble, p) {
+    if (p.arah === "keluar") {
+      const ikon = bubble.querySelector(".live-chat-status");
+      const st = p.status_kirim;
+      if (ikon && _STATUS_KIRIM[st] && (_URUTAN_STATUS[st] || 0) >= (_URUTAN_STATUS[ikon.dataset.status] || 0)) _isiIkonStatus(ikon, st);
+    }
+    if (!bubble._swipeTerpasang && p.id != null && !bubble.classList.contains("live-chat-sistem")) {
+      _pasangSwipeBalas(bubble, p);
+      bubble._swipeTerpasang = true;
+    }
+  }
+
+  // Bubble keluar OPTIMISTIS (belum punya id) yang cocok dengan baris server -- diadopsi, bukan digandakan.
+  function _cariOptimistik(entri, p) {
+    for (const b of entri.isi.querySelectorAll(".live-chat-bubble--keluar:not([data-pesan-id])")) {
+      const pend = b._pending;
+      if (!pend || pend.jenis !== p.jenis) continue;
+      if (p.jenis === "teks" && pend.teks !== p.isi_teks) continue;
+      return b;
+    }
+    return null;
+  }
+
+  // Tambahkan pesan BARU (akhir thread). Dedup per id; hanya bubble yang belum ada yang dibuat.
+  async function _tambahBaru(entri, rows, { awal = false } = {}) {
+    for (const p of rows) {
+      if (p.id == null || entri.idSet.has(p.id)) continue;
+      entri.idSet.add(p.id);
+      entri.pesan.push(p);
+      if (p.id > entri.maxId) entri.maxId = p.id;
+      if (entri.minId == null || p.id < entri.minId) entri.minId = p.id;
+      const ada = entri.isi.querySelector(`[data-pesan-id="${p.id}"]`);
+      if (ada) { _selaraskanBubble(ada, p); continue; }
+      const opt = !awal && p.arah === "keluar" ? _cariOptimistik(entri, p) : null;
+      if (opt) { opt.dataset.pesanId = String(p.id); opt._pending = null; _selaraskanBubble(opt, p); continue; }
+      const bubble = await _bangunBubble(p);
+      if (bubble) bubble._swipeTerpasang = p.id != null && p.jenis !== "sistem";
+      _sisipkanPemisahHari(entri, p.waktu);
+      entri.isi.appendChild(bubble);
+    }
+  }
+
+  // Sisipkan pesan LAMA di AWAL thread (scroll ke atas); pemisah hari ganda di sambungan dirapikan.
+  async function _awaliLama(entri, rows) {
+    const baru = rows.filter((p) => p.id != null && !entri.idSet.has(p.id));
+    const frag = document.createDocumentFragment();
+    let hari = null;
+    for (const p of baru) {
+      entri.idSet.add(p.id);
+      entri.pesan.push(p);
+      if (p.id > entri.maxId) entri.maxId = p.id;
+      if (entri.minId == null || p.id < entri.minId) entri.minId = p.id;
+      const k = _kunciHari(p.waktu);
+      if (k && k !== hari) {
+        const pemisah = MugenUI.el("div", { class: "rfc-hari" }, MugenUI.el("span", {}, _labelHari(p.waktu)));
+        pemisah.dataset.hari = k;
+        frag.appendChild(pemisah);
+        hari = k;
+      }
+      const bubble = await _bangunBubble(p);
+      if (bubble) bubble._swipeTerpasang = p.jenis !== "sistem";
+      frag.appendChild(bubble);
+    }
+    const pertama = entri.isi.firstElementChild;
+    if (pertama && pertama.classList.contains("rfc-hari") && hari && pertama.dataset.hari === hari) pertama.remove();
+    entri.isi.insertBefore(frag, entri.isi.firstChild);
+  }
+
+  // Hapus pemisah hari yang tidak lagi diikuti bubble (setelah pesan dihapus server).
+  function _rapikanPemisah(entri) {
+    for (const pemisah of [...entri.isi.querySelectorAll(":scope > .rfc-hari")]) {
+      const berikut = pemisah.nextElementSibling;
+      if (!berikut || berikut.classList.contains("rfc-hari")) pemisah.remove();
+    }
+    const terakhir = [...entri.isi.querySelectorAll(":scope > .rfc-hari")].pop();
+    entri.hariTerakhir = terakhir ? terakhir.dataset.hari : null;
+  }
+
+  // Terapkan respons sinkron: pesan baru + status terkini + pesan yang sudah dihapus server.
+  async function _terapkanRespons(entri, r) {
+    await _tambahBaru(entri, r.pesan || []);
+    for (const st of r.status || []) {
+      const baris = entri.pesan.find((x) => x.id === st.id);
+      if (!baris) continue;
+      const bubble = entri.isi.querySelector(`[data-pesan-id="${st.id}"]`);
+      if (baris.arah === "keluar" && st.status_kirim && (_URUTAN_STATUS[st.status_kirim] || 0) > (_URUTAN_STATUS[baris.status_kirim] || 0)) {
+        baris.status_kirim = st.status_kirim;
+        if (bubble) _selaraskanBubble(bubble, baris);
+      }
+      if (st.gambar_dihapus_otomatis && !baris.gambar_dihapus_otomatis) {
+        baris.gambar_dihapus_otomatis = 1;
+        if (bubble) { const baru = await _bangunBubble(baris); baru._swipeTerpasang = true; bubble.replaceWith(baru); }
+      }
+    }
+    if ((r.hilang || []).length) {
+      const hilang = new Set(r.hilang);
+      entri.pesan = entri.pesan.filter((x) => !hilang.has(x.id));
+      for (const id of hilang) {
+        entri.idSet.delete(id);
+        const b = entri.isi.querySelector(`[data-pesan-id="${id}"]`);
+        if (b) b.remove();
+      }
+      _rapikanPemisah(entri);
+    }
+  }
+
+  // Maksimal 100 id untuk disegarkan server: yang mungkin berubah dulu (pesan keluar belum "dibaca", foto belum dihapus),
+  // lalu pesan terbaru lainnya.
+  function _idsCek(entri) {
+    const urut = [...entri.pesan].sort((a, b) => b.id - a.id);
+    const penting = [], lain = [];
+    for (const p of urut) {
+      const berubah = (p.arah === "keluar" && p.status_kirim !== "dibaca") || (p.jenis === "gambar" && !p.gambar_dihapus_otomatis);
+      (berubah ? penting : lain).push(p.id);
+    }
+    return [...penting, ...lain].slice(0, 100).join(",");
+  }
+
+  function _threadSedangTampil(nomor) {
+    return _isOpenPanel && _screen === "thread" && _nomorAktif === nomor;
+  }
+
+  // Thread terlihat (panel terbuka) tapi isinya belum cukup panjang untuk di-scroll -> perlu ambil halaman lama berikutnya.
+  function _layarBelumPenuh() {
+    return !!_elemThread && _isOpenPanel && _elemThread.clientHeight > 0 && _elemThread.scrollHeight <= _elemThread.clientHeight + 10;
+  }
+
+  function _dekatBawah() {
+    return !_elemThread || _elemThread.scrollHeight - _elemThread.scrollTop - _elemThread.clientHeight < 140;
+  }
+
+  // Sinkron inkremental SATU nomor: hanya pesan setelah id terakhir yang dipegang + status terkini. Panggilan bersamaan
+  // digabung (3 pesan beruntun -> paling banyak 2 request), TIDAK pernah memuat ulang riwayat lama.
+  async function _sinkronThread(nomor) {
+    const entri = _threadMem.get(nomor);
+    if (!entri || entri.memuat) return;
+    if (entri.sinkron) { entri.sinkronUlang = true; return; }
+    entri.sinkron = true;
+    let tandai = false;
+    try {
+      do {
+        entri.sinkronUlang = false;
+        tandai = _threadSedangTampil(nomor); // hanya thread yang SEDANG dibaca yang ditandai "sudah dibaca"
+        let lagi = true;
+        while (lagi) {
+          const ikutBawah = _th === entri && _dekatBawah();
+          const r = _normalisasiHalaman(await MugenApi.get(
+            `/api/live-chat/pesan/${encodeURIComponent(nomor)}?setelah_id=${entri.maxId}&limit=50`
+            + `&tandai_dibaca=${tandai ? 1 : 0}&ids_cek=${_idsCek(entri)}`));
+          await _terapkanRespons(entri, r);
+          if (_th === entri && ikutBawah && (r.pesan || []).length) _elemThread.scrollTop = _elemThread.scrollHeight;
+          lagi = !!r.ada_lebih_baru && (r.pesan || []).length > 0;
+        }
+        _simpanCache(entri);
+      } while (entri.sinkronUlang);
+    } catch (e) {
+      return; // offline/gagal -- diamkan; sinkron berikutnya (push/online/buka ulang) menyusul dengan kursor yang sama
+    } finally {
+      entri.sinkron = false;
+    }
+    if (tandai) _muatKontak(); // thread ini baru ditandai dibaca di backend -- segarkan badge unread
+  }
+
+  // Scroll ke atas: 20 pesan sebelumnya (kursor id), posisi scroll dipertahankan, indikator kecil di atas.
+  async function _muatLama(entri) {
+    if (entri.memuatLama || !entri.adaLebihLama || entri.minId == null) return;
+    entri.memuatLama = true;
+    const tampil = () => _th === entri;
+    const tinggiAwal = tampil() ? _elemThread.scrollHeight : 0;
+    const topAwal = tampil() ? _elemThread.scrollTop : 0;
+    const loader = MugenUI.el("div", { class: "rfc-muat-lama", role: "status", "aria-label": "Memuat pesan lama" }, MugenUI.loadingRing(26).el);
+    entri.isi.insertBefore(loader, entri.isi.firstChild);
+    try {
+      const r = _normalisasiHalaman(await MugenApi.get(
+        `/api/live-chat/pesan/${encodeURIComponent(entri.nomor)}?sebelum_id=${entri.minId}&limit=20&tandai_dibaca=0`));
+      loader.remove();
+      await _awaliLama(entri, r.pesan || []);
+      entri.adaLebihLama = !!r.ada_lebih_lama && (r.pesan || []).length > 0;
+      if (tampil()) _elemThread.scrollTop = topAwal + (_elemThread.scrollHeight - tinggiAwal);
+      _simpanCache(entri);
+    } catch (e) {
+      loader.remove();
+    } finally {
+      entri.memuatLama = false;
+    }
+    // Layar belum penuh (tidak bisa di-scroll) -> lanjut ambil halaman berikutnya supaya riwayat bisa dijangkau.
+    if (tampil() && entri.adaLebihLama && _layarBelumPenuh()) _muatLama(entri);
+  }
+
+  function _pasangEntri(entri) {
+    _th = entri;
+    _elemThread.replaceChildren(entri.isi);
     _elemThread.scrollTop = _elemThread.scrollHeight;
-    _idPesanTerakhir = pesanList.length ? pesanList[pesanList.length - 1].id : null;
+    if (entri.adaLebihLama && _layarBelumPenuh()) _muatLama(entri);
+  }
+
+  // Bubble optimistis (pesan keluar yang baru diketik/dipilih) ke thread yang sedang tampil.
+  function _tambahOptimistik(nomor, bubble, pend) {
+    bubble._pending = pend;
+    if (!_th || _th.nomor !== nomor) return;
+    _sisipkanPemisahHari(_th, new Date().toISOString());
+    _th.isi.appendChild(bubble);
+    _elemThread.scrollTop = _elemThread.scrollHeight;
+  }
+
+  async function _bukaThread(nomor) {
+    // Reply yang sedang di-stage hanya direset kalau benar-benar PINDAH kontak (lihat riwayat bugfix di _setBalasKe()).
+    if (_nomorAktif !== nomor) _setBalasKe(null);
+    _nomorAktif = nomor;
+    _gantiLayar("thread");
+
+    let entri = _threadMem.get(nomor);
+    if (!entri) {
+      // Belum ada di memori: coba IndexedDB (bertahan lintas reload) -- kalau ada, tampil langsung tanpa spinner.
+      const cache = typeof MugenLiveChatCache !== "undefined" ? await MugenLiveChatCache.ambil(nomor) : null;
+      if (_nomorAktif !== nomor) return; // user sudah pindah kontak sebelum cache terbaca
+      entri = _threadMem.get(nomor) || _entriBaru(nomor);
+      if (!_threadMem.has(nomor)) {
+        _simpanMem(entri);
+        if (cache && cache.pesan.length) {
+          await _tambahBaru(entri, [...cache.pesan].sort(_urutPesan), { awal: true });
+          entri.adaLebihLama = cache.adaLebihLama;
+        }
+      }
+    }
+    if (entri.memuat) { _pasangEntri(entri); return; } // pemuatan pertama masih berjalan -- jangan dobel
+    if (entri.pesan.length || entri.cacheDimuat) {
+      _pasangEntri(entri);
+      _sinkronThread(nomor); // latar belakang: HANYA pesan baru + status terkini; menandai thread dibaca
+      return;
+    }
+
+    // Percakapan baru dibuka pertama kali: 10 pesan terbaru saja.
+    _pasangEntri(entri);
+    const spinner = MugenUI.el("div", { style: "display:flex;justify-content:center;padding:28px 0;" }, MugenUI.loadingRing(48).el);
+    entri.isi.appendChild(spinner);
+    entri.memuat = true;
+    let r;
+    try {
+      r = _normalisasiHalaman(await MugenApi.get(`/api/live-chat/pesan/${encodeURIComponent(nomor)}?limit=10`));
+    } catch (e) {
+      entri.memuat = false;
+      spinner.remove();
+      _threadMem.delete(nomor);
+      if (_nomorAktif === nomor) {
+        entri.isi.appendChild(MugenUI.errorState("Gagal memuat percakapan."));
+      }
+      return;
+    }
+    entri.memuat = false;
+    spinner.remove();
+    await _tambahBaru(entri, r.pesan || [], { awal: true });
+    entri.adaLebihLama = !!r.ada_lebih_lama;
+    entri.cacheDimuat = true;
+    if (_th === entri) _elemThread.scrollTop = _elemThread.scrollHeight;
+    _simpanCache(entri);
+    if (_th === entri && entri.adaLebihLama && _layarBelumPenuh()) _muatLama(entri);
+    if (_nomorAktif === nomor) _muatKontak(); // thread ini baru saja ditandai dibuka di backend -- segarkan badge unread
   }
 
   // FITUR Jaring Pengaman Live Chat via Push "booking_baru" (GANTI timer
-  // polling lama -- lihat catatan panjang di deklarasi _idPesanTerakhir di
-  // atas): dipanggil app.js setiap push "booking_baru" diterima (event
+  // polling lama): dipanggil app.js setiap push "booking_baru" diterima (event
   // sudah ada, TIDAK menambah trafik jaringan baru apa pun sendiri). HANYA
   // memicu _muatKontak() kalau panel SEDANG terbuka -- kalau tertutup,
   // no-op total (sama seperti sebelum fitur ini ada).
   function refreshKontakSaatBookingBaru() {
     if (_isOpenPanel && _dom && document.body.contains(_dom)) _muatKontak();
-  }
-
-  // Dipanggil setelah _kirimBalasan() menyuntik bubble optimis -- supaya
-  // _idPesanTerakhir ikut maju ke id ASLI dari server, poll berikutnya
-  // TIDAK menyuntik pesan yang sama itu dobel (bubble optimis tidak
-  // membawa id sungguhan dari database).
-  async function _sinkronIdTerakhir(nomor) {
-    try {
-      const pesan = await MugenApi.get(`/api/live-chat/pesan/${encodeURIComponent(nomor)}`);
-      if (_nomorAktif === nomor && pesan.length) _idPesanTerakhir = pesan[pesan.length - 1].id;
-    } catch (e) {
-      // diamkan -- poll berikutnya tetap jalan normal
-    }
-  }
-
-  async function _bukaThread(nomor) {
-    // BUGFIX (reply yang sedang di-stage hilang diam-diam): fungsi ini
-    // JUGA dipanggil ulang oleh suntikPesanMasuk() saat pesan baru masuk
-    // KE KONTAK YANG SAMA yang sedang terbuka (lihat pemanggil) -- reset
-    // _balasKe HANYA kalau benar-benar PINDAH kontak, supaya Admin yang
-    // sedang menyusun balasan tidak kehilangan reply yang di-stage cuma
-    // karena pesan baru masuk di tengah-tengah.
-    if (_nomorAktif !== nomor) _setBalasKe(null);
-    _nomorAktif = nomor;
-    _gantiLayar("thread");
-    _elemThread.innerHTML = "";
-    _elemThread.appendChild(MugenUI.el("div", { style: "display:flex;justify-content:center;padding:28px 0;" },
-      MugenUI.loadingRing(48).el));
-    let pesan;
-    try {
-      pesan = await MugenApi.get(`/api/live-chat/pesan/${encodeURIComponent(nomor)}`);
-    } catch (e) {
-      _elemThread.innerHTML = "";
-      _elemThread.appendChild(MugenUI.errorState("Gagal memuat percakapan."));
-      return;
-    }
-    if (_nomorAktif !== nomor) return; // user sudah pindah kontak sebelum fetch ini selesai
-    await _renderThread(pesan);
-    _muatKontak(); // thread ini baru saja ditandai dibuka di backend -- segarkan badge unread
   }
 
   // Kirim ala WhatsApp: bubble LANGSUNG muncul dengan ikon jam ("menunggu"), kotak
@@ -1125,10 +1402,7 @@ const MugenLiveChatWidget = (() => {
       balas_ke_preview_teks: balasKeAktif ? balasKeAktif.teks : null,
       balas_ke_gambar_dihapus: false,
     });
-    if (_nomorAktif === nomor && _elemThread) {
-      _elemThread.appendChild(bubble);
-      _elemThread.scrollTop = _elemThread.scrollHeight;
-    }
+    _tambahOptimistik(nomor, bubble, { jenis: "teks", teks });
     await _kirimDanTandai(bubble, nomor, teks, balasKeAktif);
   }
 
@@ -1142,10 +1416,10 @@ const MugenLiveChatWidget = (() => {
       });
       // `id` dari server dipakai mencocokkan kabar status berikutnya (centang 2 / biru);
       // `status_kirim` bisa sudah 'diterima'/'dibaca' kalau ack WhatsApp tiba lebih dulu.
-      if (hasil && hasil.id != null) bubble.dataset.pesanId = String(hasil.id);
+      if (hasil && hasil.id != null) { bubble.dataset.pesanId = String(hasil.id); bubble._pending = null; }
       const status = hasil && _STATUS_KIRIM[hasil.status_kirim] ? hasil.status_kirim : "terkirim";
       if (ikon) _isiIkonStatus(ikon, status);
-      _sinkronIdTerakhir(nomor);
+      _sinkronThread(nomor); // satu request kecil: baris asli pesan ini masuk ke data/cache (bubble TIDAK digandakan)
     } catch (e) {
       if (ikon) {
         _isiIkonStatus(ikon, "gagal");
@@ -1220,10 +1494,7 @@ const MugenLiveChatWidget = (() => {
       status_kirim: "menunggu", file_nama_asli: nama, file_ukuran: kirim.size,
       _blobUrl: blobUrl, _file: foto ? null : file,
     });
-    if (_nomorAktif === nomor && _elemThread) {
-      _elemThread.appendChild(bubble);
-      _elemThread.scrollTop = _elemThread.scrollHeight;
-    }
+    _tambahOptimistik(nomor, bubble, { jenis: foto ? "gambar" : "dokumen" });
     await _kirimFileDanTandai(bubble, nomor, kirim);
   }
 
@@ -1232,10 +1503,10 @@ const MugenLiveChatWidget = (() => {
     if (ikon) { _isiIkonStatus(ikon, "menunggu"); ikon.onclick = null; }
     try {
       const hasil = await MugenApi.uploadFile(`/api/live-chat/kirim-file/${encodeURIComponent(nomor)}`, berkas, { tandai: false });
-      if (hasil && hasil.id != null) bubble.dataset.pesanId = String(hasil.id);
+      if (hasil && hasil.id != null) { bubble.dataset.pesanId = String(hasil.id); bubble._pending = null; }
       const status = hasil && _STATUS_KIRIM[hasil.status_kirim] ? hasil.status_kirim : "terkirim";
       if (ikon) _isiIkonStatus(ikon, status);
-      _sinkronIdTerakhir(nomor);
+      _sinkronThread(nomor);
     } catch (e) {
       if (e && e.status === 429) { // kuota media bulanan habis -- tolak dengan kotak pesan, bubble dihapus
         bubble.remove();
@@ -1346,7 +1617,7 @@ const MugenLiveChatWidget = (() => {
     // RESTYLE: kolom pencarian + chip kategori (Semua/Belum Dibaca/Penting
     // dengan jumlah) menggantikan tab lama -- filter tetap client-side.
     const inputCari = MugenUI.el("input", { type: "text", placeholder: "Cari nama atau nomor…" });
-    inputCari.addEventListener("input", () => { _cariQuery = inputCari.value.trim(); _renderListScreen(); });
+    inputCari.addEventListener("input", () => { _cariQuery = inputCari.value.trim(); _jumlahKontakTampil = _KONTAK_PER_HALAMAN; _renderListScreen(); });
     _elemChips = MugenUI.el("div", { class: "rfc-chips" });
     const barFilter = MugenUI.el("div", { class: "rfc-filter" }, [
       MugenUI.el("div", { class: "rfc-cari" }, [MugenUI.selectIcon(MugenIcons.search, inputCari)]),
@@ -1357,6 +1628,10 @@ const MugenLiveChatWidget = (() => {
     _elemListWrap = MugenUI.el("div", { class: "rfc-list-wrap" }, [barFilter, _elemList]);
 
     _elemThread = MugenUI.el("div", { class: "live-chat-thread rfc-thread" });
+    // Scroll ke atas mendekati puncak -> muat 20 pesan sebelumnya (kursor id), maksimal satu permintaan sekali waktu.
+    _elemThread.addEventListener("scroll", () => {
+      if (_th && _th.adaLebihLama && !_th.memuatLama && _elemThread.scrollTop < 80) _muatLama(_th);
+    }, { passive: true });
     _elemInputBalas = MugenUI.el("textarea", { rows: "1", placeholder: "Tulis pesan…",
       onkeydown: (e) => {
         if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); _kirimBalasan(); }
@@ -1509,8 +1784,28 @@ const MugenLiveChatWidget = (() => {
     // lihat catatan panjang di deklarasi modul paling atas.
     if (_bolehTampil()) _muatKontak();
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") refreshBadge();
+      if (document.visibilityState === "visible") { refreshBadge(); _pulihkanSinkron("tampil"); }
     });
+    // Koneksi tersambung lagi: ambil pesan yang terlewat dengan kursor yang sama (BUKAN muat ulang riwayat).
+    window.addEventListener("online", () => _pulihkanSinkron("online"));
+  }
+
+  // Sinkron setelah kembali online / tab terlihat lagi -- dipicu EVENT (bukan timer/polling), dibatasi 1x per 15 detik
+  // untuk "tampil" supaya bolak-balik tab tidak membanjiri server.
+  let _terakhirPulih = 0;
+  function _pulihkanSinkron(alasan) {
+    if (!_bolehTampil()) return;
+    const sekarang = Date.now();
+    if (alasan !== "online" && sekarang - _terakhirPulih < 15000) return;
+    _terakhirPulih = sekarang;
+    if (alasan === "online") {
+      _muatKontak();
+      for (const nomor of [..._threadMem.keys()]) _sinkronThread(nomor);
+      return;
+    }
+    if (!_isOpenPanel) return;
+    _muatKontak();
+    if (_screen === "thread" && _nomorAktif && _threadMem.has(_nomorAktif)) _sinkronThread(_nomorAktif);
   }
 
   // Dipanggil app.js saat boot kalau URL membawa parameter `live_chat_nomor`
@@ -1534,11 +1829,17 @@ const MugenLiveChatWidget = (() => {
   // dibuka user).
   function suntikPesanMasuk(data) {
     if (!data || !_bolehTampil()) return;
-    if (_isOpenPanel && _screen === "thread" && data.nomor_wa === _nomorAktif) {
-      _bukaThread(_nomorAktif);
-    } else {
-      _muatKontak();
+    const nomor = data.nomor_wa;
+    if (nomor && _threadSedangTampil(nomor) && _threadMem.has(nomor)) {
+      // Thread yang sedang dibaca: tambah HANYA bubble baru (sinkron inkremental), lalu daftar kontak disegarkan
+      // setelah thread ditandai dibaca -- TIDAK memuat ulang riwayat lama.
+      _sinkronThread(nomor);
+      return;
     }
+    _muatKontak();
+    // Thread lain yang sudah pernah dibuka (ada di memori): cache-nya ikut diperbarui diam-diam (tanpa menandai dibaca)
+    // supaya saat dibuka lagi langsung lengkap.
+    if (nomor && _threadMem.has(nomor)) _sinkronThread(nomor);
   }
 
   // Kabar status pesan keluar dari server (aplikasi desktop: lewat SSE, lihat desktop_stream.js --
@@ -1546,15 +1847,24 @@ const MugenLiveChatWidget = (() => {
   // tampil; thread yang belum/ tidak terbuka membaca status terbaru dari server saat dimuat.
   const _URUTAN_STATUS = { menunggu: 0, gagal: 0, terkirim: 1, diterima: 2, dibaca: 3 };
   function perbaruiStatusKirim(daftar) {
-    if (!_elemThread || !Array.isArray(daftar)) return;
+    if (!Array.isArray(daftar)) return;
+    const diubah = new Set();
     for (const item of daftar) {
       if (!item || item.id == null || !_STATUS_KIRIM[item.status]) continue;
-      const bubble = _elemThread.querySelector(`.live-chat-bubble--keluar[data-pesan-id="${item.id}"]`);
-      const ikon = bubble && bubble.querySelector(".live-chat-status");
-      if (!ikon) continue;
-      const sekarang = ikon.dataset.status;
-      if ((_URUTAN_STATUS[item.status] || 0) > (_URUTAN_STATUS[sekarang] || 0)) _isiIkonStatus(ikon, item.status);
+      // Entri thread di memori (yang sedang tampil MAUPUN yang tersimpan di latar belakang) -- data & ikon sama-sama dinaikkan.
+      const entri = item.nomor_wa ? _threadMem.get(item.nomor_wa) : _th;
+      const kandidat = entri ? [entri] : (_th ? [_th] : []);
+      for (const e of kandidat) {
+        const baris = e.pesan.find((x) => x.id === item.id);
+        if (baris && (_URUTAN_STATUS[item.status] || 0) > (_URUTAN_STATUS[baris.status_kirim] || 0)) { baris.status_kirim = item.status; diubah.add(e); }
+        const bubble = e.isi.querySelector(`.live-chat-bubble--keluar[data-pesan-id="${item.id}"]`);
+        const ikon = bubble && bubble.querySelector(".live-chat-status");
+        if (!ikon) continue;
+        const sekarang = ikon.dataset.status;
+        if ((_URUTAN_STATUS[item.status] || 0) > (_URUTAN_STATUS[sekarang] || 0)) _isiIkonStatus(ikon, item.status);
+      }
     }
+    for (const e of diubah) _simpanCache(e);
   }
 
   return { init, refreshBadge, suntikPesanMasuk, bukaKontak, mainkanSuaraPesanMasuk, refreshKontakSaatBookingBaru, perbaruiStatusKirim };
