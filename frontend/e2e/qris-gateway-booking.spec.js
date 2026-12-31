@@ -158,6 +158,8 @@ test.describe("QRIS Payment Gateway — desain POS di Booking Online", () => {
     const btn = page.locator("button", { hasText: "I've Paid" });
     await expect(btn).toBeVisible({ timeout: 6000 });          // tampil segera, polling otomatis (10x @3 dtk) belum habis
     await expect(btn).toBeEnabled();
+    await expect(page.locator(".book-bayar-bar .book-countdown")).toBeVisible();   // desain "C": hitung mundur + tombol satu bilah
+    await expect(page.locator(".book-bayar-bar button", { hasText: "I've Paid" })).toBeVisible();
     await expect(page.locator(".book-countdown")).toBeVisible();   // masih di layar tunggu, bukan setelah polling habis
   });
 });

@@ -413,6 +413,19 @@ const PageBookPublic = (() => {
     return [k.el, MugenUI.qrisBarisAman()];
   }
 
+  // Bilah pembayaran (PERMINTAAN Owner, desain "C" bilah ringkas, posisi di ATAS kode QR): satu baris berisi ikon jam +
+  // hitung mundur di kiri dan tombol "I've Paid" di kanan. `countdownEl` & `btnSudahBayar` tetap elemen yang sama
+  // dipakai logika polling/hitung mundur di pemanggil (hanya wadah & tampilannya yang baru).
+  function barBayarBooking(countdownEl, btnSudahBayar) {
+    return MugenUI.el("div", { class: "book-bayar-bar" }, [
+      MugenUI.el("span", { class: "book-bayar-bar-waktu" }, [
+        MugenUI.el("span", { class: "book-bayar-bar-jam", html: MugenIcons.clock }),
+        countdownEl,
+      ]),
+      btnSudahBayar,
+    ]);
+  }
+
   function tambahkanEfekRipple(tombol) {
     tombol.addEventListener("click", (e) => {
       const rect = tombol.getBoundingClientRect();
@@ -1052,7 +1065,7 @@ const PageBookPublic = (() => {
       // terbaru dicek ULANG sesaat sebelumnya masih PENDING.
       // PERMINTAAN Owner (revisi): tombol "I've Paid" SELALU tampil sejak layar tunggu terbuka (dulu disembunyikan sampai
       // polling otomatis 10x habis). Tombol hanya memicu cek ulang ke provider (bukan klaim status dari customer).
-      const btnSudahBayar = MugenUI.el("button", { type: "button", class: "book-btn-pill", style: "margin-top:12px;" }, "I've Paid");
+      const btnSudahBayar = MugenUI.el("button", { type: "button", class: "book-btn-pill book-bayar-btn" }, [MugenUI.el("span", { class: "book-bayar-btn-ikon", html: MugenIcons.statusCheck }), "I've Paid"]);
       tambahkanEfekRipple(btnSudahBayar);
 
       const kontenItems = [];
@@ -1098,7 +1111,7 @@ const PageBookPublic = (() => {
 
       body.appendChild(kartuDetailBooking(hasil, "Pending", "neutral", [
         MugenUI.el("div", { class: "book-appt-section", style: "border-top:1px solid var(--border);margin-top:14px;padding-top:14px;text-align:center;" },
-          [statusLabelEl, countdownEl, MugenUI.el("div", {}, [btnSudahBayar])]),
+          [statusLabelEl, barBayarBooking(countdownEl, btnSudahBayar)]),
         MugenUI.el("div", { class: "book-appt-section", style: "text-align:center;" }, kontenItems),
       ]));
       tambahkanLinkBantuanWa();
@@ -1148,14 +1161,14 @@ const PageBookPublic = (() => {
             status = await MugenApi.get(`/api/public/booking/snap-status/${hasil.payment_reference}`);
           } catch (e) {
             if (sudahHabis) {
-              statusLabelEl.textContent = "Not detected automatically yet -- click \"I've Paid\" below after you've completed the payment.";
+              statusLabelEl.textContent = "Not detected automatically yet -- tap \"I've Paid\" after you've completed the payment.";
               btnSudahBayar.style.display = "";
             }
             return;
           }
           if (terapkanStatusTerbaru(status)) return; // PAID/terminal -- sudah pindah fase, tombol otomatis hilang
           if (sudahHabis) {
-            statusLabelEl.textContent = "Not detected automatically yet -- click \"I've Paid\" below after you've completed the payment.";
+            statusLabelEl.textContent = "Not detected automatically yet -- tap \"I've Paid\" after you've completed the payment.";
             btnSudahBayar.style.display = "";
           } else if (status.status === "PENDING") {
             statusLabelEl.textContent = "Payment is being processed by the provider…";
@@ -2343,15 +2356,14 @@ const PageBookPublic = (() => {
         // baru ditampilkan setelah 10x percobaan habis DAN status terbaru
         // dicek ULANG masih PENDING.
         // PERMINTAAN Owner (revisi): tombol "I've Paid" SELALU tampil (dulu disembunyikan sampai polling 10x habis).
-        const btnSudahBayar = MugenUI.el("button", { type: "button", style: "margin-top:12px;" }, "I've Paid");
+        const btnSudahBayar = MugenUI.el("button", { type: "button", class: "book-bayar-btn" }, [MugenUI.el("span", { class: "book-bayar-btn-ikon", html: MugenIcons.statusCheck }), "I've Paid"]);
         tambahkanEfekRipple(btnSudahBayar);
         // PERMINTAAN Owner: tampilan KARTU (kotak berbingkai/bayangan) di layar tunggu pembayaran dihilangkan --
         // isinya tampil polos di halaman (class book-polos, bukan lagi "card").
         body.appendChild(MugenUI.el("div", { class: "book-polos" }, [
           MugenUI.el("div", { style: "text-align:center;" }, [
             statusLabelEl,
-            countdownEl,
-            MugenUI.el("div", {}, [btnSudahBayar]),
+            barBayarBooking(countdownEl, btnSudahBayar),
           ]),
           MugenUI.el("hr"),
           MugenUI.el("div", { style: "text-align:center;" }, isiKontenSnapWaiting()),
@@ -2421,14 +2433,14 @@ const PageBookPublic = (() => {
               status = await MugenApi.get(`/api/public/booking/snap-status/${paymentReference}`);
             } catch (e) {
               if (sudahHabis) {
-                statusLabelEl.textContent = "Not detected automatically yet -- click \"I've Paid\" below after you've completed the payment.";
+                statusLabelEl.textContent = "Not detected automatically yet -- tap \"I've Paid\" after you've completed the payment.";
                 btnSudahBayar.style.display = "";
               }
               return;
             }
             if (terapkanStatusTerbaru(status)) return; // PAID/terminal -- sudah pindah fase, tombol otomatis hilang
             if (sudahHabis) {
-              statusLabelEl.textContent = "Not detected automatically yet -- click \"I've Paid\" below after you've completed the payment.";
+              statusLabelEl.textContent = "Not detected automatically yet -- tap \"I've Paid\" after you've completed the payment.";
               btnSudahBayar.style.display = "";
             } else if (status.status === "PENDING") {
               statusLabelEl.textContent = "Payment is being processed by the provider…";

@@ -58,6 +58,20 @@ test("wizard Booking Online -> layar tunggu QRIS: tanpa kartu, I've Paid tampil,
   expect(gaya).toEqual({ b: "0px", s: "none", p: "0px" });
   // tombol I've Paid langsung tampil (polling otomatis belum habis)
   await expect(page.locator("button", { hasText: "I've Paid" })).toBeVisible();
+  // desain "C" (permintaan Owner): bilah ringkas di ATAS kode QR -- ikon jam + hitung mundur kiri, tombol kanan, satu baris
+  const bilah = page.locator(".book-bayar-bar");
+  await expect(bilah).toHaveCount(1);
+  await expect(bilah.locator(".book-countdown")).toBeVisible();
+  await expect(bilah.locator("button", { hasText: "I've Paid" })).toBeVisible();
+  const g = await page.evaluate(() => {
+    const bar = document.querySelector(".book-bayar-bar").getBoundingClientRect();
+    const w = document.querySelector(".book-bayar-bar .book-countdown").getBoundingClientRect();
+    const b = document.querySelector(".book-bayar-bar button").getBoundingClientRect();
+    const qr = document.querySelector(".pos-qris-gateway").getBoundingClientRect();
+    return { atasQr: bar.bottom <= qr.top, satuBaris: Math.abs((w.top + w.height / 2) - (b.top + b.height / 2)) < 6,
+             kiriKanan: w.right < b.left, muat: b.right <= bar.right + 0.5 && w.left >= bar.left - 0.5 };
+  });
+  expect(g).toEqual({ atasQr: true, satuBaris: true, kiriKanan: true, muat: true });
   // tanpa judul Awaiting Payment untuk QRIS
   await expect(page.locator(".book-body")).not.toContainText("Awaiting Payment Confirmation");
   // kartu QRIS desain POS + tanpa zoom

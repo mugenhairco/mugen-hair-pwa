@@ -5920,6 +5920,17 @@ button.pos-uang-chip.selected { border-color: var(--pos-ungu); color: var(--pos-
 /* varian layar sempit (Booking Online / Booking Mandiri): dua bagian boleh turun baris & rata tengah, tidak meluber keluar kotak */
 .pos-aman-baris--rapat { flex-wrap: wrap; justify-content: center; row-gap: 6px; }
 .pos-aman-baris--rapat .pos-aman-kanan small { white-space: nowrap; }
+/* Bilah pembayaran Booking Online (desain "C"): ikon jam + hitung mundur di kiri, tombol "I've Paid" di kanan, di ATAS kode QR */
+.book-bayar-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; padding: 8px 8px 8px 16px; border-radius: 999px; background: var(--bg-input); }
+.book-bayar-bar-waktu { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.book-bayar-bar-jam { display: inline-flex; color: var(--text-dim); line-height: 0; }
+.book-bayar-bar-jam svg { width: 20px; height: 20px; }
+.book-bayar-bar .book-countdown { margin: 0; padding: 0; background: transparent; font-size: 18px; color: var(--text); letter-spacing: 0; }
+.book-bayar-bar .book-countdown.book-countdown-urgent { color: var(--danger); background: transparent; }
+.book-bayar-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex-shrink: 0; margin: 0; padding: 9px 16px; border-radius: 999px; border: 0; background: var(--text); color: var(--bg-card); font-size: 13.5px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.book-bayar-btn:disabled { opacity: 0.7; cursor: default; }
+.book-bayar-btn-ikon { display: inline-flex; line-height: 0; }
+.book-bayar-btn-ikon svg { width: 18px; height: 18px; }
 /* layar tunggu pembayaran Booking Online: isi tampil polos, tanpa tampilan kartu (permintaan Owner) */
 .book-polos { background: transparent; border: 0; box-shadow: none; padding: 0; border-radius: 0; margin-bottom: 12px; }
 .pos-menunggu-box { align-items: center; }
