@@ -169,7 +169,9 @@ const PageKasPengeluaran = (() => {
 
     function selesaiMutasi() {
       muatSaldo();
-      loadList();
+      // PERBAIKAN (kedipan setelah simpan/edit/hapus): muat ulang SENYAP -- daftar lama tetap tampil sampai data baru
+      // tiba, tanpa fade/skeleton (lihat MugenUI.refreshInto opsi senyap).
+      loadList({ senyap: true });
     }
 
     // ---- Atur Saldo Awal ----
@@ -586,7 +588,7 @@ const PageKasPengeluaran = (() => {
           MugenState.tandaiHalamanBersih("uang_kas");
           MugenState.tandaiHalamanBersih("pengeluaran");
           return tabelDariRows(rows);
-        }, { skeleton: { kind: "table", cols: 5, rows: 4 } });
+        }, { senyap: opts.senyap === true, skeleton: { kind: "table", cols: 5, rows: 4 } });
       } catch (e) {
         if (e === _RESPON_BASI) return;
         listBody.innerHTML = "";

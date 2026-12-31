@@ -115,6 +115,7 @@ test.describe("refreshInto senyap", () => {
     const harapan = {
       "izin_cuti.js": 4, "kasbon.js": 3, "komisi.js": 2, "pemasukan.js": 2, "reimburse.js": 5, "pekerjaan.js": 4,
       "produk.js": 7, "booking.js": 5, "input_data.js": 1, "pengaturan.js": 13, "superadmin.js": 40,
+      "kas_pengeluaran.js": 1, "slip_gaji.js": 3,
     };
     for (const [file, minimal] of Object.entries(harapan)) {
       const src = fs.readFileSync(path.join(dir, file), "utf8");
@@ -184,6 +185,53 @@ test.describe("refreshInto senyap", () => {
     expect(tertahan).toBe(true);
     expect(saatTertahan).toBe(true);   // isi modal TIDAK kosong selama menunggu
     await expect(modal).toContainText("Rp 233.333", { timeout: 8000 });   // sisa setelah dibayar 100.000
+    await page.waitForTimeout(600);
+  });
+
+  test("Kas & Pengeluaran: edit lalu simpan -> daftar lama tetap tampil selama muat ulang (tanpa fade)", async ({ page }) => {
+    await login(page, "e2eowner", "e2eowner12345");
+    await page.waitForTimeout(1200);
+    // data awal lewat API (konteks terpisah dari halaman, bicara langsung ke server uji)
+    const token = await page.evaluate(() => localStorage.getItem("mugen_token"));
+    const tanggal = new Date().toISOString().slice(0, 10);
+    const sufiks = String(Date.now() % 100000);
+    for (const ket of [`Uji lama ${sufiks}`, `Uji ubah ${sufiks}`]) {
+      const res = await page.request.post("http://127.0.0.1:8031/api/pengeluaran", {
+        headers: { Authorization: `Bearer ${token}` },
+        data: { tanggal, kategori: "Operasional", keterangan: ket, jumlah: 12345, sumber_dana: "kas", barber_id: null, aktif: true },
+      });
+      expect(res.ok()).toBeTruthy();
+    }
+    await page.evaluate(() => { location.hash = "#/keuangan/kas-pengeluaran"; });
+    await expect(page.locator("text=" + `Uji lama ${sufiks}`).first()).toBeVisible({ timeout: 10000 });
+
+    // edit baris "Uji ubah": ubah keterangan lalu Simpan, dengan muat ulang daftar sengaja ditahan
+    const barisUbah = page.locator("tr, .uk-item, [class*=riwayat]", { hasText: `Uji ubah ${sufiks}` }).first();
+    await barisUbah.locator("button.aksi-btn").first().click();
+    await page.locator(".aksi-menu-item", { hasText: /^Edit$/ }).click();
+    const inputKet = page.locator('input[placeholder="Untuk apa pengeluaran ini"]');
+    await expect(inputKet).toBeVisible();
+    await inputKet.fill(`Uji sudah diubah ${sufiks}`);
+
+    let tertahan = false;
+    await page.route(/\/api\/pengeluaran\?/, async (route) => {
+      if (route.request().method() === "GET") {
+        tertahan = true;
+        await new Promise((r) => setTimeout(r, 1500));
+        tertahan = false;
+      }
+      await route.fallback();
+    });
+    await page.locator("button.pr-btn-simpan").click();
+    await page.waitForTimeout(700);   // PUT selesai, muat ulang daftar masih tertahan
+    const saatTertahan = await page.evaluate((lama) => ({
+      memudar: document.querySelectorAll(".mugen-refresh-fade-out").length,
+      baris: document.body.textContent.includes(lama),
+    }), `Uji lama ${sufiks}`);
+    expect(tertahan).toBe(true);
+    expect(saatTertahan.memudar).toBe(0);    // tanpa fade-out
+    expect(saatTertahan.baris).toBe(true);   // baris lain tetap tampil, tidak berkedip
+    await expect(page.locator("text=" + `Uji sudah diubah ${sufiks}`).first()).toBeVisible({ timeout: 8000 });
     await page.waitForTimeout(600);
   });
 });
