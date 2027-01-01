@@ -75,11 +75,13 @@ test.describe("Dashboard Owner — filter periode", () => {
       const btn = document.querySelector(".dof-filter-bln").getBoundingClientRect();
       const gr = grid.getBoundingClientRect(), pr = p.getBoundingClientRect();
       return { padKiri: parseFloat(pc.paddingLeft), padKanan: parseFloat(pc.paddingRight), gap: parseFloat(gc.columnGap),
-               tinggiTombol: btn.height, lebarTombol: btn.width, radius: parseFloat(pc.borderTopLeftRadius),
+               tinggiTombol: btn.height, lebarTombol: btn.width, hurufBulan: parseFloat(getComputedStyle(document.querySelector(".dof-filter-bln")).fontSize), radius: parseFloat(pc.borderTopLeftRadius),
                sisaKiri: gr.left - pr.left, sisaKanan: pr.right - gr.right, lebarPanel: pr.width, bayanganPanel: pc.boxShadow,
                enam: new Set([...document.querySelectorAll(".dof-filter-bln")].map((e) => Math.round(e.getBoundingClientRect().top))).size === 2 };
     });
-    expect(r.tinggiTombol).toBeLessThanOrEqual(30);
+    expect(r.tinggiTombol).toBeLessThanOrEqual(22);                  // tombol bulan kecil, mepet ke tulisan
+    expect(r.hurufBulan).toBeLessThanOrEqual(9.7);                   // huruf panel = 12px dikurangi 20%
+    expect(r.lebarTombol).toBeLessThanOrEqual(30);
     expect(r.padKiri).toBeLessThanOrEqual(8);
     expect(r.padKanan).toBeLessThanOrEqual(8);
     expect(r.gap).toBeLessThanOrEqual(6);
@@ -88,7 +90,7 @@ test.describe("Dashboard Owner — filter periode", () => {
     expect(r.enam).toBe(true);                                       // 6 kolom x 2 baris
     expect(r.sisaKiri).toBeLessThanOrEqual(9);                       // padding + garis tepi saja
     expect(r.sisaKanan).toBeLessThanOrEqual(9);
-    expect(r.lebarPanel).toBeLessThanOrEqual(310);                          // lebar pas isi, bukan kartu lebar dengan ruang kosong
+    expect(r.lebarPanel).toBeLessThanOrEqual(210);                          // lebar pas isi, bukan kartu lebar dengan ruang kosong
   });
 
   test("ketuk tombol panah membuka panel dengan tahun dan 12 bulan; bulan sekarang bertanda aktif", async ({ page }) => {
