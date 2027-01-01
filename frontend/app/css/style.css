@@ -8998,31 +8998,36 @@ button.btn-primary.pgw-simpan:hover { background: #5B21B6; }
 .id-tabel tr.mc-baris-sorot td { animation: mc-sorot 1.4s ease-out; }
 
 /* =====================================================================
-   RESTYLE Filter periode Dashboard Owner (PERMINTAAN Owner): satu pil ungu PIPIH "Januari 2027" (sudut sedikit
-   melengkung, tanpa bingkai/bayangan ungu muda). Yang bisa diklik HANYA tombol panah ke bawah; teks periode hanya
+   RESTYLE Filter periode Dashboard Owner (PERMINTAAN Owner): satu pil ungu PIPIH "Januari 2027" (warna TETAP seperti semula; sudut sedikit
+   melengkung, tanpa bayangan dan tanpa bingkai/cincin fokus saat diklik). Yang bisa diklik HANYA tombol panah ke bawah; teks periode hanya
    penunjuk. Panel bulan rapat: tombol bulan kecil memenuhi kartu tanpa ruang kosong. Semua selector berprefix
    .dof-filter*, MURNI ADDITIVE (tidak menyentuh select/.select-icon-wrap yang dipakai halaman lain).
    ===================================================================== */
 .dof-filter { position: relative; flex: none; }
 .dof-filter-tombol {
-  display: inline-flex; align-items: stretch; height: 36px; border-radius: 8px; overflow: hidden; background: #6D28D9;
+  display: inline-flex; align-items: stretch; height: 36px; border-radius: 8px; overflow: hidden; background: transparent;
 }
 .dof-filter-isi {
   display: inline-flex; align-items: center; gap: 8px; padding: 0 12px 0 12px; color: #fff; font-weight: 700; font-size: 14px;
+  background: linear-gradient(90deg, #5B21B6, #7C3AED);
   white-space: nowrap; cursor: default; user-select: none;
 }
 .dof-filter-ikon { display: inline-flex; }
 .dof-filter-ikon svg { width: 17px; height: 17px; }
 .dof-filter-panah {
   display: inline-flex; align-items: center; justify-content: center; width: 36px; padding: 0; margin: 0; border: 0;
-  border-left: 1px solid rgba(255, 255, 255, 0.28); border-radius: 0; background: #5B21B6; color: #fff; cursor: pointer;
+  border-left: 1px solid rgba(255, 255, 255, 0.4); border-radius: 0; background: #EDE9FE; color: #5B21B6; cursor: pointer;
   font: inherit; -webkit-tap-highlight-color: transparent;
 }
-.dof-filter-panah:hover { background: #4C1D95; }
+.dof-filter-panah:hover { background: #DDD6FE; }
+:root[data-theme="dark"] .dof-filter-panah { background: #2E1065; color: #DDD6FE; border-left-color: rgba(255, 255, 255, 0.18); }
+:root[data-theme="dark"] .dof-filter-panah:hover { background: #3B1A7A; }
 .dof-filter-panah svg { width: 16px; height: 16px; transition: transform 0.15s ease; }
 .dof-filter[data-buka="1"] .dof-filter-panah svg { transform: rotate(180deg); }
-.dof-filter-panah:focus { outline: none; }
-.dof-filter-panah:focus-visible { outline: 2px solid #1E1B4B; outline-offset: -3px; }
+/* PERMINTAAN Owner: tidak boleh ada bingkai/cincin fokus saat tombol diklik */
+.dof-filter-tombol, .dof-filter-panah, .dof-filter-bln, .dof-filter-thn-nav { outline: none !important; box-shadow: none; -webkit-tap-highlight-color: transparent; }
+.dof-filter-panah:focus, .dof-filter-panah:focus-visible, .dof-filter-bln:focus, .dof-filter-bln:focus-visible,
+.dof-filter-thn-nav:focus, .dof-filter-thn-nav:focus-visible { outline: none !important; box-shadow: none; }
 .dof-filter-panel {
   position: absolute; right: 0; top: calc(100% + 6px); z-index: 60; width: max-content; box-sizing: border-box; padding: 6px;
   border-radius: 8px; background: var(--bg-card); border: 1px solid var(--border); box-shadow: 0 8px 22px rgba(15, 23, 42, 0.18);
@@ -9031,20 +9036,19 @@ button.btn-primary.pgw-simpan:hover { background: #5B21B6; }
 .dof-filter-thn { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
 .dof-filter-thn-teks { font-size: 14px; font-weight: 800; color: var(--text); }
 .dof-filter-thn-nav {
-  display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 28px; border-radius: 6px; border: 0;
-  background: transparent; color: var(--text); cursor: pointer; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 28px; border-radius: 6px;
+  border: 1px solid var(--border); background: var(--bg-card); color: var(--text); cursor: pointer; padding: 0;
 }
 .dof-filter-thn-nav svg { width: 16px; height: 16px; }
-.dof-filter-thn-nav:hover:not(:disabled) { background: rgba(109, 40, 217, 0.12); }
+.dof-filter-thn-nav:hover:not(:disabled) { border-color: #A78BFA; }
 .dof-filter-thn-nav:disabled { opacity: 0.3; cursor: default; }
 .dof-filter-bulan { display: grid; grid-template-columns: repeat(3, 64px); gap: 4px; }
 .dof-filter-bln {
-  height: 30px; border-radius: 6px; border: 0; background: rgba(109, 40, 217, 0.09); color: var(--text);
+  height: 30px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg-card); color: var(--text);
   font: inherit; font-weight: 700; font-size: 13px; cursor: pointer; padding: 0;
 }
-.dof-filter-bln:hover { background: rgba(109, 40, 217, 0.2); }
-.dof-filter-bln.aktif { background: #6D28D9; color: #fff; }
-.dof-filter-bln:focus-visible, .dof-filter-thn-nav:focus-visible { outline: 2px solid #1E1B4B; outline-offset: 1px; }
+.dof-filter-bln:hover { border-color: #A78BFA; }
+.dof-filter-bln.aktif { background: linear-gradient(90deg, #5B21B6, #7C3AED); border-color: transparent; color: #fff; }
 @media (max-width: 560px) {
   .dof-filter-panel { left: 0; right: auto; }
 }

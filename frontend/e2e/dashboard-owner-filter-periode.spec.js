@@ -31,21 +31,26 @@ test.describe("Dashboard Owner — filter periode", () => {
     expect(await page.locator("select").filter({ has: page.locator("option", { hasText: "Januari" }) }).count()).toBe(0);   // dropdown lama sudah tidak ada
   });
 
-  test("pil pipih dan sudut sedikit melengkung, tanpa bingkai/warna ungu muda", async ({ page }) => {
+  test("pil pipih, sudut sedikit melengkung, warna tetap seperti semula, tanpa bingkai saat diklik", async ({ page }) => {
     await buka(page);
     const g = await page.locator(".dof-filter-tombol").evaluate((e) => {
-      const c = getComputedStyle(e), a = getComputedStyle(e.querySelector(".dof-filter-panah"));
-      return { tinggi: e.getBoundingClientRect().height, radius: parseFloat(c.borderTopLeftRadius), bayangan: c.boxShadow, garisLuar: c.outlineStyle,
-               latarPanah: a.backgroundColor, latarPil: c.backgroundColor };
+      const c = getComputedStyle(e), a = getComputedStyle(e.querySelector(".dof-filter-panah")), i = getComputedStyle(e.querySelector(".dof-filter-isi"));
+      return { tinggi: e.getBoundingClientRect().height, radius: parseFloat(c.borderTopLeftRadius), bayangan: c.boxShadow,
+               latarPanah: a.backgroundColor, warnaPanah: a.color, latarIsi: i.backgroundImage };
     });
     expect(g.tinggi).toBeLessThanOrEqual(40);                       // pipih
     expect(g.radius).toBeGreaterThan(0);
     expect(g.radius).toBeLessThanOrEqual(10);                       // sedikit melengkung, bukan kapsul
-    expect(g.bayangan).toBe("none");                                // tanpa bayangan/halo ungu muda
-    expect(g.latarPanah).not.toBe("rgb(237, 233, 254)");            // bukan lavender lama (#EDE9FE)
+    expect(g.bayangan).toBe("none");
+    expect(g.latarIsi).toContain("linear-gradient");                // gradasi ungu semula (#5B21B6 -> #7C3AED)
+    expect(g.latarIsi).toContain("rgb(91, 33, 182)");
+    expect(g.latarIsi).toContain("rgb(124, 58, 237)");
+    expect(g.latarPanah).toBe("rgb(237, 233, 254)");                // segmen panah lavender semula (#EDE9FE)
+    expect(g.warnaPanah).toBe("rgb(91, 33, 182)");                  // ikon panah ungu tua semula (#5B21B6)
     await page.locator(".dof-filter-panah").click();
-    const cincin = await page.locator(".dof-filter-panah").evaluate((e) => getComputedStyle(e).outlineColor);
-    expect(cincin).not.toBe("rgb(196, 181, 253)");                  // bukan bingkai ungu muda (#C4B5FD) saat difokus
+    const f = await page.locator(".dof-filter-panah").evaluate((e) => { const c = getComputedStyle(e); return { gaya: c.outlineStyle, lebar: c.outlineWidth, bayangan: c.boxShadow }; });
+    expect(f.gaya === "none" || f.lebar === "0px").toBe(true);      // tidak ada bingkai/cincin fokus setelah diklik
+    expect(f.bayangan).toBe("none");
   });
 
   test("hanya tombol panah yang bisa diklik: mengetuk tulisan bulan/tahun atau ikon kalender tidak membuka panel", async ({ page }) => {
