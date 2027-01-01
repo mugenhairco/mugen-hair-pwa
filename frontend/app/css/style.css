@@ -9074,3 +9074,64 @@ button.btn-primary.pgw-simpan:hover { background: #5B21B6; }
 .pil-filter-baris { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 12px; }
 .dof-filter--mati { opacity: 0.55; }
 .dof-filter--mati .dof-filter-panah { cursor: not-allowed; }
+
+/* =====================================================================
+   PERBAIKAN Booking Mandiri (PERMINTAAN Owner, sesuai gambar referensi; TANPA nomor langkah): form per bagian + kartu
+   "Ringkasan Booking" di kanan. Semua selector berprefix .bm-*, MURNI ADDITIVE / khusus .bm-form.
+   ===================================================================== */
+.bm-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
+@media (min-width: 1000px) { .bm-layout { grid-template-columns: minmax(0, 1fr) 320px; } }
+.bm-seksi { display: flex; align-items: baseline; gap: 8px; margin: 16px 0 8px; padding-top: 14px; border-top: 1px solid var(--border); }
+.bm-form .bm-head + .bm-seksi { border-top: 0; margin-top: 4px; padding-top: 0; }
+.bm-seksi h3 { margin: 0; font-size: 16px; font-weight: 800; color: var(--text); }
+.bm-seksi .bm-ket { font-size: 12.5px; color: var(--text-dim); font-weight: 500; }
+/* Barber: tombol pilihan tunggal */
+.bm-chip-baris { display: flex; flex-wrap: wrap; gap: 8px; }
+button.bm-chip {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 0; padding: 7px 18px; border-radius: 8px;
+  border: 1.5px solid var(--border); background: var(--bg-card); color: var(--text); box-shadow: none; font-weight: 600; font-size: 13.5px; transform: none;
+}
+button.bm-chip:hover:not(.selected) { border-color: var(--pos-ungu); }
+button.bm-chip .bm-chip-cek { display: none; width: 16px; height: 16px; }
+button.bm-chip .bm-chip-cek svg { width: 16px; height: 16px; }
+button.bm-chip.selected { background: var(--pos-ungu); border-color: var(--pos-ungu); color: #fff; }
+button.bm-chip.selected .bm-chip-cek { display: inline-flex; }
+/* Layanan: kartu terpilih penuh ungu */
+.bm-form .bm-svc-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+.bm-form button.bm-svc { justify-content: center; text-align: center; padding: 9px 12px; position: relative; }
+.bm-form button.bm-svc .bm-cek { display: none; }
+.bm-form .bm-svc-teks { align-items: center; }
+.bm-form button.bm-svc.selected { background: var(--pos-ungu); border-color: var(--pos-ungu); color: #fff; }
+.bm-form button.bm-svc.selected .bm-svc-teks small { color: rgba(255, 255, 255, 0.85); }
+.bm-form button.bm-svc.selected .bm-cek { display: inline-flex; position: absolute; left: 10px; top: 50%; transform: translateY(-50%); background: transparent; border: 0; color: #fff; }
+/* Jadwal: kalender + slot dalam kotak bergaris */
+.bm-form .bm-calendar { border: 1.5px solid var(--border); }
+.bm-slotbox { border: 1.5px solid var(--border); border-radius: 12px; padding: 10px 12px; background: var(--bg-card); }
+.bm-slot-judul { font-weight: 800; font-size: 14px; margin-bottom: 8px; color: var(--text); }
+.bm-form .book-slot-booked, .bm-form .book-slot-closed { background: rgba(109, 40, 217, 0.08); color: var(--text-dim); border-color: transparent; opacity: 1; }
+.bm-slot-legenda { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 12.5px; color: var(--text); }
+.bm-slot-legenda span { display: inline-block; width: 16px; height: 16px; border-radius: 4px; }
+.bm-legenda-tersedia { border: 1.5px solid var(--border); background: var(--bg-card); }
+.bm-legenda-terisi { background: rgba(109, 40, 217, 0.12); margin-left: 10px; }
+/* Metode pembayaran: tombol radio satu baris (tanpa keterangan kecil) */
+.bm-form .bm-opsi-grid { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+.bm-form .bm-opsi-teks small { display: none; }
+.bm-form .bm-opsi-grid + .bm-label, .bm-form .bm-label + .bm-opsi-grid { margin-top: 6px; }
+/* Kartu ringkasan */
+.bm-ringkasan { padding: 0; overflow: hidden; }
+@media (min-width: 1000px) { .bm-ringkasan { position: sticky; top: 12px; } }
+.bm-ring-kepala { display: flex; align-items: center; gap: 10px; padding: 14px 16px; background: var(--pos-ungu-muda); }
+.bm-ring-kepala h3 { margin: 0; font-size: 17px; font-weight: 800; }
+.bm-ring-baris { display: flex; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--border); }
+.bm-ring-ikon { flex: none; width: 22px; height: 22px; color: var(--pos-ungu); display: inline-flex; margin-top: 2px; }
+.bm-ring-ikon svg { width: 22px; height: 22px; }
+.bm-ring-isi { flex: 1; min-width: 0; }
+.bm-ring-isi small { display: block; color: var(--text-dim); font-size: 12.5px; }
+.bm-ring-nilai { font-weight: 800; font-size: 14.5px; color: var(--text); overflow-wrap: anywhere; }
+.bm-ring-layanan { display: flex; justify-content: space-between; gap: 10px; font-weight: 700; }
+.bm-ring-layanan span:last-child { font-weight: 700; white-space: nowrap; }
+.bm-ring-total { display: flex; justify-content: space-between; align-items: center; margin: 14px 16px 0; padding: 12px 14px; border-radius: 10px; background: var(--pos-ungu-muda); font-weight: 800; }
+.bm-ring-total strong { font-size: 20px; color: var(--pos-ungu); }
+.bm-ring-aksi { padding: 12px 16px 16px; }
+.bm-ring-aksi .login-error:empty { display: none; }
+.bm-ring-aksi button.btn-primary.bm-submit { margin-top: 8px; }
