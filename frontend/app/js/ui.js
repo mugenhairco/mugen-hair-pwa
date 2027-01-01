@@ -312,6 +312,187 @@ const MugenUI = (() => {
     return wrap;
   }
 
+  // =====================================================================
+  // PIL FILTER (PERMINTAAN Owner): semua filter jadi pil kapsul pipih bergradasi ungu + satu tombol panah (gaya sama dengan
+  // filter periode Dashboard Owner). Dua varian:
+  //   - pilPeriode(selBulan, selTahun): SATU pil "Januari 2027" menggantikan dua <select> Bulan+Tahun, panel 12 bulan.
+  //   - pilSelect(ikon, selectEl): pil untuk <select> biasa (Barber/Status/Jenis/...), panel berisi daftar pilihan.
+  // Keduanya MEMBUNGKUS <select> yang SUDAH ADA (referensi select tidak berubah): nilai dibaca/ditulis lewat select itu
+  // sendiri dan pilihan user memicu event "change" di select -- kode halaman (value, addEventListener, isi option
+  // belakangan, set value lewat kode) TIDAK perlu diubah. Select aslinya tidak dipasang ke DOM.
+  // =====================================================================
+  const _deskValueSelect = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
+  const _deskIndexSelect = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "selectedIndex");
+
+  // Kerangka pil: tombol (ikon + teks + panah) dan panel; buka/tutup, klik di luar, Escape. Pendengar dokumen dilepas sendiri
+  // begitu pil tidak ada lagi di halaman.
+  function _pilKerangka(ikonSvg, { rataKanan = false, labelAria = "Pilih" } = {}) {
+    const lbl = el("span", { class: "dof-filter-teks" });
+    const btn = el("button", { type: "button", class: "dof-filter-panah", "aria-haspopup": "dialog", "aria-expanded": "false", "aria-label": labelAria, html: MugenIcons.chevronBawah });
+    const tombol = el("div", { class: "dof-filter-tombol" }, [
+      el("span", { class: "dof-filter-isi" }, [el("span", { class: "dof-filter-ikon", html: ikonSvg }), lbl]),
+      btn,
+    ]);
+    const panel = el("div", { class: "dof-filter-panel", role: "dialog", "aria-label": labelAria });
+    panel.hidden = true;
+    const wadah = el("div", { class: "dof-filter" + (rataKanan ? " dof-filter--kanan" : "") }, [tombol, panel]);
+    const k = { wadah, lbl, btn, panel, saatBuka: null };
+    k.tutup = () => {
+      panel.hidden = true;
+      wadah.removeAttribute("data-buka");
+      btn.setAttribute("aria-expanded", "false");
+    };
+    k.buka = () => {
+      if (btn.disabled) return;
+      if (k.saatBuka) k.saatBuka();
+      panel.hidden = false;
+      wadah.setAttribute("data-buka", "1");
+      btn.setAttribute("aria-expanded", "true");
+    };
+    btn.addEventListener("click", () => { if (panel.hidden) k.buka(); else k.tutup(); });
+    function lepas() { document.removeEventListener("click", luar); document.removeEventListener("keydown", esc); }
+    // composedPath(): isi panel dibangun ulang saat diklik, jadi ev.target bisa sudah terlepas dari DOM -- cek lewat jalur kejadian.
+    function luar(ev) {
+      if (!document.body.contains(wadah)) { if (wadah.dataset.dipasang) lepas(); return; }
+      wadah.dataset.dipasang = "1";
+      if (!ev.composedPath().includes(wadah)) k.tutup();
+    }
+    function esc(ev) {
+      if (!document.body.contains(wadah)) { if (wadah.dataset.dipasang) lepas(); return; }
+      wadah.dataset.dipasang = "1";
+      if (ev.key === "Escape" && !panel.hidden) { k.tutup(); btn.focus(); }
+    }
+    document.addEventListener("click", luar);
+    document.addEventListener("keydown", esc);
+    return k;
+  }
+
+  // Inti pil periode (tanpa <select>): state bulan/tahun sendiri. `bulan`/`tahun` boleh "" (= "Semua") hanya bila
+  // semuaBulan/semuaTahun true. onPilih(bulan, tahun) dipanggil HANYA saat user memilih periode yang berbeda.
+  function pilPeriodeDasar({ bulan, tahun, tahunMin, tahunMaks, semuaBulan = false, semuaTahun = false, rataKanan = false, onPilih }) {
+    const k = _pilKerangka(MugenIcons.calendar, { rataKanan, labelAria: "Pilih bulan dan tahun" });
+    let tahunPanel = tahun === "" ? new Date().getFullYear() : tahun;
+    function labelTeks() {
+      const b = bulan === "" ? "Semua Bulan" : namaBulan(bulan);
+      const t = tahun === "" ? "Semua Tahun" : String(tahun);
+      return `${b} ${t}`;
+    }
+    function segarkanLabel() { k.lbl.textContent = labelTeks(); }
+    function pilih(b, t) {
+      k.tutup();
+      if (b === bulan && t === tahun) return;
+      bulan = b; tahun = t;
+      segarkanLabel();
+      if (onPilih) onPilih(b, t);
+    }
+    function render() {
+      k.panel.innerHTML = "";
+      const btnKiri = el("button", { type: "button", class: "dof-filter-thn-nav", "aria-label": "Tahun sebelumnya", html: MugenIcons.chevronKiri });
+      const btnKanan = el("button", { type: "button", class: "dof-filter-thn-nav", "aria-label": "Tahun berikutnya", html: MugenIcons.chevronKanan });
+      btnKiri.disabled = tahunPanel <= tahunMin;
+      btnKanan.disabled = tahunPanel >= tahunMaks;
+      btnKiri.addEventListener("click", () => { tahunPanel -= 1; render(); });
+      btnKanan.addEventListener("click", () => { tahunPanel += 1; render(); });
+      // Tahun yang dilihat = tahun terpilih -> tampil "Januari 2027"; tahun lain -> hanya tahunnya.
+      const teksKepala = tahunPanel === tahun && bulan !== "" ? `${namaBulan(bulan)} ${tahun}` : String(tahunPanel);
+      k.panel.appendChild(el("div", { class: "dof-filter-thn" }, [btnKiri, el("span", { class: "dof-filter-thn-teks" }, teksKepala), btnKanan]));
+      const grid = el("div", { class: "dof-filter-bulan" });
+      for (let m = 1; m <= 12; m++) {
+        const aktif = m === bulan && tahunPanel === tahun;
+        const b = el("button", { type: "button", class: "dof-filter-bln" + (aktif ? " aktif" : ""), "aria-pressed": aktif ? "true" : "false", "aria-label": `${namaBulan(m)} ${tahunPanel}` }, String(namaBulan(m)).slice(0, 3));
+        b.addEventListener("click", () => pilih(m, tahunPanel));
+        grid.appendChild(b);
+      }
+      k.panel.appendChild(grid);
+      if (semuaBulan || semuaTahun) {
+        const baris = el("div", { class: "dof-filter-semua" });
+        if (semuaBulan) {
+          const bb = el("button", { type: "button", class: "dof-filter-bln dof-filter-semua-btn" + (bulan === "" ? " aktif" : "") }, "Semua Bulan");
+          bb.addEventListener("click", () => pilih("", tahun === "" ? tahunPanel : tahun));
+          baris.appendChild(bb);
+        }
+        if (semuaTahun) {
+          const bt = el("button", { type: "button", class: "dof-filter-bln dof-filter-semua-btn" + (tahun === "" ? " aktif" : "") }, "Semua Tahun");
+          bt.addEventListener("click", () => pilih(bulan, ""));
+          baris.appendChild(bt);
+        }
+        k.panel.appendChild(baris);
+      }
+    }
+    k.saatBuka = () => { tahunPanel = tahun === "" ? tahunPanel : tahun; render(); };
+    segarkanLabel();
+    return {
+      el: k.wadah,
+      get: () => ({ bulan, tahun }),
+      set(b, t) { bulan = b; tahun = t; if (t !== "") tahunPanel = t; segarkanLabel(); if (!k.panel.hidden) render(); },
+      tutup: k.tutup,
+    };
+  }
+
+  // Bungkus dua <select> Bulan+Tahun yang sudah ada jadi SATU pil. Bila salah satu select punya <option value=""> ("Semua ..."),
+  // pilihan "Semua" muncul di panel. Memilih periode: nilai kedua select diset, lalu SATU event "change" (di select tahun bila tahun
+  // berubah, selain itu di select bulan) -- jadi handler halaman yang me-load ulang tidak terpanggil dua kali.
+  function pilPeriode(selBulan, selTahun, { rataKanan = false } = {}) {
+    const angka = (v) => (v === "" ? "" : Number(v));
+    const thn = [...selTahun.options].map((o) => o.value).filter((v) => v !== "").map(Number);
+    const semuaBulan = [...selBulan.options].some((o) => o.value === "");
+    const semuaTahun = [...selTahun.options].some((o) => o.value === "");
+    const sekarang = new Date().getFullYear();
+    const inti = pilPeriodeDasar({
+      bulan: angka(selBulan.value), tahun: angka(selTahun.value),
+      tahunMin: thn.length ? Math.min(...thn) : sekarang - 2, tahunMaks: thn.length ? Math.max(...thn) : sekarang + 1,
+      semuaBulan, semuaTahun, rataKanan,
+      onPilih(b, t) {
+        const bBaru = b === "" ? "" : String(b), tBaru = t === "" ? "" : String(t);
+        const bUbah = _deskValueSelect.get.call(selBulan) !== bBaru, tUbah = _deskValueSelect.get.call(selTahun) !== tBaru;
+        _deskValueSelect.set.call(selBulan, bBaru);
+        _deskValueSelect.set.call(selTahun, tBaru);
+        if (bUbah || tUbah) (tUbah ? selTahun : selBulan).dispatchEvent(new Event("change", { bubbles: true }));
+      },
+    });
+    // Kode halaman kadang mengubah select lewat `.value = ...` (tanpa event): ikutkan ke pil.
+    const sinkron = () => inti.set(angka(_deskValueSelect.get.call(selBulan)), angka(_deskValueSelect.get.call(selTahun)));
+    for (const sel of [selBulan, selTahun]) {
+      Object.defineProperty(sel, "value", { configurable: true, get() { return _deskValueSelect.get.call(this); }, set(v) { _deskValueSelect.set.call(this, v); sinkron(); } });
+    }
+    return inti.el;
+  }
+
+  // Bungkus <select> biasa jadi pil dengan panel daftar pilihan.
+  function pilSelect(ikon, selectEl, { rataKanan = false } = {}) {
+    const k = _pilKerangka(ikon, { rataKanan, labelAria: "Pilih" });
+    k.panel.classList.add("dof-filter-panel--daftar");
+    function segarkanLabel() {
+      const o = selectEl.options[_deskIndexSelect.get.call(selectEl)];
+      k.lbl.textContent = o ? o.text : "";
+      k.btn.disabled = selectEl.disabled;
+      k.wadah.classList.toggle("dof-filter--mati", selectEl.disabled);
+    }
+    function render() {
+      k.panel.innerHTML = "";
+      const terpilih = _deskIndexSelect.get.call(selectEl);
+      [...selectEl.options].forEach((o, i) => {
+        const b = el("button", { type: "button", class: "dof-filter-bln dof-filter-opsi" + (i === terpilih ? " aktif" : ""), "aria-pressed": i === terpilih ? "true" : "false" }, o.text);
+        b.disabled = o.disabled;
+        b.addEventListener("click", () => {
+          k.tutup();
+          if (i === _deskIndexSelect.get.call(selectEl)) return;
+          _deskIndexSelect.set.call(selectEl, i);
+          segarkanLabel();
+          selectEl.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+        k.panel.appendChild(b);
+      });
+    }
+    k.saatBuka = render;
+    Object.defineProperty(selectEl, "value", { configurable: true, get() { return _deskValueSelect.get.call(this); }, set(v) { _deskValueSelect.set.call(this, v); segarkanLabel(); } });
+    Object.defineProperty(selectEl, "selectedIndex", { configurable: true, get() { return _deskIndexSelect.get.call(this); }, set(v) { _deskIndexSelect.set.call(this, v); segarkanLabel(); } });
+    // Isi option / atribut disabled sering diubah belakangan oleh kode halaman (daftar barber dimuat async).
+    new MutationObserver(() => { segarkanLabel(); if (!k.panel.hidden) render(); }).observe(selectEl, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled"] });
+    segarkanLabel();
+    return k.wadah;
+  }
+
   // Kolom "Service" (daftar "Nama xN" dipisah ", ") -- kalau lebih dari
   // satu jenis service, tampilkan tiap jenis di baris/div terpisah (bukan
   // digabung koma dalam satu baris) supaya konsisten dengan tampilan PDF
@@ -1989,6 +2170,6 @@ const MugenUI = (() => {
     skeleton, refreshInto, withButtonLoading, tabs, emptyState, errorState, pageTitle, ambilQueryHash, buatPaginasi,
     loadingRing, pindahkanLoadingKeSamping,
     isoHariIniWib, tambahHariWib, awalBulanWib, bankLogoBadge, bankNamaLengkap, qrisGatewayFrame, qrisBlok, qrisTahan, qrisSorot, qrisKartuGateway, qrisBarisAman,
-    attachNumericKeypad, dropdownSelect, selectIcon, dateRangePicker, morphDariTombol, accordionCard,
+    attachNumericKeypad, dropdownSelect, selectIcon, pilPeriode, pilPeriodeDasar, pilSelect, dateRangePicker, morphDariTombol, accordionCard,
   };
 })();

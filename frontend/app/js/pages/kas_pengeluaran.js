@@ -436,10 +436,8 @@ const PageKasPengeluaran = (() => {
         tombolPdf,
       ]),
       ...(!adaKas && bolehEditPgl ? [MugenUI.el("div", { class: "uk-aksi" }, [btnPengeluaran])] : []),
+      MugenUI.el("div", { class: "pil-filter-baris" }, [MugenUI.pilPeriode(selBulan, selTahun), MugenUI.pilSelect(MugenIcons.tag, selJenisFilter)]),
       MugenUI.el("div", { class: "uk-filter uk-filter--empat" }, [
-        MugenUI.el("div", {}, [lblFilter("Bulan"), MugenUI.selectIcon(MugenIcons.calendar, selBulan)]),
-        MugenUI.el("div", {}, [lblFilter("Tahun"), MugenUI.selectIcon(MugenIcons.calendar, selTahun)]),
-        MugenUI.el("div", {}, [lblFilter("Jenis"), MugenUI.selectIcon(MugenIcons.tag, selJenisFilter)]),
         MugenUI.el("div", {}, [lblFilter("Cari"), inputCari]),
       ]),
       listBody,

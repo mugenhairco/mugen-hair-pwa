@@ -1008,9 +1008,8 @@ const PageRekap = (() => {
       // selectIcon() sudah cukup jadi penanda, sama seperti sebelum
       // Redesain Card Based Layout.
       const grid = MugenUI.el("div", { class: "rekap-filter-grid" }, [
-        MugenUI.selectIcon(MugenIcons.calendar, selBulan),
-        MugenUI.selectIcon(MugenIcons.calendar, selTahun),
-        ...(selBarber ? [MugenUI.selectIcon(MugenIcons.karyawan, selBarber)] : []),
+        MugenUI.pilPeriode(selBulan, selTahun),
+        ...(selBarber ? [MugenUI.pilSelect(MugenIcons.karyawan, selBarber)] : []),
       ]);
       // PERMINTAAN Owner (tab Bulanan/Pengeluaran: "tidak perlu kartu
       // Laporan PDF, ganti ikon print saja"): header kartu Filter dibuat

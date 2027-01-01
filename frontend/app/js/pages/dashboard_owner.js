@@ -102,78 +102,11 @@ const PageDashboardOwner = (() => {
     // RESTYLE Filter periode (PERMINTAAN Owner, sesuai gambar referensi): SATU pil ungu pipih "Januari 2027" (ikon kalender +
     // tombol panah). Tombol panah diketuk membuka panel kecil: tahun (‹ 2027 ›) dan 12 bulan. Perilaku data SAMA seperti dua dropdown
     // sebelumnya: memilih periode mengubah `bulan`/`tahun` lalu load() SEKALI (tanpa overlay layar penuh).
-    const tahunMin = today.getFullYear() - 2;
-    const tahunMaks = today.getFullYear() + 1;
-    let tahunPanel = tahun;
-    const lblFilter = MugenUI.el("span", { class: "dof-filter-teks" });
-    // HANYA tombol panah ke bawah yang bisa diklik (PERMINTAAN Owner); teks "Januari 2027" cuma penunjuk periode.
-    const btnFilter = MugenUI.el("button", { type: "button", class: "dof-filter-panah", "aria-haspopup": "dialog", "aria-expanded": "false", "aria-label": "Pilih bulan dan tahun", html: MugenIcons.chevronBawah });
-    const pilFilter = MugenUI.el("div", { class: "dof-filter-tombol" }, [
-      MugenUI.el("span", { class: "dof-filter-isi" }, [MugenUI.el("span", { class: "dof-filter-ikon", html: MugenIcons.calendar }), lblFilter]),
-      btnFilter,
-    ]);
-    const panelFilter = MugenUI.el("div", { class: "dof-filter-panel", role: "dialog", "aria-label": "Pilih periode" });
-    panelFilter.hidden = true;
-    const picker = MugenUI.el("div", { class: "dof-filter" }, [pilFilter, panelFilter]);
-    function labelFilter() { lblFilter.textContent = `${MugenUI.namaBulan(bulan)} ${tahun}`; }
-    function tutupFilter() {
-      panelFilter.hidden = true;
-      picker.removeAttribute("data-buka");
-      btnFilter.setAttribute("aria-expanded", "false");
-    }
-    function terapkanPeriode(b, t) {
-      tutupFilter();
-      if (b === bulan && t === tahun) return;
-      bulan = b;
-      tahun = t;
-      labelFilter();
-      load();
-    }
-    function renderPanelFilter() {
-      panelFilter.innerHTML = "";
-      const btnKiri = MugenUI.el("button", { type: "button", class: "dof-filter-thn-nav", "aria-label": "Tahun sebelumnya", html: MugenIcons.chevronKiri });
-      const btnKanan = MugenUI.el("button", { type: "button", class: "dof-filter-thn-nav", "aria-label": "Tahun berikutnya", html: MugenIcons.chevronKanan });
-      btnKiri.disabled = tahunPanel <= tahunMin;
-      btnKanan.disabled = tahunPanel >= tahunMaks;
-      btnKiri.addEventListener("click", () => { tahunPanel -= 1; renderPanelFilter(); });
-      btnKanan.addEventListener("click", () => { tahunPanel += 1; renderPanelFilter(); });
-      panelFilter.appendChild(MugenUI.el("div", { class: "dof-filter-thn" }, [
-        btnKiri,
-        // Tahun yang sedang dilihat sama dengan periode terpilih -> tampil "Januari 2027"; tahun lain -> hanya tahunnya.
-        MugenUI.el("span", { class: "dof-filter-thn-teks" }, tahunPanel === tahun ? `${MugenUI.namaBulan(bulan)} ${tahun}` : String(tahunPanel)),
-        btnKanan,
-      ]));
-      const grid = MugenUI.el("div", { class: "dof-filter-bulan" });
-      for (let m = 1; m <= 12; m++) {
-        const aktif = m === bulan && tahunPanel === tahun;
-        const b = MugenUI.el("button", { type: "button", class: "dof-filter-bln" + (aktif ? " aktif" : ""), "aria-pressed": aktif ? "true" : "false", "aria-label": `${MugenUI.namaBulan(m)} ${tahunPanel}` }, String(MugenUI.namaBulan(m)).slice(0, 3));
-        b.addEventListener("click", () => terapkanPeriode(m, tahunPanel));
-        grid.appendChild(b);
-      }
-      panelFilter.appendChild(grid);
-    }
-    btnFilter.addEventListener("click", () => {
-      if (!panelFilter.hidden) { tutupFilter(); return; }
-      tahunPanel = tahun;
-      renderPanelFilter();
-      panelFilter.hidden = false;
-      picker.setAttribute("data-buka", "1");
-      btnFilter.setAttribute("aria-expanded", "true");
-    });
-    // Tutup saat klik di luar / tombol Escape; pendengar dilepas sendiri begitu halaman ini tidak ada lagi di layar.
-    function pendengarLuar(ev) {
-      if (!document.body.contains(picker)) { document.removeEventListener("click", pendengarLuar); document.removeEventListener("keydown", pendengarEsc); return; }
-      // composedPath(): tombol tahun ‹ › membangun ulang isi panel saat diklik, jadi ev.target sudah terlepas dari DOM
-      // ketika pendengar ini jalan -- cek lewat jalur kejadian, bukan picker.contains(ev.target).
-      if (!ev.composedPath().includes(picker)) tutupFilter();
-    }
-    function pendengarEsc(ev) {
-      if (!document.body.contains(picker)) { document.removeEventListener("click", pendengarLuar); document.removeEventListener("keydown", pendengarEsc); return; }
-      if (ev.key === "Escape" && !panelFilter.hidden) { tutupFilter(); btnFilter.focus(); }
-    }
-    document.addEventListener("click", pendengarLuar);
-    document.addEventListener("keydown", pendengarEsc);
-    labelFilter();
+    // Pil + panel sekarang komponen bersama (MugenUI.pilPeriodeDasar di ui.js) -- dipakai juga di halaman lain.
+    const picker = MugenUI.pilPeriodeDasar({
+      bulan, tahun, tahunMin: today.getFullYear() - 2, tahunMaks: today.getFullYear() + 1, rataKanan: true,
+      onPilih(b, t) { bulan = b; tahun = t; load(); },
+    }).el;
     header.appendChild(picker);
     root.appendChild(header);
 

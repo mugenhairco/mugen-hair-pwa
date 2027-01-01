@@ -196,7 +196,7 @@ const PagePemasukan = (() => {
     for (const k of kategoriOptions) selKategori.appendChild(MugenUI.el("option", { value: k }, k));
     const inputCari = MugenUI.el("input", { type: "text", placeholder: "Cari keterangan/kategori..." });
 
-    filterCard.appendChild(MugenUI.el("div", { class: "row", style: "flex:none;" }, [MugenUI.selectIcon(MugenIcons.calendar, selBulan), MugenUI.selectIcon(MugenIcons.calendar, selTahun), MugenUI.selectIcon(MugenIcons.tag, selKategori), inputCari]));
+    filterCard.appendChild(MugenUI.el("div", { class: "row", style: "flex:none;" }, [MugenUI.pilPeriode(selBulan, selTahun), MugenUI.pilSelect(MugenIcons.tag, selKategori), inputCari]));
     // Perbaikan Alur Cetak PDF: Preview PDF dulu, TIDAK langsung mengunduh
     // -- lihat pdf_preview.js.
     const btnDownloadPdf = MugenUI.el("button", {}, "Cetak PDF");

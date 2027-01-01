@@ -9031,7 +9031,7 @@ button.btn-primary.pgw-simpan:hover { background: #5B21B6; }
 .dof-filter-panah:focus, .dof-filter-panah:focus-visible, .dof-filter-bln:focus, .dof-filter-bln:focus-visible,
 .dof-filter-thn-nav:focus, .dof-filter-thn-nav:focus-visible { outline: none !important; box-shadow: none; }
 .dof-filter-panel {
-  position: absolute; right: 0; top: calc(100% + 6px); z-index: 60; width: max-content; box-sizing: border-box; padding: 5px;
+  position: absolute; left: 0; top: calc(100% + 6px); z-index: 60; width: max-content; box-sizing: border-box; padding: 5px;
   border-radius: 12px; background: var(--bg-card); border: 1px solid var(--border); box-shadow: none;
 }
 .dof-filter-panel[hidden] { display: none; }
@@ -9055,6 +9055,22 @@ button.btn-primary.pgw-simpan:hover { background: #5B21B6; }
 .dof-filter-bln:hover:not(:disabled), .dof-filter-thn-nav:hover:not(:disabled) { border-color: transparent; }
 .dof-filter-bln:hover { background: rgba(15, 23, 42, 0.12); }
 .dof-filter-bln.aktif { background: linear-gradient(90deg, #5B21B6, #7C3AED); color: #fff; }
+/* pil di ujung kanan halaman (Dashboard Owner): panel rata kanan di layar lebar, rata kiri di layar sempit */
+.dof-filter--kanan .dof-filter-panel { left: auto; right: 0; }
 @media (max-width: 560px) {
-  .dof-filter-panel { left: 0; right: auto; }
+  .dof-filter--kanan .dof-filter-panel { left: 0; right: auto; }
 }
+/* pil untuk <select> biasa: panel berupa daftar satu kolom (tombol memenuhi lebar kartu) */
+.dof-filter-panel--daftar:not([hidden]) { display: flex; flex-direction: column; gap: 3px; min-width: 96px; max-height: 260px; overflow-y: auto; }
+.dof-filter-opsi { width: 100%; text-align: left; padding: 0 10px; white-space: nowrap; }
+/* baris "Semua Bulan"/"Semua Tahun" di panel periode */
+.dof-filter-semua { display: flex; gap: 3px; margin-top: 3px; }
+.dof-filter-semua-btn { flex: 1 1 0; width: auto; padding: 0 8px; white-space: nowrap; }
+/* pil di dalam baris/kisi filter halaman lain: jangan ikut melar seperti field (.row > * { flex: 1; min-width: 140px }) */
+.row > .dof-filter, .pr-filter > .dof-filter { flex: none; min-width: 0; }
+.rekap-filter-grid > .dof-filter { justify-self: start; }
+/* kartu yang panel filternya sedang terbuka harus berada DI ATAS kartu sesudahnya (kartu bisa membentuk stacking context sendiri) dan tidak memotong panel */
+.card:has(> .dof-filter[data-buka="1"]), .card:has(.dof-filter[data-buka="1"]) { position: relative; z-index: 70; overflow: visible; }
+.pil-filter-baris { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 12px; }
+.dof-filter--mati { opacity: 0.55; }
+.dof-filter--mati .dof-filter-panah { cursor: not-allowed; }

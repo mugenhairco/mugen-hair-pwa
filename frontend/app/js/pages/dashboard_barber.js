@@ -210,8 +210,7 @@ const PageDashboardBarber = (() => {
     for (let y = today.getFullYear() - 2; y <= today.getFullYear() + 1; y++) selTahun.appendChild(MugenUI.el("option", { value: String(y) }, String(y)));
     selTahun.value = String(tahun);
     header.appendChild(MugenUI.el("div", { class: "row", style: "flex:none;" }, [
-      MugenUI.selectIcon(MugenIcons.calendar, selBulan),
-      MugenUI.selectIcon(MugenIcons.calendar, selTahun),
+      MugenUI.pilPeriode(selBulan, selTahun),
     ]));
     root.appendChild(header);
 
@@ -360,8 +359,9 @@ const PageDashboardBarber = (() => {
 
     // REVISI UI/UX Premium (Contextual Loading): tanpa overlay layar penuh
     // -- skeleton di body sendiri (lihat load() di atas) sudah cukup.
-    selBulan.addEventListener("change", () => { bulan = Number(selBulan.value); load(); });
-    selTahun.addEventListener("change", () => { tahun = Number(selTahun.value); load(); });
+    // Pil periode memicu SATU event change untuk perubahan bulan+tahun sekaligus: baca keduanya di sini.
+    selBulan.addEventListener("change", () => { bulan = Number(selBulan.value); tahun = Number(selTahun.value); load(); });
+    selTahun.addEventListener("change", () => { bulan = Number(selBulan.value); tahun = Number(selTahun.value); load(); });
     // bisaDariCache: true HANYA di pemuatan AWAL -- ganti bulan/tahun manual
     // oleh user (kedua handler di atas) SELALU fetch ulang.
     load({ bisaDariCache: true });
