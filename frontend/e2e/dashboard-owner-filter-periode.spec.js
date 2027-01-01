@@ -40,6 +40,7 @@ test.describe("Dashboard Owner — filter periode", () => {
     });
     expect(g.tinggi).toBeLessThanOrEqual(40);                       // pipih
     expect(g.radius).toBeGreaterThanOrEqual(18);                    // ujung membulat penuh (kapsul) seperti gambar acuan
+    expect(g.bayangan).toBe("none");                                // tanpa bayangan
     expect(g.latarIsi).toContain("linear-gradient");                // gradasi ungu semula (#5B21B6 -> #7C3AED)
     expect(g.latarIsi).toContain("rgb(91, 33, 182)");
     expect(g.latarIsi).toContain("rgb(124, 58, 237)");
@@ -74,13 +75,14 @@ test.describe("Dashboard Owner — filter periode", () => {
       const gr = grid.getBoundingClientRect(), pr = p.getBoundingClientRect();
       return { padKiri: parseFloat(pc.paddingLeft), padKanan: parseFloat(pc.paddingRight), gap: parseFloat(gc.columnGap),
                tinggiTombol: btn.height, lebarTombol: btn.width, radius: parseFloat(pc.borderTopLeftRadius),
-               sisaKiri: gr.left - pr.left, sisaKanan: pr.right - gr.right, lebarPanel: pr.width,
+               sisaKiri: gr.left - pr.left, sisaKanan: pr.right - gr.right, lebarPanel: pr.width, bayanganPanel: pc.boxShadow,
                enam: new Set([...document.querySelectorAll(".dof-filter-bln")].map((e) => Math.round(e.getBoundingClientRect().top))).size === 2 };
     });
     expect(r.tinggiTombol).toBeLessThanOrEqual(40);
     expect(r.padKiri).toBeLessThanOrEqual(8);
     expect(r.padKanan).toBeLessThanOrEqual(8);
     expect(r.gap).toBeLessThanOrEqual(6);
+    expect(r.bayanganPanel).toBe("none");                            // panel juga tanpa bayangan
     expect(r.radius).toBeGreaterThanOrEqual(14);                     // kartu membulat seperti gambar acuan
     expect(r.enam).toBe(true);                                       // 6 kolom x 2 baris
     expect(r.sisaKiri).toBeLessThanOrEqual(9);                       // padding + garis tepi saja

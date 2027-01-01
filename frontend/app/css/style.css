@@ -8998,7 +8998,7 @@ button.btn-primary.pgw-simpan:hover { background: #5B21B6; }
 .id-tabel tr.mc-baris-sorot td { animation: mc-sorot 1.4s ease-out; }
 
 /* =====================================================================
-   RESTYLE Filter periode Dashboard Owner (PERMINTAAN Owner, mengikuti gambar acuan): pil kapsul PIPIH "Januari 2027"
+   RESTYLE Filter periode Dashboard Owner (PERMINTAAN Owner, mengikuti gambar acuan, TANPA bayangan): pil kapsul PIPIH "Januari 2027"
    (gradasi ungu + segmen panah lavender). Yang bisa diklik HANYA tombol panah; tidak ada bingkai/cincin fokus saat
    diklik. Panel: kartu membulat, kepala tahun berbentuk kapsul abu-abu dengan panah kiri/kanan, 12 bulan dalam
    6 kolom x 2 baris yang memenuhi kartu. Semua selector berprefix .dof-filter*, MURNI ADDITIVE.
@@ -9006,7 +9006,7 @@ button.btn-primary.pgw-simpan:hover { background: #5B21B6; }
 .dof-filter { position: relative; flex: none; }
 .dof-filter-tombol {
   display: inline-flex; align-items: stretch; height: 36px; border-radius: 999px; overflow: hidden; background: transparent;
-  box-shadow: 0 4px 12px rgba(109, 40, 217, 0.25);
+  box-shadow: none;
 }
 .dof-filter-isi {
   display: inline-flex; align-items: center; gap: 8px; padding: 0 14px 0 14px; color: #fff; font-weight: 800; font-size: 14px;
@@ -9031,7 +9031,7 @@ button.btn-primary.pgw-simpan:hover { background: #5B21B6; }
 .dof-filter-thn-nav:focus, .dof-filter-thn-nav:focus-visible { outline: none !important; box-shadow: none; }
 .dof-filter-panel {
   position: absolute; right: 0; top: calc(100% + 8px); z-index: 60; width: max-content; box-sizing: border-box; padding: 8px;
-  border-radius: 18px; background: var(--bg-card); border: 1px solid var(--border); box-shadow: 0 12px 30px rgba(15, 23, 42, 0.18);
+  border-radius: 18px; background: var(--bg-card); border: 1px solid var(--border); box-shadow: none;
 }
 .dof-filter-panel[hidden] { display: none; }
 .dof-filter-thn {
