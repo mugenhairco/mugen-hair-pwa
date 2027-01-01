@@ -9135,3 +9135,46 @@ button.bm-chip.selected .bm-chip-cek { display: inline-flex; }
 .bm-ring-aksi { padding: 12px 16px 16px; }
 .bm-ring-aksi .login-error:empty { display: none; }
 .bm-ring-aksi button.btn-primary.bm-submit { margin-top: 8px; }
+
+/* ---- Booking Mandiri SATU LAYAR seperti POS (layar lebar & cukup tinggi): hanya daftar Layanan yang digulir ---- */
+.bm-slot-petunjuk { margin: 8px 0 0; font-size: 12.5px; }
+.bm-slot-tunggu { opacity: 0.55; }
+@media (min-width: 820px) and (min-height: 600px) {
+  .bm-layout { grid-template-columns: minmax(0, 1fr) 300px; height: var(--bm-tinggi, calc(100dvh - 190px)); align-items: stretch; }
+  .bm-layout > .bm-form { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; padding: 12px 14px; }
+  .bm-layout > .bm-form > * { flex: none; }
+  .bm-layout > .bm-form > .bm-blok-layanan { flex: 1 1 0; min-height: 96px; display: flex; flex-direction: column; }
+  .bm-blok-layanan .bm-svc-grid { flex: 1 1 0; min-height: 0; overflow-y: auto; align-content: start; grid-auto-rows: max-content; padding: 2px; }
+  .bm-layout .bm-head { margin-bottom: 0; }
+  .bm-layout .bm-head .subtitle { display: none; }
+  .bm-layout .bm-head h2 { font-size: 17px; }
+  .bm-layout .bm-head-ikon { width: 32px; height: 32px; }
+  .bm-layout .bm-seksi { margin: 8px 0 6px; padding-top: 8px; }
+  .bm-layout .bm-seksi h3 { font-size: 14.5px; }
+  .bm-layout .bm-form .bm-label, .bm-layout .bm-label { margin: 2px 0 2px; font-size: 12.5px; }
+  .bm-layout .bm-grid2 > div { min-width: 0; }
+  .bm-layout .bm-form input[type=text], .bm-layout .bm-form .select-icon-wrap input { padding-top: 6px; padding-bottom: 6px; }
+  button.bm-chip { padding: 5px 16px; font-size: 13px; }
+  .bm-layout .bm-form button.bm-svc { padding: 6px 10px; }
+  .bm-layout .bm-svc-teks strong { font-size: 13px; }
+  .bm-layout .bm-svc-teks small { font-size: 12px; }
+  .bm-layout .bm-grid-tj { grid-template-columns: minmax(240px, 300px) 1fr; }
+  .bm-layout .bm-form .bm-calendar { padding: 6px 10px; }
+  .bm-layout .bm-form .bm-calendar-nav { margin-bottom: 2px; font-size: 14px; }
+  .bm-layout .bm-form .bm-calendar-cell { aspect-ratio: auto; height: 27px; font-size: 12px; padding: 0; }
+  .bm-layout .bm-form .bm-calendar-dow { padding: 1px 0; font-size: 11px; }
+  .bm-layout .bm-slotbox { padding: 6px 10px; }
+  .bm-layout .bm-slot-judul { margin-bottom: 6px; font-size: 13.5px; }
+  .bm-layout .bm-form .book-slot-grid { grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); gap: 5px; }
+  .bm-layout .bm-form .book-slot-btn { min-height: 28px; padding: 2px 4px; font-size: 13px; }
+  .bm-layout .bm-slot-legenda { margin-top: 6px; }
+  .bm-layout .bm-slot-petunjuk { margin-top: 6px; }
+  .bm-layout .bm-form button.bm-opsi { padding: 6px 10px; }
+  .bm-layout .bm-form .bm-opsi-ikon, .bm-layout .bm-form .bm-opsi-ikon svg { width: 18px; height: 18px; }
+  .bm-layout .bm-ringkasan { position: static; height: 100%; display: flex; flex-direction: column; min-height: 0; }
+  .bm-layout .bm-ring-kepala { padding: 10px 14px; flex: none; }
+  .bm-layout .bm-ring-badan { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+  .bm-layout .bm-ring-baris { padding: 8px 14px; }
+  .bm-layout .bm-ring-total { flex: none; margin: 10px 14px 0; padding: 10px 12px; }
+  .bm-layout .bm-ring-aksi { flex: none; padding: 10px 14px 14px; }
+}

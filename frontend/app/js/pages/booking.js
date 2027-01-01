@@ -857,6 +857,17 @@ const PageBooking = (() => {
     // Logika/API (state, slot, libur barber, kirim booking) TIDAK berubah -- hanya tampilan dan ringkasan.
     const layout = MugenUI.el("div", { class: "bm-layout" });
     bodyAsli.appendChild(layout);
+    // PERMINTAAN Owner: di layar lebar (tablet/desktop) halaman ini muat SATU layar seperti POS -- tingginya dipatok sisa
+    // tinggi jendela; hanya daftar Layanan (dan isi ringkasan bila panjang) yang digulir. Di layar sempit/pendek: gulir biasa.
+    function aturTinggiLayout() {
+      if (!layout.isConnected) { window.removeEventListener("resize", aturTinggiLayout); return; }
+      const penggulir = document.querySelector(".content");
+      const atas = layout.getBoundingClientRect().top + (penggulir ? penggulir.scrollTop : 0);
+      layout.style.setProperty("--bm-tinggi", Math.max(480, Math.round(window.innerHeight - atas - 32)) + "px");
+    }
+    window.addEventListener("resize", aturTinggiLayout);
+    requestAnimationFrame(aturTinggiLayout);
+    setTimeout(aturTinggiLayout, 350);
     const body = MugenUI.el("div", { class: "card bm-form" });
     layout.appendChild(body);
     const seksi = (judul, ket = "") => MugenUI.el("div", { class: "bm-seksi" }, [
@@ -949,7 +960,7 @@ const PageBooking = (() => {
       MugenUI.el("div", { class: "bm-ring-kepala" }, [
         MugenUI.el("span", { class: "bm-head-ikon", html: MugenIcons.calendar }), MugenUI.el("h3", {}, "Ringkasan Booking"),
       ]),
-      rCustomer.el, rBarber.el, rLayanan.el, rTanggal.el, rJam.el, rMetode.el,
+      MugenUI.el("div", { class: "bm-ring-badan" }, [rCustomer.el, rBarber.el, rLayanan.el, rTanggal.el, rJam.el, rMetode.el]),
       MugenUI.el("div", { class: "bm-ring-total" }, [MugenUI.el("span", {}, "Total Harga"), totalNilai]),
       MugenUI.el("div", { class: "bm-ring-aksi" }, [errorBox, btnSubmit]),
     ]));
@@ -1009,7 +1020,9 @@ const PageBooking = (() => {
     body.appendChild(barberBox);
     if (!(pengaturan.barbers || []).length) body.appendChild(MugenUI.el("div", { class: "subtitle" }, "Belum ada barber aktif."));
 
-    body.appendChild(seksi("Pilih Layanan", "(pilih satu atau lebih)"));
+    // Daftar layanan = SATU-SATUNYA bagian yang bisa digulir di layar lebar (halaman tetap muat satu layar, seperti POS).
+    const blokLayanan = MugenUI.el("div", { class: "bm-blok-layanan" });
+    blokLayanan.appendChild(seksi("Pilih Layanan", "(pilih satu atau lebih)"));
     const serviceGrid = MugenUI.el("div", { class: "bm-svc-grid" });
     for (const s of (pengaturan.services || [])) {
       const card = MugenUI.el("button", { type: "button", class: "bm-svc" }, [
@@ -1027,8 +1040,9 @@ const PageBooking = (() => {
       });
       serviceGrid.appendChild(card);
     }
-    body.appendChild(serviceGrid);
-    if (!(pengaturan.services || []).length) body.appendChild(MugenUI.el("div", { class: "subtitle" }, "Belum ada service aktif."));
+    blokLayanan.appendChild(serviceGrid);
+    if (!(pengaturan.services || []).length) blokLayanan.appendChild(MugenUI.el("div", { class: "subtitle" }, "Belum ada service aktif."));
+    body.appendChild(blokLayanan);
 
     const calCard = MugenUI.el("div", { class: "bm-calendar" });
     const slotBox = MugenUI.el("div");
@@ -1092,57 +1106,74 @@ const PageBooking = (() => {
     // PERMINTAAN Owner: ketersediaan slot jam SELALU fetch fresh (TIDAK
     // di-cache) tiap kali Barber/tanggal/Service berubah -- beda dari
     // shell form (_cacheMandiriPengaturan) di atas.
-    async function renderSlotBox() {
+    // PERMINTAAN Owner: kotak "Pilih Waktu" SELALU tampil (tidak menunggu tanggal dipilih) -- sebelum Barber/Service/tanggal
+    // lengkap, jam-jamnya tampil redup (dibuat dari jam buka/tutup + interval di pengaturan); begitu lengkap, diganti
+    // ketersediaan nyata dari server.
+    function jamJamBawaan() {
+      const mnt = (hhmm) => { const [h, m] = String(hhmm || "").split(":").map(Number); return h * 60 + (m || 0); };
+      const buka = mnt(pengaturan.jam_buka || "10:00"), tutup = mnt(pengaturan.jam_tutup || "20:00");
+      const langkah = Math.max(5, Number(pengaturan.interval_menit) || 60);
+      const hasil = [];
+      for (let t = buka; t < tutup && hasil.length < 48; t += langkah) {
+        hasil.push(`${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`);
+      }
+      return hasil;
+    }
+    let urutanSlot = 0;
+    function isiSlotBox(isiEl) {
       slotBox.innerHTML = "";
+      slotBox.appendChild(MugenUI.el("div", { class: "bm-slot-judul" }, "Pilih Waktu"));
+      slotBox.appendChild(isiEl);
+      slotBox.appendChild(MugenUI.el("div", { class: "bm-slot-legenda" }, [
+        MugenUI.el("span", { class: "bm-legenda-tersedia" }), "Tersedia", MugenUI.el("span", { class: "bm-legenda-terisi" }), "Terisi",
+      ]));
+    }
+    async function renderSlotBox() {
       state.jam = null;
       renderRingkasan();
-      slotBox.appendChild(MugenUI.el("div", { class: "bm-slot-judul" }, state.tanggal ? `Slot Jam – ${MugenUI.namaTanggalIndo(state.tanggal)}` : "Slot Jam"));
+      const urutan = ++urutanSlot;
       if (!state.barberId || !state.tanggal || !state.serviceIds.size) {
-        slotBox.appendChild(MugenUI.el("div", { class: "subtitle" }, "Pilih Barber, Service, dan tanggal terlebih dahulu."));
+        const grid = MugenUI.el("div", { class: "book-slot-grid" });
+        for (const jam of jamJamBawaan()) {
+          grid.appendChild(MugenUI.el("button", { type: "button", class: "book-slot-btn book-slot-closed bm-slot-tunggu", disabled: "disabled" }, jam));
+        }
+        isiSlotBox(MugenUI.el("div", {}, [grid, MugenUI.el("div", { class: "subtitle bm-slot-petunjuk" }, "Pilih Barber, Layanan, dan tanggal untuk melihat jam yang tersedia.")]));
         return;
       }
-      slotBox.appendChild(MugenUI.skeleton("line", { width: "60%" }));
+      isiSlotBox(MugenUI.skeleton("line", { width: "60%" }));
       let data;
       try {
         data = await MugenApi.get(
           `/api/booking/mandiri/slot?barber_id=${state.barberId}&tanggal=${state.tanggal}&service_ids=${Array.from(state.serviceIds).join(",")}`,
         );
       } catch (e) {
-        slotBox.innerHTML = "";
-        slotBox.appendChild(MugenUI.el("div", { class: "login-error" }, e.detail && e.detail.detail ? e.detail.detail : e.message));
+        if (urutan !== urutanSlot) return;
+        isiSlotBox(MugenUI.el("div", { class: "login-error" }, e.detail && e.detail.detail ? e.detail.detail : e.message));
         return;
       }
-      slotBox.innerHTML = "";
-      slotBox.appendChild(MugenUI.el("div", { class: "bm-slot-judul" }, `Slot Jam – ${MugenUI.namaTanggalIndo(state.tanggal)}`));
+      if (urutan !== urutanSlot) return;   // pilihan berubah lagi selagi menunggu -- abaikan jawaban lama
       if (data.barber_libur) {
-        slotBox.appendChild(MugenUI.el("div", { class: "subtitle" }, "Barber libur di tanggal ini -- pilih tanggal/barber lain."));
+        isiSlotBox(MugenUI.el("div", { class: "subtitle" }, "Barber libur di tanggal ini -- pilih tanggal/barber lain."));
         return;
       }
       const daftarJam = data.slots || [];
       if (!daftarJam.length) {
-        slotBox.appendChild(MugenUI.el("div", { class: "subtitle" }, "Tidak ada jam tersedia di tanggal ini."));
+        isiSlotBox(MugenUI.el("div", { class: "subtitle" }, "Tidak ada jam tersedia di tanggal ini."));
         return;
       }
       const jamGrid = MugenUI.el("div", { class: "book-slot-grid" });
-      for (const s of daftarJam) {
-        const tersedia = s.status === "available";
-        // BUGFIX (laporan Owner, device tablet, tenant mugen -- jam tidak
-        // bisa dipilih SAMA SEKALI): MugenUI.el() memanggil
-        // node.setAttribute(k, v) TANPA PANDANG BULU untuk tiap key di
-        // attrs -- `disabled: undefined` (versi sebelumnya) tetap jadi
-        // setAttribute("disabled", undefined) = atribut disabled="undefined"
-        // TERPASANG (kehadiran atribut disabled, apa pun isinya, membuat
-        // <button> disabled) -- SEMUA tombol jam ikut ter-disable, bukan
-        // cuma yang tidak tersedia. Attrs di bawah TIDAK PERNAH menyertakan
-        // key "disabled" kalau tersedia (bukan assign undefined ke-nya) --
-        // pola SAMA PERSIS book_public.js (TIDAK pernah set atribut
-        // disabled sama sekali, cukup tidak pasang click listener).
-        const attrs = { type: "button", class: "book-slot-btn book-slot-" + s.status + (s.jam === state.jam ? " selected" : "") };
+      for (const sl of daftarJam) {
+        const tersedia = sl.status === "available";
+        // BUGFIX (laporan Owner, device tablet, tenant mugen -- jam tidak bisa dipilih SAMA SEKALI): MugenUI.el() memanggil
+        // node.setAttribute(k, v) TANPA PANDANG BULU -- `disabled: undefined` tetap memasang atribut disabled dan SEMUA
+        // tombol jam ikut ter-disable. Attrs di bawah TIDAK PERNAH menyertakan key "disabled" kalau tersedia (pola SAMA
+        // PERSIS book_public.js).
+        const attrs = { type: "button", class: "book-slot-btn book-slot-" + sl.status + (sl.jam === state.jam ? " selected" : "") };
         if (!tersedia) attrs.disabled = "disabled";
-        const btn = MugenUI.el("button", attrs, s.jam);
+        const btn = MugenUI.el("button", attrs, sl.jam);
         if (tersedia) {
           btn.addEventListener("click", () => {
-            state.jam = s.jam;
+            state.jam = sl.jam;
             for (const el of jamGrid.children) el.classList.remove("selected");
             btn.classList.add("selected");
             renderRingkasan();
@@ -1150,10 +1181,7 @@ const PageBooking = (() => {
         }
         jamGrid.appendChild(btn);
       }
-      slotBox.appendChild(jamGrid);
-      slotBox.appendChild(MugenUI.el("div", { class: "bm-slot-legenda" }, [
-        MugenUI.el("span", { class: "bm-legenda-tersedia" }), "Tersedia", MugenUI.el("span", { class: "bm-legenda-terisi" }), "Terisi",
-      ]));
+      isiSlotBox(jamGrid);
     }
     renderSlotBox();
 
@@ -1239,6 +1267,7 @@ const PageBooking = (() => {
         MugenUI.toast("Booking Mandiri dibuat.", "success", { force: true });
         _suntikBookingLunasKeHalamanLain(hasil);
         _tampilkanHasilMandiri(hasilBox, hasil);
+        hasilBox.scrollIntoView({ behavior: "smooth", block: "start" });   // hasil ada di bawah layar penuh -- bawa ke tampilan
         resetFormMandiri();
       } catch (e) {
         errorBox.textContent = e.detail && e.detail.detail ? e.detail.detail : e.message;

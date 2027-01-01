@@ -18,6 +18,31 @@ async function bukaMandiri(page) {
 const angka = (t) => Number(String(t).replace(/[^0-9]/g, ""));
 
 test.describe("Booking Mandiri — tampilan baru dengan ringkasan", () => {
+  test("Pilih Waktu selalu tampil walau tanggal belum dipilih; halaman muat satu layar, hanya daftar layanan yang digulir", async ({ page }) => {
+    await page.setViewportSize({ width: 1180, height: 820 });
+    await bukaMandiri(page);
+    await page.waitForTimeout(700);
+    // kotak "Pilih Waktu" sudah ada sebelum Barber/Layanan/tanggal dipilih: jam-jam redup (tidak bisa diklik) + petunjuk
+    await expect(page.locator(".bm-slot-judul")).toHaveText("Pilih Waktu");
+    expect(await page.locator(".bm-slotbox .book-slot-btn").count()).toBeGreaterThan(3);
+    expect(await page.locator(".bm-slotbox .book-slot-btn:not([disabled])").count()).toBe(0);
+    await expect(page.locator(".bm-slot-petunjuk")).toBeVisible();
+    await expect(page.locator(".bm-slot-legenda")).toBeVisible();
+    expect(await page.getByText(/Slot Jam/).count()).toBe(0);
+    // satu layar: area konten tidak punya gulir halaman; daftar layanan punya gulir sendiri
+    const ukur = await page.evaluate(() => {
+      const c = document.querySelector(".content"), g = document.querySelector(".bm-svc-grid"), form = document.querySelector(".bm-form");
+      return { halaman: c.scrollHeight - c.clientHeight, gridGulir: g.scrollHeight - g.clientHeight, gridOverflow: getComputedStyle(g).overflowY, formGulir: form.scrollHeight - form.clientHeight };
+    });
+    expect(ukur.halaman).toBeLessThanOrEqual(2);       // tidak ada gulir halaman
+    expect(ukur.gridOverflow).toBe("auto");
+    expect(ukur.gridGulir).toBeGreaterThan(0);          // layanan lebih banyak dari ruang yang ada -> bisa digulir
+    expect(ukur.formGulir).toBeLessThanOrEqual(2);      // bagian lain form tidak ikut tergulir
+    // tombol Buat Booking dan total tetap terlihat tanpa menggulir
+    await expect(page.locator(".bm-ringkasan .bm-submit")).toBeInViewport();
+    await expect(page.locator(".bm-metode-dummy, .bm-seksi", { hasText: "Metode Pembayaran" })).toBeInViewport();
+  });
+
   test("bagian form tanpa nomor langkah; Barber berupa tombol pilihan, bukan dropdown", async ({ page }) => {
     await bukaMandiri(page);
     const judul = await page.locator(".bm-form .bm-seksi h3").allInnerTexts();
@@ -57,7 +82,7 @@ test.describe("Booking Mandiri — tampilan baru dengan ringkasan", () => {
     // tanggal + jam
     await page.locator(".bm-calendar-cell:not(.disabled):not(.empty)").nth(4).click();   // beberapa hari ke depan: aman dari pergantian hari/jam operasional hari ini
     await expect(nilai("Tanggal")).not.toHaveText("-");
-    await expect(page.locator(".bm-slot-judul")).toContainText("Slot Jam –");
+    await expect(page.locator(".bm-slot-judul")).toHaveText("Pilih Waktu");
     const slot = page.locator(".book-slot-available").last();
     await expect(slot).toBeVisible({ timeout: 10000 });
     const jam = (await slot.innerText()).trim();
