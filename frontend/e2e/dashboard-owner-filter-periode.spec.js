@@ -51,6 +51,9 @@ test.describe("Dashboard Owner — filter periode", () => {
     const f = await page.locator(".dof-filter-panah").evaluate((e) => { const c = getComputedStyle(e); return { gaya: c.outlineStyle, lebar: c.outlineWidth, bayangan: c.boxShadow }; });
     expect(f.gaya === "none" || f.lebar === "0px").toBe(true);      // tidak ada bingkai/cincin fokus setelah diklik
     expect(f.bayangan).toBe("none");
+    // mouse masih di atas tombol setelah diklik: garis tepi TIDAK boleh berubah gelap (bingkai dari aturan global button:hover)
+    const tepi = await page.locator(".dof-filter-panah").evaluate((e) => getComputedStyle(e).borderTopColor);
+    expect(tepi).toBe("rgb(221, 214, 254)");
   });
 
   test("hanya tombol panah yang bisa diklik: mengetuk tulisan bulan/tahun atau ikon kalender tidak membuka panel", async ({ page }) => {
