@@ -44,8 +44,43 @@
 const express = require("express");
 const crypto = require("crypto");
 
-const backend = require("./backend-client");
+const backendAsli = require("./backend-client");
 const { parseAck } = require("./ack");
+const { bacaKonfigurasi, buatPenahan, buatPembilas } = require("./penahan");
+
+// FITUR BARU Jendela Malam (PERMINTAAN Owner): di jam malam (default 22.00-07.00 WIB, env LIVE_CHAT_JENDELA_MALAM,
+// "off" = mati) SELAMA TIDAK ADA aplikasi yang dipakai, laporan pesan/status centang ke backend DITAHAN di memori
+// (tidak membangunkan database Neon tiap kejadian), lalu dikirim sekaligus saat jendela berakhir atau saat backend
+// memberi tahu ada yang membuka aplikasi (POST /tenant/:id/aktif). Di luar jendela malam TIDAK ada perubahan.
+// Detail & alasan: penahan.js. Hanya laporPesan/laporAck/mediaBoleh yang ditahan -- status sambung/putus, sinkron
+// kontak di luar jendela, dst tetap langsung.
+const penahan = buatPenahan({ konfigurasi: bacaKonfigurasi(process.env.LIVE_CHAT_JENDELA_MALAM) });
+const backend = {
+  ...backendAsli,
+  async laporPesan(tenantId, body) {
+    if (penahan.harusTahan(tenantId) && penahan.tambah(tenantId, "pesan", body)) return; // ditahan
+    return backendAsli.laporPesan(tenantId, body);
+  },
+  async laporAck(tenantId, body) {
+    if (penahan.harusTahan(tenantId) && penahan.tambah(tenantId, "ack", body)) return; // ditahan
+    return backendAsli.laporAck(tenantId, body);
+  },
+  async mediaBoleh(tenantId) {
+    // Cek kuota media memanggil backend (database) -- saat ditahan dianggap boleh; backend memeriksa ulang kuota
+    // sendiri begitu pesannya dikirim sungguhan (lihat live_chat_baileys.py: media_boleh() saat menyimpan).
+    if (penahan.harusTahan(tenantId)) return true;
+    return backendAsli.mediaBoleh(tenantId);
+  },
+};
+
+// Kirim semua laporan yang tertahan untuk tenant ini (logika & alasan: penahan.js::buatPembilas()).
+const _bilasAntrean = buatPembilas({ penahan, backend: backendAsli });
+// Jendela malam berakhir (atau aplikasi aktif) -> bilas. Tidak ada panggilan jaringan kalau antrean kosong.
+setInterval(() => {
+  for (const tenantId of penahan.siapKirim()) {
+    _bilasAntrean(tenantId).catch((e) => console.error("Bilas antrean gagal:", e.message));
+  }
+}, 60 * 1000);
 
 const PORT = process.env.PORT || 3000;
 const GOWA_BASE = "http://127.0.0.1:3001";
@@ -396,6 +431,15 @@ app.post("/tenant/:tenantId/putuskan", async (req, res) => {
     // tidak ditemukan, sama pola kode lama.
   }
   _lepasRemapDevice(tenantId); // slate bersih -- connect berikutnya pakai device_id konvensi lagi
+  res.json({ ok: true });
+});
+
+// Dipanggil backend (live_chat_jendela.py) saat ada yang memakai Live Chat di jam malam: dari sini sampai beberapa
+// menit ke depan laporan diteruskan langsung, dan antrean yang tertahan dibilas SEKARANG.
+app.post("/tenant/:tenantId/aktif", (req, res) => {
+  const tenantId = Number(req.params.tenantId);
+  penahan.tandaiAktif(tenantId);
+  _bilasAntrean(tenantId).catch((e) => console.error("Bilas antrean gagal:", e.message));
   res.json({ ok: true });
 });
 
@@ -787,6 +831,7 @@ async function _sinkronKontak(tenantId, percobaan = 0) {
 const _JEDA_SINKRON_KONTAK_MS = 6 * 60 * 60 * 1000;
 setInterval(() => {
   (async () => {
+    if (penahan.dalamJendelaSekarang()) return; // jendela malam: jangan membangunkan database untuk sinkron kontak
     let tenants;
     try {
       tenants = await backend.ambilTenantTersambung();

@@ -51,6 +51,14 @@ from auth import require_permission
 
 logger = logging.getLogger("mugen.live_chat_baileys")
 
+def _kirim_notif(tertunda: bool, *args, **kwargs):
+    """push_service.kirim_ke_role() kecuali pesan ini `tertunda` (sempat ditahan sidecar di jam malam) -- notifikasinya
+    diganti SATU ringkasan, lihat ringkasan_tertunda(). `push_service` dicari saat dipanggil (bukan saat import)."""
+    if tertunda:
+        return 0
+    return push_service.kirim_ke_role(*args, **kwargs)
+
+
 authed_router = APIRouter(prefix="/api/live-chat/baileys", tags=["live-chat-baileys"])
 internal_router = APIRouter(prefix="/api/internal/baileys", tags=["live-chat-baileys-internal"])
 
@@ -201,6 +209,10 @@ class PesanBody(BaseModel):
     # tertunda dibanding backend -- fallback ke waktu proses seperti
     # sebelumnya, lihat lapor_pesan() di bawah.
     waktu_wa_epoch: int | None = None
+    # FITUR BARU Jendela Malam (PERMINTAAN Owner): True = pesan ini sempat DITAHAN sidecar (jam malam, tidak ada aplikasi
+    # aktif) dan baru dikirim sekarang -- disimpan seperti biasa TANPA notifikasi push/SSE per pesan (sidecar mengirim
+    # SATU notifikasi ringkasan lewat /ringkasan). Default False = perilaku lama tidak berubah.
+    tertunda: bool = False
     # FITUR BARU Dukungan Gambar Masuk (PERMINTAAN Owner): "teks" (default,
     # perilaku LAMA tidak berubah) atau "gambar" -- lihat cabang baru di
     # lapor_pesan() di bawah.
@@ -308,7 +320,7 @@ def lapor_pesan(tenant_id: int, body: PesanBody, x_baileys_secret: str | None = 
         # kosong = kuota media bulanan habis.
         keterangan = (body.isi_teks or "").strip()[:300] or live_chat_db.PESAN_KUOTA_MEDIA_MASUK
         live_chat_db.simpan_pesan_sistem(tenant_id, body.nomor_wa, keterangan, body.baileys_msg_id)
-        push_service.kirim_ke_role(
+        _kirim_notif(body.tertunda,
             tenant_id, ["admin", "staff"], "Live Chat", keterangan,
             url=_url_notif(body.nomor_wa), jenis="live_chat_masuk",
             data={"nomor_wa": body.nomor_wa, "nama_kontak": body.nama_kontak, "jenis": "sistem",
@@ -337,7 +349,7 @@ def lapor_pesan(tenant_id: int, body: PesanBody, x_baileys_secret: str | None = 
             logger.info("Dokumen masuk diabaikan tenant=%s: %s", tenant_id, e)
             return {"ok": True, "disimpan": False}
         identitas = live_chat_db.ambil_nama_kontak(tenant_id, body.nomor_wa) or body.nomor_wa
-        push_service.kirim_ke_role(
+        _kirim_notif(body.tertunda,
             tenant_id, ["admin", "staff"], f"{identitas}: 📄 Dokumen", "", url=_url_notif(body.nomor_wa),
             jenis="live_chat_masuk",
             data={"nomor_wa": body.nomor_wa, "nama_kontak": body.nama_kontak, "jenis": "dokumen", "isi_teks": None,
@@ -365,7 +377,7 @@ def lapor_pesan(tenant_id: int, body: PesanBody, x_baileys_secret: str | None = 
             balas_ke_pesan_id=balas_ke_pesan_id, balas_ke_fallback_teks=balas_ke_fallback_teks,
             balas_ke_fallback_jenis=balas_ke_fallback_jenis)
         identitas = live_chat_db.ambil_nama_kontak(tenant_id, body.nomor_wa) or body.nomor_wa
-        push_service.kirim_ke_role(
+        _kirim_notif(body.tertunda,
             tenant_id, ["admin", "staff"], f"{identitas}: 🙂 Stiker",
             "", url=_url_notif(body.nomor_wa), jenis="live_chat_masuk",
             data={"nomor_wa": body.nomor_wa, "nama_kontak": body.nama_kontak, "jenis": "gambar", "isi_teks": None,
@@ -412,7 +424,7 @@ def lapor_pesan(tenant_id: int, body: PesanBody, x_baileys_secret: str | None = 
         # dipakai daftar kontak (live_chat_kontak_meta, lihat list_kontak()).
         # Lookup eksplisit lewat ambil_nama_kontak() supaya sumbernya SAMA.
         identitas = live_chat_db.ambil_nama_kontak(tenant_id, body.nomor_wa) or body.nomor_wa
-        push_service.kirim_ke_role(
+        _kirim_notif(body.tertunda,
             tenant_id, ["admin", "staff"], f"{identitas}: 📷 Gambar",
             "", url=_url_notif(body.nomor_wa), jenis="live_chat_masuk",
             data={"nomor_wa": body.nomor_wa, "nama_kontak": body.nama_kontak, "jenis": "gambar", "isi_teks": None,
@@ -448,7 +460,7 @@ def lapor_pesan(tenant_id: int, body: PesanBody, x_baileys_secret: str | None = 
         # pesannya sendiri. notifikasi_sistem=False melewati showNotification()
         # di service-worker.js TAPI relay "suntik diam-diam" ke tab yang
         # terbuka (di atas) TETAP jalan seperti biasa.
-        push_service.kirim_ke_role(
+        _kirim_notif(body.tertunda,
             tenant_id, ["admin", "staff"], "Live Chat",
             f"Pesan terkirim ke {body.nomor_wa} dari HP toko",
             url=_url_notif(body.nomor_wa), jenis="live_chat_masuk",
@@ -475,7 +487,7 @@ def lapor_pesan(tenant_id: int, body: PesanBody, x_baileys_secret: str | None = 
     )
     preview = body.isi_teks if len(body.isi_teks) <= 80 else body.isi_teks[:77] + "..."
     identitas = live_chat_db.ambil_nama_kontak(tenant_id, body.nomor_wa) or body.nomor_wa
-    push_service.kirim_ke_role(
+    _kirim_notif(body.tertunda,
         tenant_id, ["admin", "staff"], f"{identitas}: {preview}",
         "", url=_url_notif(body.nomor_wa), jenis="live_chat_masuk",
         data={"nomor_wa": body.nomor_wa, "nama_kontak": body.nama_kontak, "jenis": "teks", "isi_teks": body.isi_teks,
@@ -492,6 +504,29 @@ def lapor_pesan(tenant_id: int, body: PesanBody, x_baileys_secret: str | None = 
 # notifikasi sistem untuk ini, akan berisik -- cukup update status, badge
 # "Belum Dibaca" di Live Chat disegarkan lewat polling ringan frontend yang
 # SUDAH ada, lihat pages/live_chat.js/live_chat_widget.js).
+class RingkasanBody(BaseModel):
+    jumlah: int
+
+
+@internal_router.post("/ringkasan/{tenant_id}")
+def ringkasan_tertunda(tenant_id: int, body: RingkasanBody, x_baileys_secret: str | None = Header(default=None)):
+    """FITUR BARU Jendela Malam (PERMINTAAN Owner): sidecar selesai membilas pesan yang tertahan semalam (disimpan
+    TANPA notifikasi per-pesan) -> SATU notifikasi ringkasan ke HP/PWA (Web Push) dan aplikasi desktop (SSE).
+    `data.arah` = "ringkasan" (BUKAN "masuk") supaya frontend TIDAK membunyikan pengingat 1 menit untuk ini, hanya
+    menyegarkan daftar kontak/badge."""
+    _wajib_secret_internal(x_baileys_secret)
+    jumlah = max(0, min(int(body.jumlah), 9999))
+    if jumlah <= 0:
+        return {"ok": True, "dikirim": False}
+    teks = "1 pesan baru semalam" if jumlah == 1 else f"{jumlah} pesan baru semalam"
+    push_service.kirim_ke_role(
+        tenant_id, ["admin", "staff"], "Live Chat", teks,
+        url="/app/#/live-chat", jenis="live_chat_masuk",
+        data={"arah": "ringkasan", "jumlah": jumlah},
+    )
+    return {"ok": True, "dikirim": True}
+
+
 @internal_router.post("/dibaca/{tenant_id}")
 def lapor_dibaca(tenant_id: int, body: DibacaBody, x_baileys_secret: str | None = Header(default=None)):
     _wajib_secret_internal(x_baileys_secret)

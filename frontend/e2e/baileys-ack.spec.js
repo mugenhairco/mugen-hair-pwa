@@ -39,7 +39,7 @@ test("diabaikan: grup, tipe lain (read-self/sender/retry), tanpa id, payload ane
 });
 
 test("ack.js ikut disalin Dockerfile; event message.ack didaftarkan di start.sh dan semua webhook_events", () => {
-  expect(baca("../../baileys-service/Dockerfile")).toMatch(/COPY index\.js backend-client\.js ack\.js \.\//);
+  expect(baca("../../baileys-service/Dockerfile")).toMatch(/COPY index\.js backend-client\.js ack\.js( penahan\.js)? \.\//);
   expect(baca("../../baileys-service/start.sh")).toContain('WHATSAPP_WEBHOOK_EVENTS="message,message.ack,device.logged_out"');
   const idx = baca("../../baileys-service/index.js");
   expect((idx.match(/webhook_events: "message,message\.ack,device\.logged_out"/g) || []).length).toBe(2);
