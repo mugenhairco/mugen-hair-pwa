@@ -86,7 +86,8 @@ const MugenDesktopStream = (() => {
   // pesan Live Chat MASUK yang butuh pemberitahuan sistem.
   async function _pemberitahuanChat(event) {
     try {
-      if (event.jenis !== "live_chat_masuk" || !event.data || event.data.arah !== "masuk") return;
+      // "ringkasan" = notifikasi "N pesan baru semalam" dari jendela malam (backend: ringkasan_tertunda()) -- ikut ditampilkan.
+      if (event.jenis !== "live_chat_masuk" || !event.data || (event.data.arah !== "masuk" && event.data.arah !== "ringkasan")) return;
       if (!("Notification" in window)) return;
       if (Notification.permission === "default") await Notification.requestPermission();
       if (Notification.permission !== "granted") return;

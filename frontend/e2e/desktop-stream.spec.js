@@ -76,6 +76,25 @@ test.describe("Aplikasi desktop (Electron) — SSE", () => {
     expect(judul).toBe("Budi: Halo kak");
   });
 
+  test("Ringkasan jendela malam ('N pesan baru semalam') lewat SSE memunculkan pemberitahuan sistem", async ({ page }) => {
+    await pasangStubNotification(page);
+    await page.route("**/api/booking/belum-dikonfirmasi", (r) =>
+      r.fulfill({ status: 200, contentType: "application/json", headers: CORS, body: JSON.stringify({ jumlah: 0 }) }));
+    await page.route("**/api/desktop/stream", (r) =>
+      r.fulfill({
+        status: 200, contentType: "text/event-stream", headers: CORS,
+        body: ssePush({
+          type: "push-notifikasi", title: "Live Chat", body: "12 pesan baru semalam", url: "/app/#/live-chat",
+          jenis: "live_chat_masuk", data: { arah: "ringkasan", jumlah: 12 },
+        }),
+      }));
+    await login(page, "e2eowner", "e2eowner12345");
+    await expect.poll(() => page.evaluate(() => window.__notif.length), { timeout: 15000 }).toBeGreaterThan(0);
+    const [judul, isi] = await page.evaluate(() => window.__notif[0]);
+    expect(judul).toBe("Live Chat");
+    expect(isi).toBe("12 pesan baru semalam");
+  });
+
   test("Pesan keluar (balasan dari HP toko) tidak memunculkan pemberitahuan sistem", async ({ page }) => {
     await pasangStubNotification(page);
     await page.route("**/api/booking/belum-dikonfirmasi", (r) =>

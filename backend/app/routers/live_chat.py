@@ -23,6 +23,7 @@ from fastapi.responses import Response
 
 import live_chat_baileys_db
 import live_chat_db
+import live_chat_jendela
 from auth import require_permission
 from routers.live_chat_baileys import kirim_media_lewat_baileys, kirim_pesan_lewat_baileys
 
@@ -47,6 +48,7 @@ class PentingBody(BaseModel):
 
 @authed_router.get("/kontak")
 def ambil_kontak(user: dict = Depends(require_permission("izin_live_chat_lihat"))):
+    live_chat_jendela.beri_tahu_aktif(user["tenant_id"])  # jam malam: sidecar tahu aplikasi sedang dipakai
     return live_chat_db.list_kontak(user["tenant_id"])
 
 
@@ -67,6 +69,7 @@ def ambil_thread(nomor_wa: str,
     #   ids_cek=1,2,3    -> status terkini id yang sudah di-cache klien + daftar `hilang` (sudah dihapus server)
     #   tandai_dibaca=0  -> jangan tandai thread "sudah dibaca" (sinkron latar belakang cache thread yang TIDAK sedang
     #                       dibuka, atau halaman pesan lama saat scroll)
+    live_chat_jendela.beri_tahu_aktif(user["tenant_id"])  # jam malam: sidecar tahu aplikasi sedang dipakai
     if limit is None and sebelum_id is None and setelah_id is None:
         return _ambil_thread_lengkap(nomor_wa, user)
     tenant_id = user["tenant_id"]
@@ -113,6 +116,7 @@ def kirim_balasan(nomor_wa: str, body: KirimBalasanBody,
                    user: dict = Depends(require_permission("izin_live_chat_lihat"))):
     if not body.pesan.strip():
         raise HTTPException(status_code=422, detail="Pesan tidak boleh kosong.")
+    live_chat_jendela.beri_tahu_aktif(user["tenant_id"])  # jam malam: sidecar tahu aplikasi sedang dipakai
     # PERMINTAAN Owner: Live Chat HANYA lewat Baileys -- Fonnte sudah tidak
     # ada jalur fallback-nya lagi di sini sama sekali (lihat docstring
     # modul). Tenant WAJIB sudah tersambung (status 'tersambung', scan QR

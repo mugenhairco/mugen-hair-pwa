@@ -118,4 +118,14 @@ async function kirimKontak(tenantId, kontak) {
   if (!r.ok) throw new Error(`kirimKontak gagal (HTTP ${r.status})`);
 }
 
-module.exports = { ambilTenantTersambung, laporStatus, laporPesan, laporDibaca, laporAck, mediaBoleh, kirimKontak };
+// FITUR BARU Jendela Malam: satu notifikasi ringkasan "N pesan baru" setelah antrean tertahan dibilas (lihat index.js).
+async function laporRingkasan(tenantId, jumlah) {
+  const r = await fetch(`${BACKEND_URL}/api/internal/baileys/ringkasan/${tenantId}`, {
+    method: "POST",
+    headers: _headers(),
+    body: JSON.stringify({ jumlah }),
+  });
+  if (!r.ok) throw new Error(`laporRingkasan gagal (HTTP ${r.status})`);
+}
+
+module.exports = { ambilTenantTersambung, laporStatus, laporPesan, laporDibaca, laporAck, mediaBoleh, kirimKontak, laporRingkasan };
