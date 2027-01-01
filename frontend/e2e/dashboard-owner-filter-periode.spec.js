@@ -31,7 +31,7 @@ test.describe("Dashboard Owner — filter periode", () => {
     expect(await page.locator("select").filter({ has: page.locator("option", { hasText: "Januari" }) }).count()).toBe(0);   // dropdown lama sudah tidak ada
   });
 
-  test("pil pipih, sudut sedikit melengkung, warna tetap seperti semula, tanpa bingkai saat diklik", async ({ page }) => {
+  test("pil kapsul pipih, warna tetap seperti semula, tanpa bingkai saat diklik", async ({ page }) => {
     await buka(page);
     const g = await page.locator(".dof-filter-tombol").evaluate((e) => {
       const c = getComputedStyle(e), a = getComputedStyle(e.querySelector(".dof-filter-panah")), i = getComputedStyle(e.querySelector(".dof-filter-isi"));
@@ -39,9 +39,7 @@ test.describe("Dashboard Owner — filter periode", () => {
                latarPanah: a.backgroundColor, warnaPanah: a.color, latarIsi: i.backgroundImage };
     });
     expect(g.tinggi).toBeLessThanOrEqual(40);                       // pipih
-    expect(g.radius).toBeGreaterThan(0);
-    expect(g.radius).toBeLessThanOrEqual(10);                       // sedikit melengkung, bukan kapsul
-    expect(g.bayangan).toBe("none");
+    expect(g.radius).toBeGreaterThanOrEqual(18);                    // ujung membulat penuh (kapsul) seperti gambar acuan
     expect(g.latarIsi).toContain("linear-gradient");                // gradasi ungu semula (#5B21B6 -> #7C3AED)
     expect(g.latarIsi).toContain("rgb(91, 33, 182)");
     expect(g.latarIsi).toContain("rgb(124, 58, 237)");
@@ -76,16 +74,18 @@ test.describe("Dashboard Owner — filter periode", () => {
       const gr = grid.getBoundingClientRect(), pr = p.getBoundingClientRect();
       return { padKiri: parseFloat(pc.paddingLeft), padKanan: parseFloat(pc.paddingRight), gap: parseFloat(gc.columnGap),
                tinggiTombol: btn.height, lebarTombol: btn.width, radius: parseFloat(pc.borderTopLeftRadius),
-               sisaKiri: gr.left - pr.left, sisaKanan: pr.right - gr.right, lebarPanel: pr.width };
+               sisaKiri: gr.left - pr.left, sisaKanan: pr.right - gr.right, lebarPanel: pr.width,
+               enam: new Set([...document.querySelectorAll(".dof-filter-bln")].map((e) => Math.round(e.getBoundingClientRect().top))).size === 2 };
     });
-    expect(r.tinggiTombol).toBeLessThanOrEqual(34);
+    expect(r.tinggiTombol).toBeLessThanOrEqual(40);
     expect(r.padKiri).toBeLessThanOrEqual(8);
     expect(r.padKanan).toBeLessThanOrEqual(8);
     expect(r.gap).toBeLessThanOrEqual(6);
-    expect(r.radius).toBeLessThanOrEqual(10);
+    expect(r.radius).toBeGreaterThanOrEqual(14);                     // kartu membulat seperti gambar acuan
+    expect(r.enam).toBe(true);                                       // 6 kolom x 2 baris
     expect(r.sisaKiri).toBeLessThanOrEqual(9);                       // padding + garis tepi saja
     expect(r.sisaKanan).toBeLessThanOrEqual(9);
-    expect(r.lebarPanel).toBeLessThan(260);                          // lebar pas isi, bukan kartu lebar dengan ruang kosong
+    expect(r.lebarPanel).toBeLessThanOrEqual(358);                          // lebar pas isi, bukan kartu lebar dengan ruang kosong
   });
 
   test("ketuk tombol panah membuka panel dengan tahun dan 12 bulan; bulan sekarang bertanda aktif", async ({ page }) => {
@@ -94,7 +94,7 @@ test.describe("Dashboard Owner — filter periode", () => {
     await page.locator(".dof-filter-panah").click();
     await expect(page.locator(".dof-filter-panel")).toBeVisible();
     await expect(page.locator(".dof-filter-panah")).toHaveAttribute("aria-expanded", "true");
-    await expect(page.locator(".dof-filter-thn-teks")).toHaveText(String(tahun));
+    await expect(page.locator(".dof-filter-thn-teks")).toHaveText(`${BULAN[bulan - 1]} ${tahun}`);
     await expect(page.locator(".dof-filter-bln")).toHaveCount(12);
     await expect(page.locator(".dof-filter-bln.aktif")).toHaveCount(1);
     await expect(page.locator(".dof-filter-bln.aktif")).toHaveAttribute("aria-label", `${BULAN[bulan - 1]} ${tahun}`);

@@ -138,7 +138,10 @@ const PageDashboardOwner = (() => {
       btnKiri.addEventListener("click", () => { tahunPanel -= 1; renderPanelFilter(); });
       btnKanan.addEventListener("click", () => { tahunPanel += 1; renderPanelFilter(); });
       panelFilter.appendChild(MugenUI.el("div", { class: "dof-filter-thn" }, [
-        btnKiri, MugenUI.el("span", { class: "dof-filter-thn-teks" }, String(tahunPanel)), btnKanan,
+        btnKiri,
+        // Tahun yang sedang dilihat sama dengan periode terpilih -> tampil "Januari 2027"; tahun lain -> hanya tahunnya.
+        MugenUI.el("span", { class: "dof-filter-thn-teks" }, tahunPanel === tahun ? `${MugenUI.namaBulan(bulan)} ${tahun}` : String(tahunPanel)),
+        btnKanan,
       ]));
       const grid = MugenUI.el("div", { class: "dof-filter-bulan" });
       for (let m = 1; m <= 12; m++) {

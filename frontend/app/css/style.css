@@ -8998,57 +8998,61 @@ button.btn-primary.pgw-simpan:hover { background: #5B21B6; }
 .id-tabel tr.mc-baris-sorot td { animation: mc-sorot 1.4s ease-out; }
 
 /* =====================================================================
-   RESTYLE Filter periode Dashboard Owner (PERMINTAAN Owner): satu pil ungu PIPIH "Januari 2027" (warna TETAP seperti semula; sudut sedikit
-   melengkung, tanpa bayangan dan tanpa bingkai/cincin fokus saat diklik). Yang bisa diklik HANYA tombol panah ke bawah; teks periode hanya
-   penunjuk. Panel bulan rapat: tombol bulan kecil memenuhi kartu tanpa ruang kosong. Semua selector berprefix
-   .dof-filter*, MURNI ADDITIVE (tidak menyentuh select/.select-icon-wrap yang dipakai halaman lain).
+   RESTYLE Filter periode Dashboard Owner (PERMINTAAN Owner, mengikuti gambar acuan): pil kapsul PIPIH "Januari 2027"
+   (gradasi ungu + segmen panah lavender). Yang bisa diklik HANYA tombol panah; tidak ada bingkai/cincin fokus saat
+   diklik. Panel: kartu membulat, kepala tahun berbentuk kapsul abu-abu dengan panah kiri/kanan, 12 bulan dalam
+   6 kolom x 2 baris yang memenuhi kartu. Semua selector berprefix .dof-filter*, MURNI ADDITIVE.
    ===================================================================== */
 .dof-filter { position: relative; flex: none; }
 .dof-filter-tombol {
-  display: inline-flex; align-items: stretch; height: 36px; border-radius: 8px; overflow: hidden; background: transparent;
+  display: inline-flex; align-items: stretch; height: 36px; border-radius: 999px; overflow: hidden; background: transparent;
+  box-shadow: 0 4px 12px rgba(109, 40, 217, 0.25);
 }
 .dof-filter-isi {
-  display: inline-flex; align-items: center; gap: 8px; padding: 0 12px 0 12px; color: #fff; font-weight: 700; font-size: 14px;
+  display: inline-flex; align-items: center; gap: 8px; padding: 0 14px 0 14px; color: #fff; font-weight: 800; font-size: 14px;
   background: linear-gradient(90deg, #5B21B6, #7C3AED);
   white-space: nowrap; cursor: default; user-select: none;
 }
 .dof-filter-ikon { display: inline-flex; }
 .dof-filter-ikon svg { width: 17px; height: 17px; }
 .dof-filter-panah {
-  display: inline-flex; align-items: center; justify-content: center; width: 36px; padding: 0; margin: 0; border: 0;
-  border-left: 1px solid rgba(255, 255, 255, 0.4); border-radius: 0; background: #EDE9FE; color: #5B21B6; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; width: 40px; padding: 0; margin: 0;
+  border: 1px solid #DDD6FE; border-radius: 0 999px 999px 0; background: #EDE9FE; color: #5B21B6; cursor: pointer;
   font: inherit; -webkit-tap-highlight-color: transparent;
 }
 .dof-filter-panah:hover { background: #DDD6FE; }
-:root[data-theme="dark"] .dof-filter-panah { background: #2E1065; color: #DDD6FE; border-left-color: rgba(255, 255, 255, 0.18); }
-:root[data-theme="dark"] .dof-filter-panah:hover { background: #3B1A7A; }
 .dof-filter-panah svg { width: 16px; height: 16px; transition: transform 0.15s ease; }
 .dof-filter[data-buka="1"] .dof-filter-panah svg { transform: rotate(180deg); }
+:root[data-theme="dark"] .dof-filter-panah { background: #2E1065; color: #DDD6FE; border-color: #4C1D95; }
+:root[data-theme="dark"] .dof-filter-panah:hover { background: #3B1A7A; }
 /* PERMINTAAN Owner: tidak boleh ada bingkai/cincin fokus saat tombol diklik */
-.dof-filter-tombol, .dof-filter-panah, .dof-filter-bln, .dof-filter-thn-nav { outline: none !important; box-shadow: none; -webkit-tap-highlight-color: transparent; }
+.dof-filter-tombol .dof-filter-panah, .dof-filter-bln, .dof-filter-thn-nav { outline: none !important; box-shadow: none; -webkit-tap-highlight-color: transparent; }
 .dof-filter-panah:focus, .dof-filter-panah:focus-visible, .dof-filter-bln:focus, .dof-filter-bln:focus-visible,
 .dof-filter-thn-nav:focus, .dof-filter-thn-nav:focus-visible { outline: none !important; box-shadow: none; }
 .dof-filter-panel {
-  position: absolute; right: 0; top: calc(100% + 6px); z-index: 60; width: max-content; box-sizing: border-box; padding: 6px;
-  border-radius: 8px; background: var(--bg-card); border: 1px solid var(--border); box-shadow: 0 8px 22px rgba(15, 23, 42, 0.18);
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 60; width: max-content; box-sizing: border-box; padding: 8px;
+  border-radius: 18px; background: var(--bg-card); border: 1px solid var(--border); box-shadow: 0 12px 30px rgba(15, 23, 42, 0.18);
 }
 .dof-filter-panel[hidden] { display: none; }
-.dof-filter-thn { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
-.dof-filter-thn-teks { font-size: 14px; font-weight: 800; color: var(--text); }
+.dof-filter-thn {
+  display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; padding: 0 4px; height: 36px;
+  border-radius: 999px; background: rgba(15, 23, 42, 0.06);
+}
+.dof-filter-thn-teks { font-size: 15px; font-weight: 800; color: var(--text); }
 .dof-filter-thn-nav {
-  display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 28px; border-radius: 6px;
-  border: 1px solid var(--border); background: var(--bg-card); color: var(--text); cursor: pointer; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 28px; border-radius: 999px;
+  border: 0; background: transparent; color: var(--text); cursor: pointer; padding: 0;
 }
-.dof-filter-thn-nav svg { width: 16px; height: 16px; }
-.dof-filter-thn-nav:hover:not(:disabled) { border-color: #A78BFA; }
+.dof-filter-thn-nav svg { width: 18px; height: 18px; }
+.dof-filter-thn-nav:hover:not(:disabled) { background: rgba(15, 23, 42, 0.08); }
 .dof-filter-thn-nav:disabled { opacity: 0.3; cursor: default; }
-.dof-filter-bulan { display: grid; grid-template-columns: repeat(3, 64px); gap: 4px; }
+.dof-filter-bulan { display: grid; grid-template-columns: repeat(6, 50px); gap: 6px; }
 .dof-filter-bln {
-  height: 30px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg-card); color: var(--text);
-  font: inherit; font-weight: 700; font-size: 13px; cursor: pointer; padding: 0;
+  height: 36px; border-radius: 10px; border: 0; background: rgba(15, 23, 42, 0.06); color: var(--text);
+  font: inherit; font-weight: 800; font-size: 13px; cursor: pointer; padding: 0;
 }
-.dof-filter-bln:hover { border-color: #A78BFA; }
-.dof-filter-bln.aktif { background: linear-gradient(90deg, #5B21B6, #7C3AED); border-color: transparent; color: #fff; }
+.dof-filter-bln:hover { background: rgba(15, 23, 42, 0.12); }
+.dof-filter-bln.aktif { background: linear-gradient(90deg, #5B21B6, #7C3AED); color: #fff; }
 @media (max-width: 560px) {
   .dof-filter-panel { left: 0; right: auto; }
 }
