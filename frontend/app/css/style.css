@@ -8998,52 +8998,53 @@ button.btn-primary.pgw-simpan:hover { background: #5B21B6; }
 .id-tabel tr.mc-baris-sorot td { animation: mc-sorot 1.4s ease-out; }
 
 /* =====================================================================
-   RESTYLE Filter periode Dashboard Owner (PERMINTAAN Owner, sesuai gambar referensi): satu pil ungu
-   "Januari 2027" (ikon kalender + ujung panah) yang membuka panel pilih tahun/bulan. Semua selector berprefix
+   RESTYLE Filter periode Dashboard Owner (PERMINTAAN Owner): satu pil ungu PIPIH "Januari 2027" (sudut sedikit
+   melengkung, tanpa bingkai/bayangan ungu muda). Yang bisa diklik HANYA tombol panah ke bawah; teks periode hanya
+   penunjuk. Panel bulan rapat: tombol bulan kecil memenuhi kartu tanpa ruang kosong. Semua selector berprefix
    .dof-filter*, MURNI ADDITIVE (tidak menyentuh select/.select-icon-wrap yang dipakai halaman lain).
    ===================================================================== */
 .dof-filter { position: relative; flex: none; }
 .dof-filter-tombol {
-  display: inline-flex; align-items: stretch; padding: 0; border: 0; border-radius: 999px; overflow: hidden;
-  cursor: pointer; font: inherit; background: transparent;
-  box-shadow: 0 4px 14px rgba(109, 40, 217, 0.28); -webkit-tap-highlight-color: transparent;
+  display: inline-flex; align-items: stretch; height: 36px; border-radius: 8px; overflow: hidden; background: #6D28D9;
 }
 .dof-filter-isi {
-  display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 18px 0 16px;
-  background: linear-gradient(90deg, #5B21B6, #7C3AED); color: #fff; font-weight: 800; font-size: 15px; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 8px; padding: 0 12px 0 12px; color: #fff; font-weight: 700; font-size: 14px;
+  white-space: nowrap; cursor: default; user-select: none;
 }
 .dof-filter-ikon { display: inline-flex; }
-.dof-filter-ikon svg { width: 20px; height: 20px; }
+.dof-filter-ikon svg { width: 17px; height: 17px; }
 .dof-filter-panah {
-  display: inline-flex; align-items: center; justify-content: center; width: 44px;
-  background: #EDE9FE; color: #5B21B6; border-left: 1px solid rgba(255, 255, 255, 0.4);
+  display: inline-flex; align-items: center; justify-content: center; width: 36px; padding: 0; margin: 0; border: 0;
+  border-left: 1px solid rgba(255, 255, 255, 0.28); border-radius: 0; background: #5B21B6; color: #fff; cursor: pointer;
+  font: inherit; -webkit-tap-highlight-color: transparent;
 }
-.dof-filter-panah svg { width: 18px; height: 18px; transition: transform 0.15s ease; }
+.dof-filter-panah:hover { background: #4C1D95; }
+.dof-filter-panah svg { width: 16px; height: 16px; transition: transform 0.15s ease; }
 .dof-filter[data-buka="1"] .dof-filter-panah svg { transform: rotate(180deg); }
-.dof-filter-tombol:focus-visible { outline: 3px solid #C4B5FD; outline-offset: 2px; }
-:root[data-theme="dark"] .dof-filter-panah { background: #2E1065; color: #DDD6FE; border-left-color: rgba(255, 255, 255, 0.18); }
+.dof-filter-panah:focus { outline: none; }
+.dof-filter-panah:focus-visible { outline: 2px solid #1E1B4B; outline-offset: -3px; }
 .dof-filter-panel {
-  position: absolute; right: 0; top: calc(100% + 8px); z-index: 60; width: min(300px, calc(100vw - 32px)); box-sizing: border-box;
-  padding: 12px; border-radius: 16px; background: var(--bg-card); border: 1px solid var(--border);
-  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.2);
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 60; width: max-content; box-sizing: border-box; padding: 6px;
+  border-radius: 8px; background: var(--bg-card); border: 1px solid var(--border); box-shadow: 0 8px 22px rgba(15, 23, 42, 0.18);
 }
 .dof-filter-panel[hidden] { display: none; }
-.dof-filter-thn { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
-.dof-filter-thn-teks { font-size: 17px; font-weight: 800; color: var(--text); }
+.dof-filter-thn { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.dof-filter-thn-teks { font-size: 14px; font-weight: 800; color: var(--text); }
 .dof-filter-thn-nav {
-  display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 999px;
-  border: 1.5px solid var(--border); background: var(--bg-card); color: var(--text); cursor: pointer; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 28px; border-radius: 6px; border: 0;
+  background: transparent; color: var(--text); cursor: pointer; padding: 0;
 }
-.dof-filter-thn-nav svg { width: 18px; height: 18px; }
-.dof-filter-thn-nav:disabled { opacity: 0.35; cursor: default; }
-.dof-filter-bulan { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.dof-filter-thn-nav svg { width: 16px; height: 16px; }
+.dof-filter-thn-nav:hover:not(:disabled) { background: rgba(109, 40, 217, 0.12); }
+.dof-filter-thn-nav:disabled { opacity: 0.3; cursor: default; }
+.dof-filter-bulan { display: grid; grid-template-columns: repeat(3, 64px); gap: 4px; }
 .dof-filter-bln {
-  min-height: 42px; border-radius: 12px; border: 1.5px solid var(--border); background: var(--bg-card); color: var(--text);
-  font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; padding: 0;
+  height: 30px; border-radius: 6px; border: 0; background: rgba(109, 40, 217, 0.09); color: var(--text);
+  font: inherit; font-weight: 700; font-size: 13px; cursor: pointer; padding: 0;
 }
-.dof-filter-bln:hover { border-color: #A78BFA; }
-.dof-filter-bln.aktif { background: linear-gradient(90deg, #5B21B6, #7C3AED); border-color: transparent; color: #fff; }
-.dof-filter-bln:focus-visible, .dof-filter-thn-nav:focus-visible { outline: 3px solid #C4B5FD; outline-offset: 1px; }
+.dof-filter-bln:hover { background: rgba(109, 40, 217, 0.2); }
+.dof-filter-bln.aktif { background: #6D28D9; color: #fff; }
+.dof-filter-bln:focus-visible, .dof-filter-thn-nav:focus-visible { outline: 2px solid #1E1B4B; outline-offset: 1px; }
 @media (max-width: 560px) {
   .dof-filter-panel { left: 0; right: auto; }
 }

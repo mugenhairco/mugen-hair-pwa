@@ -99,20 +99,22 @@ const PageDashboardOwner = (() => {
     // PERMANEN beserta tab switcher "Bulanan"/"Periode" -- hanya tersisa
     // picker Bulan+Tahun langsung tanpa tab apa pun, sama seperti sebelum
     // fitur Periode ditambahkan.
-    // RESTYLE Filter periode (PERMINTAAN Owner, sesuai gambar referensi): SATU pil ungu "Januari 2027" (ikon kalender +
-    // ujung panah). Diketuk membuka panel kecil: tahun (‹ 2027 ›) dan 12 bulan. Perilaku data SAMA seperti dua dropdown
+    // RESTYLE Filter periode (PERMINTAAN Owner, sesuai gambar referensi): SATU pil ungu pipih "Januari 2027" (ikon kalender +
+    // tombol panah). Tombol panah diketuk membuka panel kecil: tahun (‹ 2027 ›) dan 12 bulan. Perilaku data SAMA seperti dua dropdown
     // sebelumnya: memilih periode mengubah `bulan`/`tahun` lalu load() SEKALI (tanpa overlay layar penuh).
     const tahunMin = today.getFullYear() - 2;
     const tahunMaks = today.getFullYear() + 1;
     let tahunPanel = tahun;
     const lblFilter = MugenUI.el("span", { class: "dof-filter-teks" });
-    const btnFilter = MugenUI.el("button", { type: "button", class: "dof-filter-tombol", "aria-haspopup": "dialog", "aria-expanded": "false", "aria-label": "Pilih bulan dan tahun" }, [
+    // HANYA tombol panah ke bawah yang bisa diklik (PERMINTAAN Owner); teks "Januari 2027" cuma penunjuk periode.
+    const btnFilter = MugenUI.el("button", { type: "button", class: "dof-filter-panah", "aria-haspopup": "dialog", "aria-expanded": "false", "aria-label": "Pilih bulan dan tahun", html: MugenIcons.chevronBawah });
+    const pilFilter = MugenUI.el("div", { class: "dof-filter-tombol" }, [
       MugenUI.el("span", { class: "dof-filter-isi" }, [MugenUI.el("span", { class: "dof-filter-ikon", html: MugenIcons.calendar }), lblFilter]),
-      MugenUI.el("span", { class: "dof-filter-panah", html: MugenIcons.chevronBawah }),
+      btnFilter,
     ]);
     const panelFilter = MugenUI.el("div", { class: "dof-filter-panel", role: "dialog", "aria-label": "Pilih periode" });
     panelFilter.hidden = true;
-    const picker = MugenUI.el("div", { class: "dof-filter" }, [btnFilter, panelFilter]);
+    const picker = MugenUI.el("div", { class: "dof-filter" }, [pilFilter, panelFilter]);
     function labelFilter() { lblFilter.textContent = `${MugenUI.namaBulan(bulan)} ${tahun}`; }
     function tutupFilter() {
       panelFilter.hidden = true;

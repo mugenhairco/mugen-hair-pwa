@@ -1,5 +1,5 @@
-// e2e/dashboard-owner-filter-periode.spec.js — RESTYLE filter periode Dashboard Owner: satu pil ungu "Januari 2027"
-// (ikon kalender + ujung panah) yang membuka panel tahun/bulan. Perilaku data sama seperti dua dropdown lama:
+// e2e/dashboard-owner-filter-periode.spec.js — RESTYLE filter periode Dashboard Owner: satu pil ungu pipih "Januari 2027"
+// (ikon kalender + tombol panah; HANYA tombol panah yang bisa diklik) yang membuka panel tahun/bulan. Perilaku data sama seperti dua dropdown lama:
 // memilih periode memuat ulang /api/dashboard/owner?tahun=..&bulan=.. SEKALI.
 const { test, expect } = require("./fixtures");
 const { login } = require("./helpers");
@@ -14,31 +14,81 @@ async function buka(page) {
     if (m) permintaan.push({ tahun: Number(m[1]), bulan: Number(m[2]) });
   });
   await login(page, "e2eowner", "e2eowner12345");
-  await expect(page.locator(".dof-filter-tombol")).toBeVisible({ timeout: 20000 });
+  await expect(page.locator(".dof-filter-panah")).toBeVisible({ timeout: 20000 });
   await page.waitForTimeout(500);
   return permintaan;
 }
 const sekarang = () => { const d = new Date(); return { tahun: d.getFullYear(), bulan: d.getMonth() + 1 }; };
 
 test.describe("Dashboard Owner — filter periode", () => {
-  test("satu pil ungu berisi bulan+tahun sekarang dengan ikon kalender dan ujung panah", async ({ page }) => {
+  test("satu pil ungu berisi bulan+tahun sekarang dengan ikon kalender dan tombol panah", async ({ page }) => {
     await buka(page);
     const { tahun, bulan } = sekarang();
     await expect(page.locator(".dof-filter-teks")).toHaveText(`${BULAN[bulan - 1]} ${tahun}`);
     await expect(page.locator(".dof-filter-ikon svg")).toBeVisible();
     await expect(page.locator(".dof-filter-panah svg")).toBeVisible();
     await expect(page.locator(".dof-filter-panel")).toBeHidden();
-    const gaya = await page.locator(".dof-filter-isi").evaluate((e) => getComputedStyle(e).backgroundImage);
-    expect(gaya).toContain("linear-gradient");
     expect(await page.locator("select").filter({ has: page.locator("option", { hasText: "Januari" }) }).count()).toBe(0);   // dropdown lama sudah tidak ada
   });
 
-  test("ketuk pil membuka panel dengan tahun dan 12 bulan; bulan sekarang bertanda aktif", async ({ page }) => {
+  test("pil pipih dan sudut sedikit melengkung, tanpa bingkai/warna ungu muda", async ({ page }) => {
+    await buka(page);
+    const g = await page.locator(".dof-filter-tombol").evaluate((e) => {
+      const c = getComputedStyle(e), a = getComputedStyle(e.querySelector(".dof-filter-panah"));
+      return { tinggi: e.getBoundingClientRect().height, radius: parseFloat(c.borderTopLeftRadius), bayangan: c.boxShadow, garisLuar: c.outlineStyle,
+               latarPanah: a.backgroundColor, latarPil: c.backgroundColor };
+    });
+    expect(g.tinggi).toBeLessThanOrEqual(40);                       // pipih
+    expect(g.radius).toBeGreaterThan(0);
+    expect(g.radius).toBeLessThanOrEqual(10);                       // sedikit melengkung, bukan kapsul
+    expect(g.bayangan).toBe("none");                                // tanpa bayangan/halo ungu muda
+    expect(g.latarPanah).not.toBe("rgb(237, 233, 254)");            // bukan lavender lama (#EDE9FE)
+    await page.locator(".dof-filter-panah").click();
+    const cincin = await page.locator(".dof-filter-panah").evaluate((e) => getComputedStyle(e).outlineColor);
+    expect(cincin).not.toBe("rgb(196, 181, 253)");                  // bukan bingkai ungu muda (#C4B5FD) saat difokus
+  });
+
+  test("hanya tombol panah yang bisa diklik: mengetuk tulisan bulan/tahun atau ikon kalender tidak membuka panel", async ({ page }) => {
+    await buka(page);
+    await page.locator(".dof-filter-teks").click();
+    await expect(page.locator(".dof-filter-panel")).toBeHidden();
+    await page.locator(".dof-filter-ikon").click();
+    await expect(page.locator(".dof-filter-panel")).toBeHidden();
+    expect(await page.locator(".dof-filter-isi").evaluate((e) => e.tagName)).not.toBe("BUTTON");
+    await page.locator(".dof-filter-panah").click();
+    await expect(page.locator(".dof-filter-panel")).toBeVisible();
+    await page.locator(".dof-filter-panah").click();                // panah juga menutup lagi
+    await expect(page.locator(".dof-filter-panel")).toBeHidden();
+  });
+
+  test("panel rapat: tombol bulan kecil memenuhi kartu, tanpa ruang kosong", async ({ page }) => {
+    await buka(page);
+    await page.locator(".dof-filter-panah").click();
+    const r = await page.evaluate(() => {
+      const p = document.querySelector(".dof-filter-panel"), pc = getComputedStyle(p);
+      const grid = document.querySelector(".dof-filter-bulan"), gc = getComputedStyle(grid);
+      const btn = document.querySelector(".dof-filter-bln").getBoundingClientRect();
+      const gr = grid.getBoundingClientRect(), pr = p.getBoundingClientRect();
+      return { padKiri: parseFloat(pc.paddingLeft), padKanan: parseFloat(pc.paddingRight), gap: parseFloat(gc.columnGap),
+               tinggiTombol: btn.height, lebarTombol: btn.width, radius: parseFloat(pc.borderTopLeftRadius),
+               sisaKiri: gr.left - pr.left, sisaKanan: pr.right - gr.right, lebarPanel: pr.width };
+    });
+    expect(r.tinggiTombol).toBeLessThanOrEqual(34);
+    expect(r.padKiri).toBeLessThanOrEqual(8);
+    expect(r.padKanan).toBeLessThanOrEqual(8);
+    expect(r.gap).toBeLessThanOrEqual(6);
+    expect(r.radius).toBeLessThanOrEqual(10);
+    expect(r.sisaKiri).toBeLessThanOrEqual(9);                       // padding + garis tepi saja
+    expect(r.sisaKanan).toBeLessThanOrEqual(9);
+    expect(r.lebarPanel).toBeLessThan(260);                          // lebar pas isi, bukan kartu lebar dengan ruang kosong
+  });
+
+  test("ketuk tombol panah membuka panel dengan tahun dan 12 bulan; bulan sekarang bertanda aktif", async ({ page }) => {
     await buka(page);
     const { tahun, bulan } = sekarang();
-    await page.locator(".dof-filter-tombol").click();
+    await page.locator(".dof-filter-panah").click();
     await expect(page.locator(".dof-filter-panel")).toBeVisible();
-    await expect(page.locator(".dof-filter-tombol")).toHaveAttribute("aria-expanded", "true");
+    await expect(page.locator(".dof-filter-panah")).toHaveAttribute("aria-expanded", "true");
     await expect(page.locator(".dof-filter-thn-teks")).toHaveText(String(tahun));
     await expect(page.locator(".dof-filter-bln")).toHaveCount(12);
     await expect(page.locator(".dof-filter-bln.aktif")).toHaveCount(1);
@@ -50,7 +100,7 @@ test.describe("Dashboard Owner — filter periode", () => {
     const { tahun, bulan } = sekarang();
     const target = bulan === 1 ? 2 : 1;
     const sebelum = permintaan.length;
-    await page.locator(".dof-filter-tombol").click();
+    await page.locator(".dof-filter-panah").click();
     await page.locator(".dof-filter-bln", { hasText: BULAN[target - 1].slice(0, 3) }).first().click();
     await expect(page.locator(".dof-filter-panel")).toBeHidden();
     await expect(page.locator(".dof-filter-teks")).toHaveText(`${BULAN[target - 1]} ${tahun}`);
@@ -62,7 +112,7 @@ test.describe("Dashboard Owner — filter periode", () => {
     const permintaan = await buka(page);
     const { tahun } = sekarang();
     const sebelum = permintaan.length;
-    await page.locator(".dof-filter-tombol").click();
+    await page.locator(".dof-filter-panah").click();
     await page.getByRole("button", { name: "Tahun sebelumnya" }).click();
     await expect(page.locator(".dof-filter-panel")).toBeVisible();                  // tidak ikut tertutup saat tombol tahun diklik
     await expect(page.locator(".dof-filter-thn-teks")).toHaveText(String(tahun - 1));
@@ -76,12 +126,12 @@ test.describe("Dashboard Owner — filter periode", () => {
   test("memilih periode yang sama tidak memuat ulang; batas tahun (sekarang-2 s/d sekarang+1)", async ({ page }) => {
     const permintaan = await buka(page);
     const { tahun, bulan } = sekarang();
-    await page.locator(".dof-filter-tombol").click();
+    await page.locator(".dof-filter-panah").click();
     const sebelum = permintaan.length;
     await page.locator(".dof-filter-bln.aktif").click();
     await page.waitForTimeout(400);
     expect(permintaan.length).toBe(sebelum);
-    await page.locator(".dof-filter-tombol").click();
+    await page.locator(".dof-filter-panah").click();
     for (let i = 0; i < 2; i++) await page.getByRole("button", { name: "Tahun sebelumnya" }).click();
     await expect(page.locator(".dof-filter-thn-teks")).toHaveText(String(tahun - 2));
     await expect(page.getByRole("button", { name: "Tahun sebelumnya" })).toBeDisabled();
@@ -93,11 +143,11 @@ test.describe("Dashboard Owner — filter periode", () => {
 
   test("klik di luar dan tombol Escape menutup panel", async ({ page }) => {
     await buka(page);
-    await page.locator(".dof-filter-tombol").click();
+    await page.locator(".dof-filter-panah").click();
     await expect(page.locator(".dof-filter-panel")).toBeVisible();
     await page.mouse.click(5, 400);
     await expect(page.locator(".dof-filter-panel")).toBeHidden();
-    await page.locator(".dof-filter-tombol").click();
+    await page.locator(".dof-filter-panah").click();
     await expect(page.locator(".dof-filter-panel")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.locator(".dof-filter-panel")).toBeHidden();
@@ -109,7 +159,7 @@ test.describe("Dashboard Owner — filter periode", () => {
     const kotakPil = await page.locator(".dof-filter-tombol").boundingBox();
     expect(kotakPil.x).toBeGreaterThanOrEqual(0);
     expect(kotakPil.x + kotakPil.width).toBeLessThanOrEqual(390);
-    await page.locator(".dof-filter-tombol").click();
+    await page.locator(".dof-filter-panah").click();
     const kotakPanel = await page.locator(".dof-filter-panel").boundingBox();
     expect(kotakPanel.x).toBeGreaterThanOrEqual(0);
     expect(kotakPanel.x + kotakPanel.width).toBeLessThanOrEqual(390);
