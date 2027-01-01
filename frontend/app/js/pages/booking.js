@@ -704,7 +704,7 @@ const PageBooking = (() => {
     const selTahun = MugenUI.el("select");
     for (let y = today.getFullYear() - 1; y <= today.getFullYear() + 1; y++) selTahun.appendChild(MugenUI.el("option", { value: String(y) }, String(y)));
     selTahun.value = String(today.getFullYear());
-    root.insertBefore(MugenUI.el("div", { class: "row", style: "flex:none;margin-bottom:14px;" }, [MugenUI.selectIcon(MugenIcons.calendar, selBulan), MugenUI.selectIcon(MugenIcons.calendar, selTahun)]), card);
+    root.insertBefore(MugenUI.el("div", { class: "row", style: "flex:none;margin-bottom:14px;" }, [MugenUI.pilPeriode(selBulan, selTahun)]), card);
     const userId = MugenState.getUser().id;
 
     function renderData(data) {
@@ -1657,7 +1657,7 @@ const PageBooking = (() => {
       selStatus.appendChild(MugenUI.el("option", { value: "dibatalkan" }, "Dibatalkan"));
     }
     const row = MugenUI.el("div", { class: "row", style: "flex:none;margin-bottom:14px;flex-wrap:wrap;" },
-      [MugenUI.selectIcon(MugenIcons.calendar, selBulan), MugenUI.selectIcon(MugenIcons.calendar, selTahun), MugenUI.selectIcon(MugenIcons.karyawan, selBarber), ...(selStatus ? [MugenUI.selectIcon(MugenIcons.statusCheck, selStatus)] : [])]);
+      [MugenUI.pilPeriode(selBulan, selTahun), MugenUI.selectIcon(MugenIcons.karyawan, selBarber), ...(selStatus ? [MugenUI.selectIcon(MugenIcons.statusCheck, selStatus)] : [])]);
     return { row, selBulan, selTahun, selBarber, selStatus };
   }
 

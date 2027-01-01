@@ -696,7 +696,7 @@ const PageProduk = (() => {
     // PERMINTAAN Owner ("tombol Cetak PDF ganti ikon juga"): disisipkan
     // langsung di baris filter yang sama (bukan baris sendiri lagi).
     riwayatCard.appendChild(MugenUI.el("div", { class: "row pr-filter", style: "flex:none;margin-bottom:14px;align-items:center;" }, [
-      MugenUI.selectIcon(MugenIcons.calendar, selBulanFilter), MugenUI.selectIcon(MugenIcons.calendar, selTahunFilter),
+      MugenUI.pilPeriode(selBulanFilter, selTahunFilter),
       MugenUI.selectIcon(MugenIcons.produk, selProdukFilter), MugenUI.selectIcon(MugenIcons.layers, selTipeFilter),
       tombolCetakPdf(() => {
         const qs = new URLSearchParams({ tahun: selTahunFilter.value, bulan: selBulanFilter.value });

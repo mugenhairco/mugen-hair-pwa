@@ -123,7 +123,7 @@ const PageKomisi = (() => {
     const selTahun = MugenUI.el("select");
     for (let y = today.getFullYear() - 2; y <= today.getFullYear() + 1; y++) selTahun.appendChild(MugenUI.el("option", { value: String(y) }, String(y)));
     selTahun.value = String(today.getFullYear());
-    filterCard.appendChild(MugenUI.el("div", { class: "row", style: "flex:none;" }, [MugenUI.selectIcon(MugenIcons.calendar, selBulan), MugenUI.selectIcon(MugenIcons.calendar, selTahun)]));
+    filterCard.appendChild(MugenUI.el("div", { class: "row", style: "flex:none;" }, [MugenUI.pilPeriode(selBulan, selTahun)]));
     filterCard.appendChild(tombolDownloadPdf(
       () => ({ tahun: selTahun.value, bulan: selBulan.value }),
       () => `Laporan Komisi Saya ${MugenUI.namaBulan(Number(selBulan.value))} ${selTahun.value}.pdf`,
@@ -348,7 +348,7 @@ const PageKomisi = (() => {
     const filTahun = MugenUI.el("select");
     for (let y = today.getFullYear() - 2; y <= today.getFullYear() + 1; y++) filTahun.appendChild(MugenUI.el("option", { value: String(y) }, String(y)));
     filTahun.value = String(today.getFullYear());
-    filterCard.appendChild(MugenUI.el("div", { class: "row", style: "flex:none;" }, [MugenUI.selectIcon(MugenIcons.karyawan, filBarber), MugenUI.selectIcon(MugenIcons.tag, filJenis), MugenUI.selectIcon(MugenIcons.calendar, filBulan), MugenUI.selectIcon(MugenIcons.calendar, filTahun)]));
+    filterCard.appendChild(MugenUI.el("div", { class: "row", style: "flex:none;" }, [MugenUI.selectIcon(MugenIcons.karyawan, filBarber), MugenUI.selectIcon(MugenIcons.tag, filJenis), MugenUI.pilPeriode(filBulan, filTahun)]));
     filterCard.appendChild(tombolDownloadPdf(() => {
       const params = { tahun: filTahun.value, bulan: filBulan.value };
       if (filBarber.value) params.barber_id = filBarber.value;
