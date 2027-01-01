@@ -9005,23 +9005,23 @@ button.btn-primary.pgw-simpan:hover { background: #5B21B6; }
    ===================================================================== */
 .dof-filter { position: relative; flex: none; }
 .dof-filter-tombol {
-  display: inline-flex; align-items: stretch; height: 36px; border-radius: 999px; overflow: hidden; background: transparent;
+  display: inline-flex; align-items: stretch; height: 28px; border-radius: 999px; overflow: hidden; background: transparent;
   box-shadow: none;
 }
 .dof-filter-isi {
-  display: inline-flex; align-items: center; gap: 8px; padding: 0 14px 0 14px; color: #fff; font-weight: 800; font-size: 14px;
+  display: inline-flex; align-items: center; gap: 6px; padding: 0 10px 0 10px; color: #fff; font-weight: 700; font-size: 12px; line-height: 1;
   background: linear-gradient(90deg, #5B21B6, #7C3AED);
   white-space: nowrap; cursor: default; user-select: none;
 }
 .dof-filter-ikon { display: inline-flex; }
-.dof-filter-ikon svg { width: 17px; height: 17px; }
+.dof-filter-ikon svg { width: 14px; height: 14px; }
 .dof-filter-panah {
-  display: inline-flex; align-items: center; justify-content: center; width: 40px; padding: 0; margin: 0;
+  display: inline-flex; align-items: center; justify-content: center; width: 28px; min-width: 0; min-height: 0; padding: 0; margin: 0;
   border: 1px solid #DDD6FE; border-radius: 0 999px 999px 0; background: #EDE9FE; color: #5B21B6; cursor: pointer;
   font: inherit; -webkit-tap-highlight-color: transparent;
 }
 .dof-filter-panah:hover { background: #DDD6FE; }
-.dof-filter-panah svg { width: 16px; height: 16px; transition: transform 0.15s ease; }
+.dof-filter-panah svg { width: 14px; height: 14px; transition: transform 0.15s ease; }
 .dof-filter[data-buka="1"] .dof-filter-panah svg { transform: rotate(180deg); }
 :root[data-theme="dark"] .dof-filter-panah { background: #2E1065; color: #DDD6FE; border-color: #4C1D95; }
 :root[data-theme="dark"] .dof-filter-panah:hover { background: #3B1A7A; }
@@ -9030,26 +9030,26 @@ button.btn-primary.pgw-simpan:hover { background: #5B21B6; }
 .dof-filter-panah:focus, .dof-filter-panah:focus-visible, .dof-filter-bln:focus, .dof-filter-bln:focus-visible,
 .dof-filter-thn-nav:focus, .dof-filter-thn-nav:focus-visible { outline: none !important; box-shadow: none; }
 .dof-filter-panel {
-  position: absolute; right: 0; top: calc(100% + 8px); z-index: 60; width: max-content; box-sizing: border-box; padding: 8px;
-  border-radius: 18px; background: var(--bg-card); border: 1px solid var(--border); box-shadow: none;
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 60; width: max-content; box-sizing: border-box; padding: 6px;
+  border-radius: 14px; background: var(--bg-card); border: 1px solid var(--border); box-shadow: none;
 }
 .dof-filter-panel[hidden] { display: none; }
 .dof-filter-thn {
-  display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; padding: 0 4px; height: 36px;
+  display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px; padding: 0 3px; height: 28px;
   border-radius: 999px; background: rgba(15, 23, 42, 0.06);
 }
-.dof-filter-thn-teks { font-size: 15px; font-weight: 800; color: var(--text); }
+.dof-filter-thn-teks { font-size: 12px; font-weight: 700; color: var(--text); }
 .dof-filter-thn-nav {
-  display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 28px; border-radius: 999px;
+  display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 24px; min-height: 0; min-width: 0; border-radius: 999px;
   border: 0; background: transparent; color: var(--text); cursor: pointer; padding: 0;
 }
-.dof-filter-thn-nav svg { width: 18px; height: 18px; }
+.dof-filter-thn-nav svg { width: 14px; height: 14px; }
 .dof-filter-thn-nav:hover:not(:disabled) { background: rgba(15, 23, 42, 0.08); }
 .dof-filter-thn-nav:disabled { opacity: 0.3; cursor: default; }
-.dof-filter-bulan { display: grid; grid-template-columns: repeat(6, 50px); gap: 6px; }
+.dof-filter-bulan { display: grid; grid-template-columns: repeat(6, 44px); gap: 5px; }
 .dof-filter-bln {
-  height: 36px; border-radius: 10px; border: 0; background: rgba(15, 23, 42, 0.06); color: var(--text);
-  font: inherit; font-weight: 800; font-size: 13px; cursor: pointer; padding: 0;
+  height: 28px; min-height: 0; min-width: 0; border-radius: 8px; border: 0; background: rgba(15, 23, 42, 0.06); color: var(--text);
+  font: inherit; font-weight: 700; font-size: 12px; cursor: pointer; padding: 0;
 }
 .dof-filter-bln:hover { background: rgba(15, 23, 42, 0.12); }
 .dof-filter-bln.aktif { background: linear-gradient(90deg, #5B21B6, #7C3AED); color: #fff; }

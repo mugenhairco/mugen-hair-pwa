@@ -36,9 +36,10 @@ test.describe("Dashboard Owner — filter periode", () => {
     const g = await page.locator(".dof-filter-tombol").evaluate((e) => {
       const c = getComputedStyle(e), a = getComputedStyle(e.querySelector(".dof-filter-panah")), i = getComputedStyle(e.querySelector(".dof-filter-isi"));
       return { tinggi: e.getBoundingClientRect().height, radius: parseFloat(c.borderTopLeftRadius), bayangan: c.boxShadow,
-               latarPanah: a.backgroundColor, warnaPanah: a.color, latarIsi: i.backgroundImage };
+               latarPanah: a.backgroundColor, warnaPanah: a.color, latarIsi: i.backgroundImage, hurufPil: parseFloat(i.fontSize) };
     });
-    expect(g.tinggi).toBeLessThanOrEqual(40);                       // pipih
+    expect(g.tinggi).toBeLessThanOrEqual(30);                       // kecil & pipih
+    expect(g.hurufPil).toBeLessThanOrEqual(12);                     // huruf kecil, lebih kecil dari teks tombol biasa
     expect(g.radius).toBeGreaterThanOrEqual(18);                    // ujung membulat penuh (kapsul) seperti gambar acuan
     expect(g.bayangan).toBe("none");                                // tanpa bayangan
     expect(g.latarIsi).toContain("linear-gradient");                // gradasi ungu semula (#5B21B6 -> #7C3AED)
@@ -78,16 +79,16 @@ test.describe("Dashboard Owner — filter periode", () => {
                sisaKiri: gr.left - pr.left, sisaKanan: pr.right - gr.right, lebarPanel: pr.width, bayanganPanel: pc.boxShadow,
                enam: new Set([...document.querySelectorAll(".dof-filter-bln")].map((e) => Math.round(e.getBoundingClientRect().top))).size === 2 };
     });
-    expect(r.tinggiTombol).toBeLessThanOrEqual(40);
+    expect(r.tinggiTombol).toBeLessThanOrEqual(30);
     expect(r.padKiri).toBeLessThanOrEqual(8);
     expect(r.padKanan).toBeLessThanOrEqual(8);
     expect(r.gap).toBeLessThanOrEqual(6);
     expect(r.bayanganPanel).toBe("none");                            // panel juga tanpa bayangan
-    expect(r.radius).toBeGreaterThanOrEqual(14);                     // kartu membulat seperti gambar acuan
+    expect(r.radius).toBeGreaterThanOrEqual(12);                     // kartu membulat seperti gambar acuan
     expect(r.enam).toBe(true);                                       // 6 kolom x 2 baris
     expect(r.sisaKiri).toBeLessThanOrEqual(9);                       // padding + garis tepi saja
     expect(r.sisaKanan).toBeLessThanOrEqual(9);
-    expect(r.lebarPanel).toBeLessThanOrEqual(358);                          // lebar pas isi, bukan kartu lebar dengan ruang kosong
+    expect(r.lebarPanel).toBeLessThanOrEqual(310);                          // lebar pas isi, bukan kartu lebar dengan ruang kosong
   });
 
   test("ketuk tombol panah membuka panel dengan tahun dan 12 bulan; bulan sekarang bertanda aktif", async ({ page }) => {
