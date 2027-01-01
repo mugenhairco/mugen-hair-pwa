@@ -99,16 +99,76 @@ const PageDashboardOwner = (() => {
     // PERMANEN beserta tab switcher "Bulanan"/"Periode" -- hanya tersisa
     // picker Bulan+Tahun langsung tanpa tab apa pun, sama seperti sebelum
     // fitur Periode ditambahkan.
-    const selBulan = MugenUI.el("select");
-    for (let m = 1; m <= 12; m++) selBulan.appendChild(MugenUI.el("option", { value: String(m) }, MugenUI.namaBulan(m)));
-    selBulan.value = String(bulan);
-    const selTahun = MugenUI.el("select");
-    for (let y = today.getFullYear() - 2; y <= today.getFullYear() + 1; y++) selTahun.appendChild(MugenUI.el("option", { value: String(y) }, String(y)));
-    selTahun.value = String(tahun);
-    const picker = MugenUI.el("div", { class: "row", style: "flex:none;align-items:center;gap:10px;flex-wrap:wrap;" }, [
-      MugenUI.selectIcon(MugenIcons.calendar, selBulan),
-      MugenUI.selectIcon(MugenIcons.calendar, selTahun),
+    // RESTYLE Filter periode (PERMINTAAN Owner, sesuai gambar referensi): SATU pil ungu "Januari 2027" (ikon kalender +
+    // ujung panah). Diketuk membuka panel kecil: tahun (‹ 2027 ›) dan 12 bulan. Perilaku data SAMA seperti dua dropdown
+    // sebelumnya: memilih periode mengubah `bulan`/`tahun` lalu load() SEKALI (tanpa overlay layar penuh).
+    const tahunMin = today.getFullYear() - 2;
+    const tahunMaks = today.getFullYear() + 1;
+    let tahunPanel = tahun;
+    const lblFilter = MugenUI.el("span", { class: "dof-filter-teks" });
+    const btnFilter = MugenUI.el("button", { type: "button", class: "dof-filter-tombol", "aria-haspopup": "dialog", "aria-expanded": "false", "aria-label": "Pilih bulan dan tahun" }, [
+      MugenUI.el("span", { class: "dof-filter-isi" }, [MugenUI.el("span", { class: "dof-filter-ikon", html: MugenIcons.calendar }), lblFilter]),
+      MugenUI.el("span", { class: "dof-filter-panah", html: MugenIcons.chevronBawah }),
     ]);
+    const panelFilter = MugenUI.el("div", { class: "dof-filter-panel", role: "dialog", "aria-label": "Pilih periode" });
+    panelFilter.hidden = true;
+    const picker = MugenUI.el("div", { class: "dof-filter" }, [btnFilter, panelFilter]);
+    function labelFilter() { lblFilter.textContent = `${MugenUI.namaBulan(bulan)} ${tahun}`; }
+    function tutupFilter() {
+      panelFilter.hidden = true;
+      picker.removeAttribute("data-buka");
+      btnFilter.setAttribute("aria-expanded", "false");
+    }
+    function terapkanPeriode(b, t) {
+      tutupFilter();
+      if (b === bulan && t === tahun) return;
+      bulan = b;
+      tahun = t;
+      labelFilter();
+      load();
+    }
+    function renderPanelFilter() {
+      panelFilter.innerHTML = "";
+      const btnKiri = MugenUI.el("button", { type: "button", class: "dof-filter-thn-nav", "aria-label": "Tahun sebelumnya", html: MugenIcons.chevronKiri });
+      const btnKanan = MugenUI.el("button", { type: "button", class: "dof-filter-thn-nav", "aria-label": "Tahun berikutnya", html: MugenIcons.chevronKanan });
+      btnKiri.disabled = tahunPanel <= tahunMin;
+      btnKanan.disabled = tahunPanel >= tahunMaks;
+      btnKiri.addEventListener("click", () => { tahunPanel -= 1; renderPanelFilter(); });
+      btnKanan.addEventListener("click", () => { tahunPanel += 1; renderPanelFilter(); });
+      panelFilter.appendChild(MugenUI.el("div", { class: "dof-filter-thn" }, [
+        btnKiri, MugenUI.el("span", { class: "dof-filter-thn-teks" }, String(tahunPanel)), btnKanan,
+      ]));
+      const grid = MugenUI.el("div", { class: "dof-filter-bulan" });
+      for (let m = 1; m <= 12; m++) {
+        const aktif = m === bulan && tahunPanel === tahun;
+        const b = MugenUI.el("button", { type: "button", class: "dof-filter-bln" + (aktif ? " aktif" : ""), "aria-pressed": aktif ? "true" : "false", "aria-label": `${MugenUI.namaBulan(m)} ${tahunPanel}` }, String(MugenUI.namaBulan(m)).slice(0, 3));
+        b.addEventListener("click", () => terapkanPeriode(m, tahunPanel));
+        grid.appendChild(b);
+      }
+      panelFilter.appendChild(grid);
+    }
+    btnFilter.addEventListener("click", () => {
+      if (!panelFilter.hidden) { tutupFilter(); return; }
+      tahunPanel = tahun;
+      renderPanelFilter();
+      panelFilter.hidden = false;
+      picker.setAttribute("data-buka", "1");
+      btnFilter.setAttribute("aria-expanded", "true");
+    });
+    // Tutup saat klik di luar / tombol Escape; pendengar dilepas sendiri begitu halaman ini tidak ada lagi di layar.
+    function pendengarLuar(ev) {
+      if (!document.body.contains(picker)) { document.removeEventListener("click", pendengarLuar); document.removeEventListener("keydown", pendengarEsc); return; }
+      // composedPath(): tombol tahun ‹ › membangun ulang isi panel saat diklik, jadi ev.target sudah terlepas dari DOM
+      // ketika pendengar ini jalan -- cek lewat jalur kejadian, bukan picker.contains(ev.target).
+      if (!ev.composedPath().includes(picker)) tutupFilter();
+    }
+    function pendengarEsc(ev) {
+      if (!document.body.contains(picker)) { document.removeEventListener("click", pendengarLuar); document.removeEventListener("keydown", pendengarEsc); return; }
+      if (ev.key === "Escape" && !panelFilter.hidden) { tutupFilter(); btnFilter.focus(); }
+    }
+    document.addEventListener("click", pendengarLuar);
+    document.addEventListener("keydown", pendengarEsc);
+    labelFilter();
     header.appendChild(picker);
     root.appendChild(header);
 
@@ -578,10 +638,9 @@ const PageDashboardOwner = (() => {
     // REVISI UI/UX Premium (Contextual Loading): tanpa overlay layar penuh
     // -- skeleton di dalam body sendiri (lihat load() di atas) sudah jadi
     // feedback yang cukup, ganti bulan/tahun terasa instan.
-    selBulan.addEventListener("change", () => { bulan = Number(selBulan.value); load(); });
-    selTahun.addEventListener("change", () => { tahun = Number(selTahun.value); load(); });
+    // (pemilihan periode ditangani terapkanPeriode() di filter pil di atas -- satu load() per pilihan)
     // bisaDariCache: true HANYA di pemuatan AWAL ini -- ganti bulan/tahun
-    // manual oleh user (kedua handler di atas) SELALU fetch ulang.
+    // manual oleh user (terapkanPeriode() di atas) SELALU fetch ulang.
     load({ bisaDariCache: true });
   }
 
