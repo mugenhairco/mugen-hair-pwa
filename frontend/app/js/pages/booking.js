@@ -1657,7 +1657,7 @@ const PageBooking = (() => {
       selStatus.appendChild(MugenUI.el("option", { value: "dibatalkan" }, "Dibatalkan"));
     }
     const row = MugenUI.el("div", { class: "row", style: "flex:none;margin-bottom:14px;flex-wrap:wrap;" },
-      [MugenUI.pilPeriode(selBulan, selTahun), MugenUI.selectIcon(MugenIcons.karyawan, selBarber), ...(selStatus ? [MugenUI.selectIcon(MugenIcons.statusCheck, selStatus)] : [])]);
+      [MugenUI.pilPeriode(selBulan, selTahun), MugenUI.pilSelect(MugenIcons.karyawan, selBarber), ...(selStatus ? [MugenUI.pilSelect(MugenIcons.statusCheck, selStatus)] : [])]);
     return { row, selBulan, selTahun, selBarber, selStatus };
   }
 
@@ -2331,7 +2331,7 @@ const PageBooking = (() => {
           MugenUI.el("h2", {}, "Calendar Booking"),
           MugenUI.el("div", { class: "subtitle" }, "Lihat dan kelola jadwal booking dalam tampilan kalender."),
         ]),
-        MugenUI.el("div", { class: "cal-head-filter" }, [MugenUI.selectIcon(MugenIcons.karyawan, selBarber)]),
+        MugenUI.el("div", { class: "cal-head-filter" }, [MugenUI.pilSelect(MugenIcons.karyawan, selBarber)]),
       ]),
       calOfflineBox,
       calBox,

@@ -697,7 +697,7 @@ const PageProduk = (() => {
     // langsung di baris filter yang sama (bukan baris sendiri lagi).
     riwayatCard.appendChild(MugenUI.el("div", { class: "row pr-filter", style: "flex:none;margin-bottom:14px;align-items:center;" }, [
       MugenUI.pilPeriode(selBulanFilter, selTahunFilter),
-      MugenUI.selectIcon(MugenIcons.produk, selProdukFilter), MugenUI.selectIcon(MugenIcons.layers, selTipeFilter),
+      MugenUI.pilSelect(MugenIcons.produk, selProdukFilter), MugenUI.pilSelect(MugenIcons.layers, selTipeFilter),
       tombolCetakPdf(() => {
         const qs = new URLSearchParams({ tahun: selTahunFilter.value, bulan: selBulanFilter.value });
         if (selProdukFilter.value) qs.set("produk_id", selProdukFilter.value);

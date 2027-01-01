@@ -469,7 +469,7 @@ const PageSlipGaji = (() => {
     const filTahun = MugenUI.el("select");
     for (let y = today.getFullYear() - 2; y <= today.getFullYear() + 1; y++) filTahun.appendChild(MugenUI.el("option", { value: String(y) }, String(y)));
     filTahun.value = String(today.getFullYear());
-    filterCard.appendChild(MugenUI.el("div", { class: "row", style: "flex:none;" }, [MugenUI.selectIcon(MugenIcons.karyawan, filBarber), MugenUI.pilPeriode(filBulan, filTahun)]));
+    filterCard.appendChild(MugenUI.el("div", { class: "row", style: "flex:none;" }, [MugenUI.pilPeriode(filBulan, filTahun), MugenUI.pilSelect(MugenIcons.karyawan, filBarber)]));
 
     // ---- Daftar ----
     listCard.appendChild(MugenUI.el("h2", {}, "Daftar Slip Gaji"));

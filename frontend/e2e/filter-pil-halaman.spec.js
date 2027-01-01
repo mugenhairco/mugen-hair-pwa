@@ -59,6 +59,50 @@ test.describe("Filter periode — satu pil di setiap halaman", () => {
     });
   }
 
+  // Filter pilihan (Barber/Status/Jenis/Kategori/Produk/Tipe): <select> diganti pil yang sama (MugenUI.pilSelect)
+  const PILIHAN = [
+    { nama: "Booking", hash: "#/booking", pil: 1 },
+    { nama: "Kas & Pengeluaran", hash: "#/keuangan/kas-pengeluaran", pil: 1 },
+    { nama: "Komisi", hash: "#/karyawan/komisi", pil: 2 },
+    { nama: "Pemasukan", hash: "#/keuangan/pemasukan", pil: 1 },
+    { nama: "Slip Gaji", hash: "#/karyawan/slip-gaji", pil: 1 },
+    { nama: "Reimburse", hash: "#/karyawan/reimburse", pil: 2 },
+    { nama: "Rekap (tab Bulanan)", hash: "#/rekap", pil: 1, siap: async (page) => { await page.locator(".mugen-tabs button", { hasText: "Bulanan" }).click(); } },
+    { nama: "Produk (Riwayat Mutasi)", hash: "#/produk", pil: 2, siap: async (page) => { await page.getByText("Riwayat Mutasi").first().click(); } },
+  ];
+  for (const h of PILIHAN) {
+    test(`${h.nama}: filter pilihan berupa pil, memilih opsi mengubah teks pil dan memuat ulang data`, async ({ page }) => {
+      const permintaan = [];
+      page.on("request", (r) => { if (/\/api\//.test(r.url())) permintaan.push(r.url()); });
+      const galat = await kePage(page, h.hash, h.siap);
+      // pil pilihan = semua .dof-filter yang BUKAN pil periode (pil periode punya tombol bulan .dof-filter-bulan di panelnya)
+      const daftar = page.locator(".dof-filter-panel--daftar");
+      await expect(daftar).toHaveCount(h.pil);
+      const pil = page.locator(".dof-filter").filter({ has: page.locator(".dof-filter-panel--daftar") }).first();
+      const teksAwal = await pil.locator(".dof-filter-teks").innerText();
+      expect(teksAwal.length).toBeGreaterThan(0);
+      await pil.locator(".dof-filter-panah").click();
+      await expect(pil.locator(".dof-filter-panel")).toBeVisible();
+      const opsi = pil.locator(".dof-filter-opsi");
+      const jumlah = await opsi.count();
+      expect(jumlah).toBeGreaterThan(0);
+      await expect(pil.locator(".dof-filter-opsi.aktif")).toHaveCount(1);
+      if (jumlah > 1) {
+        permintaan.length = 0;
+        const teksTarget = (await opsi.nth(1).innerText()).trim();
+        await opsi.nth(1).click();
+        await expect(pil.locator(".dof-filter-panel")).toBeHidden();
+        await expect(pil.locator(".dof-filter-teks")).toHaveText(teksTarget);
+        await expect.poll(() => permintaan.length, { timeout: 10000 }).toBeGreaterThan(0);   // data dimuat ulang
+      } else {
+        await page.keyboard.press("Escape");
+        await expect(pil.locator(".dof-filter-panel")).toBeHidden();
+      }
+      expect(galat).toEqual([]);
+      await page.waitForTimeout(900);
+    });
+  }
+
   test("Kas & Pengeluaran: 'Semua Bulan' dan 'Semua Tahun' ada di dalam panel dan dipakai sebagai filter", async ({ page }) => {
     const permintaan = [];
     page.on("request", (r) => { if (/\/api\//.test(r.url())) permintaan.push(r.url()); });

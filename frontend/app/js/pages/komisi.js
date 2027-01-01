@@ -348,7 +348,7 @@ const PageKomisi = (() => {
     const filTahun = MugenUI.el("select");
     for (let y = today.getFullYear() - 2; y <= today.getFullYear() + 1; y++) filTahun.appendChild(MugenUI.el("option", { value: String(y) }, String(y)));
     filTahun.value = String(today.getFullYear());
-    filterCard.appendChild(MugenUI.el("div", { class: "row", style: "flex:none;" }, [MugenUI.selectIcon(MugenIcons.karyawan, filBarber), MugenUI.selectIcon(MugenIcons.tag, filJenis), MugenUI.pilPeriode(filBulan, filTahun)]));
+    filterCard.appendChild(MugenUI.el("div", { class: "row", style: "flex:none;" }, [MugenUI.pilPeriode(filBulan, filTahun), MugenUI.pilSelect(MugenIcons.karyawan, filBarber), MugenUI.pilSelect(MugenIcons.tag, filJenis)]));
     filterCard.appendChild(tombolDownloadPdf(() => {
       const params = { tahun: filTahun.value, bulan: filBulan.value };
       if (filBarber.value) params.barber_id = filBarber.value;
