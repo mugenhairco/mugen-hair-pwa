@@ -484,8 +484,13 @@ const PageWhatsapp = (() => {
   // (yang sekarang ada di widget mengambang, lihat live_chat_widget.js).
   // Isi & endpoint backend SAMA PERSIS (tidak ada perubahan API apa pun),
   // murni dipindah lokasinya + nama fungsi disesuaikan konteks file ini.
-  // Polling status tiap 3 detik, berhenti sendiri begitu kartu ini sudah
-  // tidak ada di DOM lagi (pola SAMA PERSIS sebelumnya).
+  // PERBAIKAN BEBAN SERVER (Neon/Render): SEBELUMNYA status dipolling tiap 3 detik SELAMA kartu ini ada di layar, tanpa
+  // batas -- tab yang dibiarkan terbuka semalaman = ±28.800 panggilan/hari yang membuat database tidak pernah tidur.
+  // SEKARANG polling 3 detik HANYA saat status "menunggu_scan" (menunggu QR dipindai, QR perlu disegarkan), berhenti
+  // begitu tersambung / belum terhubung, melewati batas POLL_MAKS_MS, atau kartu sudah tidak ada di DOM; tab yang sedang
+  // tidak terlihat tidak memanggil server. Setelah berhenti karena batas waktu, tombol "Perbarui status" memulainya lagi.
+  const POLL_MS = 3000;
+  const POLL_MAKS_MS = 5 * 60 * 1000;
   async function renderHubungkanLiveChat(body) {
     const card = MugenUI.el("div", { class: "card" }, [
       MugenUI.el("h2", {}, "Hubungkan WhatsApp"),
@@ -494,14 +499,58 @@ const PageWhatsapp = (() => {
     const statusBody = MugenUI.el("div");
     card.appendChild(statusBody);
 
+    let timer = null;
+    let mulaiPoll = 0;
+    let sedangMuat = false;
+    let dihentikanBatas = false;   // polling dihentikan karena melewati POLL_MAKS_MS (bukan karena status berubah)
+    let berhentiEl = null;
+    function hentikanPolling() {
+      if (timer) { clearInterval(timer); timer = null; }
+    }
+    function mulaiPolling() {
+      if (timer || dihentikanBatas) return;
+      mulaiPoll = Date.now();
+      timer = setInterval(() => {
+        if (!document.body.contains(card)) { hentikanPolling(); return; }
+        if (Date.now() - mulaiPoll >= POLL_MAKS_MS) { dihentikanBatas = true; hentikanPolling(); tampilkanBerhenti(); return; }
+        if (document.hidden) return; // tab tidak terlihat: jangan membebani server
+        muatUlang();
+      }, POLL_MS);
+    }
+    function tampilkanBerhenti() {
+      if (berhentiEl && berhentiEl.isConnected) return;
+      const btn = MugenUI.el("button", { class: "btn-primary", style: "margin-top:8px;" }, "Perbarui status");
+      btn.addEventListener("click", () => { dihentikanBatas = false; muatUlang(); });
+      berhentiEl = MugenUI.el("div", { class: "wa-poll-berhenti" }, [
+        MugenUI.el("div", { class: "subtitle", style: "margin-top:8px;" }, "Pembaruan otomatis dihentikan untuk menghemat server."),
+        btn,
+      ]);
+      statusBody.appendChild(berhentiEl);
+    }
+
     async function muatUlang() {
+      if (sedangMuat) return; // jangan menumpuk permintaan kalau respons sebelumnya belum selesai
+      sedangMuat = true;
+      try {
+        await _muatUlangSekali();
+      } finally {
+        sedangMuat = false;
+      }
+      // Respons yang baru selesai setelah batas waktu tercapai menimpa isi kartu -- pesan berhenti dipasang lagi.
+      if (dihentikanBatas) tampilkanBerhenti();
+    }
+
+    async function _muatUlangSekali() {
       let status;
       try {
         status = await MugenApi.get("/api/live-chat/baileys/status");
       } catch (e) {
-        return; // gagal diam-diam, polling berikutnya coba lagi
+        return; // gagal diam-diam; kalau sedang polling, tick berikutnya mencoba lagi (dibatasi POLL_MAKS_MS)
       }
       statusBody.innerHTML = "";
+      // Polling hanya selama menunggu QR dipindai; status lain tidak berubah sendiri dari sisi layar ini.
+      if (status.status === "menunggu_scan") mulaiPolling();
+      else { hentikanPolling(); dihentikanBatas = false; }
 
       if (status.status === "tersambung") {
         statusBody.appendChild(MugenUI.el("div", { style: "font-weight:700;color:var(--accent);margin-bottom:8px;" },
@@ -550,10 +599,6 @@ const PageWhatsapp = (() => {
     }
 
     await muatUlang();
-    const timer = setInterval(() => {
-      if (!document.body.contains(card)) { clearInterval(timer); return; }
-      muatUlang();
-    }, 3000);
   }
 
   async function render(root) {
