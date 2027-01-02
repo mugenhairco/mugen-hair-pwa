@@ -859,14 +859,38 @@ const PageBooking = (() => {
     bodyAsli.appendChild(layout);
     // PERMINTAAN Owner: di layar lebar (tablet/desktop) halaman ini muat SATU layar seperti POS -- tingginya dipatok sisa
     // tinggi jendela; hanya daftar Layanan (dan isi ringkasan bila panjang) yang digulir. Di layar sempit/pendek: gulir biasa.
+    let _pengamatLayout = null;
     function aturTinggiLayout() {
-      if (!layout.isConnected) { window.removeEventListener("resize", aturTinggiLayout); return; }
-      const penggulir = document.querySelector(".content");
-      const atas = layout.getBoundingClientRect().top + (penggulir ? penggulir.scrollTop : 0);
-      layout.style.setProperty("--bm-tinggi", Math.max(480, Math.round(window.innerHeight - atas - 32)) + "px");
+      if (!layout.isConnected) {
+        window.removeEventListener("resize", aturTinggiLayout);
+        if (_pengamatLayout) { _pengamatLayout.disconnect(); _pengamatLayout = null; }
+        return;
+      }
+      // Tinggi = sisa tinggi area konten (penggulir) di bawah posisi layout, dikurangi padding bawah penggulir dan margin
+      // kotak hasil (16px). Memakai tinggi area konten (bukan tinggi jendela) supaya tetap pas walau ada elemen lain
+      // (pita/banner) di luar area konten.
+      const penggulir = layout.closest(".content") || document.querySelector(".content");
+      let sisa;
+      if (penggulir) {
+        const atas = layout.getBoundingClientRect().top - penggulir.getBoundingClientRect().top + penggulir.scrollTop;
+        sisa = penggulir.clientHeight - atas - (parseFloat(getComputedStyle(penggulir).paddingBottom) || 0) - 16;
+      } else {
+        sisa = window.innerHeight - layout.getBoundingClientRect().top - 32;
+      }
+      layout.style.setProperty("--bm-tinggi", Math.max(480, Math.round(sisa)) + "px");
     }
     window.addEventListener("resize", aturTinggiLayout);
-    requestAnimationFrame(aturTinggiLayout);
+    requestAnimationFrame(() => {
+      aturTinggiLayout();
+      // Hitung ulang kalau tinggi elemen DI ATAS layout (judul, tab bar, banner) atau area konten berubah belakangan.
+      const penggulir = layout.closest(".content") || document.querySelector(".content");
+      if (typeof ResizeObserver === "undefined" || !penggulir || !layout.isConnected) return;
+      _pengamatLayout = new ResizeObserver(() => aturTinggiLayout());
+      _pengamatLayout.observe(penggulir);
+      for (let node = layout; node && node !== penggulir; node = node.parentElement) {
+        for (let sib = node.previousElementSibling; sib; sib = sib.previousElementSibling) _pengamatLayout.observe(sib);
+      }
+    });
     setTimeout(aturTinggiLayout, 350);
     const body = MugenUI.el("div", { class: "card bm-form" });
     layout.appendChild(body);

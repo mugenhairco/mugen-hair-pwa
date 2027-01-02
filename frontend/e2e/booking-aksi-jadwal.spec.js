@@ -11,8 +11,10 @@ async function bukaBookingList(page) {
     const resp = await route.fetch({ url: LOCAL(route.request().url()) });
     const data = await resp.json();
     const daftar = Array.isArray(data) ? data : (data.items || data.bookings || []);
-    if (daftar.length) {
-      Object.assign(daftar[0], { status_booking: "aktif", status_pembayaran: "terverifikasi", metode_pembayaran: "cash", gateway_transaksi_id: null, customer_nama: "Dimas Putra" });
+    // SEMUA baris dipaksa (bukan hanya yang pertama di respons): urutan tampil di layar bisa berbeda dari urutan respons kalau
+    // spec lain sudah membuat booking baru, sehingga baris "pertama" di layar belum tentu baris pertama di respons.
+    for (const baris of daftar) {
+      Object.assign(baris, { status_booking: "aktif", status_pembayaran: "terverifikasi", metode_pembayaran: "cash", gateway_transaksi_id: null, customer_nama: "Dimas Putra" });
     }
     await route.fulfill({ response: resp, json: data });
   });

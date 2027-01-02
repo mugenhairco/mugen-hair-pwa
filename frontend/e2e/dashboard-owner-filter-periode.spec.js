@@ -21,6 +21,8 @@ async function buka(page) {
 const sekarang = () => { const d = new Date(); return { tahun: d.getFullYear(), bulan: d.getMonth() + 1 }; };
 
 test.describe("Dashboard Owner — filter periode", () => {
+  // biarkan permintaan susulan selesai sebelum halaman ditutup (hindari "Fetch response has been disposed" di fixture)
+  test.afterEach(async ({ page }) => { await page.waitForTimeout(800); });
   test("satu pil ungu berisi bulan+tahun sekarang dengan ikon kalender dan tombol panah", async ({ page }) => {
     await buka(page);
     const { tahun, bulan } = sekarang();

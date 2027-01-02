@@ -1840,62 +1840,6 @@ def buat_pdf_rekap_transaksi_ringkasan(tahun: int | None, bulan: int | None, bar
                                  ringkasan_tambahan=[kotak], landscape_page=True, tenant_id=tenant_id)
 
 
-# Lebar kolom Rekap Bulanan Barber (mm), total 194mm -- BEDA dari
-# _LEBAR_KOLOM di _laporan_rekap_bulanan (dipakai Setting > Backup, kolom
-# lebih sedikit): varian halaman ini menyertakan Hari Libur & Target Bonus
-# persis seperti tabel pages/rekap.js tab Bulanan. Kolom Reimburse (Tahap
-# 12) & Kasbon Dibayar (Tahap 17) ditambahkan sebelum Total.
-_LEBAR_KOLOM_REKAP_BULANAN_HALAMAN = [19 * mm, 15 * mm, 20 * mm, 18 * mm, 20 * mm, 12 * mm, 14 * mm, 15 * mm, 19 * mm, 17 * mm, 25 * mm]
-
-
-def buat_pdf_rekap_bulanan(tahun: int, bulan: int, barber_id: int | None, dicetak_oleh: str,
-                            tenant_id: int | None = None) -> bytes:
-    data = db.get_rekap_bulanan_list(tahun, bulan, barber_id=barber_id, tenant_id=tenant_id)
-    header = ["Barber", "Jml Service", "Komisi", "Tips", "Uang Harian", "Hari Libur", "Target Bonus", "Bonus Cust.", "Reimburse", "Kasbon Dibayar", "Total"]
-    # Tahap 17: BUGFIX -- Reimburse sebelumnya ditampilkan sebagai kolom
-    # terpisah TAPI tidak ikut dijumlah ke Total. Sekarang Total per baris
-    # (dan grand total di ringkasan) diperbaiki: + Reimburse - Kasbon
-    # Dibayar (kasbon = pinjaman yang dikembalikan, MENGURANGI, bukan
-    # pendapatan seperti Reimburse -- lihat kasbon_db.py).
-    baris = []
-    total_pendapatan = 0
-    for r in data:
-        reimburse = reimburse_db.get_saldo_periode(r["barber_id"], tahun, bulan)
-        kasbon_dibayar = kasbon_db.get_total_dibayar_periode(r["barber_id"], tahun, bulan)
-        total_baris = r["total_pendapatan"] + reimburse - kasbon_dibayar
-        total_pendapatan += total_baris
-        baris.append([
-            _sel_tebal_kiri(r["nama_barber"]), _sel(str(r["jumlah_service"])), _sel(_rupiah(r["total_komisi"])),
-            _sel(_rupiah(r["tips"])), _sel(_rupiah(r["uang_harian"])), _sel(str(r["hari_libur"])),
-            _sel("Tercapai" if r["target_tercapai"] else "Belum"), _sel(_rupiah(r["bonus_customer"])),
-            _sel(_rupiah(reimburse)), _sel(_rupiah(kasbon_dibayar)), _sel_tebal(_rupiah(total_baris)),
-        ])
-    ringkasan_tambahan = [_bar_total("Total Pendapatan Barber", _rupiah(total_pendapatan), _LEBAR_HALAMAN_POTRET)]
-    periode = f"Bulan: {_periode_text(tahun, bulan)}"
-    return _bangun_pdf("Rekap Bulanan Barber", periode, dicetak_oleh, header, baris,
-                        col_widths=_LEBAR_KOLOM_REKAP_BULANAN_HALAMAN, ringkasan_tambahan=ringkasan_tambahan, tenant_id=tenant_id)
-
-
-# Lebar kolom Rekap Pengeluaran & Laporan Pemasukan/Pengeluaran (mm), total
-# 194mm -- Tanggal/Kategori/Keterangan/Barber/Nominal(/Status).
-_LEBAR_KOLOM_PENGELUARAN_TAB_REKAP = [24 * mm, 32 * mm, 78 * mm, 28 * mm, 32 * mm]
-
-
-def buat_pdf_rekap_pengeluaran(tahun: int | None, bulan: int | None, dicetak_oleh: str,
-                                tenant_id: int = None) -> bytes:
-    data = pengeluaran_db.get_pengeluaran_list(tahun=tahun, bulan=bulan, tenant_id=tenant_id)
-    header = ["Tanggal", "Kategori", "Keterangan", "Barber", "Jumlah"]
-    baris = [[
-        _sel(_tgl_tampil(p["tanggal"])), _sel_pil(p.get("kategori")), _sel_kiri(p["keterangan"]),
-        _sel(p.get("nama_barber") or "-"), _sel_tebal_kanan(_rupiah(p["jumlah"])),
-    ] for p in data]
-    total = sum(p["jumlah"] for p in data)
-    ringkasan_tambahan = [_bar_total("Total Pengeluaran", _rupiah(total), _LEBAR_HALAMAN_POTRET)]
-    periode = _periode_pendek_opsional(tahun, bulan)
-    return _bangun_pdf("Rekap Pengeluaran", periode, dicetak_oleh, header, baris,
-                        col_widths=_LEBAR_KOLOM_PENGELUARAN_TAB_REKAP, ringkasan_tambahan=ringkasan_tambahan, tenant_id=tenant_id)
-
-
 # Lebar kolom Daftar Slip Gaji (mm), total 194mm -- Periode/Barber/
 # Reimburse/Total Diterima/Status, mengikuti kolom tabel pages/slip_gaji.js
 # apa adanya (kolom Reimburse ditambahkan Tahap 12).
@@ -2117,8 +2061,7 @@ def buat_pdf_absensi_list(tanggal: str | None, tanggal_dari: str | None, tanggal
 
 # Lebar kolom Laporan Pemasukan/Pengeluaran (mm), total 194mm -- Tanggal/
 # Kategori/Keterangan/Barber/Nominal/Status, mengikuti tabel pages/
-# pemasukan.js & pages/pengeluaran.js apa adanya (BEDA dari
-# _LEBAR_KOLOM_PENGELUARAN_TAB_REKAP di atas yang tidak punya kolom Status).
+# pemasukan.js & pages/pengeluaran.js apa adanya.
 _LEBAR_KOLOM_PEMASUKAN_PENGELUARAN_HALAMAN = [22 * mm, 30 * mm, 64 * mm, 24 * mm, 32 * mm, 22 * mm]
 
 

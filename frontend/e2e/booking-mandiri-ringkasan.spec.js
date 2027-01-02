@@ -20,6 +20,14 @@ const angka = (t) => Number(String(t).replace(/[^0-9]/g, ""));
 test.describe("Booking Mandiri — tampilan baru dengan ringkasan", () => {
   test("Pilih Waktu selalu tampil walau tanggal belum dipilih; halaman muat satu layar, hanya daftar layanan yang digulir", async ({ page }) => {
     await page.setViewportSize({ width: 1180, height: 820 });
+    // Deterministik: tambahkan banyak layanan tiruan supaya daftar layanan PASTI lebih panjang dari ruangnya (jumlah layanan
+    // di database E2E bisa berubah-ubah antar spec, dan tinggi huruf di CI berbeda dari lokal).
+    await page.route("**/api/booking/mandiri/pengaturan", async (route) => {
+      const asli = await route.fetch({ url: route.request().url().replace("https://api.rivoirsett.com", "http://127.0.0.1:8031") });
+      const data = await asli.json();
+      for (let i = 1; i <= 24; i++) data.services.push({ id: 900000 + i, nama: `Layanan Uji ${i}`, harga: 10000, durasi_menit: 30 });
+      await route.fulfill({ response: asli, json: data, headers: { ...asli.headers(), "access-control-allow-origin": "*" } });
+    });
     await bukaMandiri(page);
     await page.waitForTimeout(700);
     // kotak "Pilih Waktu" sudah ada sebelum Barber/Layanan/tanggal dipilih: jam-jam redup (tidak bisa diklik) + petunjuk
@@ -122,11 +130,16 @@ test.describe("Booking Mandiri — tampilan baru dengan ringkasan", () => {
     await expect(slot).toBeVisible({ timeout: 10000 });
     await slot.click();
     await page.locator(".bm-opsi", { hasText: "Bayar Nanti" }).click();
+    const respons = page.waitForResponse((r) => /\/api\/booking\/mandiri$/.test(r.url()) && r.request().method() === "POST");
     await page.locator(".bm-ringkasan .bm-submit").click();
+    const idBooking = (await (await respons).json()).id;
     await expect(page.locator(".bm-sukses")).toBeVisible({ timeout: 15000 });
     await expect(page.locator(".bm-ringkasan .bm-ring-total strong")).toHaveText("Rp 0");
     await expect(page.locator(".bm-ring-baris", { hasText: "Customer" }).locator(".bm-ring-nilai")).toHaveText("-");
     await expect(page.locator(".bm-chip.selected")).toHaveCount(0);
+    // Bersihkan: hapus booking uji supaya tidak mengubah isi daftar Booking untuk spec lain di suite yang sama.
+    expect(idBooking).toBeTruthy();
+    await page.evaluate((id) => MugenApi.del(`/api/booking/${id}`), idBooking);
     await page.waitForTimeout(900);
   });
 });

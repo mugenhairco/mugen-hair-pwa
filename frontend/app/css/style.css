@@ -9143,13 +9143,13 @@ button.bm-chip.selected .bm-chip-cek { display: inline-flex; }
   .bm-layout { grid-template-columns: minmax(0, 1fr) 300px; height: var(--bm-tinggi, calc(100dvh - 190px)); align-items: stretch; }
   .bm-layout > .bm-form { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; padding: 12px 14px; }
   .bm-layout > .bm-form > * { flex: none; }
-  .bm-layout > .bm-form > .bm-blok-layanan { flex: 1 1 0; min-height: 96px; display: flex; flex-direction: column; }
+  .bm-layout > .bm-form > .bm-blok-layanan { flex: 1 1 0; min-height: 48px; display: flex; flex-direction: column; }
   .bm-blok-layanan .bm-svc-grid { flex: 1 1 0; min-height: 0; overflow-y: auto; align-content: start; grid-auto-rows: max-content; padding: 2px; }
   .bm-layout .bm-head { margin-bottom: 0; }
   .bm-layout .bm-head .subtitle { display: none; }
   .bm-layout .bm-head h2 { font-size: 17px; }
   .bm-layout .bm-head-ikon { width: 32px; height: 32px; }
-  .bm-layout .bm-seksi { margin: 8px 0 6px; padding-top: 8px; }
+  .bm-layout .bm-seksi { margin: 6px 0 4px; padding-top: 6px; }
   .bm-layout .bm-seksi h3 { font-size: 14.5px; }
   .bm-layout .bm-form .bm-label, .bm-layout .bm-label { margin: 2px 0 2px; font-size: 12.5px; }
   .bm-layout .bm-grid2 > div { min-width: 0; }
@@ -9161,8 +9161,8 @@ button.bm-chip.selected .bm-chip-cek { display: inline-flex; }
   .bm-layout .bm-grid-tj { grid-template-columns: minmax(240px, 300px) 1fr; }
   .bm-layout .bm-form .bm-calendar { padding: 6px 10px; }
   .bm-layout .bm-form .bm-calendar-nav { margin-bottom: 2px; font-size: 14px; }
-  .bm-layout .bm-form .bm-calendar-cell { aspect-ratio: auto; height: 27px; font-size: 12px; padding: 0; }
-  .bm-layout .bm-form .bm-calendar-dow { padding: 1px 0; font-size: 11px; }
+  .bm-layout .bm-form .bm-calendar-cell { aspect-ratio: auto; height: 23px; font-size: 12px; padding: 0; }
+  .bm-layout .bm-form .bm-calendar-dow { padding: 0; font-size: 11px; }
   .bm-layout .bm-slotbox { padding: 6px 10px; }
   .bm-layout .bm-slot-judul { margin-bottom: 6px; font-size: 13.5px; }
   .bm-layout .bm-form .book-slot-grid { grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); gap: 5px; }

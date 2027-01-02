@@ -2,7 +2,8 @@
 //  * chat masuk yang belum dibuka -> nada dibunyikan ulang tiap 1 MENIT (murni timer lokal di aplikasi)
 //  * berhenti begitu chatnya dibuka di Live Chat
 //  * berhenti otomatis 60 MENIT sesudah pesan masuk (pengaman: chat sengaja didiamkan)
-//  * TIDAK bergantung pada status "sudah dibaca di WhatsApp HP toko" (murni lokal)
+//  * berhenti juga begitu daftar kontak terbaru menunjukkan chat itu TIDAK punya pesan belum dibaca lagi (sudah dibaca/
+//    dibalas dari HP toko atau perangkat lain) -- BUGFIX "suara terus berbunyi walau tidak ada chat belum dibaca"
 //  * pesan keluar / thread yang sedang tampil tidak memicu pengingat
 // Satu "bunyi" = TEPAT 3 osilator Web Audio (lihat live-chat-suara.spec.js), jadi jumlah bunyi = osilator / 3.
 const { test, expect } = require("./fixtures");
@@ -88,6 +89,29 @@ test.describe("Live Chat — pengingat bunyi", () => {
     await expect.poll(() => bunyi(page)).toBe(sebelum + 2);
   });
 
+  test("chat sudah tidak punya pesan belum dibaca (dibaca/dibalas dari HP toko, badge 0) -> bunyi berhenti", async ({ page }) => {
+    const baru = new Date(Date.now() - 60000).toISOString();
+    await mulai(page, { kontak: [{ nomor_wa: NOMOR, nama_kontak: "Budi", preview: "tes", waktu_terakhir: baru, belum_dibuka: 1, penting: false }] });
+    await menit(page, 1);
+    await expect.poll(() => bunyi(page), { timeout: 15000 }).toBe(1);             // masih ada belum dibaca -> terus berbunyi
+    // chat dibaca/dibalas dari HP toko: daftar kontak terbaru melaporkan belum_dibuka = 0
+    await page.route("**/api/live-chat/kontak", (r) => r.fulfill(json([{ nomor_wa: NOMOR, nama_kontak: "Budi", preview: "tes", waktu_terakhir: baru, belum_dibuka: 0, penting: false }])));
+    await masuk(page, "keluar");                                                    // kabar balasan/dibaca -> widget memuat ulang daftar kontak
+    await page.waitForTimeout(300);
+    await menit(page, 4);
+    expect(await bunyi(page)).toBe(1);                                              // tidak berbunyi lagi
+  });
+
+  test("chat LAIN yang sudah tidak belum dibaca tidak menghentikan pengingat chat yang masih belum dibaca", async ({ page }) => {
+    const baru = new Date(Date.now() - 60000).toISOString();
+    await mulai(page, { kontak: [
+      { nomor_wa: NOMOR, nama_kontak: "Budi", preview: "tes", waktu_terakhir: baru, belum_dibuka: 1, penting: false },
+      { nomor_wa: "6289999", nama_kontak: "Sari", preview: "ok", waktu_terakhir: baru, belum_dibuka: 0, penting: false },
+    ] });
+    await menit(page, 2);
+    await expect.poll(() => bunyi(page), { timeout: 15000 }).toBe(2);
+  });
+
   test("pesan KELUAR tidak memicu pengingat", async ({ page }) => {
     await mulai(page);
     await masuk(page, "keluar");
@@ -108,14 +132,27 @@ test.describe("Live Chat — pengingat bunyi", () => {
     expect(await bunyi(page)).toBe(2);              // chat lama >60 menit tidak pernah ikut berbunyi
   });
 
-  test("kode: tanpa cron/polling jaringan -- pengingat hanya setInterval lokal tanpa fetch", async () => {
+  test("kode: tanpa cron; tiap bunyi hanya memuat ulang daftar kontak SEKALI (lewat _muatKontak) sebelum berbunyi", async () => {
     const fs = require("fs");
     const path = require("path");
     const src = fs.readFileSync(path.join(__dirname, "../app/js/live_chat_widget.js"), "utf8").replace(/^\s*\/\/.*$/gm, "");
-    const fn = src.match(/function _tickPengingat\(\) \{[\s\S]*?\n  \}/)[0];
-    expect(fn).not.toMatch(/MugenApi|fetch\(/);
+    const fn = src.match(/async function _tickPengingat\(\) \{[\s\S]*?\n  \}/)[0];
+    expect(fn).not.toMatch(/MugenApi|fetch\(|setInterval/);          // tidak memanggil jaringan langsung; satu-satunya jalur = _muatKontak()
+    expect((fn.match(/_muatKontak\(\)/g) || []).length).toBe(1);     // tepat satu muat ulang per bunyi
     expect(src).toMatch(/PENGINGAT_JEDA_MS = 60000/);
     expect(src).toMatch(/PENGINGAT_BATAS_MS = 60 \* 60000/);
     expect(fs.existsSync(path.join(__dirname, "../../backend/app/routers/cron_live_chat_pengingat.py"))).toBe(false);
+  });
+
+  test("bunyi pengingat memuat ulang daftar kontak dulu: chat yang ternyata sudah dibaca dari HP toko (tanpa ada kabar ke aplikasi) TIDAK berbunyi lagi", async ({ page }) => {
+    const baru = new Date(Date.now() - 60000).toISOString();
+    await mulai(page, { kontak: [{ nomor_wa: NOMOR, nama_kontak: "Budi", preview: "tes", waktu_terakhir: baru, belum_dibuka: 1, penting: false }] });
+    await menit(page, 1);
+    await expect.poll(() => bunyi(page), { timeout: 15000 }).toBe(1);             // masih belum dibaca -> berbunyi
+    // dibaca dari HP toko: TIDAK ada event apa pun ke aplikasi, hanya data server yang berubah
+    await page.route("**/api/live-chat/kontak", (r) => r.fulfill(json([{ nomor_wa: NOMOR, nama_kontak: "Budi", preview: "tes", waktu_terakhir: baru, belum_dibuka: 0, penting: false }])));
+    await menit(page, 3);
+    await page.waitForTimeout(500);
+    expect(await bunyi(page)).toBe(1);                                              // tick berikutnya memuat ulang lalu diam
   });
 });

@@ -274,9 +274,6 @@ const PageKasPengeluaran = (() => {
 
     async function bukaModalPengeluaran(rowEdit = null) {
       if (!(await pastikanRefPengeluaran())) return;
-      // `sumber_dana` SEBELUM diedit dibutuhkan PageRekap.suntikBarisPengeluaran()
-      // (transisi "karyawan" -> "kas" menghapus baris Reimburse terkait).
-      const sumberDanaSebelumEdit = rowEdit ? (rowEdit.sumber_dana || "kas") : null;
       const listId = "kp-kategori-list";
       const datalist = MugenUI.el("datalist", { id: listId });
       for (const k of kategoriOptions) datalist.appendChild(MugenUI.el("option", { value: k }));
@@ -343,19 +340,15 @@ const PageKasPengeluaran = (() => {
         if (nominal <= 0) { err.textContent = "Nominal harus lebih dari 0."; return; }
         if (body.sumber_dana === "karyawan" && !body.barber_id) { err.textContent = "Pilih karyawan dulu."; return; }
         try {
-          let savedRow;
           await MugenUI.withButtonLoading(btnSimpan, async () => {
             if (rowEdit) {
-              savedRow = await MugenApi.put(`/api/pengeluaran/${rowEdit.id}`, body);
+              await MugenApi.put(`/api/pengeluaran/${rowEdit.id}`, body);
               MugenUI.toast("Pengeluaran diperbarui.", "success");
             } else {
-              savedRow = await MugenApi.post("/api/pengeluaran", body);
+              await MugenApi.post("/api/pengeluaran", body);
               MugenUI.toast("Pengeluaran disimpan.", "success");
             }
           });
-          if (typeof PageRekap !== "undefined" && typeof PageRekap.suntikBarisPengeluaran === "function") {
-            PageRekap.suntikBarisPengeluaran(savedRow, sumberDanaSebelumEdit);
-          }
           if (!kategoriOptions.includes(body.kategori)) kategoriOptions.push(body.kategori);
           modal.close();
           selesaiMutasi();
@@ -456,9 +449,6 @@ const PageKasPengeluaran = (() => {
         if (pengeluaran) {
           await MugenApi.del(`/api/pengeluaran/${r.id}`);
           MugenUI.toast("Pengeluaran dihapus.", "success");
-          if (typeof PageRekap !== "undefined" && typeof PageRekap.hapusBarisPengeluaran === "function") {
-            PageRekap.hapusBarisPengeluaran(r.id, r.tanggal, r.sumber_dana);
-          }
         } else {
           await MugenApi.del(`/api/uang-kas/${r.id}`);
           MugenUI.toast("Penyesuaian kas dihapus.", "success");
