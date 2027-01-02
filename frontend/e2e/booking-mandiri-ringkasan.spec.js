@@ -20,6 +20,14 @@ const angka = (t) => Number(String(t).replace(/[^0-9]/g, ""));
 test.describe("Booking Mandiri — tampilan baru dengan ringkasan", () => {
   test("Pilih Waktu selalu tampil walau tanggal belum dipilih; halaman muat satu layar, hanya daftar layanan yang digulir", async ({ page }) => {
     await page.setViewportSize({ width: 1180, height: 820 });
+    // Deterministik: tambahkan banyak layanan tiruan supaya daftar layanan PASTI lebih panjang dari ruangnya (jumlah layanan
+    // di database E2E bisa berubah-ubah antar spec, dan tinggi huruf di CI berbeda dari lokal).
+    await page.route("**/api/booking/mandiri/pengaturan", async (route) => {
+      const asli = await route.fetch({ url: route.request().url().replace("https://api.rivoirsett.com", "http://127.0.0.1:8031") });
+      const data = await asli.json();
+      for (let i = 1; i <= 24; i++) data.services.push({ id: 900000 + i, nama: `Layanan Uji ${i}`, harga: 10000, durasi_menit: 30 });
+      await route.fulfill({ response: asli, json: data, headers: { ...asli.headers(), "access-control-allow-origin": "*" } });
+    });
     await bukaMandiri(page);
     await page.waitForTimeout(700);
     // kotak "Pilih Waktu" sudah ada sebelum Barber/Layanan/tanggal dipilih: jam-jam redup (tidak bisa diklik) + petunjuk
