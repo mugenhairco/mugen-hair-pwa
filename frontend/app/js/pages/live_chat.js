@@ -269,7 +269,7 @@ const PageLiveChat = (() => {
 
   // Dipanggil app.js saat push "live_chat_masuk" diterima SEMENTARA halaman
   // ini sedang terbuka (lihat catatan panjang pola sama di app.js dekat
-  // "pos_draft_berubah") -- kalau thread kontak ini SEDANG dibuka, muat
+  // "pos_transaksi_lunas") -- kalau thread kontak ini SEDANG dibuka, muat
   // ulang thread itu (sekaligus memicu tandai_dibuka() backend supaya
   // retensi tetap berjalan untuk pesan yang baru masuk ini); kalau tidak,
   // cukup segarkan daftar kontak (preview+badge unread).

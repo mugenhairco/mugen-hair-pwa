@@ -4760,13 +4760,6 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
    dengan font-size 13px .text-link-aksi di sekitarnya. */
 .pos-pulihkan-link svg { width: 14px; height: 14px; }
 
-/* FITUR BARU Draft POS (PERMINTAAN Owner): seksi persisten di atas wizard
-   Kasir -- "Draft Baru" (link, lihat .text-link-aksi) + kartu per draft
-   yang sudah dibuat. Kartu dibangun dari .card dasar yang sudah ada di
-   app ini (padding/border/shadow konsisten), expand inline (Tips/
-   Service/Metode Bayar) ditambahkan langsung di dalam kartu yang sama
-   saat diklik -- TIDAK ada modal/halaman terpisah. */
-
 /* REDESIGN Booking > Barber Holiday (permintaan Owner): "Compact Barber
    Cards" + accordion -- satu kartu kecil per barber (BUKAN lagi satu kartu
    besar menumpuk semua barber dalam baris panjang), day chips selectable
@@ -5578,7 +5571,7 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
 
 /* =========================================================================
    REDESAIN POS (PERMINTAAN Owner, foto referensi): tab Kasir MUAT 1 LAYAR +
-   tab Draft sendiri + judul logo/nama toko. Warna ungu mengikuti foto
+   judul logo/nama toko. Warna ungu mengikuti foto
    referensi (bukan aksen toko) dan HANYA dipakai di halaman POS (prefix
    .pos-*). Tinggi layar Kasir diatur JS (pos.js::renderPilih::fitScreen);
    daftar Service/Keranjang/Produk scroll di dalam kotaknya sendiri.
@@ -5605,7 +5598,7 @@ input.numkeypad-caret-aktif { caret-color: var(--accent); }
 .pos-title-name { font-size: 17px; font-weight: 800; color: var(--text); overflow: hidden; text-overflow: ellipsis; }
 .pos-title-sub { font-size: 12px; font-weight: 500; color: var(--text-dim); }
 
-/* Tab Kasir | Draft | Transaksi Hari Ini */
+/* Tab Kasir | Transaksi Hari Ini */
 .pos-tabs-wrap { margin-bottom: 8px; padding: 3px; }
 .pos-tabs-wrap .mugen-tabs { display: flex; }
 .pos-tabs-wrap .mugen-tabs button {
@@ -5745,56 +5738,9 @@ button.pos-btn-lanjut {
 }
 button.pos-btn-lanjut .pos-btn-ikon svg { width: 20px; height: 20px; }
 
-/* Tab Draft */
-.pos-draft-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
-.pos-draft-head h2 { margin: 0; font-size: 20px; font-weight: 800; color: var(--text); }
-.pos-draft-form { margin-bottom: 8px; }
-.pos-draft-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
-button.pos-draft-item {
-  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 0; padding: 8px 10px; text-align: left;
-  background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow-card);
-}
-button.pos-draft-item.selected { border-color: var(--pos-ungu); }
-.pos-draft-item-ikon {
-  width: 38px; height: 38px; flex-shrink: 0; border-radius: 11px; background: var(--pos-ungu-muda); color: var(--pos-ungu);
-  display: inline-flex; align-items: center; justify-content: center;
-}
-.pos-draft-item-ikon svg { width: 20px; height: 20px; }
-.pos-draft-item-info { flex: 1; min-width: 0; }
-.pos-draft-item-id { font-size: 14px; font-weight: 800; color: var(--text); }
-.pos-draft-item-meta { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pos-draft-meta-ikon { display: inline-flex; flex-shrink: 0; }
-.pos-draft-meta-ikon svg { width: 12px; height: 12px; }
-.pos-draft-item-total { font-size: 14px; font-weight: 800; white-space: nowrap; color: var(--text); }
-.pos-draft-chevron { display: inline-flex; color: var(--text-dim); }
-.pos-draft-chevron svg { width: 16px; height: 16px; }
-.pos-draft-detail-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
-.pos-draft-detail-judul { flex: 1; font-size: 16px; font-weight: 800; color: var(--text); }
-.pos-draft-pill { padding: 2px 12px; border-radius: 999px; background: rgba(234, 179, 8, 0.18); color: #A16207; font-size: 12px; font-weight: 700; }
-:root[data-theme="dark"] .pos-draft-pill { color: #FDE047; }
-.pos-draft-rows { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
-.pos-draft-row { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-top: 1px solid var(--border); font-size: 13.5px; }
-.pos-draft-row:first-child { border-top: none; }
-.pos-draft-row-ikon { display: inline-flex; color: var(--text); flex-shrink: 0; }
-.pos-draft-row-ikon svg { width: 16px; height: 16px; }
-.pos-draft-row-label { width: 74px; flex-shrink: 0; color: var(--text-dim); }
-.pos-draft-row-nilai { flex: 1; min-width: 0; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
-.pos-draft-row-nilai--tebal { font-weight: 800; }
-.pos-draft-edit-input { flex: 1; min-width: 0; padding: 4px 10px; border-radius: 999px; font-size: 13px; }
-.pos-draft-edit-aksi { display: inline-flex; gap: 4px; }
-.pos-draft-row--total { background: var(--pos-ungu-muda); }
-.pos-draft-total-nilai { flex: 1; font-size: 17px; font-weight: 800; color: var(--pos-ungu); }
-.pos-draft-aksi { display: flex; gap: 8px; margin-top: 8px; }
-.pos-draft-aksi button { flex: 1; }
-.pos-draft-bayar { margin-top: 6px; }
-
-/* Daftar service di wizard "Lanjutkan Transaksi" (tab Draft): checklist yang
-   sama dengan tab Kasir, tinggi dibatasi dan scroll di dalam kotaknya. */
-.pos-svc-list--draft { max-height: 240px; overflow-y: auto; border: 1px solid var(--border); border-radius: 12px; padding: 2px 6px; }
-
 /* ---- Layar Pembayaran (REDESAIN, PERMINTAAN Owner, foto referensi): panah
    kembali + judul, kotak total ungu, kartu pilihan metode, ringkasan, tombol
-   "Buat Pembayaran". Dipakai tab Kasir DAN pembayaran draft. ---- */
+   "Buat Pembayaran". Dipakai tab Kasir. ---- */
 .pos-pay-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .pos-pay-head h2 { margin: 0; font-size: 20px; font-weight: 800; color: var(--text); }
 .pos-pay-box { margin-bottom: 8px; }
@@ -5830,7 +5776,6 @@ button.pos-metode-kartu.selected .pos-metode-radio::after {
   content: ""; position: absolute; inset: 5px; border-radius: 50%; background: #fff;
 }
 .pos-ringkasan-bayar { margin-bottom: 8px; }
-button.pos-btn-draft-buat { flex: 1; padding: 9px 14px; font-size: 14px; }
 
 /* ---- Layar lanjutan pembayaran (Tunai, QRIS Manual, Payment Gateway) --
    REDESAIN foto referensi; kartu/kotak ungu memakai token --pos-ungu*. ---- */
