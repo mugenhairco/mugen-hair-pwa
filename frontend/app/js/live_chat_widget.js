@@ -70,12 +70,15 @@ const MugenLiveChatWidget = (() => {
   // FITUR BARU Pengingat Bunyi Live Chat (PERMINTAAN Owner, model SAMA seperti pengingat booking di booking_notif.js):
   // chat masuk yang BELUM DIBUKA di Live Chat -> nada notif dibunyikan ulang tiap 1 MENIT sampai chatnya dibuka, atau
   // otomatis berhenti 60 MENIT sesudah pesan itu masuk (pengaman: chat yang sengaja didiamkan tidak berbunyi terus).
-  // MURNI LOKAL di aplikasi (setInterval) -- TANPA cron, TANPA polling, TANPA query database tambahan. Sengaja TIDAK
-  // bergantung pada status "sudah dibaca di WhatsApp HP toko": yang dihitung hanya "sudah dibuka di Live Chat atau belum".
+  // Timer LOKAL di aplikasi (setInterval) -- TANPA cron. BUGFIX (laporan Owner: "suara terus berbunyi walau tidak ada chat
+  // yang belum dibaca"): sebelum SETIAP bunyi pengingat, daftar kontak dimuat ulang SEKALI (hanya selama ada pengingat
+  // aktif, maksimal 1 permintaan/menit, paling lama 60 menit per pesan) dan chat yang sudah tidak punya pesan belum dibaca
+  // (dibaca/dibalas dari HP toko atau perangkat lain) dihapus dari pengingat -- lihat _pangkasPengingatSesuaiDaftar().
   // Seperti pengingat booking, hanya berbunyi selagi aplikasi terbuka (aplikasi tertutup = hanya notifikasi push pertama).
   const PENGINGAT_JEDA_MS = 60000;           // 1 menit
   const PENGINGAT_BATAS_MS = 60 * 60000;     // 60 menit sejak pesan masuk
   const _pengingat = new Map();              // nomor_wa -> ms waktu pesan masuk terakhir yang belum dibuka
+  const _pengingatDicatat = new Map();       // nomor_wa -> ms kapan pengingat ini DICATAT di aplikasi (pengaman pemangkasan)
   let _pengingatTimer = null;
   let _pengingatDisemai = false;             // seed dari daftar kontak hanya SEKALI (saat boot), bukan tiap _muatKontak()
   // FITUR BARU Reply WhatsApp (kutipan pesan, PERMINTAAN Owner, Widget
@@ -468,16 +471,52 @@ const MugenLiveChatWidget = (() => {
 
   function _hentikanSemuaPengingat() {
     _pengingat.clear();
+    _pengingatDicatat.clear();
     _hentikanTimerPengingat();
   }
 
-  function _tickPengingat() {
+  function _hapusPengingat(nomor) {
+    _pengingat.delete(nomor);
+    _pengingatDicatat.delete(nomor);
+  }
+
+  // BUGFIX (laporan Owner: "suara terus berbunyi walau tidak ada chat yang belum dibaca"): pengingat SEBELUMNYA hanya
+  // berhenti kalau chat dibuka di Rivoir atau lewat 60 menit -- chat yang sudah dibaca/dibalas lewat HP toko atau
+  // perangkat lain (badge belum dibaca sudah 0) tetap berbunyi sampai 60 menit. Sekarang pengingat untuk suatu chat ikut
+  // berhenti begitu daftar kontak TERBARU yang sudah ada di aplikasi (tanpa fetch tambahan) menunjukkan chat itu tidak
+  // punya pesan belum dibaca lagi. Kontak yang tidak ada di daftar dibiarkan; entri yang baru dicatat <20 detik juga
+  // dibiarkan (daftar bisa saja belum menyusul pesan yang barusan masuk).
+  function _pangkasPengingatSesuaiDaftar() {
+    if (!_pengingat.size || !Array.isArray(_kontakList)) return;
     const sekarang = Date.now();
-    for (const [nomor, sejak] of _pengingat) {
-      if (sekarang - sejak >= PENGINGAT_BATAS_MS) _pengingat.delete(nomor); // lewat 60 menit -> berhenti untuk chat ini
+    for (const nomor of Array.from(_pengingat.keys())) {
+      const k = _kontakList.find((x) => x.nomor_wa === nomor);
+      if (!k || (k.belum_dibuka || 0) > 0) continue;
+      if (sekarang - (_pengingatDicatat.get(nomor) || 0) < 20000) continue;
+      _hapusPengingat(nomor);
     }
-    if (!_pengingat.size || !_bolehTampil()) { _hentikanSemuaPengingat(); return; }
-    mainkanSuaraPesanMasuk();
+    if (!_pengingat.size) _hentikanTimerPengingat();
+  }
+
+  let _tickPengingatBerjalan = false;        // cegah dua tick tumpang-tindih kalau muat daftar kontak lambat
+
+  async function _tickPengingat() {
+    if (_tickPengingatBerjalan) return;
+    _tickPengingatBerjalan = true;
+    try {
+      const sekarang = Date.now();
+      for (const [nomor, sejak] of Array.from(_pengingat)) {
+        if (sekarang - sejak >= PENGINGAT_BATAS_MS) _hapusPengingat(nomor); // lewat 60 menit -> berhenti untuk chat ini
+      }
+      if (!_pengingat.size || !_bolehTampil()) { _hentikanSemuaPengingat(); return; }
+      // Cek status TERBARU sebelum berbunyi (gagal/offline -> pakai daftar terakhir yang ada, tetap berbunyi).
+      await _muatKontak();
+      _pangkasPengingatSesuaiDaftar();
+      if (!_pengingat.size || !_bolehTampil()) { _hentikanSemuaPengingat(); return; }
+      mainkanSuaraPesanMasuk();
+    } finally {
+      _tickPengingatBerjalan = false;
+    }
   }
 
   // `sejakMs` = waktu pesan masuk (ms). Pesan baru dari nomor yang sama memulai ulang jendela 60 menitnya.
@@ -485,6 +524,7 @@ const MugenLiveChatWidget = (() => {
     if (!nomor || !_bolehTampil()) return;
     if (!(sejakMs > 0) || Date.now() - sejakMs >= PENGINGAT_BATAS_MS) return;
     _pengingat.set(nomor, sejakMs);
+    _pengingatDicatat.set(nomor, Date.now());
     if (!_pengingatTimer) _pengingatTimer = setInterval(_tickPengingat, PENGINGAT_JEDA_MS);
   }
 
@@ -492,7 +532,7 @@ const MugenLiveChatWidget = (() => {
   // yang tersisa, timer ikut dimatikan.
   function tandaiDibukaUntukPengingat(nomor) {
     if (!nomor) return;
-    _pengingat.delete(nomor);
+    _hapusPengingat(nomor);
     if (!_pengingat.size) _hentikanTimerPengingat();
   }
 
@@ -1074,6 +1114,7 @@ const MugenLiveChatWidget = (() => {
       return; // offline/gagal -- diamkan, pola sama booking_notif.js
     }
     _semaiPengingat(_kontakList);
+    _pangkasPengingatSesuaiDaftar();   // chat yang sudah tidak punya pesan belum dibaca -> pengingatnya berhenti
     _updateFabBadge(_kontakList);
     _renderChips();
     if (_isOpenPanel && _screen === "list") _renderListScreen();
