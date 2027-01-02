@@ -43,11 +43,17 @@ const MugenDesktopStream = (() => {
   }
 
   let _dilarangUntukUser = null; // PWA: server menjawab 403 untuk akun ini -> berhenti mencoba (sampai ganti akun/muat ulang)
+  // BUGFIX (temuan hemat jam Neon): token yang ditolak server dengan 401 (sesi dicabut karena akun login di perangkat lain,
+  // akun nonaktif, dst.) TIDAK BOLEH dicoba lagi -- dulu hanya ditunda ~60 dtk lalu diulang tanpa henti, dan SETIAP percobaan
+  // membuat backend mencocokkan akun ke database (Neon) sehingga database gratis tetap terbangun selama aplikasi desktop
+  // dibiarkan terbuka. Sekarang berhenti sampai token berganti (login ulang).
+  let _tokenDitolak = null;
 
   function _boleh() {
     if (typeof MugenState === "undefined" || !MugenState.isLoggedIn()) return false;
     const u = MugenState.getUser();
     if (!u || (u.role !== "admin" && u.role !== "staff")) return false;
+    if (_tokenDitolak !== null && MugenState.getToken() === _tokenDitolak) return false;
     if (_adalahPwa()) {
       if (_dilarangUntukUser === u.id) return false;
       return document.visibilityState === "visible"; // PWA: hanya saat aplikasi terlihat
@@ -137,6 +143,7 @@ const MugenDesktopStream = (() => {
       });
       if (res.status === 401 || res.status === 403) {
         _tundaHingga = Date.now() + JEDA_MAKS_MS; // sesi/izin bermasalah: jangan menggempur server
+        if (res.status === 401) _tokenDitolak = MugenState.getToken(); // jangan ulangi dengan token yang sama (lihat catatan di atas)
         if (pwa && res.status === 403) {
           // Akun ini tidak berhak SSE PWA (bukan Owner/Admin) atau fitur dimatikan server: berhenti, tidak mengulang.
           const u = MugenState.getUser();
