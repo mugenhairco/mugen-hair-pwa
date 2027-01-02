@@ -26,7 +26,8 @@ test.describe("Booking Mandiri — tampilan baru dengan ringkasan", () => {
     await expect(page.locator(".bm-slot-judul")).toHaveText("Pilih Waktu");
     expect(await page.locator(".bm-slotbox .book-slot-btn").count()).toBeGreaterThan(3);
     expect(await page.locator(".bm-slotbox .book-slot-btn:not([disabled])").count()).toBe(0);
-    await expect(page.locator(".bm-slot-petunjuk")).toBeVisible();
+    expect(await page.locator(".bm-slot-petunjuk").count()).toBe(0);                  // tidak ada tulisan petunjuk
+    expect(await page.getByText(/Pilih Barber, Layanan/).count()).toBe(0);
     await expect(page.locator(".bm-slot-legenda")).toBeVisible();
     expect(await page.getByText(/Slot Jam/).count()).toBe(0);
     // satu layar: area konten tidak punya gulir halaman; daftar layanan punya gulir sendiri
@@ -68,12 +69,16 @@ test.describe("Booking Mandiri — tampilan baru dengan ringkasan", () => {
     await expect(nilai("Barber")).toHaveText(namaBarber);
     // dua layanan: total = jumlah harga kedua kartu
     const kartu = page.locator(".bm-svc");
-    const harga1 = angka(await kartu.nth(0).locator("small").innerText());
-    const harga2 = angka(await kartu.nth(1).locator("small").innerText());
+    // kartu layanan TIDAK menampilkan harga (harga hanya di Ringkasan Booking)
+    expect(await kartu.nth(0).locator("small").count()).toBe(0);
+    expect(await kartu.nth(0).innerText()).not.toMatch(/Rp/);
     await kartu.nth(0).click();
     await kartu.nth(1).click();
     await expect(kartu.nth(0)).toHaveClass(/selected/);
     await expect(page.locator(".bm-ring-layanan")).toHaveCount(2);
+    const hargaBaris = async () => (await page.locator(".bm-ring-layanan span:last-child").allInnerTexts()).map(angka);
+    const [harga1, harga2] = await hargaBaris();
+    expect(harga1).toBeGreaterThan(0);
     expect(angka(await page.locator(".bm-ringkasan .bm-ring-total strong").innerText())).toBe(harga1 + harga2);
     // melepas satu layanan -> total turun
     await kartu.nth(1).click();

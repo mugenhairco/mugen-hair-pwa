@@ -1028,8 +1028,7 @@ const PageBooking = (() => {
       const card = MugenUI.el("button", { type: "button", class: "bm-svc" }, [
         MugenUI.el("span", { class: "bm-cek", html: MugenIcons.check || "✓" }),
         MugenUI.el("span", { class: "bm-svc-teks" }, [
-          MugenUI.el("strong", {}, s.nama),
-          MugenUI.el("small", {}, MugenUI.formatRupiah(s.harga)),
+          MugenUI.el("strong", {}, s.nama),   // PERMINTAAN Owner: kartu layanan TANPA harga (harga tetap di Ringkasan Booking)
         ]),
       ]);
       card.addEventListener("click", () => {
@@ -1137,7 +1136,7 @@ const PageBooking = (() => {
         for (const jam of jamJamBawaan()) {
           grid.appendChild(MugenUI.el("button", { type: "button", class: "book-slot-btn book-slot-closed bm-slot-tunggu", disabled: "disabled" }, jam));
         }
-        isiSlotBox(MugenUI.el("div", {}, [grid, MugenUI.el("div", { class: "subtitle bm-slot-petunjuk" }, "Pilih Barber, Layanan, dan tanggal untuk melihat jam yang tersedia.")]));
+        isiSlotBox(grid);   // PERMINTAAN Owner: tanpa tulisan petunjuk -- jam redup saja sampai pilihan lengkap
         return;
       }
       isiSlotBox(MugenUI.skeleton("line", { width: "60%" }));
