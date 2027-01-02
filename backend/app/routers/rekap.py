@@ -3,11 +3,9 @@
   PENUH sama persis seperti Owner -- lihat REVISI Hak Akses Admin, menu ini
   tidak memakai sistem izin sama sekali) bisa lihat semua barber (atau
   filter satu barber), Barber otomatis dibatasi ke data miliknya sendiri saja.
-- Rekap Pengeluaran: data operasional TOKO (bukan milik barber manapun),
-  jadi khusus Owner/Admin (bukan Barber). TAHAP 9: diarahkan ke
-  pengeluaran_db (sumber yang sama dipakai CRUD Pengeluaran) supaya rekap
-  ini otomatis ikut kategori & nama barber, bukan lagi hanya baca kolom
-  dasar dari database.py."""
+- Tab Bulanan dan Pengeluaran di halaman Rekap sudah DIHAPUS (PERMINTAAN Owner):
+  endpoint /bulanan/pdf, /pengeluaran, /pengeluaran/pdf ikut dihapus.
+  /bulanan TETAP ada karena dipakai halaman Komisi (pages/komisi.js)."""
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
@@ -15,11 +13,10 @@ from fastapi.responses import Response
 import database as db
 import kasbon_db
 import kuota_libur_db
-import pengeluaran_db
 import reimburse_db
 import data_non_barber_db
 import laporan_pdf
-from auth import get_current_user, require_feature, require_menu_read, require_owner_or_staff
+from auth import get_current_user, require_feature, require_menu_read
 
 router = APIRouter(prefix="/api/rekap", tags=["rekap"])
 
@@ -36,10 +33,7 @@ def _cek_akses_rekap(user: dict, tab_key: str):
     modul) -- HANYA 'staff' yang digerbang (require_menu_read tidak
     dipakai langsung di sini karena dependency itu menolak Barber lewat
     require_owner_or_staff, padahal Barber justru harus tetap lolos).
-    `tab_key`: key izin_* tab spesifik (Transaksi/Bulanan/Pengeluaran) --
-    REVISI (tutup celah lama): tab Rekap Pengeluaran dulu hanya digerbang
-    role 'admin'/'staff' polos, TANPA izin_* apa pun -- sekarang punya
-    saklar sendiri (izin_rekap_pengeluaran) sama seperti 2 tab lainnya."""
+    `tab_key`: key izin_* spesifik (Transaksi/Bulanan)."""
     if user["role"] in ("admin", "barber"):
         return
     import permissions  # import lokal: hindari import siklik
@@ -181,43 +175,3 @@ def rekap_bulanan(tahun: int, bulan: int, barber_id: int = None, user: dict = De
         # sudah habis -- lihat kuota_libur_db.py::ada_kelebihan_kuota_bulan_ini().
         r["kuota_habis"] = kuota_libur_db.ada_kelebihan_kuota_bulan_ini(r["barber_id"], tahun, bulan)
     return data
-
-
-@router.get("/bulanan/pdf")
-def rekap_bulanan_pdf(tahun: int, bulan: int, barber_id: int = None, user: dict = Depends(get_current_user),
-                       _fitur: dict = Depends(require_feature("export_pdf"))):
-    _cek_akses_rekap(user, "izin_rekap_bulanan")
-    if user["role"] == "barber":
-        barber_id = user.get("barber_id")
-    konten = laporan_pdf.buat_pdf_rekap_bulanan(tahun, bulan, barber_id, user["username"],
-                                                 tenant_id=user["tenant_id"])
-    return _pdf_response(konten, "rekap_bulanan")
-
-
-def _cek_akses_rekap_pengeluaran(user: dict):
-    """Data operasional TOKO (bukan milik barber manapun) -- khusus Owner/
-    Admin, BEDA dari _cek_akses_rekap() di atas yang juga meloloskan
-    Barber (lihat docstring modul). REVISI (tutup celah lama): dulu hanya
-    `require_menu_read("rekap")` (root menu Rekap) -- sekarang tab
-    spesifik izin_rekap_pengeluaran, sama seperti 2 tab Rekap lainnya."""
-    if user["role"] == "admin":
-        return
-    import permissions  # import lokal: hindari import siklik
-    if not permissions.has("izin_rekap_pengeluaran", tenant_id=user.get("tenant_id"), role_id=user.get("custom_role_id")):
-        raise HTTPException(status_code=403, detail="Admin tidak punya akses ke menu ini. Hubungi Owner.")
-
-
-@router.get("/pengeluaran")
-def rekap_pengeluaran(tahun: int = None, bulan: int = None, user: dict = Depends(require_owner_or_staff)):
-    _cek_akses_rekap_pengeluaran(user)
-    daftar = pengeluaran_db.get_pengeluaran_list(tahun=tahun, bulan=bulan, tenant_id=user["tenant_id"])
-    total = sum(p["jumlah"] for p in daftar)
-    return {"daftar": daftar, "total": total}
-
-
-@router.get("/pengeluaran/pdf")
-def rekap_pengeluaran_pdf(tahun: int = None, bulan: int = None, user: dict = Depends(require_owner_or_staff),
-                           _fitur: dict = Depends(require_feature("export_pdf"))):
-    _cek_akses_rekap_pengeluaran(user)
-    konten = laporan_pdf.buat_pdf_rekap_pengeluaran(tahun, bulan, user["username"], tenant_id=user["tenant_id"])
-    return _pdf_response(konten, "rekap_pengeluaran")

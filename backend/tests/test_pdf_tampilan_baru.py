@@ -72,35 +72,6 @@ def test_rekap_periode_ringkasan_judul_dan_landscape(single_tenant):
     assert float(reader.pages[0].mediabox.width) > float(reader.pages[0].mediabox.height)
 
 
-def test_rekap_bulanan_barber_bar_total_dan_portrait(single_tenant):
-    tenant_id = single_tenant["tenant_id"]
-    _siapkan_transaksi(tenant_id)
-
-    reader, teks = _baca(laporan_pdf.buat_pdf_rekap_bulanan(2026, 7, None, "tester", tenant_id=tenant_id))
-
-    _cek_kop(teks, tenant_id)
-    assert "REKAP BULANAN BARBER" in teks
-    assert "Bulan: Juli 2026" in teks
-    assert "Total Pendapatan Barber Rp 50.000" in teks
-    assert float(reader.pages[0].mediabox.width) < float(reader.pages[0].mediabox.height)
-
-
-def test_rekap_pengeluaran_bar_total_dan_nominal(single_tenant):
-    tenant_id = single_tenant["tenant_id"]
-    pengeluaran_db.tambah_pengeluaran("2026-07-02", "Operasional", "Beli sabun", 450000, tenant_id=tenant_id)
-    pengeluaran_db.tambah_pengeluaran("2026-07-05", "Sewa", "Sewa tempat", 5000000, tenant_id=tenant_id)
-
-    reader, teks = _baca(laporan_pdf.buat_pdf_rekap_pengeluaran(2026, 7, "tester", tenant_id=tenant_id))
-
-    _cek_kop(teks, tenant_id)
-    assert "REKAP PENGELUARAN" in teks
-    assert "02 Jul 2026" in teks
-    assert "Operasional" in teks and "Sewa" in teks  # kategori (pil berwarna)
-    assert "Rp 450.000" in teks and "Rp 5.000.000" in teks  # nominal tidak terpotong/membungkus
-    assert "Total Pengeluaran Rp 5.450.000" in teks
-    assert float(reader.pages[0].mediabox.width) < float(reader.pages[0].mediabox.height)
-
-
 def test_laporan_pengeluaran_list_ikut_gaya_baru(single_tenant):
     tenant_id = single_tenant["tenant_id"]
     pengeluaran_db.tambah_pengeluaran("2026-07-02", "Operasional", "Beli sabun", 450000, tenant_id=tenant_id)

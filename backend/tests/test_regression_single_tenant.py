@@ -158,7 +158,6 @@ def test_alur_lengkap_satu_tenant(single_tenant):
         "/api/uang-kas/pdf?tahun=2026&bulan=7",
         "/api/pengeluaran/pdf?tahun=2026&bulan=7",
         "/api/rekap/transaksi/pdf?tahun=2026&bulan=7",
-        "/api/rekap/bulanan/pdf?tahun=2026&bulan=7",
     ]:
         r = client.get(url, headers=headers)
         assert r.status_code == 200 and r.headers["content-type"] == "application/pdf", (url, r.text[:200])

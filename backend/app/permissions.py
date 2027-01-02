@@ -82,8 +82,7 @@ PERMISSION_TREE = {
     # ---- Rekap ----
     "izin_rekap_lihat": ("Rekap", None),
     "izin_rekap_transaksi": ("Transaksi", "izin_rekap_lihat"),
-    "izin_rekap_bulanan": ("Bulanan", "izin_rekap_lihat"),
-    "izin_rekap_pengeluaran": ("Pengeluaran (dari tab Rekap)", "izin_rekap_lihat"),
+    "izin_rekap_bulanan": ("Data Bulanan (dipakai menu Komisi)", "izin_rekap_lihat"),
 
     # ---- Absensi ----
     "izin_absensi_lihat": ("Absensi", None),

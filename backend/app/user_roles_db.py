@@ -271,7 +271,6 @@ def migrasi_role_staff_default():
         _warisi("izin_whatsapp_reminder_absensi", selalu=False)
         _warisi("izin_rekap_transaksi", "izin_rekap_lihat")
         _warisi("izin_rekap_bulanan", "izin_rekap_lihat")
-        _warisi("izin_rekap_pengeluaran", selalu=True)  # dulu TANPA izin_* apa pun -- semua staff reachable (celah lama)
         _warisi("izin_manual_customer", "izin_input_data_kelola")  # dulu memakai izin_input_data_kelola/hapus
         _warisi("izin_produk_mutasi", "izin_produk_kelola")
         _warisi("izin_produk_riwayat_mutasi", "izin_produk_lihat")
