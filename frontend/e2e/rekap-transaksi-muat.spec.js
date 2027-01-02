@@ -1,5 +1,5 @@
 // e2e/rekap-transaksi-muat.spec.js — Rekap: (1) tanggal default H-1 (kecuali data hari ini sudah ada), (2) pemuatan tab
-// Transaksi DILANJUTKAN saat user pindah tab lalu kembali, (3) tab Bulanan/Pengeluaran menampilkan loading selagi menunggu.
+// Transaksi. (Tab Bulanan/Pengeluaran sudah DIHAPUS dari Rekap -- tes pindah-tab/loading-antar-tab ikut dihapus.)
 const { test, expect } = require("./fixtures");
 const { login } = require("./helpers");
 
@@ -53,47 +53,5 @@ test.describe("Rekap Transaksi", () => {
     await page.evaluate(() => { location.hash = "#/rekap"; });
     await expect(nomorAktif(page)).toBeVisible({ timeout: 15000 });
     await expect(nomorAktif(page)).toHaveText(String(t.hariKe));
-  });
-
-  test("pindah tab saat memuat lalu kembali: pemuatan dilanjutkan (tidak ada fetch bulanan baru)", async ({ page }) => {
-    await masuk(page);
-    let jumlahFetchBulan = 0, jumlahFetchProbe = 0;
-    await page.route(/\/api\/rekap\/transaksi\?/, async (route) => {
-      const url = route.request().url();
-      const q = new URL(url).searchParams;
-      if (q.get("tanggal")) jumlahFetchProbe += 1; else jumlahFetchBulan += 1;
-      if (!q.get("tanggal")) await new Promise((r) => setTimeout(r, 3500));      // satu-bulan-penuh dibuat lambat
-      const asli = await route.fetch({ url: LOCAL(url) });
-      await route.fulfill({ response: asli, headers: { ...asli.headers(), ...CORS } });
-    });
-    await page.evaluate(() => { location.hash = "#/rekap"; });
-    await page.waitForTimeout(800);                                               // pemuatan Transaksi sedang berjalan
-    expect(jumlahFetchBulan).toBe(1);
-    await page.getByRole("button", { name: "Bulanan", exact: true }).click();     // pindah ke tab lain
-    await page.waitForTimeout(300);
-    await page.getByRole("button", { name: "Transaksi", exact: true }).click();   // kembali ke Transaksi
-    await page.waitForTimeout(500);
-    expect(jumlahFetchBulan).toBe(1);                                             // TIDAK memuat ulang dari awal
-    await expect(nomorAktif(page)).toBeVisible({ timeout: 15000 });               // hasil sesi yang sama tampil di tab baru
-    expect(jumlahFetchBulan).toBe(1);
-    void jumlahFetchProbe;
-  });
-
-  test("tab Bulanan dan Pengeluaran menampilkan penanda loading selagi menunggu Transaksi selesai", async ({ page }) => {
-    await masuk(page);
-    await page.route(/\/api\/rekap\/transaksi\?/, async (route) => {
-      const url = route.request().url();
-      if (!new URL(url).searchParams.get("tanggal")) await new Promise((r) => setTimeout(r, 4000));
-      const asli = await route.fetch({ url: LOCAL(url) });
-      await route.fulfill({ response: asli, headers: { ...asli.headers(), ...CORS } });
-    });
-    await page.evaluate(() => { location.hash = "#/rekap"; });
-    await page.waitForTimeout(600);
-    await page.getByRole("button", { name: "Bulanan", exact: true }).click();
-    await page.waitForTimeout(400);
-    await expect(page.locator(".content-spinner-wrap").first()).toBeVisible();   // bukan kosong
-    await page.getByRole("button", { name: "Pengeluaran", exact: true }).click();
-    await page.waitForTimeout(400);
-    await expect(page.locator(".content-spinner-wrap").first()).toBeVisible();
   });
 });

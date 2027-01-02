@@ -24,7 +24,6 @@ const HALAMAN = [
   { nama: "Slip Gaji", hash: "#/karyawan/slip-gaji", semuaBulan: true },
   { nama: "Reimburse", hash: "#/karyawan/reimburse", semua: true },
   { nama: "Booking", hash: "#/booking" },
-  { nama: "Rekap (tab Bulanan)", hash: "#/rekap", siap: async (page) => { await page.locator(".mugen-tabs button", { hasText: "Bulanan" }).click(); } },
   { nama: "Produk (Riwayat Mutasi)", hash: "#/produk", siap: async (page) => { await page.getByText("Riwayat Mutasi").first().click(); } },
 ];
 
@@ -67,8 +66,7 @@ test.describe("Filter periode — satu pil di setiap halaman", () => {
     { nama: "Pemasukan", hash: "#/keuangan/pemasukan", pil: 1 },
     { nama: "Slip Gaji", hash: "#/karyawan/slip-gaji", pil: 1 },
     { nama: "Reimburse", hash: "#/karyawan/reimburse", pil: 2 },
-    { nama: "Rekap (tab Bulanan)", hash: "#/rekap", pil: 1, siap: async (page) => { await page.locator(".mugen-tabs button", { hasText: "Bulanan" }).click(); } },
-    { nama: "Produk (Riwayat Mutasi)", hash: "#/produk", pil: 2, siap: async (page) => { await page.getByText("Riwayat Mutasi").first().click(); } },
+      { nama: "Produk (Riwayat Mutasi)", hash: "#/produk", pil: 2, siap: async (page) => { await page.getByText("Riwayat Mutasi").first().click(); } },
   ];
   for (const h of PILIHAN) {
     test(`${h.nama}: filter pilihan berupa pil, memilih opsi mengubah teks pil dan memuat ulang data`, async ({ page }) => {

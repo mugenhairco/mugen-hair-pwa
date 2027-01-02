@@ -2,8 +2,8 @@
 
 const PageRekap = (() => {
   // PERMINTAAN OWNER: pola SAMA seperti dashboard_owner.js::_cacheTerakhir
-  // -- simpan hasil fetch TERAKHIR tiap tab (Transaksi/Bulanan/Pengeluaran,
-  // key dibedakan lewat `tab` di bawah) di LUAR render() (modul-level) supaya
+  // -- simpan hasil fetch TERAKHIR halaman Rekap (key `tab` di bawah; sekarang
+  // hanya "transaksi" karena tab Bulanan/Pengeluaran sudah dihapus) di LUAR render() (modul-level) supaya
   // bertahan lintas navigasi menu. Kalau Rekap dibuka lagi TANPA ada
   // simpan/edit/hapus apa pun sejak terakhir kali TAB itu berhasil dimuat
   // (lihat state.js::halamanPerluRefresh("rekap")) DAN filter (url) yang
@@ -70,9 +70,7 @@ const PageRekap = (() => {
     // seluruh aplikasi (termasuk mutasi POS/Booking yang BARUSAN memicu
     // suntik ini) -- tanpa baris ini, cache SUDAH akurat tapi flag-nya
     // tetap kotor, jadi load() di renderTransaksi() tetap fetch ulang +
-    // skeleton begitu tab ini dibuka lagi. Dibersihkan HANYA di sini
-    // (bukan "rekap" -- itu tetap punya Bulanan/Pengeluaran, keduanya
-    // belum punya suntik jadi memang harus tetap fetch ulang).
+    // skeleton begitu halaman ini dibuka lagi.
     MugenState.tandaiHalamanBersih("rekap_transaksi");
   }
 
@@ -132,122 +130,6 @@ const PageRekap = (() => {
     return c.data;
   }
 
-  // BUGFIX "Rekap masih loading walau cuma input Pengeluaran" (PERMINTAAN
-  // Owner): tab Pengeluaran di Rekap SEBELUMNYA memang belum punya suntik
-  // (lihat catatan di suntikBarisTransaksi() di atas: "Bulanan/Pengeluaran,
-  // keduanya belum punya suntik jadi memang harus tetap fetch ulang") --
-  // api.js menandai flag "rekap" KOTOR untuk SETIAP mutasi di aplikasi
-  // (termasuk Tambah/Koreksi Pengeluaran yang BARUSAN memicu ini), jadi tab
-  // ini SELALU fetch ulang (skeleton ~beberapa detik) begitu Rekap dibuka
-  // lagi. Dipanggil pages/pengeluaran.js SETELAH simpan (Tambah/Koreksi)
-  // sukses dengan baris HASIL simpan (response POST/PUT, sudah termasuk
-  // nama_barber) -- upsert by id ke cache tab "Pengeluaran" (kalau PERNAH
-  // dimuat sesi ini & filter tahun/bulan yang di-cache cocok dengan baris
-  // ini), lalu bersihkan flag "rekap" supaya tab ini TIDAK fetch ulang.
-  // AMAN membersihkan "rekap" (bukan cuma bagian "pengeluaran") karena tab
-  // Bulanan tidak memuat data Pengeluaran sama sekali (murni rekap per-
-  // barber: komisi/tips/uang harian/dst, lihat renderBulanan() di bawah).
-  //
-  // BUGFIX LANJUTAN (dibuktikan lewat reproduksi langsung, laporan Owner
-  // "Rekap tetap loading penuh saat input pengeluaran" SETELAH fix di atas
-  // sempat dikira sudah cukup): fix di atas HANYA membersihkan flag
-  // "rekap" (Bulanan+Pengeluaran) -- api.js TETAP menandai flag
-  // "rekap_transaksi" (tab Transaksi) KOTOR juga untuk mutasi Pengeluaran
-  // ini (pola blanket yang sama, lihat suntikBarisTransaksi() di atas).
-  // Tab Transaksi SELALU tab yang tampil PERTAMA setiap Rekap dibuka
-  // (lihat tabItems di bawah, "Transaksi" selalu index 0) -- jadi
-  // walaupun tab Pengeluaran-nya sendiri sudah benar tanpa reload, user
-  // yang baru saja Input Pengeluaran lalu membuka Rekap TETAP melihat
-  // skeleton loading di tab Transaksi yang tampil duluan, dan menyimpulkan
-  // "Rekap belum diperbaiki" -- padahal tab Pengeluaran-nya sendiri sudah
-  // benar. Pengeluaran sumber_dana="kas" TIDAK PERNAH muncul di tab
-  // Transaksi sama sekali (dicek database.py::get_rekap_transaksi_list() --
-  // hanya baris tipe transaksi/libur, kasbon/reimburse via
-  // gabung_ke_rekap_transaksi() terpisah) -- AMAN membersihkan
-  // "rekap_transaksi" juga di sini UNTUK KASUS ITU.
-  //
-  // BUGFIX KRITIS (ditemukan sendiri lewat riset menyeluruh, BUKAN laporan
-  // Owner -- SEBELUM sempat terlihat sebagai bug nyata di produksi):
-  // pengeluaran_db.py::tambah_pengeluaran()/edit_pengeluaran()/
-  // hapus_pengeluaran() untuk sumber_dana="karyawan" justru membuat/ubah/
-  // hapus baris Reimburse OTOMATIS (status 'disetujui' langsung, lihat
-  // reimburse_db.py::buat_reimburse_sistem()) -- baris Reimburse ITU
-  // MUNCUL di tab Transaksi lewat reimburse_db.py::gabung_ke_rekap_
-  // transaksi(). Kalau "rekap_transaksi" tetap dibersihkan buta untuk
-  // kasus sumber_dana="karyawan", tab Transaksi yang sedang di-cache akan
-  // ditandai bersih padahal sebenarnya KEHILANGAN/basi baris Reimburse
-  // otomatis itu -- data uang yang salah tampil tanpa tanda apa pun.
-  // Fix: HANYA bersihkan "rekap_transaksi" untuk sumber_dana="kas" (default
-  // kalau field ini kosong, pola lama sebelum field ini ada) -- untuk
-  // sumber_dana="karyawan", BIARKAN flag itu tetap kotor supaya tab
-  // Transaksi fetch ulang biasa (yang akan membawa baris Reimburse
-  // otomatis itu dengan benar).
-  //
-  // BUGFIX KRITIS #2 (ditemukan lewat code review PR #305, BUKAN laporan
-  // Owner): fix di atas HANYA melihat sumber_dana BARU -- tidak cukup
-  // untuk kasus KOREKSI yang MENGUBAH sumber dana. Kalau Pengeluaran
-  // dikoreksi dari sumber_dana="karyawan" MENJADI "kas",
-  // pengeluaran_db.py::koreksi_pengeluaran() (cabang "sumber dana
-  // berubah") MENGHAPUS baris Reimburse otomatis yang lama
-  // (reimburse_db.py::hapus_reimburse_sistem()) -- padahal baris
-  // Reimburse itu MASIH nyangkut di cache tab Transaksi. Kalau kita cuma
-  // lihat sumber_dana BARU ("kas") lalu membersihkan "rekap_transaksi",
-  // tab itu ditandai bersih padahal sebenarnya basi (masih menampilkan
-  // baris Reimburse yang sudah terhapus) -- persis jenis bug yang fix di
-  // atas coba cegah, cuma arahnya kebalik.
-  // Fix: pemanggil (pages/pengeluaran.js) sekarang meneruskan
-  // `sumberDanaLama` (sumber_dana baris SEBELUM diedit, undefined untuk
-  // baris baru/Tambah) -- HANYA aman membersihkan "rekap_transaksi" kalau
-  // sumber_dana BARU "kas" DAN TIDAK ADA transisi dari "karyawan" (baris
-  // baru, atau sumber_dana lama juga sudah "kas").
-  function suntikBarisPengeluaran(p, sumberDanaLama) {
-    const c = _cacheTerakhir["pengeluaran"];
-    if (!c || !p || !c.data || !Array.isArray(c.data.daftar)) return;
-    if (c.userId !== MugenState.getUser().id) return;
-    const params = new URLSearchParams((c.url.split("?")[1] || ""));
-    const tahunCache = Number(params.get("tahun"));
-    const bulanCache = Number(params.get("bulan"));
-    const [tahunBaris, bulanBaris] = String(p.tanggal || "").split("-").map(Number);
-    if (tahunBaris !== tahunCache || bulanBaris !== bulanCache) return; // filter bulan/tahun tidak cocok (mis. Koreksi pindah bulan) -- biarkan flag tetap kotor, fetch ulang biasa yang akan memperbaikinya
-    const idx = c.data.daftar.findIndex((r) => r.id === p.id);
-    if (idx >= 0) {
-      c.data.total += p.jumlah - c.data.daftar[idx].jumlah;
-      c.data.daftar[idx] = p;
-    } else {
-      c.data.daftar.push(p);
-      c.data.total += p.jumlah;
-    }
-    // Urutan SAMA PERSIS get_pengeluaran_list() (pengeluaran_db.py): tanggal DESC, id DESC.
-    c.data.daftar.sort((a, b) => (a.tanggal < b.tanggal ? 1 : a.tanggal > b.tanggal ? -1 : b.id - a.id));
-    MugenState.tandaiHalamanBersih("rekap");
-    const sumberDanaBaru = p.sumber_dana || "kas";
-    const transisiDariKaryawan = sumberDanaLama === "karyawan" && sumberDanaBaru !== "karyawan";
-    if (sumberDanaBaru === "kas" && !transisiDariKaryawan) MugenState.tandaiHalamanBersih("rekap_transaksi");
-  }
-
-  // Pasangan suntikBarisPengeluaran() di atas untuk Hapus -- dipanggil
-  // pages/pengeluaran.js SETELAH hapus sukses dengan id, tanggal, DAN
-  // sumber_dana baris yang baru dihapus (tanggal dipakai utk cocokkan
-  // filter bulan/tahun cache, sumber_dana dipakai utk keputusan bersihkan
-  // "rekap_transaksi" atau tidak -- SAMA PERSIS alasan di
-  // suntikBarisPengeluaran() di atas, termasuk BUGFIX KRITIS-nya).
-  function hapusBarisPengeluaran(id, tanggal, sumberDana) {
-    const c = _cacheTerakhir["pengeluaran"];
-    if (!c || !c.data || !Array.isArray(c.data.daftar)) return;
-    if (c.userId !== MugenState.getUser().id) return;
-    const params = new URLSearchParams((c.url.split("?")[1] || ""));
-    const tahunCache = Number(params.get("tahun"));
-    const bulanCache = Number(params.get("bulan"));
-    const [tahunBaris, bulanBaris] = String(tanggal || "").split("-").map(Number);
-    if (tahunBaris !== tahunCache || bulanBaris !== bulanCache) return;
-    const idx = c.data.daftar.findIndex((r) => r.id === id);
-    if (idx < 0) return;
-    c.data.total -= c.data.daftar[idx].jumlah;
-    c.data.daftar.splice(idx, 1);
-    MugenState.tandaiHalamanBersih("rekap");
-    if ((sumberDana || "kas") === "kas") MugenState.tandaiHalamanBersih("rekap_transaksi");
-  }
-
   // Upsert generik satu baris ke cache tab "Transaksi" by (tipe, id) --
   // dipakai suntikBarisKasbon()/suntikBarisReimburse() di bawah (BEDA dari
   // suntikBarisTransaksi() di atas, yang upsert-nya khusus baris
@@ -281,13 +163,9 @@ const PageRekap = (() => {
   // dengan `baris` = field `pembayaran` dari response (shape SAMA PERSIS
   // satu item kasbon_db.py::gabung_ke_rekap_transaksi(), lihat
   // kasbon_db.py::bayar_kasbon()). HANYA membersihkan flag
-  // "rekap_transaksi" (BEDA dari suntikBarisPengeluaran() yang
-  // membersihkan "rekap" -- tab Bulanan IKUT menghitung kasbon_dibayar ke
-  // Total Pendapatan per barber, lihat routers/rekap.py, jadi kalau tab
-  // itu sendiri dibuka setelah ini TETAP harus fetch ulang sekali supaya
-  // totalnya benar; HANYA tab Transaksi yang aman disuntik diam-diam di
-  // sini karena isinya murni daftar baris, dihitung ulang dari `c.data`
-  // sendiri tiap render, tidak ada agregat server yang perlu disegarkan).
+  // "rekap_transaksi": Rekap Transaksi aman disuntik diam-diam di sini
+  // karena isinya murni daftar baris, dihitung ulang dari `c.data` sendiri
+  // tiap render, tidak ada agregat server yang perlu disegarkan.
   function suntikBarisKasbon(baris) {
     if (_upsertBarisTransaksiById("kasbon", baris)) MugenState.tandaiHalamanBersih("rekap_transaksi");
   }
@@ -299,9 +177,7 @@ const PageRekap = (() => {
   // (sumber='potong_gaji') yang sempat dibuat otomatis. `ids` = field
   // `kasbon_dihapus_ids` dari response PUT /api/slip-gaji/{id}/status
   // (BISA LEBIH DARI SATU id -- distribusi FIFO bisa menyentuh beberapa
-  // kasbon). Sama seperti hapusBarisPengeluaran(): HANYA membersihkan
-  // "rekap_transaksi" (BUKAN "rekap" -- kasbon_dibayar ikut Total
-  // Pendapatan Bulanan, tab itu tetap fetch ulang sekali).
+  // kasbon). HANYA membersihkan "rekap_transaksi".
   function hapusBarisKasbon(ids) {
     const c = _cacheTerakhir["transaksi"];
     if (!c || !Array.isArray(c.data) || !Array.isArray(ids) || !ids.length) return;
@@ -341,50 +217,6 @@ const PageRekap = (() => {
     if (_upsertBarisTransaksiById("reimburse", baris)) MugenState.tandaiHalamanBersih("rekap_transaksi");
   }
 
-  // Perbaikan Alur Cetak PDF: tombol "Cetak PDF" TIDAK lagi langsung
-  // mengunduh -- PDF dibuat lalu ditampilkan dulu lewat MugenPdfPreview
-  // (Preview PDF di dalam aplikasi, dengan Zoom/Nomor Halaman/Download
-  // PDF/Print/Kembali), unduhan sungguhan hanya terjadi kalau tombol
-  // "Download PDF" DI DALAM preview itu yang ditekan. `computeOptions`
-  // dipanggil ULANG setiap kali tombol diklik (bukan sekali di awal),
-  // supaya filter yang aktif SAAT diklik yang dipakai -- return
-  // { generate: () => Promise<Blob>, filename: string }.
-  function tombolCetakPdf(computeOptions, { iconOnly = false } = {}) {
-    // Feature Gating "export_pdf": tanpa fitur ini di paket, tombolnya
-    // diganti blok upgrade -- SATU titik keputusan untuk seluruh pemanggil
-    // tombolCetakPdf() di file ini (Rekap Detail/Ringkasan, Bulanan, Pengeluaran).
-    if (typeof MugenFeature !== "undefined" && !MugenFeature.has("export_pdf")) {
-      return MugenFeature.upgradeBlock("Export PDF");
-    }
-    // PERMINTAAN Owner (tab Bulanan/Pengeluaran: "tidak perlu kartu
-    // Laporan PDF, ganti ikon print saja"): `iconOnly` -- tombol ikon
-    // print polos (pola SAMA seperti tombol menu "⋮" -- .aksi-btn),
-    // dipakai di header kartu Filter alih-alih kartu PDF sendiri. Tab
-    // Transaksi (Periode/Jenis Laporan lebih kompleks) TETAP pakai
-    // tombol teks penuh seperti semula (iconOnly default false).
-    const btn = iconOnly
-      ? MugenUI.el("button", { type: "button", class: "aksi-btn", title: "Cetak PDF", "aria-label": "Cetak PDF", html: MugenIcons.print })
-      // PERMINTAAN Owner ("tombol Cetak PDF ikutin warna yang sudah ada di
-      // pengaturan aplikasi" + REVISI "samakan seperti contoh foto, beserta
-      // warna dan icon"): TETAP class "btn-primary" -- warna aksen (var
-      // --accent) yang SAMA dipakai tombol utama lain di seluruh app DAN
-      // ikut warna brand tiap tenant (brand.js) -- itulah warna ungu yang
-      // terlihat di foto (foto dari tenant Owner yang brand aksen-nya ungu),
-      // JADI bukan di-hardcode ungu (akan merusak tenant lain). Yang
-      // ditambahkan sesuai foto: ikon print di sebelah teks "Cetak PDF"
-      // (sebelumnya teks saja). `.rekap-cetak-pdf-btn` cuma untuk menata
-      // ikon+teks sejajar + pill, warna tetap dari .btn-primary.
-      : MugenUI.el("button", { class: "btn-primary rekap-cetak-pdf-btn" }, [
-          MugenUI.el("span", { class: "rekap-cetak-pdf-ikon", html: MugenIcons.print }),
-          MugenUI.el("span", {}, "Cetak PDF"),
-        ]);
-    btn.addEventListener("click", () => {
-      const { generate, filename } = computeOptions();
-      MugenPdfPreview.open({ generate, filename });
-    });
-    return btn;
-  }
-
   // REDESAIN Cetak PDF tab Transaksi (PERMINTAAN Owner, foto referensi):
   // kartu "Pengaturan Laporan PDF" DIHAPUS -- diganti SATU tombol "Cetak PDF"
   // (pill, ikon print + teks) di header "Daftar Transaksi" (menggantikan
@@ -394,7 +226,7 @@ const PageRekap = (() => {
   // (rangePicker/selJenis/selKaryawan) dibuat SEKALI oleh pemanggil dan
   // dipindah-pasang ke sheet tiap kali dibuka, jadi pilihan user tetap
   // tersimpan antar pembukaan sheet. Alur PDF-nya sendiri TIDAK berubah:
-  // computeOptions() -> MugenPdfPreview.open() seperti tombolCetakPdf().
+  // computeOptions() -> MugenPdfPreview.open().
   function bukaSheetCetakPdf({ computeOptions, rangePicker, selJenis, selKaryawan }) {
     const overlay = MugenUI.el("div", { class: "rekap-sheet-overlay" });
     const sheet = MugenUI.el("div", { class: "rekap-sheet", role: "dialog", "aria-modal": "true", "aria-label": "Cetak Laporan PDF" });
@@ -484,7 +316,7 @@ const PageRekap = (() => {
   }
 
   function tombolBukaSheetCetakPdf(opsi) {
-    // Feature Gating "export_pdf": sama seperti tombolCetakPdf() -- tanpa
+    // Feature Gating "export_pdf": sama seperti tombol Cetak PDF lain -- tanpa
     // fitur di paket, tombol diganti blok upgrade.
     if (typeof MugenFeature !== "undefined" && !MugenFeature.has("export_pdf")) {
       return MugenFeature.upgradeBlock("Export PDF");
@@ -921,33 +753,15 @@ const PageRekap = (() => {
       return;
     }
 
-    // REVISI UI/UX Premium: MugenUI.tabs() (indikator geser halus otomatis)
-    // menggantikan tabBar/renderTabs manual.
-    // PERMINTAAN Owner (Rekap khusus akun Barber -- foto referensi "1 layar
-    // sederhana"): tab "Bulanan" DIHAPUS total untuk Barber (bukan
-    // disembunyikan) -- karena Barber sebelumnya HANYA punya tab Transaksi+
-    // Bulanan (Pengeluaran sudah admin-only), hasil akhirnya Barber jadi
-    // TIDAK ADA tab bar sama sekali (cuma satu halaman, Transaksi). tabsCtl
-    // sendiri jadi murni admin-only (tab "Bulanan" TETAP ada untuk Owner/
-    // Admin/Staff, tidak disentuh).
-    const tabItems = isAdmin ? [
-      { key: "Transaksi", label: "Transaksi" },
-      { key: "Bulanan", label: "Bulanan" },
-      { key: "Pengeluaran", label: "Pengeluaran" },
-    ] : [];
+    // PERMINTAAN Owner: tab "Bulanan" dan "Pengeluaran" di Rekap DIHAPUS total (pengeluaran dilihat di menu Kas &
+    // Pengeluaran, rekap per periode di Rekap Transaksi) -- tersisa satu halaman (Transaksi), jadi TIDAK ADA tab bar lagi,
+    // untuk semua peran.
     const body = MugenUI.el("div");
-    const tabsCtl = isAdmin ? MugenUI.tabs(tabItems, { onChange: renderBody }) : null;
-    if (tabsCtl) root.appendChild(tabsCtl.bar);
     root.appendChild(body);
-    if (tabsCtl) requestAnimationFrame(tabsCtl.moveIndicator);
 
-    // Rekap Bulanan murni perhitungan komisi/tips/uang harian jasa potong
-    // rambut -- TETAP khusus Barber (barbersOnly). Rekap Transaksi
-    // menampilkan/memfilter SELURUH karyawan (barbersOnly + Kasir/OB/Kru,
-    // lewat karyawanAll) sesuai permintaan revisi Karyawan Non-Barber --
-    // barber non-barber otomatis tidak akan pernah punya baris transaksi
-    // (Input Data tidak pernah membiarkan itu dibuat untuk non-barber),
-    // jadi filter itu valid, hanya hasilnya kosong.
+    // Rekap Transaksi menampilkan/memfilter SELURUH karyawan (barbersOnly + Kasir/OB/Kru, lewat karyawanAll) sesuai
+    // permintaan revisi Karyawan Non-Barber -- karyawan non-barber otomatis tidak akan pernah punya baris transaksi
+    // (Input Data tidak pernah membiarkan itu dibuat untuk non-barber), jadi filter itu valid, hanya hasilnya kosong.
     let barbersOnly = [];
     let karyawanAll = [];
     // PERBAIKAN PERFORMA (keluhan Owner: menu Rekap terasa ada jeda):
@@ -984,14 +798,14 @@ const PageRekap = (() => {
     // lagi .row flex datar seperti sebelumnya. selBulan/selTahun/selBarber
     // & seluruh logikanya (termasuk opsi karyawan yang disisipi async)
     // TIDAK berubah sama sekali -- murni pembungkus tampilannya.
-    function filterBar({ withBarber = true, ambilDaftarDari = (hasil) => hasil.barbersOnly, labelSemua = "Semua Barber" } = {}) {
+    function filterBar({ ambilDaftarDari = (hasil) => hasil.barbersOnly, labelSemua = "Semua Barber" } = {}) {
       const selBulan = MugenUI.el("select");
       for (let m = 1; m <= 12; m++) selBulan.appendChild(MugenUI.el("option", { value: String(m) }, MugenUI.namaBulan(m)));
       selBulan.value = String(today.getMonth() + 1);
       const selTahun = MugenUI.el("select");
       for (let y = today.getFullYear() - 2; y <= today.getFullYear() + 1; y++) selTahun.appendChild(MugenUI.el("option", { value: String(y) }, String(y)));
       selTahun.value = String(today.getFullYear());
-      const selBarber = withBarber && isAdmin ? MugenUI.el("select") : null;
+      const selBarber = isAdmin ? MugenUI.el("select") : null;
       if (selBarber) {
         selBarber.appendChild(MugenUI.el("option", { value: "" }, labelSemua));
         // Opsi barber/karyawan disisipi ASINKRON begitu karyawanPromise
@@ -1011,13 +825,6 @@ const PageRekap = (() => {
         MugenUI.pilPeriode(selBulan, selTahun),
         ...(selBarber ? [MugenUI.pilSelect(MugenIcons.karyawan, selBarber)] : []),
       ]);
-      // PERMINTAAN Owner (tab Bulanan/Pengeluaran: "tidak perlu kartu
-      // Laporan PDF, ganti ikon print saja"): header kartu Filter dibuat
-      // satu baris (h2 + slot kosong di kanan) supaya pemanggil yang
-      // perlu (renderBulanan/renderPengeluaran) bisa menyisipkan tombol
-      // ikon print langsung di sini, TANPA kartu terpisah lagi. Tab
-      // Transaksi tidak menambahkan apa pun ke `filterHeaderRow` --
-      // tampilannya identik seperti sebelumnya (h2 "Filter" sendirian).
       const filterHeaderRow = MugenUI.el("div", { class: "rekap-card-header" }, [
         MugenUI.el("h2", {}, "Filter"),
       ]);
@@ -1025,23 +832,11 @@ const PageRekap = (() => {
         filterHeaderRow,
         grid,
       ]);
-      return { filterCard, filterHeaderRow, selBulan, selTahun, selBarber };
+      return { filterCard, selBulan, selTahun, selBarber };
     }
 
-    // FITUR "Muat Bertahap" (PERMINTAAN Owner -- tab Bulanan/Pengeluaran
-    // jangan rebutan jalur ke server bersamaan dengan tab Transaksi yang
-    // masih memuat sisa satu bulan di belakang layar): dipegang di scope
-    // render() ini (bukan modul-level) supaya reset bersih setiap kali
-    // halaman Rekap dibuka ulang. renderTransaksi()::load() membuat Promise
-    // BARU di awal SETIAP pemanggilannya (termasuk jalur cache-instan) dan
-    // menyelesaikannya begitu tab itu selesai (apa pun hasilnya) --
-    // renderBulanan()/renderPengeluaran()::load() menunggu Promise ini
-    // SEBELUM memulai fetch jaringannya sendiri (bukan sebelum cek cache
-    // sendiri -- kalau tab itu sudah punya cache instan, tidak perlu
-    // menunggu apa pun). Kalau tab Transaksi belum pernah disentuh sama
-    // sekali, Promise ini tetap ter-resolve dari awal (lihat nilai awal di
-    // bawah) -- Bulanan/Pengeluaran TIDAK menunggu sesuatu yang tidak
-    // pernah akan terjadi.
+    // FITUR "Muat Bertahap": Promise penanda selesainya pemuatan Transaksi terakhir. Dulu dipakai tab Bulanan/Pengeluaran
+    // (sudah dihapus) sebagai gerbang; sekarang hanya ikut disimpan di sesi muat Transaksi.
     let _transaksiLoadSelesai = Promise.resolve();
 
     // PERMINTAAN Owner (pemuatan tab Transaksi harus DILANJUTKAN, bukan diulang dari awal): kalau user pindah ke
@@ -1053,10 +848,7 @@ const PageRekap = (() => {
 
     async function renderBody() {
       body.innerHTML = "";
-      if (!isAdmin) { await renderTransaksi(); return; }
-      if (tabsCtl.active === "Transaksi") await renderTransaksi();
-      else if (tabsCtl.active === "Bulanan") await renderBulanan();
-      else await renderPengeluaran();
+      await renderTransaksi();
     }
 
     async function renderTransaksi() {
@@ -1894,24 +1686,13 @@ const PageRekap = (() => {
         // user (event listener di bawah, TANPA opts) SELALU fetch ulang.
         //
         // BUGFIX "Rekap masih loading walau ada suntik diam-diam dari POS/
-        // Booking/Tambah Transaksi" (PERMINTAAN Owner): flag ini SENGAJA
-        // "rekap_transaksi" -- TERPISAH dari "rekap" yang dipakai tab
-        // Bulanan/Pengeluaran di bawah. api.js menandai KEDUA flag ini
-        // kotor untuk SETIAP mutasi di seluruh aplikasi (default aman,
-        // tidak berubah) -- TAPI suntikBarisTransaksi()/gantiBarisTransaksi()
-        // di atas membersihkan HANYA "rekap_transaksi" setelah berhasil
-        // menyuntik satu baris, supaya tab INI tidak ikut fetch ulang
-        // (sebelumnya: suntik berhasil mengubah cache, tapi flag "rekap"
-        // bersama Bulanan/Pengeluaran tetap kotor dari mutasi POS itu
-        // sendiri, jadi tab ini tetap fetch ulang + skeleton walau
-        // datanya sudah akurat). Bulanan/Pengeluaran TIDAK disentuh --
-        // keduanya memang belum punya suntik, tetap fetch ulang seperti
-        // biasa (benar, karena totalnya memang perlu dihitung ulang server).
+        // Booking/Tambah Transaksi" (PERMINTAAN Owner): flag halaman ini
+        // "rekap_transaksi". suntikBarisTransaksi()/gantiBarisTransaksi() di
+        // atas membersihkan flag itu setelah berhasil menyuntik satu baris,
+        // supaya halaman ini tidak ikut fetch ulang walau datanya sudah akurat.
         // Promise BARU setiap load() dipanggil (termasuk jalur cache-instan
-        // di bawah) -- lihat deklarasi _transaksiLoadSelesai di render()
-        // untuk kenapa (gerbang Bulanan/Pengeluaran supaya tidak rebutan
-        // jalur server dengan tab ini). _selesai() dipanggil di SEMUA jalur
-        // keluar fungsi ini (cache-instan, sukses, maupun gagal).
+        // di bawah). _selesai() dipanggil di SEMUA jalur keluar fungsi ini
+        // (cache-instan, sukses, maupun gagal).
         // Tampilan ini sendiri (dipakai sesi muat untuk menampilkan hasil ke tab yang SEDANG tampil).
         const pemirsaIni = {
           tampil: (d) => renderDenganData(d),
@@ -2074,221 +1855,11 @@ const PageRekap = (() => {
       load({ bisaDariCache: true });
     }
 
-    async function renderBulanan() {
-      const { filterCard, filterHeaderRow, selBulan, selTahun, selBarber } = filterBar();
-      // PERMINTAAN Owner ("tidak perlu kartu Laporan PDF, ganti ikon print
-      // saja"): tombol ikon print disisipkan di header kartu Filter --
-      // kartu PDF terpisah yang sebelumnya ada di sini DIHAPUS.
-      filterHeaderRow.appendChild(tombolCetakPdf(() => {
-        const qs = new URLSearchParams({ tahun: selTahun.value, bulan: selBulan.value });
-        if (selBarber && selBarber.value) qs.set("barber_id", selBarber.value);
-        const barberNama = selBarber && selBarber.value
-          ? (barbersOnly.find((b) => String(b.id) === selBarber.value) || {}).nama || "Barber"
-          : "Semua Barber";
-        return {
-          generate: () => MugenApi.fetchBlob(`/api/rekap/bulanan/pdf?${qs}`),
-          filename: MugenUI.namaFileAman(`Rekap Bulanan ${barberNama} ${MugenUI.namaBulan(Number(selBulan.value))} ${selTahun.value}.pdf`),
-        };
-      }, { iconOnly: true }));
-      const tableWrap = MugenUI.el("div");
-      body.appendChild(filterCard);
-      body.appendChild(tableWrap);
-
-      // BUGFIX (posisi scroll reset ke atas setelah refresh): dulu fungsi
-      // ini langsung memutasi tableWrap yang SUDAH ada (dipanggil setelah
-      // tableWrap sempat dikosongkan+diisi skeleton SEBELUM await fetch --
-      // konten menyusut drastis saat skeleton tampil, browser mengklem
-      // scrollTop turun, lalu tidak pernah pulih walau data asli yang
-      // lebih tinggi sudah kembali). Sekarang MEMBANGUN node baru lalu
-      // di-return (BUKAN memutasi tableWrap langsung) -- load() di bawah
-      // yang memutuskan kapan node ini dipasang (lewat MugenUI.refreshInto()
-      // untuk jalur network, atau langsung untuk jalur cache instan).
-      function bangunKontenBulanan(data) {
-        const wrap = MugenUI.el("div");
-        if (data.__offline) wrap.appendChild(MugenUI.offlineBanner(data.__cachedAt));
-        const rows = Array.isArray(data) ? data : [];
-        wrap.appendChild(MugenUI.buildTable(
-          [
-            { key: "nama_barber", label: "Barber" },
-            { key: "jumlah_service", label: "Jml Service" },
-            { key: "total_komisi", label: "Komisi", format: MugenUI.formatRupiah },
-            { key: "tips", label: "Tips", format: MugenUI.formatRupiahAtauStrip },
-            { key: "uang_harian", label: "Uang Harian", format: MugenUI.formatRupiah },
-            // PERMINTAAN OWNER: stabilo merah kalau bulan ini ADA tanggal
-            // yang Kuota Libur DAN kuota Izin&Cuti-nya sama-sama sudah
-            // habis -- lihat routers/rekap.py (field `kuota_habis`).
-            { key: "hari_libur", label: "Hari Libur", format: (v, row) => row.kuota_habis
-              ? MugenUI.el("span", { class: "badge badge-danger",
-                  title: "Kuota Libur & Izin/Cuti bulan ini sudah habis" }, String(v ?? "-"))
-              : String(v ?? "-") },
-            { key: "target_tercapai", label: "Target Bonus", format: (v) => v ? "Tercapai" : "Belum" },
-            { key: "bonus_customer", label: "Bonus Cust.", format: MugenUI.formatRupiah },
-            { key: "reimburse", label: "Reimburse", format: MugenUI.formatRupiah },
-            { key: "kasbon_dibayar", label: "Kasbon Dibayar", format: MugenUI.formatRupiah },
-            { key: "total_pendapatan", label: "Total", format: MugenUI.formatRupiah },
-          ],
-          rows,
-        ));
-        return wrap;
-      }
-
-      async function load(opts = {}) {
-        const qs = new URLSearchParams({ tahun: selTahun.value, bulan: selBulan.value });
-        if (selBarber && selBarber.value) qs.set("barber_id", selBarber.value);
-        const url = `/api/rekap/bulanan?${qs}`;
-
-        // PERMINTAAN OWNER: lihat catatan panjang di load() renderTransaksi()
-        // di atas -- pola SAMA PERSIS, cuma key cache beda ("bulanan").
-        if (opts.bisaDariCache && !MugenState.halamanPerluRefresh("rekap")) {
-          const cached = _ambilDariCache("bulanan", MugenState.getUser().id, url);
-          if (cached) {
-            tableWrap.innerHTML = "";
-            tableWrap.appendChild(bangunKontenBulanan(cached));
-            return;
-          }
-        }
-
-        // FITUR "Muat Bertahap" (PERMINTAAN Owner): tunggu tab Transaksi
-        // selesai TOTAL (jendela cepat + satu bulan penuh) dulu sebelum
-        // tab ini mulai fetch sendiri -- supaya tidak rebutan jalur ke
-        // server bersamaan. Kalau tab Transaksi tidak pernah disentuh sama
-        // sekali sesi ini, Promise ini sudah ter-resolve dari awal (lihat
-        // deklarasinya di render()) -- tidak ada penundaan sama sekali.
-        // PERMINTAAN Owner: selama menunggu tab Transaksi selesai, tab ini TIDAK boleh kosong -- tampilkan penanda
-        // loading (skeleton) seperti tab lain, lalu dilepas tepat sebelum refreshInto() memasang skeleton/hasilnya.
-        let _skeletonTunggu = null;
-        if (tableWrap.children.length === 0) {
-          _skeletonTunggu = MugenUI.skeleton("table", { cols: 11, rows: 4 });
-          tableWrap.appendChild(_skeletonTunggu);
-        }
-        await _transaksiLoadSelesai;
-        if (_skeletonTunggu && _skeletonTunggu.parentNode === tableWrap) tableWrap.innerHTML = "";
-
-        // REVISI UI/UX Premium: refreshInto() (skeleton tabel + crossfade,
-        // TANPA mengosongkan tableWrap sebelum fetch selesai -- lihat
-        // catatan bangunKontenBulanan() di atas) menggantikan pola lama
-        // innerHTML=""+skeleton manual SEBELUM await.
-        await MugenUI.refreshInto(tableWrap, async () => {
-          try {
-            const data = await MugenApi.get(url, { useCache: true });
-            if (!data.__offline) {
-              _simpanKeCache("bulanan", MugenState.getUser().id, url, data);
-              MugenState.tandaiHalamanBersih("rekap");
-            }
-            return bangunKontenBulanan(data);
-          } catch (e) {
-            return MugenUI.errorState(e.message);
-          }
-        }, { skeleton: { kind: "table", cols: 11, rows: 4 } });
-      }
-      // REVISI UI/UX Premium (Contextual Loading): tanpa overlay layar penuh
-      // -- skeleton di dalam tableWrap sendiri (di atas) sudah jadi feedback yang cukup.
-      selBulan.addEventListener("change", () => load());
-      selTahun.addEventListener("change", () => load());
-      if (selBarber) selBarber.addEventListener("change", () => load());
-      load({ bisaDariCache: true });
-    }
-
-    async function renderPengeluaran() {
-      const { filterCard, filterHeaderRow, selBulan, selTahun } = filterBar({ withBarber: false });
-      // PERMINTAAN Owner ("tidak perlu kartu Laporan PDF, ganti ikon print
-      // saja"): lihat catatan lengkap di renderBulanan() di atas.
-      filterHeaderRow.appendChild(tombolCetakPdf(() => {
-        const qs = new URLSearchParams({ tahun: selTahun.value, bulan: selBulan.value });
-        return {
-          generate: () => MugenApi.fetchBlob(`/api/rekap/pengeluaran/pdf?${qs}`),
-          filename: MugenUI.namaFileAman(`Rekap Pengeluaran ${MugenUI.namaBulan(Number(selBulan.value))} ${selTahun.value}.pdf`),
-        };
-      }, { iconOnly: true }));
-      // BUGFIX (posisi scroll reset ke atas setelah refresh): totalBox +
-      // tableWrap DIGABUNG jadi satu listWrap tunggal -- supaya satu-
-      // satunya kontainer ini bisa dipasangkan ke MugenUI.refreshInto()
-      // (butuh SATU container, bukan dua terpisah). bangunKontenPengeluaran()
-      // MEMBANGUN node baru lalu di-return (BUKAN memutasi totalBox/
-      // tableWrap lama langsung) -- lihat catatan sama persis di
-      // bangunKontenBulanan() (renderBulanan() di atas) untuk alasan
-      // lengkapnya (konten yang menyusut drastis sebelum fetch selesai
-      // bikin browser mengklem scrollTop turun dan tidak pernah pulih).
-      const listWrap = MugenUI.el("div");
-      body.appendChild(filterCard);
-      body.appendChild(listWrap);
-
-      function bangunKontenPengeluaran(data) {
-        const wrap = MugenUI.el("div");
-        if (data.__offline) wrap.appendChild(MugenUI.offlineBanner(data.__cachedAt));
-        const totalBox = MugenUI.el("div", { class: "card" });
-        totalBox.appendChild(MugenUI.el("h2", {}, "Total Pengeluaran Bulan Ini"));
-        totalBox.appendChild(MugenUI.el("div", { class: "big-number" }, MugenUI.formatRupiah(data.total)));
-        wrap.appendChild(totalBox);
-        wrap.appendChild(MugenUI.buildTable(
-          [
-            { key: "tanggal", label: "Tanggal", format: MugenUI.formatTanggal },
-            { key: "kategori", label: "Kategori", format: (v) => v || "-" },
-            { key: "keterangan", label: "Keterangan" },
-            { key: "nama_barber", label: "Barber", format: (v) => v || "-" },
-            { key: "jumlah", label: "Jumlah", format: MugenUI.formatRupiah },
-          ],
-          data.daftar,
-        ));
-        return wrap;
-      }
-
-      async function load(opts = {}) {
-        const qs = new URLSearchParams({ tahun: selTahun.value, bulan: selBulan.value });
-        const url = `/api/rekap/pengeluaran?${qs}`;
-
-        // PERMINTAAN OWNER: lihat catatan panjang di load() renderTransaksi()
-        // di atas -- pola SAMA PERSIS, cuma key cache beda ("pengeluaran").
-        if (opts.bisaDariCache && !MugenState.halamanPerluRefresh("rekap")) {
-          const cached = _ambilDariCache("pengeluaran", MugenState.getUser().id, url);
-          if (cached) {
-            listWrap.innerHTML = "";
-            listWrap.appendChild(bangunKontenPengeluaran(cached));
-            return;
-          }
-        }
-
-        // FITUR "Muat Bertahap" (PERMINTAAN Owner): lihat catatan panjang
-        // di load() renderBulanan() di atas -- pola SAMA PERSIS.
-        // PERMINTAAN Owner: selama menunggu tab Transaksi selesai, tab ini TIDAK boleh kosong -- tampilkan penanda
-        // loading (skeleton) seperti tab lain, lalu dilepas tepat sebelum refreshInto() memasang skeleton/hasilnya.
-        let _skeletonTunggu = null;
-        if (listWrap.children.length === 0) {
-          _skeletonTunggu = MugenUI.skeleton("table", { cols: 5, rows: 4 });
-          listWrap.appendChild(_skeletonTunggu);
-        }
-        await _transaksiLoadSelesai;
-        if (_skeletonTunggu && _skeletonTunggu.parentNode === listWrap) listWrap.innerHTML = "";
-
-        // REVISI UI/UX Premium: refreshInto() (skeleton tabel + crossfade,
-        // TANPA mengosongkan listWrap sebelum fetch selesai) menggantikan
-        // pola lama innerHTML=""+skeleton manual SEBELUM await.
-        await MugenUI.refreshInto(listWrap, async () => {
-          try {
-            const data = await MugenApi.get(url, { useCache: true });
-            if (!data.__offline) {
-              _simpanKeCache("pengeluaran", MugenState.getUser().id, url, data);
-              MugenState.tandaiHalamanBersih("rekap");
-            }
-            return bangunKontenPengeluaran(data);
-          } catch (e) {
-            return MugenUI.errorState(e.message);
-          }
-        }, { skeleton: { kind: "table", cols: 5, rows: 4 } });
-      }
-      // REVISI UI/UX Premium (Contextual Loading): tanpa overlay layar penuh
-      // -- skeleton di dalam tableWrap sendiri (di atas) sudah jadi feedback yang cukup.
-      selBulan.addEventListener("change", () => load());
-      selTahun.addEventListener("change", () => load());
-      load({ bisaDariCache: true });
-    }
-
     renderBody();
   }
 
   return {
-    render, suntikBarisTransaksi, suntikBarisPengeluaran, hapusBarisPengeluaran,
-    suntikBarisKasbon, hapusBarisKasbon, suntikBarisReimburse,
+    render, suntikBarisTransaksi, suntikBarisKasbon, hapusBarisKasbon, suntikBarisReimburse,
   };
 })();
 
