@@ -115,6 +115,43 @@ test.describe("Aplikasi desktop (Electron) — SSE", () => {
     await page.waitForTimeout(500);
     expect(await page.evaluate(() => window.__notif.length)).toBe(0);
   });
+
+  // BUGFIX (temuan hemat jam Neon): sesi ditolak server (401, mis. akun login di perangkat lain) dulu diulang tiap ~70 dtk
+  // tanpa henti, dan tiap percobaan membangunkan database. Sekarang berhenti sampai token berganti (login ulang).
+  test("401 dari server -> berhenti mencoba dengan token yang sama; token baru (login ulang) -> menyambung lagi", async ({ page }) => {
+    test.setTimeout(150000);
+    await page.route("**/api/booking/belum-dikonfirmasi", (r) =>
+      r.fulfill({ status: 200, contentType: "application/json", headers: CORS, body: JSON.stringify({ jumlah: 0 }) }));
+    let diminta = 0;
+    let tokenTerakhir = null;
+    await page.route("**/api/desktop/stream", (r) => {
+      diminta += 1;
+      tokenTerakhir = r.request().headers()["authorization"];
+      if (diminta === 1) {
+        r.fulfill({ status: 401, contentType: "application/json", headers: CORS, body: JSON.stringify({ detail: "Sesi ini sudah tidak berlaku." }) });
+      } else {
+        r.fulfill({ status: 200, contentType: "text/event-stream", headers: CORS, body: ": terhubung\n\n" });
+      }
+    });
+    await login(page, "e2eowner", "e2eowner12345");
+    await expect.poll(() => diminta, { timeout: 15000 }).toBe(1);
+    // lebih lama dari jeda lama (60 dtk) + satu siklus cek (10 dtk): TIDAK boleh ada percobaan ulang
+    await page.waitForTimeout(75000);
+    expect(diminta).toBe(1);
+    // login ulang (token baru) -> menyambung lagi
+    const tokenBaru = await page.evaluate(async () => {
+      const r = await fetch(MugenApi.baseUrl + "/api/auth/login", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: "e2eowner", password: "e2eowner12345" }),
+      });
+      const j = await r.json();
+      localStorage.setItem("mugen_token", j.token);
+      return j.token;
+    });
+    await expect.poll(() => diminta, { timeout: 15000 }).toBe(2);
+    expect(tokenTerakhir).toBe("Bearer " + tokenBaru);
+    await page.waitForTimeout(800);
+  });
 });
 
 test.describe("Browser biasa — tanpa sambungan SSE", () => {
