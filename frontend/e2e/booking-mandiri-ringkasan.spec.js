@@ -122,11 +122,16 @@ test.describe("Booking Mandiri — tampilan baru dengan ringkasan", () => {
     await expect(slot).toBeVisible({ timeout: 10000 });
     await slot.click();
     await page.locator(".bm-opsi", { hasText: "Bayar Nanti" }).click();
+    const respons = page.waitForResponse((r) => /\/api\/booking\/mandiri$/.test(r.url()) && r.request().method() === "POST");
     await page.locator(".bm-ringkasan .bm-submit").click();
+    const idBooking = (await (await respons).json()).id;
     await expect(page.locator(".bm-sukses")).toBeVisible({ timeout: 15000 });
     await expect(page.locator(".bm-ringkasan .bm-ring-total strong")).toHaveText("Rp 0");
     await expect(page.locator(".bm-ring-baris", { hasText: "Customer" }).locator(".bm-ring-nilai")).toHaveText("-");
     await expect(page.locator(".bm-chip.selected")).toHaveCount(0);
+    // Bersihkan: hapus booking uji supaya tidak mengubah isi daftar Booking untuk spec lain di suite yang sama.
+    expect(idBooking).toBeTruthy();
+    await page.evaluate((id) => MugenApi.del(`/api/booking/${id}`), idBooking);
     await page.waitForTimeout(900);
   });
 });

@@ -31,6 +31,16 @@ const nomorAktif = (page) => page.locator(".rekap-page-num.active").first();
 test.describe("Rekap Transaksi", () => {
   test("default tanggal = kemarin (H-1) saat belum ada data hari ini", async ({ page }) => {
     await masuk(page);
+    const tHariIni = await infoTanggal(page);
+    // Deterministik: spec lain di suite yang sama bisa sudah membuat transaksi HARI INI di database E2E -- buang baris hari
+    // ini dari respons supaya keadaan "belum ada data hari ini" benar-benar terpenuhi.
+    await page.route(/\/api\/rekap\/transaksi\?/, async (route) => {
+      const url = route.request().url();
+      const asli = await route.fetch({ url: LOCAL(url) });
+      const data = await asli.json();
+      const bersih = Array.isArray(data) ? data.filter((r) => r.tanggal !== tHariIni.hariIni) : data;
+      await route.fulfill({ response: asli, json: bersih, headers: { ...asli.headers(), ...CORS } });
+    });
     await page.evaluate(() => { location.hash = "#/rekap"; });
     const t = await infoTanggal(page);
     await expect(nomorAktif(page)).toBeVisible({ timeout: 15000 });
