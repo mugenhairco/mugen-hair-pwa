@@ -1395,6 +1395,9 @@ button.btn-primary.rekap-cetak-trigger {
   padding-top: 8px; padding-bottom: 8px;
 }
 .rekap-sheet-field select { padding-left: 46px; padding-right: 44px; }
+/* BUGFIX (laporan Owner: ikon dan tulisan saling timpa): `.select-icon-wrap select { padding-left: 30px }` di bawah berspesifisitas SAMA dan
+   dimuat BELAKANGAN, sehingga menimpa padding-left 46px di atas -- tulisan mulai di 30px padahal ikon (left 18px + lebar 18px) berakhir di 36px. */
+.rekap-sheet-field .select-icon-wrap select { padding-left: 46px; padding-right: 44px; }
 .rekap-sheet-field .select-icon { left: 18px; }
 .rekap-sheet-field .select-icon svg, .rekap-sheet-field .drp-trigger-icon svg { width: 18px; height: 18px; }
 .rekap-sheet-field .select-icon, .rekap-sheet-field .drp-trigger-icon { color: var(--text); }
